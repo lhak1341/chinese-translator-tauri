@@ -1,6 +1,7 @@
-import { isFictionProperNounsId } from '../dictionary/DictionaryIdClassifier';
+import { isFictionProperNounsId, isProperNounsDict } from '../dictionary/DictionaryIdClassifier';
 import type {
   BookBinding,
+  BookDictionarySet,
   BookRecord,
   ChapterOutlineSummary,
   ChapterPatternCandidate,
@@ -90,6 +91,29 @@ function validateBookBinding(raw: unknown): BookBinding | null {
   return { fictionDictionary: b.fictionDictionary };
 }
 
+/** A dictionary a `BookDictionarySet` may name: a proper-nouns id that is not fiction. */
+function isNonFictionProperNounsId(v: unknown): v is string {
+  return typeof v === 'string' && isProperNounsDict(v) && !isFictionProperNounsId(v);
+}
+
+/**
+ * Validates a persisted dictionary set. A reader answer, so the list is repaired element by
+ * element (a fiction id, a non-proper-nouns id or a duplicate is dropped, the rest kept in
+ * order), and a default it cannot hold becomes `null`. Only a value that is not a set at
+ * all falls back to `null`, "none saved", which reads with `properNouns` only.
+ */
+function validateDictionarySet(raw: unknown): BookDictionarySet | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const s = raw as Record<string, unknown>;
+  if (!Array.isArray(s.activeProperNouns)) return null;
+  return {
+    activeProperNouns: [...new Set(s.activeProperNouns.filter(isNonFictionProperNounsId))],
+    defaultQuickAddDictionary: isNonFictionProperNounsId(s.defaultQuickAddDictionary)
+      ? s.defaultQuickAddDictionary
+      : null,
+  };
+}
+
 /** Validates persisted `dismissedCandidates` element by element: a non-string or a name
  * outside 2-8 code points is dropped, duplicates collapse, the rest is sorted. A reader's
  * answer, so one bad element never costs the others. */
@@ -131,7 +155,8 @@ function validateReadingPosition(raw: unknown): ReadingPosition | null {
  * the whole record. For an observation (see `BookObservations`) that is free — the next
  * scan or open observes it again. For a reader's answer it is a real loss, but a smaller
  * one than losing the record's existence: `position` falls back to "not started",
- * `binding` to "never answered" (re-offering the dialog), `manualChapterPattern` to
+ * `binding` to "never answered" (re-offering the dialog), `dictionarySet` to its valid
+ * entries (or "none saved"), `manualChapterPattern` to
  * "trust election", `dismissedCandidates` and `omissions` to their valid elements — each a repair the reader can
  * see and correct.
  */
@@ -146,6 +171,7 @@ export function validateBookRecord(fingerprint: string, raw: unknown): BookRecor
     position: validateReadingPosition(r.position),
     manualChapterPattern: validateManualChapterPattern(r.manualChapterPattern),
     binding: validateBookBinding(r.binding),
+    dictionarySet: validateDictionarySet(r.dictionarySet),
     dismissedCandidates: validateDismissedCandidates(r.dismissedCandidates),
     omissions: validateOmissions(r.omissions),
     title: typeof r.title === 'string' ? r.title : empty.title,

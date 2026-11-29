@@ -139,7 +139,7 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
             // put its dictionaries back after reading something else. The apply is a
             // no-op when the active list already matches, so a Back-then-forward costs
             // nothing.
-            announceOpenBook(identityOf(open.book), record.binding);
+            announceOpenBook(identityOf(open.book), record.binding, record.dictionarySet);
             setOpen((previous) => (previous ? { ...previous, record } : previous));
           }
         } catch (cause) {
@@ -197,11 +197,11 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
         setEncodingChoice(null);
         // Outside that try on purpose. If the record write failed, the new book must still
         // take authority: `record` is then `emptyBookRecord`, whose `binding` is `null`
-        // ("never answered"), which applies the
-        // general dictionaries only and shows the offer. Leaving the *previous* book
+        // ("never answered") and `dictionarySet` is `null` ("none saved"), which applies
+        // `properNouns` alone and shows the offer. Leaving the *previous* book
         // authoritative instead would keep its `properNouns-f_*` active over this novel —
         // the silent wrong-dictionary failure the binding exists to prevent.
-        announceOpenBook(identityOf(result.book), record.binding);
+        announceOpenBook(identityOf(result.book), record.binding, record.dictionarySet);
         setOpen({ book: result.book, encoding: result.encoding, record });
         rememberReading({ lastBook: result.book.fingerprint, resumeOnLaunch: true });
         setLastBook(result.book.fingerprint);

@@ -225,6 +225,12 @@ beforeEach(() => {
   });
 });
 
+/** A dictionary set a record carries, so a test can see it reach `announceOpenBook`. */
+const SAVED_SET = {
+  activeProperNouns: ['properNouns', 'properNouns-_Cultivation'],
+  defaultQuickAddDictionary: null,
+};
+
 describe('ReaderTab openBook', () => {
   it('fresh-open: decodes via tauriAPI, records it, announces the new identity, and starts reading', async () => {
     tauriAPI.openBook.mockResolvedValue({ status: 'opened', encoding, book: openedBook });
@@ -233,6 +239,7 @@ describe('ReaderTab openBook', () => {
       chapterOutline: null,
       manualChapterPattern: null,
       binding: { fictionDictionary: 'properNouns-f_Novel' },
+      dictionarySet: SAVED_SET,
     });
 
     render(<ReaderTab isActive={true} />);
@@ -246,7 +253,8 @@ describe('ReaderTab openBook', () => {
     );
     expect(announceOpenBook).toHaveBeenCalledWith(
       { fingerprint: 'fp-1', fileName: 'novel.txt', title: 'novel' },
-      { fictionDictionary: 'properNouns-f_Novel' }
+      { fictionDictionary: 'properNouns-f_Novel' },
+      SAVED_SET
     );
     expect(screen.getByText('position:{"line":5,"fraction":0}')).toBeInTheDocument();
   });
@@ -259,6 +267,7 @@ describe('ReaderTab openBook', () => {
       chapterOutline: null,
       manualChapterPattern: null,
       binding: null,
+      dictionarySet: null,
     });
 
     render(<ReaderTab isActive={true} />);
@@ -275,6 +284,7 @@ describe('ReaderTab openBook', () => {
       chapterOutline: null,
       manualChapterPattern: null,
       binding: null,
+      dictionarySet: null,
     });
 
     render(<ReaderTab isActive={true} />);
@@ -292,6 +302,7 @@ describe('ReaderTab openBook', () => {
           chapterOutline: null,
           manualChapterPattern: null,
           binding: { fictionDictionary: 'properNouns-f_Novel' },
+          dictionarySet: SAVED_SET,
         },
       },
       droppedCount: 0,
@@ -307,7 +318,8 @@ describe('ReaderTab openBook', () => {
     expect(announceOpenBook).toHaveBeenCalledTimes(2);
     expect(announceOpenBook).toHaveBeenLastCalledWith(
       { fingerprint: 'fp-1', fileName: 'novel.txt', title: 'novel' },
-      { fictionDictionary: 'properNouns-f_Novel' }
+      { fictionDictionary: 'properNouns-f_Novel' },
+      SAVED_SET
     );
   });
 
@@ -318,6 +330,7 @@ describe('ReaderTab openBook', () => {
       chapterOutline: null,
       manualChapterPattern: null,
       binding: null,
+      dictionarySet: null,
     });
     let records: Record<string, { position: unknown; binding: null }> = {
       'fp-1': { position: { line: 1, fraction: 0 }, binding: null },
@@ -363,6 +376,7 @@ describe('ReaderTab openBook', () => {
     // "Never answered", so the new book takes authority over the previous one's binding.
     expect(announceOpenBook).toHaveBeenCalledWith(
       { fingerprint: 'fp-1', fileName: 'novel.txt', title: 'novel' },
+      null,
       null
     );
   });
@@ -383,6 +397,7 @@ describe('ReaderTab openBook', () => {
       chapterOutline: null,
       manualChapterPattern: null,
       binding: null,
+      dictionarySet: null,
     });
 
     render(<ReaderTab isActive={true} />);
@@ -433,6 +448,7 @@ describe('ReaderTab openBook', () => {
       chapterOutline: null,
       manualChapterPattern: null,
       binding: null,
+      dictionarySet: null,
     });
 
     render(<ReaderTab isActive={true} />);
@@ -494,6 +510,7 @@ describe('ReaderTab openBook', () => {
       chapterOutline: null,
       manualChapterPattern: null,
       binding: null,
+      dictionarySet: null,
     });
 
     render(<ReaderTab isActive={true} />);
@@ -539,6 +556,7 @@ describe('ReaderTab openBook', () => {
         chapterOutline: null,
         manualChapterPattern: null,
         binding: null,
+        dictionarySet: null,
       });
     });
 
@@ -587,6 +605,7 @@ describe('ReaderTab openBook', () => {
       expect(announceOpenBook).toHaveBeenCalledTimes(1);
       expect(announceOpenBook).toHaveBeenLastCalledWith(
         { fingerprint: 'fp-2', fileName: 'other.txt', title: 'novel' },
+        null,
         null
       );
     });
@@ -601,6 +620,7 @@ describe('ReaderTab remembers the last book across launches', () => {
       chapterOutline: null,
       manualChapterPattern: null,
       binding: null,
+      dictionarySet: null,
     });
     appConfig.saveAppConfig.mockResolvedValue(undefined);
   });
@@ -632,6 +652,7 @@ describe('ReaderTab remembers the last book across launches', () => {
     expect(tauriAPI.openBook).toHaveBeenCalledTimes(1);
     expect(announceOpenBook).toHaveBeenCalledWith(
       { fingerprint: 'fp-1', fileName: 'novel.txt', title: 'novel' },
+      null,
       null
     );
   });

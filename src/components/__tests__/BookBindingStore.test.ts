@@ -8,7 +8,7 @@
  * `BookBindingContext.test.tsx` covers only the provider's wiring.
  */
 
-import { describe, test, expect, beforeEach, vi } from 'vitest';
+import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createBookBindingStore, type BookBindingStore } from '../BookBindingStore';
 import { createDictionary, renameDictionary } from '../../utils/dictionary/DictionaryPairs';
 import { dictionaryInUse } from '../../utils/reader/BindingActivation';
@@ -47,10 +47,18 @@ const config = {
   ),
 };
 
-const { setBookBinding, renameBoundDictionary, unbindDictionary } = vi.hoisted(() => ({
+const {
+  setBookBinding,
+  setBookDictionarySet,
+  renameBoundDictionary,
+  unbindDictionary,
+  dropFromDictionarySets,
+} = vi.hoisted(() => ({
   setBookBinding: vi.fn().mockResolvedValue(undefined),
+  setBookDictionarySet: vi.fn().mockResolvedValue(undefined),
   renameBoundDictionary: vi.fn().mockResolvedValue(undefined),
   unbindDictionary: vi.fn().mockResolvedValue(undefined),
+  dropFromDictionarySets: vi.fn().mockResolvedValue(undefined),
 }));
 const listProperNounsDictionaryIds = vi.fn();
 
@@ -65,6 +73,12 @@ const createProperNounsDictionary = vi.fn();
 const renameProperNounsDictionary = vi.fn();
 
 const BOOK = { fingerprint: 'fp1', fileName: 'Tạp đồ 卡徒.txt', title: 'Tạp đồ 卡徒' };
+/** A saved dictionary set holding the generic dictionary config starts with, so a test about
+ * something else reads with the list it would have read with before sets existed. */
+const AICAP_SET = {
+  activeProperNouns: ['properNouns', 'properNouns-_AiCap'],
+  defaultQuickAddDictionary: null,
+};
 
 let current: BookBindingStore;
 function setup(): BookBindingStore {
@@ -72,8 +86,10 @@ function setup(): BookBindingStore {
   current = createBookBindingStore({
     listDictionaryIds: listProperNounsDictionaryIds,
     setBookBinding,
+    setBookDictionarySet,
     renameBoundDictionary,
     unbindDictionary,
+    dropFromDictionarySets,
     createDictionaryFiles: (dictionaryId) => createDictionary(dictionaryId, pairOps),
     renameDictionary: (oldId, newId) => renameDictionary(oldId, newId, pairOps),
     reinitializeEngine,
@@ -106,6 +122,11 @@ function deferredSave() {
   return { release };
 }
 
+// Each test's store gives up its book, so it stops saving into it on the next test's writes.
+afterEach(() => {
+  current?.announceClosedBook();
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
   reinitializeEngine.mockResolvedValue({ ok: true });
@@ -113,8 +134,10 @@ beforeEach(() => {
   applyRename.mockResolvedValue(undefined);
   getDictionaries.mockImplementation(() => dictionaries);
   setBookBinding.mockResolvedValue(undefined);
+  setBookDictionarySet.mockResolvedValue(undefined);
   renameBoundDictionary.mockResolvedValue(undefined);
   unbindDictionary.mockResolvedValue(undefined);
+  dropFromDictionarySets.mockResolvedValue(undefined);
   listProperNounsDictionaryIds.mockResolvedValue([
     'properNouns',
     'properNouns-_AiCap',
@@ -140,7 +163,7 @@ describe('opening a book', () => {
     config.engine.activeProperNouns = ['properNouns', 'properNouns-f_TruTien'];
     const store = setup();
 
-    store.announceOpenBook(BOOK, null);
+    store.announceOpenBook(BOOK, null, null);
     await settle();
 
     // The previous book's fiction dictionary is dropped — leaving it active is the silent
@@ -155,7 +178,7 @@ describe('opening a book', () => {
     config.engine.activeProperNouns = ['properNouns', 'properNouns-f_TruTien'];
     const store = setup();
 
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     await settle();
 
     await waitFor(() => expect(lastSavedActive()).toEqual(['properNouns', 'properNouns-f_TapDo']));
@@ -170,7 +193,7 @@ describe('opening a book', () => {
     config.ui.defaultQuickAddDictionary = 'properNouns-f_TapDo';
     const store = setup();
 
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     await settle();
 
     // A reinitialization here would throw away every translation already on screen for a
@@ -182,7 +205,7 @@ describe('opening a book', () => {
   test('the binding becomes the default quick-add target', async () => {
     const store = setup();
 
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     await settle();
 
     await waitFor(() =>
@@ -197,14 +220,16 @@ describe('a config write that lands while a book is being applied', () => {
   test('is kept: the answer is computed from the freshest config, not from an earlier read', async () => {
     await loadAppConfig(); // warm cache: the apply reads it at once, then queues its save
     const held = deferredSave();
-    // A toggle from the Configuration tab, saving while the apply has already read.
+    // A Configuration write, saving while the apply has already read. Its active list is the
+    // book's set's to replace; the rest of what it saved stands.
     const toggle = saveAppConfig({
       engine: { activeProperNouns: ['properNouns', 'properNouns-_AiCap', 'properNouns-_New'] },
+      session: { lastSelectedDictionary: 'phrases' },
     });
     await vi.waitFor(() => expect(disk.saveConfiguration).toHaveBeenCalledTimes(1));
 
     const store = setup();
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, AICAP_SET);
     await settle(); // the apply has read config and is queued behind the held save
     held.release();
     await toggle;
@@ -213,16 +238,16 @@ describe('a config write that lands while a book is being applied', () => {
     expect(disk.disk.raw.activeProperNouns).toEqual([
       'properNouns',
       'properNouns-_AiCap',
-      'properNouns-_New',
       'properNouns-f_TapDo',
     ]);
+    expect(disk.disk.raw.lastSelectedDictionary).toBe('phrases');
   });
 });
 
 describe('closing a book', () => {
   test('gives up the book, unlocking Configuration, and writes and rebuilds nothing', async () => {
     const store = setup();
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     await settle();
     await waitFor(() => expect(snap().isApplying).toBe(false));
     disk.saveConfiguration.mockClear();
@@ -244,7 +269,7 @@ describe('closing a book', () => {
   test('clears a missing dictionary and a failed apply once the queued apply has finished', async () => {
     listProperNounsDictionaryIds.mockResolvedValue(['properNouns']);
     const store = setup();
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_Gone' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_Gone' }, null);
     store.announceClosedBook();
     await settle();
 
@@ -258,7 +283,7 @@ describe('closing a book', () => {
     listProperNounsDictionaryIds.mockResolvedValue(['properNouns']);
     const store = setup();
     store.announceClosedBook();
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_Gone' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_Gone' }, null);
     await settle();
 
     await waitFor(() => expect(snap().missingFictionDictionary).toBe('properNouns-f_Gone'));
@@ -271,7 +296,7 @@ describe('a bound dictionary that no longer exists', () => {
     config.engine.activeProperNouns = ['properNouns', 'properNouns-f_TruTien'];
     const store = setup();
 
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_Gone' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_Gone' }, null);
     await settle();
 
     // Writing the missing name into activeProperNouns would load the book with no fiction
@@ -287,7 +312,7 @@ describe('a bound dictionary that no longer exists', () => {
   test('is checked against disk, not a fiction list that has not loaded yet', async () => {
     const store = setup();
 
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     await settle();
 
     await waitFor(() => expect(lastSavedActive()).toContain('properNouns-f_TapDo'));
@@ -298,7 +323,7 @@ describe('a bound dictionary that no longer exists', () => {
     const store = setup();
     listProperNounsDictionaryIds.mockRejectedValueOnce(new Error('io'));
 
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     await settle();
 
     await waitFor(() => expect(lastSavedActive()).toContain('properNouns-f_TapDo'));
@@ -307,7 +332,7 @@ describe('a bound dictionary that no longer exists', () => {
 
   test('binding another dictionary clears it', async () => {
     const store = setup();
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_Gone' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_Gone' }, null);
     await settle();
     await waitFor(() => expect(snap().missingFictionDictionary).toBe('properNouns-f_Gone'));
 
@@ -321,7 +346,7 @@ describe('a bound dictionary that no longer exists', () => {
 describe('renaming a dictionary', () => {
   test('carries the new name into book records and the open book, without a rebuild', async () => {
     const store = setup();
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     await settle();
     await waitFor(() => expect(inUse()).toBe('properNouns-f_TapDo'));
     reinitializeEngine.mockClear();
@@ -348,7 +373,12 @@ describe('renaming a dictionary', () => {
     expect(reinitializeEngine).not.toHaveBeenCalled();
   });
 
-  test('a dictionary no book can bind to has no records to update', async () => {
+  test('a non-fiction rename is carried into book records and every preset', async () => {
+    disk.disk.raw.dictionaryPresets = [
+      { name: 'Hiện đại', dictionaries: ['properNouns-_AiCap', 'properNouns-_Other'] },
+      { name: 'Tu tiên', dictionaries: ['properNouns-_TuTien'] },
+    ];
+    invalidateAppConfig();
     const store = setup();
 
     const response = await store.renameDictionary('properNouns-_AiCap', 'properNouns-_AiCapMoi');
@@ -358,7 +388,15 @@ describe('renaming a dictionary', () => {
       'properNouns-_AiCap',
       'properNouns-_AiCapMoi'
     );
-    expect(renameBoundDictionary).not.toHaveBeenCalled();
+    // Book sets name it now, not only bindings.
+    expect(renameBoundDictionary).toHaveBeenCalledWith(
+      'properNouns-_AiCap',
+      'properNouns-_AiCapMoi'
+    );
+    expect(disk.disk.raw.dictionaryPresets).toEqual([
+      { name: 'Hiện đại', dictionaries: ['properNouns-_AiCapMoi', 'properNouns-_Other'] },
+      { name: 'Tu tiên', dictionaries: ['properNouns-_TuTien'] },
+    ]);
   });
 
   test('a failed backend rename touches no records', async () => {
@@ -376,7 +414,7 @@ describe('renaming a dictionary', () => {
   test('a failed records rewrite is reported, and the open book shows its binding missing', async () => {
     renameBoundDictionary.mockRejectedValueOnce(new Error('books.json locked'));
     const store = setup();
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     await settle();
     await waitFor(() => expect(inUse()).toBe('properNouns-f_TapDo'));
 
@@ -400,7 +438,7 @@ describe('renaming a dictionary', () => {
     'a rename that changes the tier (%s) is refused before anything moves',
     async (_, oldId, newId) => {
       const store = setup();
-      store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+      store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
       await settle();
       await waitFor(() => expect(inUse()).toBe('properNouns-f_TapDo'));
 
@@ -433,7 +471,7 @@ describe('moving a dictionary between fiction and generic', () => {
   test('promoting moves the pair, unbinds the open book, and rebuilds under the new tier', async () => {
     renameLikeRust();
     const store = setup();
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     await settle();
     await waitFor(() => expect(inUse()).toBe('properNouns-f_TapDo'));
     reinitializeEngine.mockClear();
@@ -446,7 +484,8 @@ describe('moving a dictionary between fiction and generic', () => {
       ['properNouns-f_TapDo', 'properNouns-_TapDo'],
       ['patterns-f_TapDo', 'patterns-_TapDo'],
     ]);
-    expect(unbindDictionary).toHaveBeenCalledWith('properNouns-f_TapDo');
+    // Each book bound to it keeps its names, in its own set, as the generic it became.
+    expect(unbindDictionary).toHaveBeenCalledWith('properNouns-f_TapDo', 'properNouns-_TapDo');
     // Answered "none", not unanswered: the offer must not come back.
     expect(snap().binding).toEqual({ fictionDictionary: null });
     expect(config.engine.activeProperNouns).toContain('properNouns-_TapDo');
@@ -471,7 +510,7 @@ describe('moving a dictionary between fiction and generic', () => {
   test('demoting with a book open leaves the fiction slice to its binding', async () => {
     renameLikeRust();
     const store = setup();
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     await settle();
     await waitFor(() => expect(inUse()).toBe('properNouns-f_TapDo'));
 
@@ -558,7 +597,7 @@ describe('creating a dictionary from the Configuration tab', () => {
   test('leaves it where it is with a book open too, whatever the book is bound to', async () => {
     config.ui.defaultQuickAddDictionary = 'properNouns-_AiCap';
     const store = setup();
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     await settle();
     // Opening the book pointed quick-add at its dictionary; this is the value to hold.
     const afterOpen = disk.disk.raw.defaultQuickAddDictionary;
@@ -579,7 +618,7 @@ describe('creating a dictionary from the Configuration tab', () => {
 
   test('with a book open its binding owns the fiction slice: an unbound fiction dictionary is created, not activated', async () => {
     const store = setup();
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, AICAP_SET);
     await settle();
     disk.saveConfiguration.mockClear();
 
@@ -596,7 +635,7 @@ describe('creating a dictionary from the Configuration tab', () => {
 
   test('with a book open a generic or custom dictionary still joins the list', async () => {
     const store = setup();
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, AICAP_SET);
     await settle();
 
     await store.createDictionary('properNouns-Custom');
@@ -633,7 +672,7 @@ describe('creating a dictionary from the Configuration tab', () => {
   test('waits behind the apply in flight, since activating rewrites the same config key', async () => {
     const store = setup();
     const { release } = deferredSave();
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     await settle();
 
     const creating = store.createDictionary('properNouns-Custom');
@@ -649,7 +688,7 @@ describe('creating a dictionary from the Configuration tab', () => {
 describe('answering the dialog', () => {
   test('binding a dictionary persists the answer before applying it', async () => {
     const store = setup();
-    store.announceOpenBook(BOOK, null);
+    store.announceOpenBook(BOOK, null, null);
     await settle();
     disk.saveConfiguration.mockClear();
 
@@ -658,12 +697,13 @@ describe('answering the dialog', () => {
     expect(setBookBinding).toHaveBeenCalledWith('fp1', {
       fictionDictionary: 'properNouns-f_TapDo',
     });
-    expect(lastSavedActive()).toEqual(['properNouns', 'properNouns-_AiCap', 'properNouns-f_TapDo']);
+    // An unsaved book reads with `properNouns` only, and binding keeps that.
+    expect(lastSavedActive()).toEqual(['properNouns', 'properNouns-f_TapDo']);
   });
 
   test('"no fiction dictionary" is persisted as an answer, not as an absent one', async () => {
     const store = setup();
-    store.announceOpenBook(BOOK, null);
+    store.announceOpenBook(BOOK, null, null);
     await settle();
 
     await store.bind(null);
@@ -682,7 +722,7 @@ describe('answering the dialog', () => {
 describe('creating a dictionary from the dialog', () => {
   test('creates the pair, loads both halves, then binds to it', async () => {
     const store = setup();
-    store.announceOpenBook(BOOK, null);
+    store.announceOpenBook(BOOK, null, null);
     await settle();
 
     await store.createAndBind('Đại bát hầu');
@@ -698,18 +738,14 @@ describe('creating a dictionary from the dialog', () => {
 
   test('writes the active list once, through the bind — creating activates nothing itself', async () => {
     const store = setup();
-    store.announceOpenBook(BOOK, null);
+    store.announceOpenBook(BOOK, null, null);
     await settle();
     disk.saveConfiguration.mockClear();
 
     await store.createAndBind('Đại bát hầu');
 
     expect(disk.saveConfiguration).toHaveBeenCalledTimes(1);
-    expect(lastSavedActive()).toEqual([
-      'properNouns',
-      'properNouns-_AiCap',
-      'properNouns-f_DaiBatHau',
-    ]);
+    expect(lastSavedActive()).toEqual(['properNouns', 'properNouns-f_DaiBatHau']);
   });
 
   test('the rebuild sees the pair it just loaded, read from the Dictionary Store at call time', async () => {
@@ -721,7 +757,7 @@ describe('creating a dictionary from the dialog', () => {
     });
     getDictionaries.mockImplementation(() => ({ ...loaded }));
     const store = setup();
-    store.announceOpenBook(BOOK, null);
+    store.announceOpenBook(BOOK, null, null);
     await settle();
     reinitializeEngine.mockClear();
 
@@ -739,7 +775,7 @@ describe('creating a dictionary from the dialog', () => {
   test('a failed create binds nothing and surfaces the error', async () => {
     createFictionDictionaryPair.mockResolvedValue({ success: false, error: 'disk full' });
     const store = setup();
-    store.announceOpenBook(BOOK, null);
+    store.announceOpenBook(BOOK, null, null);
     await settle();
 
     await store.createAndBind('DaiBatHau');
@@ -750,7 +786,7 @@ describe('creating a dictionary from the dialog', () => {
 
   test('a name with no letters to slug is refused before it reaches the backend', async () => {
     const store = setup();
-    store.announceOpenBook(BOOK, null);
+    store.announceOpenBook(BOOK, null, null);
     await settle();
 
     await store.createAndBind('卡徒');
@@ -789,7 +825,7 @@ describe('the quick-add view', () => {
     reinitializeEngine.mockResolvedValueOnce({ ok: false, error: 'engine exploded' });
     staleConfig();
     const store = setup();
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     await settle();
     await waitFor(() => expect(snap().applyError).toBe('engine exploded'));
     // The failed apply did write config; put the previous novel back, as a failed write would.
@@ -805,7 +841,7 @@ describe('the quick-add view', () => {
 
   test('an unanswered book offers no fiction dictionary, keeping the non-fiction ones', async () => {
     const store = setup();
-    store.announceOpenBook(BOOK, null);
+    store.announceOpenBook(BOOK, null, null);
     await settle();
     await waitFor(() => expect(snap().isApplying).toBe(false));
     staleConfig();
@@ -821,7 +857,7 @@ describe('the quick-add view', () => {
   test('a bound dictionary that no longer exists files nothing', async () => {
     listProperNounsDictionaryIds.mockResolvedValue(['properNouns', 'properNouns-_AiCap']);
     const store = setup();
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_Gone' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_Gone' }, null);
     await settle();
     await waitFor(() => expect(snap().missingFictionDictionary).toBe('properNouns-f_Gone'));
 
@@ -832,7 +868,7 @@ describe('the quick-add view', () => {
 
   test('after the book closes, it is config as loaded again', async () => {
     const store = setup();
-    store.announceOpenBook(BOOK, null);
+    store.announceOpenBook(BOOK, null, null);
     await settle();
     await waitFor(() => expect(snap().isApplying).toBe(false));
     store.announceClosedBook();
@@ -849,7 +885,7 @@ describe('the quick-add view', () => {
     // `loadQuickAddView` (useDictionaryModals, TabbedInterface) — the same composition here.
     reinitializeEngine.mockResolvedValueOnce({ ok: false, error: 'engine exploded' });
     const store = setup();
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     await settle();
     await waitFor(() => expect(snap().applyError).toBe('engine exploded'));
     staleConfig();
@@ -871,7 +907,7 @@ describe('a failed apply', () => {
     config.engine.activeProperNouns = ['properNouns', 'properNouns-f_TruTien'];
     const store = setup();
 
-    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     await settle();
     await waitFor(() => expect(snap().applyError).toBe('engine exploded'));
 
@@ -883,12 +919,217 @@ describe('a failed apply', () => {
   test('a failed save of the answer is not an apply error: the engine was never touched', async () => {
     setBookBinding.mockRejectedValueOnce(new Error('disk full'));
     const store = setup();
-    store.announceOpenBook(BOOK, null);
+    store.announceOpenBook(BOOK, null, null);
     await settle();
 
     await store.bind('properNouns-f_TapDo');
 
     expect(snap().error).toBe('disk full');
     expect(snap().applyError).toBeNull();
+  });
+});
+
+describe("a book's dictionary set", () => {
+  const SAVED = {
+    activeProperNouns: ['properNouns', 'properNouns-_TuTien'],
+    defaultQuickAddDictionary: 'properNouns-_TuTien',
+  };
+  beforeEach(() => {
+    listProperNounsDictionaryIds.mockResolvedValue([
+      'properNouns',
+      'properNouns-_AiCap',
+      'properNouns-_TuTien',
+      'properNouns-f_TapDo',
+    ]);
+  });
+
+  /** Opens BOOK and waits until its answers are applied. */
+  async function openWith(
+    store: BookBindingStore,
+    binding: { fictionDictionary: string | null } | null,
+    set: typeof SAVED | null
+  ) {
+    store.announceOpenBook(BOOK, binding, set);
+    await settle();
+    await waitFor(() => expect(snap().isApplying).toBe(false));
+    await settle();
+  }
+
+  test('a book with none saved reads with properNouns only and no default, replacing the last set', async () => {
+    config.ui.defaultQuickAddDictionary = 'properNouns-_AiCap';
+    const store = setup();
+
+    await openWith(store, null, null);
+
+    expect(config.engine.activeProperNouns).toEqual(['properNouns']);
+    expect(config.ui.defaultQuickAddDictionary).toBeNull();
+    // Applying it is not a change the reader made: nothing is saved into the book.
+    expect(setBookDictionarySet).not.toHaveBeenCalled();
+  });
+
+  test('a saved set is applied with the binding after it, and its default when not bound to fiction', async () => {
+    const store = setup();
+
+    await openWith(store, { fictionDictionary: null }, SAVED);
+
+    expect(config.engine.activeProperNouns).toEqual(['properNouns', 'properNouns-_TuTien']);
+    expect(config.ui.defaultQuickAddDictionary).toBe('properNouns-_TuTien');
+    expect(reinitializeEngine).toHaveBeenCalledTimes(1);
+  });
+
+  test("a book bound to fiction aims Cmd-5 at it, whatever its set's default", async () => {
+    const store = setup();
+
+    await openWith(store, { fictionDictionary: 'properNouns-f_TapDo' }, SAVED);
+
+    expect(config.engine.activeProperNouns).toEqual([
+      'properNouns',
+      'properNouns-_TuTien',
+      'properNouns-f_TapDo',
+    ]);
+    expect(config.ui.defaultQuickAddDictionary).toBe('properNouns-f_TapDo');
+  });
+
+  test('a dictionary in the set that no longer exists is skipped, and the record left alone', async () => {
+    listProperNounsDictionaryIds.mockResolvedValue(['properNouns', 'properNouns-_AiCap']);
+    const store = setup();
+
+    await openWith(store, null, SAVED);
+
+    expect(config.engine.activeProperNouns).toEqual(['properNouns']);
+    expect(config.ui.defaultQuickAddDictionary).toBeNull();
+    expect(setBookDictionarySet).not.toHaveBeenCalled();
+    expect(snap().missingFictionDictionary).toBeNull();
+  });
+
+  test('every change to the non-fiction list or the default while the book is open is saved into it', async () => {
+    const store = setup();
+    await openWith(store, { fictionDictionary: 'properNouns-f_TapDo' }, SAVED);
+
+    // A Configuration toggle: the list as the binding implies it, plus one.
+    await saveAppConfig({
+      engine: {
+        activeProperNouns: [
+          'properNouns',
+          'properNouns-_TuTien',
+          'properNouns-f_TapDo',
+          'properNouns-_AiCap',
+        ],
+      },
+    });
+    await settle();
+
+    // Fiction is the binding's, never the set's; the fiction default is the binding's too,
+    // so the set's own default stands.
+    expect(setBookDictionarySet).toHaveBeenCalledTimes(1);
+    expect(setBookDictionarySet).toHaveBeenLastCalledWith('fp1', {
+      activeProperNouns: ['properNouns', 'properNouns-_TuTien', 'properNouns-_AiCap'],
+      defaultQuickAddDictionary: 'properNouns-_TuTien',
+    });
+
+    // A write that leaves the set as it is saves nothing more.
+    await saveAppConfig({ session: { lastSelectedDictionary: 'phrases' } });
+    await settle();
+    expect(setBookDictionarySet).toHaveBeenCalledTimes(1);
+  });
+
+  test('a changed default is saved for an unbound book', async () => {
+    const store = setup();
+    await openWith(store, { fictionDictionary: null }, SAVED);
+
+    await saveAppConfig({ ui: { defaultQuickAddDictionary: null } });
+    await settle();
+
+    expect(setBookDictionarySet).toHaveBeenLastCalledWith('fp1', {
+      activeProperNouns: ['properNouns', 'properNouns-_TuTien'],
+      defaultQuickAddDictionary: null,
+    });
+  });
+
+  test("nothing is saved once the book closes: the next change is no book's", async () => {
+    const store = setup();
+    await openWith(store, null, SAVED);
+    store.announceClosedBook();
+
+    await saveAppConfig({ engine: { activeProperNouns: ['properNouns', 'properNouns-_AiCap'] } });
+    await settle();
+
+    expect(setBookDictionarySet).not.toHaveBeenCalled();
+  });
+
+  test("after a failed apply nothing is saved: config may still hold the previous book's set", async () => {
+    disk.saveConfiguration.mockResolvedValueOnce({ success: false });
+    const store = setup();
+    await openWith(store, null, SAVED);
+    expect(snap().applyError).not.toBeNull();
+
+    await saveAppConfig({ session: { lastSelectedDictionary: 'phrases' } });
+    await saveAppConfig({
+      engine: { activeProperNouns: ['properNouns', 'properNouns-_AiCap', 'properNouns-_X'] },
+    });
+    await settle();
+
+    expect(setBookDictionarySet).not.toHaveBeenCalled();
+  });
+
+  test('another book announced stops saving before its own apply lands', async () => {
+    const store = setup();
+    await openWith(store, null, SAVED);
+    // Holds the second book's apply at its existence check, before it writes config.
+    let releaseListing!: () => void;
+    listProperNounsDictionaryIds.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseListing = () => resolve(['properNouns', 'properNouns-_TuTien']);
+        })
+    );
+    store.announceOpenBook({ ...BOOK, fingerprint: 'fp2' }, null, null);
+    await settle();
+
+    // Lands while config still holds the first book's set: it is neither book's change.
+    await saveAppConfig({ session: { lastSelectedDictionary: 'phrases' } });
+    releaseListing();
+    await settle();
+    await waitFor(() => expect(snap().isApplying).toBe(false));
+    await settle();
+
+    expect(setBookDictionarySet).not.toHaveBeenCalled();
+    expect(config.engine.activeProperNouns).toEqual(['properNouns']);
+  });
+
+  test('demoting takes it out of every book and every preset', async () => {
+    disk.disk.raw.dictionaryPresets = [
+      { name: 'Hiện đại', dictionaries: ['properNouns-_AiCap', 'properNouns-_TuTien'] },
+    ];
+    invalidateAppConfig();
+    const store = setup();
+
+    const response = await store.moveDictionaryTier('properNouns-_AiCap');
+
+    expect(response.success).toBe(true);
+    expect(dropFromDictionarySets).toHaveBeenCalledWith('properNouns-_AiCap');
+    expect(disk.disk.raw.dictionaryPresets).toEqual([
+      { name: 'Hiện đại', dictionaries: ['properNouns-_TuTien'] },
+    ]);
+  });
+
+  test("promoting with a book open adds the generic to the open book's set, saved", async () => {
+    renameProperNounsDictionary.mockImplementation(async (oldId: string, newId: string) => {
+      const active = (disk.disk.raw.activeProperNouns as string[]) ?? [];
+      disk.disk.raw.activeProperNouns = active.map((id) => (id === oldId ? newId : id));
+      invalidateAppConfig();
+      return { success: true };
+    });
+    const store = setup();
+    await openWith(store, { fictionDictionary: null }, SAVED);
+
+    await store.moveDictionaryTier('properNouns-f_TruTien');
+    await loadAppConfig(); // a view reloads the config the rename dropped
+    await settle();
+
+    expect(setBookDictionarySet).toHaveBeenLastCalledWith('fp1', {
+      activeProperNouns: ['properNouns', 'properNouns-_TuTien', 'properNouns-_TruTien'],
+      defaultQuickAddDictionary: 'properNouns-_TuTien',
+    });
   });
 });

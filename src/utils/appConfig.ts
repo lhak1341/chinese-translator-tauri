@@ -1,5 +1,6 @@
 import { createAppFile, type AppFileReadable } from './appFile';
 import type { AppConfiguration } from '../types/ComponentTypes';
+import { parseDictionaryPresets, type DictionaryPreset } from './dictionary/DictionaryPresets';
 
 export interface EngineConfig {
   activeProperNouns: string[];
@@ -7,6 +8,8 @@ export interface EngineConfig {
 
 export interface UIConfig {
   defaultQuickAddDictionary: string | null;
+  /** The Configuration tab's presets — see `DictionaryPresets.ts`. */
+  dictionaryPresets: readonly DictionaryPreset[];
 }
 
 export interface SessionConfig {
@@ -51,6 +54,7 @@ function fromRaw(raw: Record<string, unknown>): AppConfig {
     ui: {
       defaultQuickAddDictionary:
         typeof raw.defaultQuickAddDictionary === 'string' ? raw.defaultQuickAddDictionary : null,
+      dictionaryPresets: parseDictionaryPresets(raw.dictionaryPresets),
     },
     session: {
       lastSelectedDictionary:
@@ -68,6 +72,7 @@ function toRaw(config: AppConfig): AppConfiguration {
   return {
     activeProperNouns: config.engine.activeProperNouns,
     defaultQuickAddDictionary: config.ui.defaultQuickAddDictionary,
+    dictionaryPresets: config.ui.dictionaryPresets,
     lastSelectedDictionary: config.session.lastSelectedDictionary,
     libraryPath: config.reader.libraryPath,
     lastBook: config.reader.lastBook,

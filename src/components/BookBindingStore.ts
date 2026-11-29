@@ -1,7 +1,14 @@
-import type { BookBinding } from '../types/ReaderTypes';
+import type { BookBinding, BookDictionarySet } from '../types/ReaderTypes';
 import type { DictionaryCreateResult } from '../types/ElectronTypes';
 import type { EngineInitOutcome } from './EngineContext';
-import { loadAppConfig, transformAppConfig, type AppConfig } from '../utils/appConfig';
+import {
+  appConfigFile,
+  loadAppConfig,
+  subscribeAppConfig,
+  transformAppConfig,
+  type AppConfig,
+} from '../utils/appConfig';
+import { presetsAfterRename } from '../utils/dictionary/DictionaryPresets';
 import { extractErrorMessage } from '../utils/errorHelpers';
 import { logger } from '../utils/logger';
 import {
@@ -12,8 +19,12 @@ import {
 import {
   activeListChange,
   bindingConfigChange,
+  DEFAULT_DICTIONARY_SET,
   dictionaryInUse,
+  dictionarySetFromConfig,
+  existingDictionarySet,
   quickAddViewForBinding,
+  sameDictionarySet,
   type BindingConfigChange,
 } from '../utils/reader/BindingActivation';
 import { toFictionDictionaryId } from '../utils/reader/FictionDictionarySuggestion';
@@ -68,8 +79,14 @@ export interface BookBindingDeps {
    * still exists; the list the rest of the app shows is the Dictionary Store's. */
   listDictionaryIds: () => Promise<string[]>;
   setBookBinding: (fingerprint: string, binding: BookBinding) => Promise<void>;
+  setBookDictionarySet: (fingerprint: string, dictionarySet: BookDictionarySet) => Promise<void>;
+  /** Carries a rename into every book record: bindings and dictionary sets. */
   renameBoundDictionary: (oldId: string, newId: string) => Promise<void>;
-  unbindDictionary: (dictionaryId: string) => Promise<void>;
+  /** Unbinds every book bound to a promoted fiction dictionary, adding `promotedId` to each
+   * one's dictionary set. */
+  unbindDictionary: (dictionaryId: string, promotedId: string) => Promise<void>;
+  /** Takes a demoted generic dictionary out of every book's dictionary set. */
+  dropFromDictionarySets: (dictionaryId: string) => Promise<void>;
   /** Create a proper-nouns dictionary (the pair, for fiction) and load every half. Creates
    * files only; activating it is the caller's (`bind` does for `createAndBind`). */
   createDictionaryFiles: (dictionaryId: string) => Promise<DictionaryCreateResult>;
@@ -87,9 +104,16 @@ export interface BookBindingDeps {
 export interface BookBindingStore {
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => BookBindingSnapshot;
-  /** Applies the book's answer, or for a book with no answer yet "global dictionaries only". */
-  announceOpenBook: (book: OpenBookIdentity, binding: BookBinding | null) => void;
-  /** The book gives up authority over the fiction slice. Writes no config, rebuilds nothing. */
+  /** Applies the book's answers: its binding (none yet: no fiction dictionary) and its
+   * dictionary set (none yet: `properNouns` only). From then on, until the book closes, every
+   * change to the active non-fiction dictionaries or the default is saved into the book. */
+  announceOpenBook: (
+    book: OpenBookIdentity,
+    binding: BookBinding | null,
+    dictionarySet: BookDictionarySet | null
+  ) => void;
+  /** The book gives up authority over the fiction slice and stops saving its dictionary set.
+   * Writes no config, rebuilds nothing. */
   announceClosedBook: () => void;
   /** Persist and apply an answer. Resolves `true` once both landed; on failure the reason is
    * in `error` and it resolves `false`. `false` also for no book open. */
@@ -153,6 +177,12 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
   };
   const listeners = new Set<() => void>();
 
+  /**
+   * The open book's dictionary set as applied: the record's (or `DEFAULT_DICTIONARY_SET`)
+   * without the dictionaries that no longer exist. Kept out of the snapshot: nothing renders it.
+   */
+  let openSet: BookDictionarySet = DEFAULT_DICTIONARY_SET;
+
   function set(patch: Partial<BookBindingSnapshot>): void {
     const keys = Object.keys(patch) as (keyof BookBindingSnapshot)[];
     if (keys.every((key) => Object.is(snapshot[key], patch[key]))) return;
@@ -191,16 +221,73 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
   /** Whether a bound dictionary is still on disk. A failed listing trusts the record: it
    * says nothing about the dictionary, and blocking the apply on it would leave the previous
    * book's fiction dictionary active. */
-  async function boundDictionaryExists(dictionaryId: string): Promise<boolean> {
+  async function existingDictionaries(): Promise<(dictionaryId: string) => boolean> {
     try {
-      return (await deps.listDictionaryIds()).includes(dictionaryId);
+      const ids = new Set(await deps.listDictionaryIds());
+      // The root dictionary is always loaded; a listing without it says nothing about it.
+      return (dictionaryId) => dictionaryId === 'properNouns' || ids.has(dictionaryId);
     } catch (cause) {
       logger.warn(
         'Could not list dictionaries to check a binding; applying it as recorded:',
         cause
       );
-      return true;
+      return () => true;
     }
+  }
+
+  /**
+   * Saves the open book's dictionary set whenever config's changes it (GLOSSARY.md "Book
+   * dictionary set"): a Configuration toggle, a preset, a new or renamed dictionary, a tier
+   * move, a Rust-side config write — every writer, without each one having to remember the
+   * book. Written as it changes rather than on close, so quitting with the book open (no Back
+   * runs) or a crash loses nothing. Best-effort: a failed save is logged and the book reads on;
+   * the next change tries again.
+   */
+  function saveSetOnChange(): void {
+    const book = snapshot.openBook;
+    if (!book) return;
+    const state = appConfigFile.state();
+    if (state.status !== 'loaded') return;
+    const next = dictionarySetFromConfig(bindingConfigFields(state.value), openSet);
+    if (sameDictionarySet(next, openSet)) return;
+    openSet = next;
+    void (async () => {
+      try {
+        await deps.setBookDictionarySet(book.fingerprint, next);
+      } catch (cause) {
+        logger.error("Failed to save the book's dictionaries:", cause);
+      }
+    })();
+  }
+
+  /**
+   * Subscribed from the moment the open book's answers are applied to config until it closes
+   * or another book is announced. Only then does config's non-fiction slice hold this book's
+   * set, so only then is a change to it the reader's change to this book — before, or after a
+   * failed apply, it may still hold the previous book's, which must never be saved into this
+   * one. A store with no book open listens to nothing.
+   */
+  let unsubscribeConfig: (() => void) | null = null;
+  function startSavingSet(): void {
+    unsubscribeConfig ??= subscribeAppConfig(saveSetOnChange);
+  }
+  function stopSavingSet(): void {
+    unsubscribeConfig?.();
+    unsubscribeConfig = null;
+  }
+
+  /** Carries a dictionary's new id into every preset that names it (`presetsAfterRename`). */
+  async function carryIntoPresets(oldId: string, newId: string): Promise<void> {
+    await transformAppConfig((config) => {
+      const presets = presetsAfterRename(config.ui.dictionaryPresets, oldId, newId);
+      return {
+        value:
+          presets === config.ui.dictionaryPresets
+            ? config
+            : { ...config, ui: { ...config.ui, dictionaryPresets: presets } },
+        result: undefined,
+      };
+    });
   }
 
   /**
@@ -212,11 +299,17 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
    * all. A quick-add default that moved on its own is a config write with no engine
    * consequence — the engine never reads that key.
    */
-  async function writeAnswer(bound: string | null): Promise<void> {
+  async function writeAnswer(
+    bound: string | null,
+    dictionarySet: BookDictionarySet
+  ): Promise<void> {
     // Decided against the config as it is when the write's turn comes, not as it was when
-    // the open began: a toggle saved in between is otherwise overwritten.
+    // the open began. The book's set replaces the whole non-fiction slice, so a toggle saved
+    // in between is overwritten: it was made for no book (or the last one).
     const activeChanged = await transformAppConfig((config) => {
-      const change = bindingConfigChange(bindingConfigFields(config), { binding: { bound } });
+      const change = bindingConfigChange(bindingConfigFields(config), {
+        binding: { bound, dictionarySet },
+      });
       return { value: withBindingConfig(config, change), result: change.activeChanged };
     });
     if (!activeChanged) return;
@@ -225,10 +318,20 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
 
   /** `writeAnswer`, recording whether the dictionaries actually switched — see
    * `applyError`. Rethrows, so each caller still reports the failure its own way. */
-  async function applyAnswer(bound: string | null): Promise<void> {
+  async function applyAnswer(
+    bound: string | null,
+    dictionarySet: BookDictionarySet,
+    book: OpenBookIdentity
+  ): Promise<void> {
     try {
-      await writeAnswer(bound);
+      await writeAnswer(bound, dictionarySet);
       set({ applyError: null });
+      // Config now holds this book's set: from here on a change to it is this book's. Unless
+      // the book was closed or another announced meanwhile; that announce applies its own.
+      if (snapshot.openBook === book) {
+        openSet = dictionarySet;
+        startSavingSet();
+      }
     } catch (cause) {
       set({ applyError: extractErrorMessage(cause) });
       throw cause;
@@ -247,7 +350,7 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
     const next: BookBinding = { fictionDictionary };
     await deps.setBookBinding(book.fingerprint, next);
     set({ binding: next, missingFictionDictionary: null });
-    await applyAnswer(fictionDictionary);
+    await applyAnswer(fictionDictionary, openSet, book);
     set({ error: null });
   }
 
@@ -260,25 +363,34 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
     },
     getSnapshot: () => snapshot,
 
-    announceOpenBook: (book, nextBinding) => {
+    announceOpenBook: (book, nextBinding, nextSet) => {
       // The previous book's missing dictionary is not this one's; until the existence check
-      // below answers, the binding is trusted as recorded.
+      // below answers, the binding is trusted as recorded. Saving stops until this book's
+      // answers are applied: config still holds the previous book's set.
+      stopSavingSet();
+      openSet = nextSet ?? DEFAULT_DICTIONARY_SET;
       set({ openBook: book, binding: nextBinding, missingFictionDictionary: null });
       void enqueue(async () => {
         set({ isApplying: true });
         try {
           // An unanswered book applies `null` without persisting one: it reads right now
-          // with global dictionaries only, and the offer stays on screen. Leaving the
+          // with no fiction dictionary, and the offer stays on screen. Leaving the
           // previous book's fiction dictionary active instead is the silent
           // wrong-dictionary failure the whole feature exists to prevent.
           //
           // A bound dictionary that no longer exists is applied the same way, and named.
           // Checked against disk rather than the Dictionary Store's list, which may not
           // have loaded yet on the first open after launch.
+          //
+          // A dictionary in the book's set that no longer exists is skipped without a word:
+          // the record keeps it, and the set the book saves next no longer will.
           const bound = nextBinding?.fictionDictionary ?? null;
-          const exists = bound === null || (await boundDictionaryExists(bound));
-          set({ missingFictionDictionary: exists ? null : bound });
-          await applyAnswer(exists ? bound : null);
+          const exists = await existingDictionaries();
+          const applied = existingDictionarySet(nextSet ?? DEFAULT_DICTIONARY_SET, exists);
+          const boundExists = bound === null || exists(bound);
+          set({ missingFictionDictionary: boundExists ? null : bound });
+          if (snapshot.openBook === book) openSet = applied; // what a retry by `bind` applies
+          await applyAnswer(boundExists ? bound : null, applied, book);
           set({ error: null });
         } catch (cause) {
           logger.error('Failed to apply the book binding on open:', cause);
@@ -290,6 +402,7 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
     },
 
     announceClosedBook: () => {
+      stopSavingSet();
       set({ openBook: null, binding: null });
       // After any apply still queued for the closed book, so its outcome cannot land on a
       // shelf with no book to show it.
@@ -396,29 +509,42 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
         // Moves both files and brings the in-memory dictionaries along.
         const result = await deps.renameDictionary(oldId, newId);
         if (!result.success) return { success: false, error: result.error, filesMoved: false };
-        // Only a fiction dictionary is bound to books; nothing else names it.
-        if (!isFictionProperNounsId(oldId)) return { success: true, filesMoved: true };
 
-        // Rust has moved both files and rewritten config; the records are ours. A failure
-        // here is reported, not rolled back: the files did move, and the open-time
-        // existence check catches every record left naming the old id.
-        let recordsError: string | null = null;
+        // Rust has moved both files and rewritten config; the records and the presets are
+        // ours. A book names a fiction dictionary in its binding and any other in its
+        // dictionary set, so every rename has records to carry. A failure here is reported,
+        // not rolled back: the files did move, and the open-time existence checks catch
+        // every record left naming the old id (a set or preset entry is then skipped).
+        // The open book's own set follows config through the save-on-change subscription.
+        const failures: string[] = [];
+        let recordsFailed = false;
         try {
           await deps.renameBoundDictionary(oldId, newId);
         } catch (cause) {
           logger.error('Failed to carry a dictionary rename into book records:', cause);
-          recordsError = extractErrorMessage(cause);
+          recordsFailed = true;
+          failures.push(
+            `books that use it still name the old dictionary: ${extractErrorMessage(cause)}`
+          );
+        }
+        if (!isFictionProperNounsId(oldId)) {
+          try {
+            await carryIntoPresets(oldId, newId);
+          } catch (cause) {
+            logger.error('Failed to carry a dictionary rename into presets:', cause);
+            failures.push(`presets still name the old dictionary: ${extractErrorMessage(cause)}`);
+          }
         }
 
         // No engine rebuild: config already names the new id, and the data is unchanged.
         if (snapshot.binding?.fictionDictionary === oldId) {
-          if (recordsError) set({ missingFictionDictionary: oldId });
+          if (recordsFailed) set({ missingFictionDictionary: oldId });
           else set({ binding: { fictionDictionary: newId } });
         }
-        return recordsError
+        return failures.length > 0
           ? {
               success: false,
-              error: `Renamed, but books bound to it still name the old dictionary: ${recordsError}`,
+              error: `Renamed, but ${failures.join('; ')}`,
               filesMoved: true,
             }
           : { success: true, filesMoved: true };
@@ -444,11 +570,12 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
         if (!result.success)
           return { success: false, error: result.error, filesMoved: false, newId };
 
-        // Both failures below are reported, not rolled back: the files did move.
+        // Every failure below is reported, not rolled back: the files did move.
         const failures: string[] = [];
         if (promoting) {
           try {
-            await deps.unbindDictionary(dictionaryId);
+            // Each book bound to it reads it on as a generic dictionary, in its own set.
+            await deps.unbindDictionary(dictionaryId, newId);
           } catch (cause) {
             logger.error('Failed to unbind books from a promoted dictionary:', cause);
             failures.push(`books bound to it still name it: ${extractErrorMessage(cause)}`);
@@ -456,6 +583,20 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
           if (snapshot.binding?.fictionDictionary === dictionaryId) {
             if (failures.length > 0) set({ missingFictionDictionary: dictionaryId });
             else set({ binding: { fictionDictionary: null } });
+          }
+        } else {
+          // Fiction is the binding's alone: no book's set and no preset may keep naming it.
+          try {
+            await deps.dropFromDictionarySets(dictionaryId);
+          } catch (cause) {
+            logger.error("Failed to take a demoted dictionary out of books' sets:", cause);
+            failures.push(`books that use it still name it: ${extractErrorMessage(cause)}`);
+          }
+          try {
+            await carryIntoPresets(dictionaryId, newId);
+          } catch (cause) {
+            logger.error('Failed to take a demoted dictionary out of presets:', cause);
+            failures.push(`presets still name it: ${extractErrorMessage(cause)}`);
           }
         }
 

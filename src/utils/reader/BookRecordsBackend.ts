@@ -1,6 +1,7 @@
 import { createAppFile, type AppFileReadable } from '../appFile';
 import type {
   BookBinding,
+  BookDictionarySet,
   BookRecord,
   BookRecords,
   ChapterOutlineSummary,
@@ -10,6 +11,7 @@ import type {
 import { validateBookRecord } from './BookRecordValidation';
 import { refreshBookRecord, type BookObservations, type ReaderAnswerField } from './BookRecord';
 import { logger } from '../logger';
+import { DEFAULT_DICTIONARY_SET, dictionarySetAfterRename } from './BindingActivation';
 
 /** Each record validated; one that fails is dropped and counted. */
 function parseRecords(data: unknown): { value: BookRecords; dropped: number } {
@@ -172,6 +174,19 @@ export function setBookBinding(fingerprint: string, binding: BookBinding): Promi
 }
 
 /**
+ * Persist the non-fiction dictionaries this book reads with — written by `BookBindingStore`
+ * each time the reader changes them while the book is open (GLOSSARY.md "Book dictionary
+ * set"). At once, not debounced: a change is a deliberate click, and quitting the app runs no
+ * Back that could flush it later.
+ */
+export function setBookDictionarySet(
+  fingerprint: string,
+  dictionarySet: BookDictionarySet
+): Promise<void> {
+  return patchBookRecord('setBookDictionarySet', fingerprint, { dictionarySet });
+}
+
+/**
  * Persist the text this book hides (`Omissions.ts`), replacing the list. Written at once,
  * like the binding: the reader just pressed Save and the book is about to reload with it.
  */
@@ -217,39 +232,83 @@ export function restoreCandidate(fingerprint: string, text: string): Promise<voi
 }
 
 /**
- * Carry a fiction dictionary's rename into every book bound to it. The rename itself is
- * Rust's (file, paired patterns file, config); book records are TS-owned, so this runs
- * after it, under the same lock as every other records write.
+ * Carry a dictionary's rename into every book that names it: the binding of each book bound to
+ * it (a fiction rename) and the dictionary set of each book reading with it (any other). The
+ * rename itself is Rust's (file, paired patterns file, config); book records are TS-owned, so
+ * this runs after it, under the same lock as every other records write.
  *
- * One of two writes to a reader's answer that the reader did not make (`unbindDictionary`
- * is the other), and it is not a refresh: it keeps the answer the reader gave, under the
- * dictionary's new name.
+ * One of three writes to a reader's answer that the reader did not make (`unbindDictionary`
+ * and `dropFromDictionarySets` are the others), and it is not a refresh: it keeps the answer
+ * the reader gave, under the dictionary's new name.
  */
 export function renameBoundDictionary(oldId: string, newId: string): Promise<void> {
-  return replaceBoundDictionary(oldId, newId);
+  return rewriteRecords((record) => {
+    const binding =
+      record.binding?.fictionDictionary === oldId ? { fictionDictionary: newId } : record.binding;
+    const dictionarySet = record.dictionarySet
+      ? dictionarySetAfterRename(record.dictionarySet, oldId, newId)
+      : null;
+    return binding === record.binding && dictionarySet === record.dictionarySet
+      ? record
+      : { ...record, binding, dictionarySet };
+  });
 }
 
 /**
  * Answer "no fiction dictionary" for every book bound to one that stopped being fiction —
- * promoted to generic, where every book reads it without a binding. Like a rename, a write
- * to the reader's answer the reader did not make; unlike one, it cannot keep the answer,
- * since a book binds only to fiction.
+ * promoted to generic as `promotedId`. Like a rename, a write to the reader's answer the
+ * reader did not make; unlike one, it cannot keep the answer, since a book binds only to
+ * fiction. So each of those books gets `promotedId` in its dictionary set instead, and keeps
+ * the names it was reading with (a set never saved starts from `DEFAULT_DICTIONARY_SET`).
  */
-export function unbindDictionary(dictionaryId: string): Promise<void> {
-  return replaceBoundDictionary(dictionaryId, null);
+export function unbindDictionary(dictionaryId: string, promotedId: string): Promise<void> {
+  return rewriteRecords((record) => {
+    if (record.binding?.fictionDictionary !== dictionaryId) return record;
+    const set = record.dictionarySet ?? DEFAULT_DICTIONARY_SET;
+    return {
+      ...record,
+      binding: { fictionDictionary: null },
+      dictionarySet: set.activeProperNouns.includes(promotedId)
+        ? set
+        : { ...set, activeProperNouns: [...set.activeProperNouns, promotedId] },
+    };
+  });
 }
 
-function replaceBoundDictionary(oldId: string, next: string | null): Promise<void> {
+/**
+ * Take `dictionaryId` out of every book's dictionary set — a generic dictionary demoted to
+ * fiction, which only a binding may name. A default it was falls back to none.
+ */
+export function dropFromDictionarySets(dictionaryId: string): Promise<void> {
+  return rewriteRecords((record) => {
+    const set = record.dictionarySet;
+    if (!set) return record;
+    if (
+      !set.activeProperNouns.includes(dictionaryId) &&
+      set.defaultQuickAddDictionary !== dictionaryId
+    )
+      return record;
+    return {
+      ...record,
+      dictionarySet: {
+        activeProperNouns: set.activeProperNouns.filter((id) => id !== dictionaryId),
+        defaultQuickAddDictionary:
+          set.defaultQuickAddDictionary === dictionaryId ? null : set.defaultQuickAddDictionary,
+      },
+    };
+  });
+}
+
+/** One write over every record: `rewrite` returns the record itself for no change, and
+ * nothing is saved when no record changed. */
+function rewriteRecords(rewrite: (record: BookRecord) => BookRecord): Promise<void> {
   return transformRecords((records) => {
     let changed = false;
     const updated: BookRecords = {};
     for (const [fingerprint, record] of Object.entries(records)) {
-      if (record.binding?.fictionDictionary === oldId) {
-        updated[fingerprint] = { ...record, binding: { fictionDictionary: next } };
-        changed = true;
-      } else {
-        updated[fingerprint] = record;
-      }
+      const next = rewrite(record);
+      if (next !== record) changed = true;
+      updated[fingerprint] = next;
     }
     return { records: changed ? updated : records, result: undefined };
   });

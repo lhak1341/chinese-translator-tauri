@@ -1,5 +1,13 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { formatErrorMessage } from '../../utils/errorHelpers';
+import { logger } from '../../utils/logger';
+import {
+  activeAfterPreset,
+  presetNameProblem,
+  withPresetDeleted,
+  withPresetRenamed,
+  withPresetSaved,
+} from '../../utils/dictionary/DictionaryPresets';
 import { transformAppConfig } from '../../utils/appConfig';
 import { toProperNounsDictionaryId, dictionaryNameProblem } from '../../utils/dictionary';
 import { createMissingPatternHalves } from '../../utils/dictionary/DictionaryPairs';
@@ -14,8 +22,12 @@ import { useDictionary } from '../dictionary/DictionaryContext';
 import { useBookBinding } from '../BookBindingContext';
 import {
   activeProperNounsAfterToggle,
+  activeProperNounsForBinding,
   configurationBindingView,
 } from '../../utils/reader/BindingActivation';
+
+/** The preset name dialog: saving the active dictionaries under a new name, or renaming one. */
+export type PresetDialog = { mode: 'save' } | { mode: 'rename'; name: string };
 
 /**
  * All state, load/migration effect, and CRUD/rename/quick-add handlers for the
@@ -24,8 +36,9 @@ import {
  */
 export function useDictionaryConfigManagement() {
   const { loadDictionary, dictionaryTypes, isLoading: dictionariesLoading } = useDictionary();
-  // While a book is open it owns the fiction slice — see `BindingActivation`. Generic and
-  // theme dictionaries stay fully editable here either way.
+  // While a book is open it owns the fiction slice — see `BindingActivation` — and every
+  // other row's change is saved into that book (GLOSSARY.md "Book dictionary set"). Generic
+  // and theme dictionaries stay fully editable here either way.
   const {
     isBookOpen,
     boundFictionDictionary,
@@ -37,6 +50,7 @@ export function useDictionaryConfigManagement() {
   const { config, isLoading: configLoading } = useAppConfig();
   const activeDictionaries = config.engine.activeProperNouns;
   const savedDefaultQuickAddDictionary = config.ui.defaultQuickAddDictionary;
+  const presets = config.ui.dictionaryPresets;
   const [isMigrating, setIsMigrating] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [showNewDictionaryModal, setShowNewDictionaryModal] = useState<boolean>(false);
@@ -44,6 +58,10 @@ export function useDictionaryConfigManagement() {
 
   const [renamingDictionaryId, setRenamingDictionaryId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState<string>('');
+
+  const [presetDialog, setPresetDialog] = useState<PresetDialog | null>(null);
+  const [presetName, setPresetName] = useState<string>('');
+  const [presetError, setPresetError] = useState<string | null>(null);
 
   /**
    * The rows this screen shows: every proper-nouns dictionary the Dictionary Store lists. The
@@ -250,8 +268,119 @@ export function useDictionaryConfigManagement() {
     }
   };
 
+  /** The active list as this screen shows it, from `current`: with a book open, the one its
+   * binding implies, so a stale fiction entry is never added or saved (as for a toggle). */
+  const shownActive = (current: readonly string[]): string[] =>
+    isBookOpen ? activeProperNounsForBinding(current, boundFictionDictionary) : [...current];
+
+  /** Add a preset's dictionaries to the active ones, turning nothing off. One that no longer
+   * exists is skipped and logged; the preset keeps it. */
+  const handleApplyPreset = async (name: string): Promise<void> => {
+    try {
+      const skipped = await transformAppConfig((current) => {
+        const preset = current.ui.dictionaryPresets.find((p) => p.name === name);
+        if (!preset) return { value: current, result: [] as string[] };
+        const outcome = activeAfterPreset(
+          shownActive(current.engine.activeProperNouns),
+          preset,
+          (id) => allDictionaries.includes(id)
+        );
+        return {
+          value: outcome.changed
+            ? {
+                ...current,
+                engine: { ...current.engine, activeProperNouns: outcome.activeProperNouns },
+              }
+            : current,
+          result: outcome.skipped,
+        };
+      });
+      if (skipped.length > 0) {
+        logger.info(`Preset "${name}" skipped dictionaries that no longer exist:`, skipped);
+      }
+    } catch (err) {
+      setError(formatErrorMessage('Applying the preset', err));
+    }
+  };
+
+  const openSavePreset = (): void => {
+    setPresetDialog({ mode: 'save' });
+    setPresetName('');
+    setPresetError(null);
+  };
+
+  const openRenamePreset = (name: string): void => {
+    setPresetDialog({ mode: 'rename', name });
+    setPresetName(name);
+    setPresetError(null);
+  };
+
+  const closePresetDialog = (): void => {
+    setPresetDialog(null);
+    setPresetError(null);
+  };
+
+  const updatePresetName = (name: string): void => {
+    setPresetName(name);
+    setPresetError(null);
+  };
+
+  /** Save the active non-fiction dictionaries as a new preset, or rename one. The name is
+   * checked again under the config lock, against the presets as saved. */
+  const handleSubmitPreset = async (): Promise<void> => {
+    if (!presetDialog) return;
+    const except = presetDialog.mode === 'rename' ? presetDialog.name : undefined;
+    try {
+      const problem = await transformAppConfig((current) => {
+        const saved = current.ui.dictionaryPresets;
+        const refusal = presetNameProblem(saved, presetName, except);
+        if (refusal) return { value: current, result: refusal };
+        const next =
+          presetDialog.mode === 'rename'
+            ? withPresetRenamed(saved, presetDialog.name, presetName)
+            : withPresetSaved(saved, presetName, shownActive(current.engine.activeProperNouns));
+        return {
+          value: { ...current, ui: { ...current.ui, dictionaryPresets: next } },
+          result: null,
+        };
+      });
+      if (problem) setPresetError(problem);
+      else closePresetDialog();
+    } catch (err) {
+      setPresetError(formatErrorMessage('Saving the preset', err));
+    }
+  };
+
+  const handleDeletePreset = async (name: string): Promise<void> => {
+    try {
+      await transformAppConfig((current) => ({
+        value: {
+          ...current,
+          ui: {
+            ...current.ui,
+            dictionaryPresets: withPresetDeleted(current.ui.dictionaryPresets, name),
+          },
+        },
+        result: undefined,
+      }));
+    } catch (err) {
+      setError(formatErrorMessage('Deleting the preset', err));
+    }
+  };
+
   return {
     availableDictionaries: allDictionaries,
+    presets,
+    presetDialog,
+    presetName,
+    presetError,
+    handleApplyPreset,
+    openSavePreset,
+    openRenamePreset,
+    closePresetDialog,
+    updatePresetName,
+    handleSubmitPreset,
+    handleDeletePreset,
     activeDictionaries: view.activeProperNouns,
     /** True while the Reader has a book open: fiction rows reflect its binding and cannot
      * be toggled here. */

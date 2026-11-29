@@ -7,15 +7,17 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
-import type { BookBinding } from '../types/ReaderTypes';
+import type { BookBinding, BookDictionarySet } from '../types/ReaderTypes';
 import { createDictionary, renameDictionary } from '../utils/dictionary/DictionaryPairs';
 import { listProperNounsDictionaryIds } from '../utils/dictionary/DictionaryBackend';
 import { inDisplayOrder, isFictionProperNounsId } from '../utils/dictionary/DictionaryIdClassifier';
 import { dictionaryInUse } from '../utils/reader/BindingActivation';
 import type { QuickAddView } from '../utils/dictionary/QuickAddTarget';
 import {
+  dropFromDictionarySets,
   renameBoundDictionary,
   setBookBinding,
+  setBookDictionarySet,
   unbindDictionary,
 } from '../utils/reader/BookRecordsBackend';
 import {
@@ -63,12 +65,18 @@ export interface BookBindingContextValue {
   openDialog: () => void;
   closeDialog: () => void;
   /** Called by the Reader once a book is open and its record has been read. Applies the
-   * book's answer (or, for a book with no answer yet, "global dictionaries only"). */
-  announceOpenBook: (book: OpenBookIdentity, binding: BookBinding | null) => void;
+   * book's answers: its binding (none yet: no fiction dictionary) and its dictionary set
+   * (none yet: `properNouns` only), which is then saved into the book as it changes. */
+  announceOpenBook: (
+    book: OpenBookIdentity,
+    binding: BookBinding | null,
+    dictionarySet: BookDictionarySet | null
+  ) => void;
   /** Called by the Reader whenever it stops showing a book (Back to the shelf, or a new
    * book waiting on an encoding choice). The book gives up authority over the fiction
-   * slice: `isBookOpen` goes false and the Configuration tab unlocks. Writes no config and
-   * rebuilds nothing — the last book's dictionary stays active (GLOSSARY.md "Dictionary
+   * slice and stops saving its dictionary set: `isBookOpen` goes false and the Configuration
+   * tab unlocks. Writes no config and rebuilds nothing — the last book's dictionaries stay
+   * active (GLOSSARY.md "Dictionary
    * Binding"). Reopening a book announces it again. */
   announceClosedBook: () => void;
   /** Persist and apply an answer: a fiction dictionary id, or `null` for "none". */
@@ -88,16 +96,17 @@ export interface BookBindingContextValue {
    * after a bind sees it. Stable.
    */
   loadQuickAddView: () => Promise<QuickAddView | null>;
-  /** Rename a dictionary. A fiction pair's new name is also carried into every book bound
-   * to it; if the book records could not be updated, those books open with their binding
-   * reported missing. Any other dictionary has no records to update. */
+  /** Rename a dictionary. The new name is carried into every book that uses it (a fiction
+   * pair's binding, any other's dictionary set) and every preset; if the book records could
+   * not be updated, a bound book opens with its binding reported missing. */
   renameDictionary: (oldId: string, newId: string) => Promise<DictionaryRenameResult>;
   /**
    * Move a fiction pair to the generic tier (`properNouns-f_X` → `properNouns-_X`, promote)
    * or a generic pair to fiction (demote), patterns half included. Promoting unbinds every
-   * book bound to it — a book binds only to fiction, and every book reads a generic one —
-   * and activates it, so those books keep its names. Demoting leaves the fiction slice to
-   * the open book's binding. Rebuilds the engine whenever the dictionary is in use: its trie
+   * book bound to it — a book binds only to fiction — and adds it to each one's dictionary
+   * set and to the active list, so those books keep its names. Demoting takes it out of
+   * every book's set and every preset, and leaves the fiction slice to the open book's
+   * binding. Rebuilds the engine whenever the dictionary is in use: its trie
    * priority follows its tier.
    */
   moveDictionaryTier: (dictionaryId: string) => Promise<TierMoveResult>;
@@ -139,8 +148,10 @@ export function BookBindingProvider({
     return createBookBindingStore({
       listDictionaryIds: listProperNounsDictionaryIds,
       setBookBinding,
+      setBookDictionarySet,
       renameBoundDictionary,
       unbindDictionary,
+      dropFromDictionarySets,
       createDictionaryFiles: (dictionaryId) => createDictionary(dictionaryId, pairOps),
       renameDictionary: (oldId, newId) => renameDictionary(oldId, newId, pairOps),
       reinitializeEngine: (rawDictionaries, options) =>
@@ -160,9 +171,13 @@ export function BookBindingProvider({
   );
 
   const announceOpenBook = useCallback(
-    (book: OpenBookIdentity, nextBinding: BookBinding | null): void => {
+    (
+      book: OpenBookIdentity,
+      nextBinding: BookBinding | null,
+      nextSet: BookDictionarySet | null
+    ): void => {
       setIsDialogOpen(false);
-      store.announceOpenBook(book, nextBinding);
+      store.announceOpenBook(book, nextBinding, nextSet);
     },
     [store]
   );

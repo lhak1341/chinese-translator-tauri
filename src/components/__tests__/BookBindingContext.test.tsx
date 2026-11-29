@@ -18,6 +18,8 @@ const { setBookBinding } = vi.hoisted(() => ({
   setBookBinding: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('../../utils/reader/BookRecordsBackend', () => ({
+  setBookDictionarySet: vi.fn().mockResolvedValue(undefined),
+  dropFromDictionarySets: vi.fn().mockResolvedValue(undefined),
   setBookBinding,
   renameBoundDictionary: vi.fn().mockResolvedValue(undefined),
   unbindDictionary: vi.fn().mockResolvedValue(undefined),
@@ -98,7 +100,7 @@ describe('what consumers read', () => {
   test('an announced book shows as open, with the dictionary in use read off its binding', async () => {
     const { result } = setup();
     await act(async () => {
-      result.current.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+      result.current.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     });
 
     await waitFor(() => expect(result.current.isApplying).toBe(false));
@@ -112,7 +114,7 @@ describe('what consumers read', () => {
     listProperNounsDictionaryIds.mockResolvedValue(['properNouns']);
     const { result } = setup();
     await act(async () => {
-      result.current.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_Gone' });
+      result.current.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_Gone' }, null);
     });
 
     await waitFor(() => expect(result.current.missingFictionDictionary).toBe('properNouns-f_Gone'));
@@ -124,7 +126,7 @@ describe('what consumers read', () => {
     const { result } = setup();
     const first = { ...result.current };
     await act(async () => {
-      result.current.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+      result.current.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     });
     await waitFor(() => expect(result.current.isApplying).toBe(false));
 
@@ -153,7 +155,7 @@ describe('the engine the store rebuilds', () => {
     rerender();
 
     await act(async () => {
-      result.current.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+      result.current.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     });
     await waitFor(() => expect(engine.reinitializeEngine).toHaveBeenCalled());
 
@@ -172,7 +174,7 @@ describe('a rebuild the engine reports as failed', () => {
     const { result } = setup();
 
     await act(async () => {
-      result.current.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' });
+      result.current.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     });
 
     await waitFor(() => expect(result.current.applyError).toBe('WASM exploded'));
@@ -191,7 +193,7 @@ describe('the dialog flag', () => {
   test('opens once a book is open', async () => {
     const { result } = setup();
     await act(async () => {
-      result.current.announceOpenBook(BOOK, null);
+      result.current.announceOpenBook(BOOK, null, null);
     });
     act(() => {
       result.current.openDialog();
@@ -202,7 +204,7 @@ describe('the dialog flag', () => {
   test('cannot open once the book is closed', async () => {
     const { result } = setup();
     await act(async () => {
-      result.current.announceOpenBook(BOOK, null);
+      result.current.announceOpenBook(BOOK, null, null);
     });
     act(() => {
       result.current.announceClosedBook();
@@ -214,13 +216,13 @@ describe('the dialog flag', () => {
   test('announcing another book closes a dialog left open for the last one', async () => {
     const { result } = setup();
     await act(async () => {
-      result.current.announceOpenBook(BOOK, null);
+      result.current.announceOpenBook(BOOK, null, null);
     });
     act(() => {
       result.current.openDialog();
     });
     await act(async () => {
-      result.current.announceOpenBook({ ...BOOK, fingerprint: 'fp2' }, null);
+      result.current.announceOpenBook({ ...BOOK, fingerprint: 'fp2' }, null, null);
     });
     expect(result.current.isDialogOpen).toBe(false);
   });
@@ -228,7 +230,7 @@ describe('the dialog flag', () => {
   test('closes once an answer has landed', async () => {
     const { result } = setup();
     await act(async () => {
-      result.current.announceOpenBook(BOOK, null);
+      result.current.announceOpenBook(BOOK, null, null);
     });
     act(() => {
       result.current.openDialog();
@@ -245,7 +247,7 @@ describe('the dialog flag', () => {
     setBookBinding.mockRejectedValueOnce(new Error('disk full'));
     const { result } = setup();
     await act(async () => {
-      result.current.announceOpenBook(BOOK, null);
+      result.current.announceOpenBook(BOOK, null, null);
     });
     act(() => {
       result.current.openDialog();
@@ -265,7 +267,7 @@ describe('the dialog flag', () => {
     installFakeConfigDisk({ activeProperNouns: ['properNouns'] });
     const { result } = setup();
     await act(async () => {
-      result.current.announceOpenBook(BOOK, null);
+      result.current.announceOpenBook(BOOK, null, null);
     });
     act(() => {
       result.current.openDialog();

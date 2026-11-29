@@ -139,6 +139,54 @@ describe('validateDismissedCandidates', () => {
   });
 });
 
+describe('validateBookRecord — dictionarySet', () => {
+  const setOf = (raw: unknown) =>
+    validateBookRecord('fp1', rawRecord({ dictionarySet: raw }))?.dictionarySet;
+
+  test('round-trips a well-formed set', () => {
+    const set = {
+      activeProperNouns: ['properNouns', 'properNouns-_TuTien', 'properNouns-Custom'],
+      defaultQuickAddDictionary: 'properNouns-_TuTien',
+    };
+    expect(setOf(set)).toEqual(set);
+  });
+
+  test('anything that is not a set is "none saved", which reads with properNouns only', () => {
+    expect(setOf(undefined)).toBeNull();
+    expect(setOf('properNouns')).toBeNull();
+    expect(setOf({ activeProperNouns: 'properNouns' })).toBeNull();
+  });
+
+  test('drops fiction, non-proper-nouns and duplicate entries one by one, keeping the order', () => {
+    expect(
+      setOf({
+        activeProperNouns: [
+          'properNouns-_TuTien',
+          'properNouns-f_TapDo',
+          'phrases',
+          42,
+          'properNouns',
+          'properNouns-_TuTien',
+        ],
+        defaultQuickAddDictionary: null,
+      })
+    ).toEqual({
+      activeProperNouns: ['properNouns-_TuTien', 'properNouns'],
+      defaultQuickAddDictionary: null,
+    });
+  });
+
+  test("a default the set cannot hold becomes none: a fiction default is the binding's", () => {
+    expect(
+      setOf({ activeProperNouns: [], defaultQuickAddDictionary: 'properNouns-f_TapDo' })
+    ).toEqual({ activeProperNouns: [], defaultQuickAddDictionary: null });
+    expect(setOf({ activeProperNouns: [], defaultQuickAddDictionary: 7 })).toEqual({
+      activeProperNouns: [],
+      defaultQuickAddDictionary: null,
+    });
+  });
+});
+
 describe('validateBookRecord', () => {
   test('round-trips a well-formed record, taking fingerprint from the key not the body', () => {
     const raw = rawRecord({ fingerprint: 'wrong-should-be-ignored' });
@@ -147,6 +195,7 @@ describe('validateBookRecord', () => {
       position: { line: 42, fraction: 0.25 },
       manualChapterPattern: null,
       binding: null,
+      dictionarySet: null,
       title: 'Novel',
       lastKnownPath: 'novel.txt',
       lineCount: 1000,
@@ -174,6 +223,7 @@ describe('validateBookRecord', () => {
       position: { line: 42, fraction: 0.25 },
       manualChapterPattern: null,
       binding: null,
+      dictionarySet: null,
       title: '',
       lastKnownPath: 'novel.txt',
       lineCount: 0,

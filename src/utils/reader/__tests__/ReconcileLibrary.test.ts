@@ -56,6 +56,10 @@ const ANSWER_SAMPLES = {
   position: { line: 77, fraction: 0.5 },
   manualChapterPattern: 'volume',
   binding: { fictionDictionary: 'properNouns-f_TapDo' },
+  dictionarySet: {
+    activeProperNouns: ['properNouns', 'properNouns-_TuTien'],
+    defaultQuickAddDictionary: 'properNouns-_TuTien',
+  },
   dismissedCandidates: ['滕青山'],
   omissions: ['@黄色小说/class12/1.html'],
 } as const;

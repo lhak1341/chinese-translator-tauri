@@ -148,12 +148,28 @@ export interface BookBinding {
 }
 
 /**
+ * The non-fiction dictionaries a book reads with — every `properNouns` entry of the active
+ * list that is not fiction (root, custom, generic and theme), plus the Cmd-5 default when it
+ * is one of them. Saved per book as the reader changes it while the book is open
+ * (GLOSSARY.md "Book dictionary set"); the fiction slice is the binding's and never here.
+ *
+ * A record's `dictionarySet` being `null` means the book has none saved yet, and reads with
+ * `properNouns` only and no default (`DEFAULT_DICTIONARY_SET`).
+ */
+export interface BookDictionarySet {
+  /** Non-fiction `properNouns*` ids, in the order they were activated. */
+  activeProperNouns: readonly string[];
+  /** A non-fiction id, or `null` for no default (Cmd-5 falls through the tier order). */
+  defaultQuickAddDictionary: string | null;
+}
+
+/**
  * A book record, keyed by fingerprint in `BookRecords` so rename/move survives it.
  *
  * Two kinds of field, and this is the canonical statement of the split
  * (`src/utils/reader/BookRecord.ts` enforces it):
  * - **The reader's answers** (`position`, `manualChapterPattern`, `binding`,
- *   `dismissedCandidates`) — nothing
+ *   `dictionarySet`, `dismissedCandidates`, `omissions`) — nothing
  *   can regenerate them, so no refresh from a scan or an open ever writes them.
  * - **Observations** (everything else) — what a scan, an open or chapter election saw,
  *   overwritten whenever that source sees the book again. Includes `sizeBytes`/`modifiedMs`,
@@ -173,6 +189,9 @@ export interface BookRecord {
   /** Which fiction dictionary this book uses. `null` means never answered — see
    * `BookBinding` for why "answered: none" is a different value, not the same one. */
   binding: BookBinding | null;
+  /** The non-fiction dictionaries this book reads with. `null` means none saved yet: the
+   * book reads with `properNouns` only. See `BookDictionarySet`. */
+  dictionarySet: BookDictionarySet | null;
   /** Candidate finder names the reader dismissed for this book: sorted, unique, each 2-8
    * code points. Never written by a scan, an open or a re-run. */
   dismissedCandidates: string[];

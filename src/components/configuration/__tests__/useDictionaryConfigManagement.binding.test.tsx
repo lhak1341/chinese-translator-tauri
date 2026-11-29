@@ -21,10 +21,15 @@ import { installRealStores, withPatterns, type StoresHarness } from './realStore
 
 // The engine module is 300+ KB and only its debug-level enum is needed here.
 
+const { setBookDictionarySet } = vi.hoisted(() => ({
+  setBookDictionarySet: vi.fn().mockResolvedValue(undefined),
+}));
 const { renameBoundDictionary } = vi.hoisted(() => ({
   renameBoundDictionary: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('../../../utils/reader/BookRecordsBackend', () => ({
+  setBookDictionarySet,
+  dropFromDictionarySets: vi.fn().mockResolvedValue(undefined),
   setBookBinding: vi.fn().mockResolvedValue(undefined),
   renameBoundDictionary,
   unbindDictionary: vi.fn().mockResolvedValue(undefined),
@@ -68,7 +73,7 @@ beforeEach(async () => {
 /** Announces the book once, as the Reader does when it has opened one. */
 function OpenBook(): null {
   const { announceOpenBook } = useBookBinding();
-  useEffect(() => announceOpenBook(BOOK, BOUND), [announceOpenBook]);
+  useEffect(() => announceOpenBook(BOOK, BOUND, null), [announceOpenBook]);
   return null;
 }
 
@@ -93,7 +98,7 @@ async function renderTab(book = false) {
   );
   await waitFor(() => expect(view.result.current.tab.isLoading).toBe(false));
   if (book) {
-    act(() => view.result.current.binding.announceOpenBook(BOOK, BOUND));
+    act(() => view.result.current.binding.announceOpenBook(BOOK, BOUND, null));
     await applied();
   }
   return view;
@@ -349,7 +354,7 @@ describe('creating and renaming go through the binding context', () => {
     expect(result.current.tab.availableDictionaries).not.toContain('properNouns-f_TapDo');
   });
 
-  test('a theme dictionary renames through the same call and touches no book record', async () => {
+  test('a theme dictionary renames through the same call, carried into the books that use it', async () => {
     const { result } = await renderTab();
 
     await renameRow(result, 'properNouns-_AiCap', '_AiCapMoi');
@@ -358,7 +363,10 @@ describe('creating and renaming go through the binding context', () => {
       'properNouns-_AiCap',
       'properNouns-_AiCapMoi'
     );
-    expect(renameBoundDictionary).not.toHaveBeenCalled();
+    expect(renameBoundDictionary).toHaveBeenCalledWith(
+      'properNouns-_AiCap',
+      'properNouns-_AiCapMoi'
+    );
     await waitFor(() =>
       expect(result.current.tab.availableDictionaries).toContain('properNouns-_AiCapMoi')
     );
@@ -449,6 +457,90 @@ describe('the saved config the tab mirrors', () => {
 
     await waitFor(() =>
       expect(result.current.tab.defaultQuickAddDictionary).toBe('properNouns-_AiCap')
+    );
+  });
+});
+
+describe('presets and the open book', () => {
+  const renderScreen = (withBook: boolean) =>
+    render(
+      <h.Wrapper>
+        {withBook && <OpenBook />}
+        <ConfigurationManager />
+      </h.Wrapper>
+    );
+
+  test('says the rows are saved for the open book, and only then', async () => {
+    const { unmount } = renderScreen(false);
+    await waitFor(() => expect(rowLabel('_AiCap')).toBeInTheDocument());
+    expect(screen.queryByText(/Saved for/)).toBeNull();
+    unmount();
+
+    renderScreen(true);
+    await applied();
+    expect(await screen.findByText(/Saved for/)).toHaveTextContent(`Saved for ${BOOK.title}`);
+  });
+
+  test('saving a preset keeps the active non-fiction dictionaries under its name', async () => {
+    renderScreen(true);
+    await applied();
+    fireEvent.click(checkboxFor('_AiCap'));
+    await waitFor(() => expect(checkboxFor('_AiCap').checked).toBe(true));
+
+    fireEvent.click(screen.getByText('Save active as preset…'));
+    fireEvent.change(await screen.findByLabelText('Preset Name'), {
+      target: { value: 'Hiện đại' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    // The book's fiction dictionary is not part of it: fiction stays with each book.
+    await waitFor(async () =>
+      expect((await loadAppConfig()).ui.dictionaryPresets).toEqual([
+        { name: 'Hiện đại', dictionaries: ['properNouns', 'properNouns-_AiCap'] },
+      ])
+    );
+  });
+
+  test('a name already taken is refused in the dialog', async () => {
+    await saveAppConfig({ ui: { dictionaryPresets: [{ name: 'Hiện đại', dictionaries: [] }] } });
+    renderScreen(false);
+    await waitFor(() => expect(rowLabel('_AiCap')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByText('Save active as preset…'));
+    fireEvent.change(await screen.findByLabelText('Preset Name'), {
+      target: { value: 'Hiện đại' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText(/already exists/)).toBeInTheDocument();
+  });
+
+  test('applying a preset turns its dictionaries on, and the open book saves them', async () => {
+    await saveAppConfig({
+      ui: {
+        dictionaryPresets: [
+          { name: 'Hiện đại', dictionaries: ['properNouns-_AiCap', 'properNouns-_Gone'] },
+        ],
+      },
+    });
+    renderScreen(true);
+    await applied();
+    await waitFor(() => expect(checkboxFor('_AiCap').checked).toBe(false));
+
+    fireEvent.click(screen.getByRole('button', { name: /Hiện đại/ }));
+
+    await waitFor(() => expect(checkboxFor('_AiCap').checked).toBe(true));
+    // The missing one is skipped; the binding keeps the fiction slice.
+    expect((await loadAppConfig()).engine.activeProperNouns).toEqual([
+      'properNouns',
+      'properNouns-f_TapDo',
+      'properNouns-_AiCap',
+    ]);
+    await waitFor(() =>
+      expect(setBookDictionarySet).toHaveBeenLastCalledWith('fp1', {
+        activeProperNouns: ['properNouns', 'properNouns-_AiCap'],
+        defaultQuickAddDictionary: null,
+      })
     );
   });
 });

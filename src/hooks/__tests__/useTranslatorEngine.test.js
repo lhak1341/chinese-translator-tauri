@@ -45,7 +45,7 @@ beforeEach(() => {
   });
   vi.mocked(loadAppConfig).mockResolvedValue({
     engine: { activeProperNouns: ['properNouns'] },
-    ui: {},
+    ui: { defaultQuickAddDictionary: null, dictionaryPresets: [] },
     session: {},
   });
   // mockReset, not clearAllMocks: a test's unconsumed mockReturnValueOnce must not leak on.
@@ -125,7 +125,7 @@ describe('useTranslatorEngine — reinitialize', () => {
     vi.mocked(createTranslationEngine).mockReturnValueOnce(rebuilt);
     vi.mocked(loadAppConfig).mockResolvedValue({
       engine: { activeProperNouns: ['properNouns', 'properNouns-Fresh'] },
-      ui: {},
+      ui: { defaultQuickAddDictionary: null, dictionaryPresets: [] },
       session: {},
     });
 
@@ -268,7 +268,7 @@ describe('useTranslatorEngine — serialized init', () => {
     vi.mocked(createTranslationEngine).mockReturnValueOnce(first.engine).mockReturnValueOnce(last);
     vi.mocked(loadAppConfig).mockResolvedValue({
       engine: { activeProperNouns: ['properNouns', 'properNouns-Fresh'] },
-      ui: {},
+      ui: { defaultQuickAddDictionary: null, dictionaryPresets: [] },
       session: {},
     });
 

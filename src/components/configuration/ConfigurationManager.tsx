@@ -8,6 +8,8 @@ import {
   Bookmark,
   CircleArrowUp,
   CircleArrowDown,
+  Layers,
+  Trash2,
 } from 'lucide-react';
 import {
   bareNameOf,
@@ -20,12 +22,15 @@ import {
   ContextMenu,
   ContextMenuPopup,
   ContextMenuTrigger,
+  Dialog,
+  DialogClose,
+  DialogPopup,
   EmptyState,
   MenuItem,
 } from '@lhak/style/react';
 import { configurationDictionaryName } from '../../utils/dictionary/DictionaryLabels';
 import styles from '../../styles/ConfigurationManager.module.css';
-import { useDictionaryConfigManagement } from './useDictionaryConfigManagement';
+import { useDictionaryConfigManagement, type PresetDialog } from './useDictionaryConfigManagement';
 
 interface TierMenuProps {
   dictionaryId: string;
@@ -53,7 +58,7 @@ const TierMenu: React.FC<TierMenuProps> = ({ dictionaryId, existingIds, onMove }
           taken
             ? `${targetName} already exists`
             : promoting
-              ? `Move to Generic as ${targetName}, with its patterns. Books bound to it are unbound; every book reads it.`
+              ? `Move to Generic as ${targetName}, with its patterns. Books bound to it are unbound and keep it as a generic dictionary.`
               : `Move to Fiction as ${targetName}, with its patterns. Books can then bind to it.`
         }
         onClick={() => onMove(dictionaryId)}
@@ -63,6 +68,78 @@ const TierMenu: React.FC<TierMenuProps> = ({ dictionaryId, existingIds, onMove }
     </ContextMenuPopup>
   );
 };
+
+interface PresetNameDialogProps {
+  dialog: PresetDialog | null;
+  name: string;
+  error: string | null;
+  onNameChange: (name: string) => void;
+  onSubmit: () => void;
+  onClose: () => void;
+}
+
+/** Names a new preset (saving the active dictionaries) or renames one. Kept mounted with an
+ * `open` prop, so its exit plays (src/styles/CLAUDE.md "Modal Overlays"). */
+const PresetNameDialog: React.FC<PresetNameDialogProps> = ({
+  dialog,
+  name,
+  error,
+  onNameChange,
+  onSubmit,
+  onClose,
+}) => (
+  <Dialog
+    open={dialog !== null}
+    onOpenChange={(next) => {
+      if (!next) onClose();
+    }}
+  >
+    <DialogPopup title={dialog?.mode === 'rename' ? 'Rename Preset' : 'Save Active as Preset'}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSubmit();
+        }}
+      >
+        <div className={styles.formGroup}>
+          <label className={styles.formLabel} htmlFor="preset-name">
+            Preset Name
+          </label>
+          <input
+            id="preset-name"
+            type="text"
+            value={name}
+            onChange={(e) => onNameChange(e.target.value)}
+            placeholder="e.g., Cultivation"
+            className={styles.formInput}
+            autoFocus
+          />
+          {dialog?.mode === 'save' && (
+            <div className={styles.presetHint}>
+              Saves the active Base and Generic dictionaries. Fiction stays with each book.
+            </div>
+          )}
+        </div>
+        {error && (
+          <div className={styles.error}>
+            <AlertCircle size={15} />
+            {error}
+          </div>
+        )}
+        <div className={styles.buttonContainer}>
+          <DialogClose className={styles.modalCancelButton}>Cancel</DialogClose>
+          <button
+            type="submit"
+            className={`primary ${styles.modalSubmitButton}`}
+            disabled={!name.trim()}
+          >
+            {dialog?.mode === 'rename' ? 'Rename' : 'Save'}
+          </button>
+        </div>
+      </form>
+    </DialogPopup>
+  </Dialog>
+);
 
 /**
  * ConfigurationManager Component
@@ -101,6 +178,17 @@ const ConfigurationManager: React.FC = () => {
     openBookTitle,
     availableDictionaries,
     handleMoveTier,
+    presets,
+    presetDialog,
+    presetName,
+    presetError,
+    handleApplyPreset,
+    openSavePreset,
+    openRenamePreset,
+    closePresetDialog,
+    updatePresetName,
+    handleSubmitPreset,
+    handleDeletePreset,
   } = useDictionaryConfigManagement();
 
   // Render a single dictionary row (minimal style, no card borders)
@@ -243,6 +331,47 @@ const ConfigurationManager: React.FC = () => {
           </div>
         )}
 
+        {/* While a book is open, every change below is saved into it (Base and Generic) or is
+            its binding (Fiction). */}
+        {isFictionLockedByBook && (
+          <div className={styles.savedFor}>
+            Saved for{' '}
+            <span className={styles.savedForTitle}>{openBookTitle ?? 'the open book'}</span>
+            {' — changes here apply to this book only'}
+          </div>
+        )}
+
+        <div className={styles.presetsBar}>
+          <span className={styles.presetsLabel}>Presets</span>
+          {presets.map((preset) => (
+            <ContextMenu key={preset.name}>
+              <ContextMenuTrigger className={styles.presetTrigger}>
+                <button
+                  type="button"
+                  onClick={() => handleApplyPreset(preset.name)}
+                  className={styles.presetButton}
+                  title={`Turn on: ${preset.dictionaries.map(configurationDictionaryName).join(', ') || 'nothing'}. Right-click to rename or delete.`}
+                >
+                  <Layers size={13} />
+                  {preset.name}
+                </button>
+              </ContextMenuTrigger>
+              <ContextMenuPopup aria-label="Preset actions">
+                <MenuItem icon={Pencil} onClick={() => openRenamePreset(preset.name)}>
+                  Rename
+                </MenuItem>
+                <MenuItem icon={Trash2} onClick={() => handleDeletePreset(preset.name)}>
+                  Delete
+                </MenuItem>
+              </ContextMenuPopup>
+            </ContextMenu>
+          ))}
+          <button type="button" onClick={openSavePreset} className={styles.savePresetButton}>
+            <PlusCircle size={13} />
+            Save active as preset…
+          </button>
+        </div>
+
         {/* 2-Column Layout: Left 25% (Base + Generic stacked) | Right 75% (Fiction in 3 cols) */}
         <div className={styles.layoutContainer}>
           {/* Left Column: Base + Generic stacked (25% width) */}
@@ -315,6 +444,15 @@ const ConfigurationManager: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <PresetNameDialog
+        dialog={presetDialog}
+        name={presetName}
+        error={presetError}
+        onNameChange={updatePresetName}
+        onSubmit={handleSubmitPreset}
+        onClose={closePresetDialog}
+      />
 
       {showNewDictionaryModal && (
         <div className={styles.modalOverlay}>

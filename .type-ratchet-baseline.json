@@ -338,7 +338,6 @@
       "TS2345: Argument of type '{ getVisibleTab: () => string; }' is not assignable to parameter of type '{ getVisibleTab: () => TabId; }'.": 18,
       "TS2345: Argument of type '{ initialize: Mock<(...args: any[]) => Promise<void>>; destroy: Mock<any>; isReady: () => boolean; }' is not assignable to parameter of type 'TranslationEngine'.": 22,
       "TS2722: Cannot invoke an object which is possibly 'undefined'.": 3,
-      "TS2741: Property 'defaultQuickAddDictionary' is missing in type '{}' but required in type 'UIConfig'.": 3,
       "TS2741: Property 'lastSelectedDictionary' is missing in type '{}' but required in type 'SessionConfig'.": 3
     },
     "untypedMocks": 4

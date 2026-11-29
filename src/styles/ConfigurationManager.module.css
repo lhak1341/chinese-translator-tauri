@@ -316,3 +316,68 @@
   color: var(--text-muted);
   font-size: 0.75rem;
 }
+
+/* "Saved for <book>": while a book is open, the rows below are that book's. */
+.savedFor {
+  margin-bottom: 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.savedForTitle {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+/* Presets: one button per preset (click adds its dictionaries), then "Save active as preset". */
+.presetsBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: 1rem;
+}
+
+.presetsLabel {
+  margin-right: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.presetTrigger {
+  display: inline-flex;
+}
+
+.presetButton,
+.savePresetButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  font-size: 0.8125rem;
+  background-color: var(--surface-color);
+  color: var(--text-color);
+  cursor: pointer;
+}
+
+.presetButton:hover,
+.savePresetButton:hover {
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+}
+
+.savePresetButton {
+  border-style: dashed;
+  color: var(--text-muted);
+}
+
+.presetHint {
+  margin-top: 0.375rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}

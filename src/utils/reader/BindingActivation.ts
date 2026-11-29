@@ -1,16 +1,79 @@
 import { isFictionProperNounsId } from '../dictionary/DictionaryIdClassifier';
 import type { QuickAddView } from '../dictionary/QuickAddTarget';
-import type { BookBinding } from '../../types/ReaderTypes';
+import type { BookBinding, BookDictionarySet } from '../../types/ReaderTypes';
 
 /**
  * Turning a book's binding into the config the engine initializes from.
  *
- * The open book is **authoritative for the fiction slice** of `activeProperNouns` and for
- * nothing else: generic (`properNouns`) and theme (`properNouns-_X`) entries are standing
- * choices the Configuration tab keeps owning. That split is the whole of the authority
- * rule — everything here is the arithmetic that implements it, kept out of React so the
- * rule is testable without an engine, a config file, or a mounted tab.
+ * The open book is **authoritative for the fiction slice** of `activeProperNouns` through its
+ * binding. The rest of the list (root, custom, generic and theme entries) is the book's
+ * **dictionary set**: applied on open like the binding, but changed in the Configuration tab,
+ * and saved back into the book as it changes (GLOSSARY.md "Book dictionary set"). Everything
+ * here is the arithmetic, kept out of React so the rules are testable without an engine, a
+ * config file, or a mounted tab.
  */
+
+/** What a book with no dictionary set saved reads with: `properNouns` only, no default. */
+export const DEFAULT_DICTIONARY_SET: BookDictionarySet = Object.freeze({
+  activeProperNouns: Object.freeze(['properNouns']),
+  defaultQuickAddDictionary: null,
+});
+
+/**
+ * The dictionary set config holds now, for the open book: the non-fiction entries of the
+ * active list in order, and the default when it is non-fiction. A fiction default is the
+ * binding's (Cmd-5 follows a bound book), not a choice the set records, so `previous`'s
+ * default stands then.
+ */
+export function dictionarySetFromConfig(
+  current: BindingConfigFields,
+  previous: BookDictionarySet
+): BookDictionarySet {
+  const defaultId = current.defaultQuickAddDictionary;
+  return {
+    activeProperNouns: current.activeProperNouns.filter((id) => !isFictionProperNounsId(id)),
+    defaultQuickAddDictionary:
+      defaultId && isFictionProperNounsId(defaultId)
+        ? previous.defaultQuickAddDictionary
+        : defaultId,
+  };
+}
+
+/** `set` with `oldId` renamed to `newId`, or `set` itself when it does not name it. */
+export function dictionarySetAfterRename(
+  set: BookDictionarySet,
+  oldId: string,
+  newId: string
+): BookDictionarySet {
+  if (!set.activeProperNouns.includes(oldId) && set.defaultQuickAddDictionary !== oldId) return set;
+  return {
+    activeProperNouns: set.activeProperNouns.map((id) => (id === oldId ? newId : id)),
+    defaultQuickAddDictionary:
+      set.defaultQuickAddDictionary === oldId ? newId : set.defaultQuickAddDictionary,
+  };
+}
+
+/** Whether two dictionary sets hold the same list, in the same order, and the same default. */
+export function sameDictionarySet(a: BookDictionarySet, b: BookDictionarySet): boolean {
+  return (
+    a.defaultQuickAddDictionary === b.defaultQuickAddDictionary &&
+    a.activeProperNouns.length === b.activeProperNouns.length &&
+    a.activeProperNouns.every((id, index) => id === b.activeProperNouns[index])
+  );
+}
+
+/** `set` without the dictionaries `exists` says are gone — what a book applies on open
+ * (GLOSSARY.md "Book dictionary set": a missing one is skipped, the record left alone). */
+export function existingDictionarySet(
+  set: BookDictionarySet,
+  exists: (dictionaryId: string) => boolean
+): BookDictionarySet {
+  const defaultId = set.defaultQuickAddDictionary;
+  return {
+    activeProperNouns: set.activeProperNouns.filter(exists),
+    defaultQuickAddDictionary: defaultId && exists(defaultId) ? defaultId : null,
+  };
+}
 
 /**
  * The `activeProperNouns` list a book's binding implies: every non-fiction entry kept in
@@ -24,9 +87,14 @@ import type { BookBinding } from '../../types/ReaderTypes';
  */
 export function activeProperNounsForBinding(
   current: readonly string[],
-  bound: string | null
+  bound: string | null,
+  dictionarySet?: BookDictionarySet
 ): string[] {
-  const kept = current.filter((id) => !isFictionProperNounsId(id));
+  // With the book's dictionary set the non-fiction part is replaced too, for the same reason:
+  // the list left over is the previous book's.
+  const kept = dictionarySet
+    ? dictionarySet.activeProperNouns.filter((id) => !isFictionProperNounsId(id))
+    : current.filter((id) => !isFictionProperNounsId(id));
   return bound ? [...kept, bound] : kept;
 }
 
@@ -59,7 +127,7 @@ export function activeProperNounsAfterToggle(
  * would otherwise have to remember to change per book. Binding *nothing* only clears a
  * default that pointed at some fiction dictionary (it would now be inactive, and
  * `quickAddTarget` would fall through to its tier order instead); a
- * generic or theme default is a standing choice and is left alone.
+ * generic or theme default is left alone (on an answer, the book's set supplies it).
  */
 export function quickAddTargetForBinding(
   bound: string | null,
@@ -79,6 +147,15 @@ export function dictionaryInUse(
   missing: string | null
 ): string | null {
   return missing ? null : (binding?.fictionDictionary ?? null);
+}
+
+/**
+ * A book's answer as a config edit: `bound` for the fiction slice, and — on open and on an
+ * answer, never on a tier move — `dictionarySet` for the rest of the list and the default.
+ */
+export interface BindingEdit {
+  bound: string | null;
+  dictionarySet?: BookDictionarySet;
 }
 
 /** The two config fields a binding writes. */
@@ -112,14 +189,18 @@ export interface BindingConfigChange {
  */
 export function activeListChange(
   current: readonly string[],
-  edit: { activate?: string; binding?: { bound: string | null } }
+  edit: { activate?: string; binding?: BindingEdit }
 ): { activeProperNouns: string[]; changed: boolean } {
   let activeProperNouns = [...current];
   if (edit.activate && !activeProperNouns.includes(edit.activate)) {
     activeProperNouns.push(edit.activate);
   }
   if (edit.binding) {
-    activeProperNouns = activeProperNounsForBinding(activeProperNouns, edit.binding.bound);
+    activeProperNouns = activeProperNounsForBinding(
+      activeProperNouns,
+      edit.binding.bound,
+      edit.binding.dictionarySet
+    );
   }
   const changed =
     activeProperNouns.length !== current.length ||
@@ -135,14 +216,19 @@ export function activeListChange(
  */
 export function bindingConfigChange(
   current: BindingConfigFields,
-  edit: { activate?: string; binding?: { bound: string | null } }
+  edit: { activate?: string; binding?: BindingEdit }
 ): BindingConfigChange {
   const { activeProperNouns, changed: activeChanged } = activeListChange(
     current.activeProperNouns,
     edit
   );
   const defaultQuickAddDictionary = edit.binding
-    ? quickAddTargetForBinding(edit.binding.bound, current.defaultQuickAddDictionary)
+    ? quickAddTargetForBinding(
+        edit.binding.bound,
+        edit.binding.dictionarySet
+          ? edit.binding.dictionarySet.defaultQuickAddDictionary
+          : current.defaultQuickAddDictionary
+      )
     : current.defaultQuickAddDictionary;
   return {
     activeProperNouns,

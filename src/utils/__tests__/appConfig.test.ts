@@ -167,3 +167,18 @@ describe('subscribeAppConfig', () => {
     expect(listener).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('dictionary presets', () => {
+  test('are saved with the rest of config and read back', async () => {
+    const presets = [{ name: 'Tu tiên', dictionaries: ['properNouns-_TuTien'] }];
+    await saveAppConfig({ ui: { dictionaryPresets: presets } });
+
+    expect(window.electronAPI.saveConfiguration).toHaveBeenCalledWith(
+      expect.objectContaining({ dictionaryPresets: presets })
+    );
+  });
+
+  test('a config without them reads as none', async () => {
+    expect((await loadAppConfig()).ui.dictionaryPresets).toEqual([]);
+  });
+});

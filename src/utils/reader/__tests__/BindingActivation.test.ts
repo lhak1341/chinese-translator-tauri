@@ -5,9 +5,104 @@ import {
   activeListChange,
   bindingConfigChange,
   configurationBindingView,
+  DEFAULT_DICTIONARY_SET,
   dictionaryInUse,
+  dictionarySetAfterRename,
+  dictionarySetFromConfig,
+  existingDictionarySet,
   quickAddTargetForBinding,
+  sameDictionarySet,
 } from '../BindingActivation';
+
+const TU_TIEN_SET = {
+  activeProperNouns: ['properNouns', 'properNouns-_TuTien'],
+  defaultQuickAddDictionary: 'properNouns-_TuTien',
+};
+
+describe("a book's dictionary set", () => {
+  test('applied with a binding, it replaces the non-fiction part of the list too', () => {
+    expect(
+      activeProperNounsForBinding(
+        ['properNouns', 'properNouns-_AiCap', 'properNouns-f_TruTien'],
+        'properNouns-f_TapDo',
+        TU_TIEN_SET
+      )
+    ).toEqual(['properNouns', 'properNouns-_TuTien', 'properNouns-f_TapDo']);
+  });
+
+  test("on an answer, an unbound book's default is its set's; a bound book's is its binding", () => {
+    const current = {
+      activeProperNouns: ['properNouns', 'properNouns-_AiCap'],
+      defaultQuickAddDictionary: 'properNouns-_AiCap',
+    };
+    expect(
+      bindingConfigChange(current, { binding: { bound: null, dictionarySet: TU_TIEN_SET } })
+    ).toMatchObject({
+      activeProperNouns: ['properNouns', 'properNouns-_TuTien'],
+      defaultQuickAddDictionary: 'properNouns-_TuTien',
+      activeChanged: true,
+    });
+    expect(
+      bindingConfigChange(current, {
+        binding: { bound: 'properNouns-f_TapDo', dictionarySet: DEFAULT_DICTIONARY_SET },
+      })
+    ).toMatchObject({
+      activeProperNouns: ['properNouns', 'properNouns-f_TapDo'],
+      defaultQuickAddDictionary: 'properNouns-f_TapDo',
+    });
+  });
+
+  test("captured from config, it drops fiction, and a fiction default leaves the set's own", () => {
+    expect(
+      dictionarySetFromConfig(
+        {
+          activeProperNouns: ['properNouns', 'properNouns-f_TapDo', 'properNouns-_AiCap'],
+          defaultQuickAddDictionary: 'properNouns-f_TapDo',
+        },
+        TU_TIEN_SET
+      )
+    ).toEqual({
+      activeProperNouns: ['properNouns', 'properNouns-_AiCap'],
+      defaultQuickAddDictionary: 'properNouns-_TuTien',
+    });
+    expect(
+      dictionarySetFromConfig(
+        { activeProperNouns: ['properNouns'], defaultQuickAddDictionary: null },
+        TU_TIEN_SET
+      )
+    ).toEqual({ activeProperNouns: ['properNouns'], defaultQuickAddDictionary: null });
+  });
+
+  test('a dictionary that no longer exists is skipped, list and default', () => {
+    expect(existingDictionarySet(TU_TIEN_SET, (id) => id === 'properNouns')).toEqual({
+      activeProperNouns: ['properNouns'],
+      defaultQuickAddDictionary: null,
+    });
+  });
+
+  test('a rename reaches the list and the default; a set not naming it is returned as is', () => {
+    expect(dictionarySetAfterRename(TU_TIEN_SET, 'properNouns-_TuTien', 'properNouns-_X')).toEqual({
+      activeProperNouns: ['properNouns', 'properNouns-_X'],
+      defaultQuickAddDictionary: 'properNouns-_X',
+    });
+    expect(dictionarySetAfterRename(TU_TIEN_SET, 'properNouns-_Y', 'properNouns-_Z')).toBe(
+      TU_TIEN_SET
+    );
+  });
+
+  test('two sets are the same only with the same list in the same order and the same default', () => {
+    expect(sameDictionarySet(TU_TIEN_SET, { ...TU_TIEN_SET })).toBe(true);
+    expect(
+      sameDictionarySet(TU_TIEN_SET, {
+        ...TU_TIEN_SET,
+        activeProperNouns: ['properNouns-_TuTien', 'properNouns'],
+      })
+    ).toBe(false);
+    expect(
+      sameDictionarySet(TU_TIEN_SET, { ...TU_TIEN_SET, defaultQuickAddDictionary: null })
+    ).toBe(false);
+  });
+});
 
 describe('activeProperNounsForBinding', () => {
   test('replaces the fiction slice and leaves generic and theme entries alone', () => {
