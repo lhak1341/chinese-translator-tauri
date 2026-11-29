@@ -16,16 +16,7 @@
 
 import { FICTION_PROPER_NOUNS_PREFIX as FICTION_PREFIX } from '../dictionary/DictionaryIdClassifier';
 import type { BookBinding } from '../../types/ReaderTypes';
-
-/**
- * Vietnamese with its diacritics removed. Two steps, because Vietnamese needs both:
- * NFD splits `ắ` into `a` + combining marks (the horn, U+031B, included) which the range
- * strip then removes, but `đ`/`Đ` are their own code points with nothing to decompose and
- * have to be mapped by hand.
- */
-function foldDiacritics(text: string): string {
-  return text.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
-}
+import { foldDiacritics } from '../text/foldDiacritics';
 
 /**
  * The slug for any human-written title: fold the diacritics, drop everything that is not a

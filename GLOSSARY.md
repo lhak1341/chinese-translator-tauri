@@ -941,6 +941,14 @@ The non-fiction proper-nouns dictionaries a book reads with — root, custom, ge
 - **Saved as it changes, not on close.** Once the open book's answers are applied, `BookBindingStore` subscribes to config, and every change to the non-fiction list or a non-fiction default is written into the book (`dictionarySetFromConfig` → `setBookDictionarySet`): a toggle, a preset, a create, a rename, a tier move, a Rust config write, with no writer having to know about books. Saving on close alone would lose a change on quit (no Back runs) or a crash. A fiction default is the binding's, so the set keeps its own then. The subscription starts only after a successful apply and ends on close or the next announce: before that, or after a failed apply, config can still hold the previous book's set, and saving it into this one is the leak the binding exists to stop.
 - **Changes reach only the open book.** A dictionary activated or created with a book open joins that book's set alone; one activated with no book open joins config, which the next book replaces with its own set. Renames, promotions and demotions are the exceptions, carried into every record (see **Dictionary Binding**).
 
+### Reach
+
+The books that read a dictionary: every book for `phrases` and root `patterns`; for root `properNouns`, every book whose **Book dictionary set** includes it (a book with none saved does); for a fiction dictionary, the one book bound to it; for a generic or custom one, the books whose set names it. A pair's patterns half has the reach of its proper-nouns half. Never-opened books count; the no-book active list does not, since the next book opened replaces it.
+
+A move's **impact** is the difference between the source's reach and the target's: a book in the source's reach and not the target's **loses** the moved entries, one in the target's and not the source's **gains** them. A change of processing order (a proper noun moved into `phrases`) is not an impact.
+
+_Avoid_: bound books (for a dictionary's reach — binding names fiction only).
+
 ### Dictionary preset
 
 A named list of non-fiction proper-nouns dictionaries, saved in `config.json` (`dictionaryPresets`) and shown as buttons above the Configuration tab's rows: `src/utils/dictionary/DictionaryPresets.ts`. Clicking one adds its dictionaries to the active list (`activeAfterPreset`) and turns nothing off; with a book open the set saves them like a toggle. Applying copies, so editing a preset later changes no book that used it. "Save active as preset…" stores the active non-fiction dictionaries under a name (unique, non-empty); right-click renames or deletes. A preset never holds fiction (the binding owns it), so a demotion drops the id from every preset and a rename is carried in (`presetsAfterRename`, from `BookBindingStore`). A dictionary that no longer exists is skipped when applied, logged, and left in the preset.
@@ -1014,10 +1022,25 @@ The ranking weight a candidate gets when an enabled Transform Rule matches it. T
 
 ## Gather
 
-Moving a selection of entries, collected from any number of phrase, proper-noun or pattern dictionaries (active or inactive), into one target dictionary, which may be created for the purpose. Every collision (two selected entries with the same source text, or a source the target already holds) is resolved by the user before the gather commits; the gather is one action and one undo. The originals are removed: a gather never copies.
+Moving a selection of entries, collected from any number of dictionaries of one move family (active or inactive), into one target dictionary, which may be created for the purpose. Every collision (two selected entries with the same source text, or a source the target already holds) is resolved by the user before the gather commits; the gather is one action and one undo. The originals are removed: a gather never copies.
 _Avoid_: merge, bulk move, collect
 
 ## Consolidation
 
-A gather whose selection is one duplicate group: every entry with the same source text across dictionaries becomes one surviving entry, with a translation and metadata the user chooses, in one dictionary the user chooses; the other copies are deleted.
+A gather whose selection is one duplicate group: every entry with the same source text across the dictionaries of one move family becomes one surviving entry, with a translation and metadata the user chooses, in one dictionary the user chooses; the other copies are deleted.
 _Avoid_: dedupe, merge duplicates
+
+## Move family
+
+The dictionaries an entry may move between: the lexical family (`phrases` and every proper-noun dictionary) or the pattern family (every patterns dictionary); lookup tables belong to none. A gather, a consolidation and a duplicate group each stay inside one family, so the same source text held as a pattern and as a phrase is not a duplicate.
+_Avoid_: group, category, half
+
+## Intentional duplicate
+
+A duplicate group the user keeps on purpose, typically a fiction dictionary overriding a generic translation, or the copies a partial consolidation left alone. It leaves the Worklist until the set of dictionaries holding a copy changes; editing a copy keeps it intentional.
+_Avoid_: ignored duplicate, resolved duplicate, override
+
+## Per-novel duplicate
+
+A duplicate group whose copies all live in fiction dictionaries. A book reads with one fiction dictionary, so no book ever sees two of its copies, and a difference between them is each novel's own reading rather than a conflict.
+_Avoid_: fiction conflict

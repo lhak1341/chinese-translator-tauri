@@ -2,8 +2,7 @@ import React, { useEffect, useId, useMemo, useRef, useState, useSyncExternalStor
 import { BookOpen, Check, Search } from 'lucide-react';
 import { useDictionary } from './DictionaryContext';
 import { useBookBinding } from '../BookBindingContext';
-import { useAppConfig } from '../../hooks/useAppConfig';
-import { quickAddViewForBinding } from '../../utils/reader/BindingActivation';
+import { useActiveView } from '../../hooks/useActiveView';
 import type { EntryRef } from '../../utils/dictionary/DictionaryEdit';
 import type { MoveFamily } from '../../utils/dictionary/DictionaryIdClassifier';
 import {
@@ -41,6 +40,9 @@ const KIND: Record<PickerKind, { glyph: string; label: string; className: string
   phrases: { glyph: '词', label: 'Phrases', className: styles.kindPhrases },
 };
 
+/** Before config has loaded: no proper-nouns dictionary, nor its pattern half, reads as active. */
+const NONE_ACTIVE: readonly string[] = [];
+
 interface Row {
   target: PickerTarget;
   /** A heading drawn above this row. */
@@ -53,6 +55,10 @@ interface Row {
  * the entries can move to. It matches a name's start, its initials or its letters in order;
  * an empty field lists recent targets first, then every target. ↑↓ move through the rows and
  * Enter picks one; Enter on the picked row is left to the caller (the Move dialog moves).
+ *
+ * Hand-rolled rather than the kit `Combobox` (`@lhak/style/react`): that one shows a label and
+ * one icon per item in a popup, and this list stays open with headings ("Recent", "63 pattern
+ * dictionaries") and rows carrying a kind glyph, tier tag, markers and a count.
  */
 export default function DictionaryPicker({
   targets,
@@ -65,26 +71,15 @@ export default function DictionaryPicker({
   disabled,
 }: DictionaryPickerProps): React.ReactElement {
   const { dictionaries } = useDictionary();
-  const { isBookOpen, boundFictionDictionary } = useBookBinding();
-  const { config } = useAppConfig();
+  const { boundFictionDictionary } = useBookBinding();
+  const activeView = useActiveView();
   const recent = useSyncExternalStore(subscribeRecentMoveTargets, getRecentMoveTargets);
   const [query, setQuery] = useState('');
   const [highlight, setHighlight] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const listId = useId();
 
-  // Active as every Add sees it: config as the open book's binding implies it.
-  const activeProperNouns = useMemo(
-    () =>
-      quickAddViewForBinding(
-        {
-          activeProperNouns: config.engine.activeProperNouns,
-          defaultQuickAddDictionary: config.ui.defaultQuickAddDictionary,
-        },
-        isBookOpen ? { bound: boundFictionDictionary } : null
-      ).activeProperNouns,
-    [config, isBookOpen, boundFictionDictionary]
-  );
+  const activeProperNouns = activeView?.activeProperNouns ?? NONE_ACTIVE;
 
   const pickerTargets = useMemo(
     () =>

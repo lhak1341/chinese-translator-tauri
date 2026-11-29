@@ -26,10 +26,8 @@ import { logger } from '../../utils/logger';
 import { findConflictingEntries, type DuplicateRow } from '../../utils/dictionary';
 import { inDisplayOrder } from '../../utils/dictionary/DictionaryIdClassifier';
 import { quickAddChoices } from '../../utils/dictionary/QuickAddTarget';
-import { quickAddViewForBinding } from '../../utils/reader/BindingActivation';
-import { useAppConfig } from '../../hooks/useAppConfig';
+import { useActiveView } from '../../hooks/useActiveView';
 import toast from '../../utils/toast';
-import { useBookBinding } from '../BookBindingContext';
 import type { SelectionState } from '../../hooks/useEntrySelection';
 
 /**
@@ -82,30 +80,9 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
 
   // Filter state for showing all dictionaries
   const [showAllDictionaries, setShowAllDictionaries] = useState<boolean>(false);
-  // What is active, as every Add sees it: config as the open book's binding implies it
-  // (`quickAddViewForBinding`, the rule `loadQuickAddView` applies too). Rendered from the
-  // config subscription and the binding, so a change made on another tab shows at once.
-  // `null` until config has first loaded: the selector then lists every dictionary.
-  const { isBookOpen, boundFictionDictionary } = useBookBinding();
-  const { config, isLoading: configLoading } = useAppConfig();
-  const activeProperNouns = config.engine.activeProperNouns;
-  const defaultQuickAddDictionary = config.ui.defaultQuickAddDictionary;
-  const activeView = React.useMemo(
-    () =>
-      configLoading
-        ? null
-        : quickAddViewForBinding(
-            { activeProperNouns, defaultQuickAddDictionary },
-            isBookOpen ? { bound: boundFictionDictionary } : null
-          ),
-    [
-      configLoading,
-      activeProperNouns,
-      defaultQuickAddDictionary,
-      isBookOpen,
-      boundFictionDictionary,
-    ]
-  );
+  // What is active, as every Add sees it (`useActiveView`). `null` until config has first
+  // loaded: the selector then lists every dictionary.
+  const activeView = useActiveView();
 
   // Duplicate detection mode. The rows are derived from live dictionary state rather than
   // snapshotted, so an edit / move / delete made from the duplicate view shows up immediately

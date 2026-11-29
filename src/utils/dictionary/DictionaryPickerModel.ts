@@ -10,6 +10,7 @@ import {
   type MoveFamily,
 } from './DictionaryIdClassifier';
 import { readableDictionaryName } from './DictionaryLabels';
+import { foldDiacritics } from '../text/foldDiacritics';
 import { isActiveDictionary } from './QuickAddTarget';
 
 /**
@@ -38,13 +39,9 @@ export interface PickerTarget {
   holds: number;
 }
 
-/** Lowercase letters and digits only, diacritics dropped (`đ` included, which has no
- * decomposition). */
+/** Lowercase letters and digits only, diacritics folded (`foldDiacritics`). */
 function folded(text: string): string {
-  return text
-    .replace(/[đĐ]/g, 'd')
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
+  return foldDiacritics(text)
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
 }
