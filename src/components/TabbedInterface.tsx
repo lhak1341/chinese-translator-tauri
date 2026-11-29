@@ -12,10 +12,6 @@ import { useHotkeyHandler } from '../hooks/useHotkeyHandler';
 import { useVisibleTab } from './VisibleTabContext';
 import { TAB_ORDER, tabShortcutDigit } from '../constants/tabs';
 import type { TabId } from '../types/ComponentTypes';
-import { useDictionary } from './dictionary/DictionaryContext';
-import { dictionaryTabNavigation } from '../utils/dictionary/DictionaryTabNavigation';
-import toast from '../utils/toast';
-import { useBookBinding } from './BookBindingContext';
 import styles from '../styles/TabbedInterface.module.css';
 
 /**
@@ -50,8 +46,6 @@ const TabbedInterface: React.FC = () => {
   const { visibleTab: activeTab, setVisibleTab: setActiveTab } = useVisibleTab();
   const dictionarySearchRef = useRef<HTMLInputElement>(null);
   const rulesManagerRef = useRef<RulesManagerHandle>(null);
-  const { setSelectedDictionary, dictionaries, unreadDictionaryIds } = useDictionary();
-  const { loadQuickAddView } = useBookBinding();
 
   const handleTabChange = (tab: TabId): void => {
     setActiveTab(tab);
@@ -74,26 +68,13 @@ const TabbedInterface: React.FC = () => {
     rulesManagerRef.current?.openNew(text);
   }, []);
 
-  // Which dictionary a digit means, and when Cmd-6 has nowhere to go, is
-  // `dictionaryTabNavigation`'s; this only applies the answer.
-  const handleDictionaryTabHotkey = useCallback(
-    async (key: string): Promise<void> => {
-      const navigation = await dictionaryTabNavigation(key, {
-        loadView: loadQuickAddView,
-        dictionaries,
-        unreadDictionaryIds,
-      });
-      if (navigation?.kind === 'select') setSelectedDictionary(navigation.dictionaryId);
-      else if (navigation?.kind === 'refused') toast.error(navigation.message);
-    },
-    [setSelectedDictionary, dictionaries, unreadDictionaryIds, loadQuickAddView]
-  );
-
+  // The Dictionary tab's own keys (Cmd-1..7, Cmd+[ / ], undo/redo) are its own
+  // registration's, in `DictionaryManager`, which owns the cross-dictionary workspace they
+  // open and leave. Cmd+L stays here: the search box it focuses is this container's ref.
   useHotkeyHandler({
     handlers: {
       tabSwitch: handleTabChange,
       focusSearch: handleFocusSearch,
-      dictionaryTabHotkey: handleDictionaryTabHotkey,
       openNewRule: handleOpenNewRule,
     },
     ownTab: 'app',

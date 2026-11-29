@@ -268,8 +268,70 @@ describe('openNewRule', () => {
     });
   });
 
-  it('Cmd+7 on dictionary tab → null', () => {
-    expect(matchHotkey(key('7', { meta: true }), ctx({ visibleTab: 'dictionary' }))).toBeNull();
+  it('Cmd+7 on the rules, configuration and appearance tabs → null', () => {
+    for (const visibleTab of ['rules', 'configuration', 'appearance'] as const) {
+      expect(matchHotkey(key('7', { meta: true }), ctx({ visibleTab }))).toBeNull();
+    }
+  });
+});
+
+// ─── The cross-dictionary workspace (Dictionary tab) ──────────────────────────
+
+describe('the cross-dictionary workspace', () => {
+  const dict = (overrides: Partial<MatchHotkeyContext> = {}) =>
+    ctx({ visibleTab: 'dictionary', ...overrides });
+
+  it('Cmd+7 on the dictionary tab → openWorkspace, open or not', () => {
+    expect(matchHotkey(key('7', { meta: true }), dict())).toEqual({ type: 'openWorkspace' });
+    expect(matchHotkey(key('7', { meta: true }), dict({ workspaceOpen: true }))).toEqual({
+      type: 'openWorkspace',
+    });
+  });
+
+  it('Cmd+6 on the dictionary tab still names a dictionary', () => {
+    expect(matchHotkey(key('6', { meta: true }), dict({ workspaceOpen: true }))).toEqual({
+      type: 'dictionaryTabHotkey',
+      key: '6',
+    });
+  });
+
+  it('Cmd+[ / Cmd+] step the move family while the workspace shows', () => {
+    expect(matchHotkey(key('[', { meta: true }), dict({ workspaceOpen: true }))).toEqual({
+      type: 'previousMoveFamily',
+    });
+    expect(matchHotkey(key(']', { meta: true }), dict({ workspaceOpen: true }))).toEqual({
+      type: 'nextMoveFamily',
+    });
+  });
+
+  it('Cmd+[ / Cmd+] are nobody’s with the workspace closed, or on another tab', () => {
+    expect(matchHotkey(key('[', { meta: true }), dict())).toBeNull();
+    expect(matchHotkey(key(']', { meta: true }), dict())).toBeNull();
+    expect(
+      matchHotkey(key(']', { meta: true }), ctx({ visibleTab: 'reader', workspaceOpen: true }))
+    ).toBeNull();
+  });
+
+  it('J / K / S move and skip on the Worklist, unmodified, caps lock included', () => {
+    const open = dict({ workspaceOpen: true });
+    expect(matchHotkey(key('j'), open)).toEqual({ type: 'worklistNext' });
+    expect(matchHotkey(key('k'), open)).toEqual({ type: 'worklistPrevious' });
+    expect(matchHotkey(key('s'), open)).toEqual({ type: 'worklistSkip' });
+    expect(matchHotkey(key('J'), open)).toEqual({ type: 'worklistNext' });
+    expect(matchHotkey(key('a'), open)).toBeNull();
+  });
+
+  it('J / K / S are nobody’s with the workspace closed, in a field, or with a modifier', () => {
+    expect(matchHotkey(key('j'), dict())).toBeNull();
+    expect(matchHotkey(key('j'), dict({ workspaceOpen: true, isInputFocused: true }))).toBeNull();
+    expect(matchHotkey(key('s', { meta: true }), dict({ workspaceOpen: true }))).toBeNull();
+    expect(matchHotkey(key('j', { shift: true }), dict({ workspaceOpen: true }))).toBeNull();
+  });
+
+  it('the Reader keeps its chapter keys whatever the workspace does', () => {
+    expect(matchHotkey(key('['), ctx({ visibleTab: 'reader', workspaceOpen: true }))).toEqual({
+      type: 'previousChapter',
+    });
   });
 });
 

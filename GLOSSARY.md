@@ -1044,3 +1044,18 @@ _Avoid_: ignored duplicate, resolved duplicate, override
 
 A duplicate group whose copies all live in fiction dictionaries. A book reads with one fiction dictionary, so no book ever sees two of its copies, and a difference between them is each novel's own reading rather than a conflict.
 _Avoid_: fiction conflict
+
+## Cross-dictionary workspace
+
+The Dictionary tab's view over every phrase, proper-noun and pattern dictionary at once, active and inactive, one move family at a time (a switch at its top, _Names & phrases_ or _Patterns_; Cmd+[ / Cmd+]). Cmd-7 opens it on its Worklist; Cmd-1..6 leave it for that dictionary. A plain module (`createCrossDictionaryWorkspace`, `CrossDictionaryWorkspace.ts`) over the Dictionary Store, read by `DictionaryManager` through `useSyncExternalStore`; its family, filter and skips last for the session. Unread dictionaries are absent from the store's snapshot, so they are left out.
+_Avoid_: duplicate view (that is Find Duplicates), cross-dictionary search
+
+## Worklist
+
+The cross-dictionary workspace's housekeeping queue: one card at a time for each **duplicate group** (one source held by two or more dictionaries of one move family; `buildDuplicateGroups`, `DuplicateGroups.ts`). Filters: _Differs_ (the default: the translation or a metadata field differs, a proper noun's never-read VAR flag counting as on), _Same translation_, _Involves inactive_, _Per novel_ (differing per-novel duplicates, which leave _Differs_) and _All_; a text box narrows by source or translation. J/K move the card, S skips (the group stays, tagged).
+_Avoid_: duplicate list, queue view
+
+## Gloss
+
+The one-line character-only reading shown beside a source in the cross-dictionary workspace: one `characters` lookup per Han code point in the Dictionary Store's copy (`glossOf`, `CharacterGloss.ts`), a non-Han run kept as written. Cached per source until `characters` is written, so an edit there shows at once; no engine is read.
+_Avoid_: translation preview

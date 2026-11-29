@@ -95,7 +95,8 @@ export function pickerCaption(family: MoveFamily, n: number): string {
   return `${n} ${FAMILY_NOUN[family]} ${n === 1 ? 'dictionary' : 'dictionaries'}`;
 }
 
-const TIER_TAG: Record<ReturnType<typeof tierOf>, PickerTier> = {
+/** A tier as the picker and the Worklist card name it. */
+export const TIER_TAG: Record<ReturnType<typeof tierOf>, PickerTier> = {
   root: 'Base',
   generic: 'Generic',
   fiction: 'Novel',

@@ -173,6 +173,10 @@ export interface DictionaryContextInterface {
     dictionaries: { [key: string]: DictionaryData };
     unreadDictionaryIds: string[];
   };
+  /** Calls `listener` after every change to the Dictionary Store's snapshot, outside React —
+   * for a plain module following the store (the cross-dictionary workspace). Returns the
+   * unsubscribe. */
+  subscribeDictionaries: (listener: () => void) => () => void;
   /** Re-read every dictionary for force reload; resolves to what memory then holds and how
    * the load went (a `critical` outcome means no dictionary loaded). */
   reloadAllDictionaries: () => Promise<{

@@ -53,13 +53,6 @@
   "src/components/__tests__/SegmentedParagraphs.memoization.test.tsx": {
     "untypedMocks": 1
   },
-  "src/components/__tests__/TabbedInterface.cmd6.test.tsx": {
-    "errors": {
-      "TS2322: Type 'string' is not assignable to type 'never'.": 3,
-      "TS2322: Type 'string' is not assignable to type 'null | undefined'.": 2
-    },
-    "untypedMocks": 11
-  },
   "src/components/__tests__/TabbedInterface.renders.test.tsx": {
     "untypedMocks": 9
   },

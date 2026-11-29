@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useSyncExternalStore } from 'react';
 import {
   PlusCircle,
   Undo2,
@@ -13,6 +13,7 @@ import {
   Search,
   X,
   RotateCw,
+  Layers,
 } from 'lucide-react';
 import { Select } from '@lhak/style/react';
 import { dictionaryOptionLabel } from './DictionaryTypes';
@@ -29,6 +30,10 @@ import { quickAddChoices } from '../../utils/dictionary/QuickAddTarget';
 import { useActiveView } from '../../hooks/useActiveView';
 import toast from '../../utils/toast';
 import type { SelectionState } from '../../hooks/useEntrySelection';
+import { useBookBinding } from '../BookBindingContext';
+import { dictionaryTabNavigation } from '../../utils/dictionary/DictionaryTabNavigation';
+import { createCrossDictionaryWorkspace } from './CrossDictionaryWorkspace';
+import WorklistView from './WorklistView';
 
 /**
  * Props for DictionaryManager component
@@ -70,7 +75,10 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     importDictionaries,
     selectedDictionary,
     setSelectedDictionary,
+    getDictionaries,
+    subscribeDictionaries,
   } = useDictionary();
+  const { loadQuickAddView } = useBookBinding();
 
   // Local state management for UI controls and feedback
   const [showAddEntry, setShowAddEntry] = useState<boolean>(false);
@@ -83,6 +91,26 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
   // What is active, as every Add sees it (`useActiveView`). `null` until config has first
   // loaded: the selector then lists every dictionary.
   const activeView = useActiveView();
+
+  // The cross-dictionary workspace (Cmd-7): one per tab for the session, following the
+  // Dictionary Store. While it is open it replaces the table.
+  const [workspace] = useState(() =>
+    createCrossDictionaryWorkspace({
+      dictionaries: {
+        getSnapshot: () => ({ dictionaries: getDictionaries() }),
+        subscribe: subscribeDictionaries,
+      },
+    })
+  );
+  useEffect(() => {
+    workspace.attach();
+    return () => workspace.detach();
+  }, [workspace]);
+  useEffect(() => {
+    workspace.setActiveProperNouns(activeView?.activeProperNouns ?? null);
+  }, [workspace, activeView]);
+  const workspaceSnapshot = useSyncExternalStore(workspace.subscribe, workspace.getSnapshot);
+  const workspaceOpen = workspaceSnapshot.isOpen;
 
   // Duplicate detection mode. The rows are derived from live dictionary state rather than
   // snapshotted, so an edit / move / delete made from the duplicate view shows up immediately
@@ -97,6 +125,11 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     setDictionaryShown(selectedDictionary);
     if (showDuplicatesMode) setShowDuplicatesMode(false);
   }
+  // A dictionary chosen another way (the selector) leaves the workspace too. An effect, not
+  // the render-time block above: leaving publishes to the workspace's subscribers.
+  useEffect(() => {
+    workspace.leave();
+  }, [workspace, selectedDictionary]);
   const duplicateRows = React.useMemo<DuplicateRow[]>(
     () => (showDuplicatesMode ? findConflictingEntries(_dictionaries) : []),
     [showDuplicatesMode, _dictionaries]
@@ -191,6 +224,30 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     }
   };
 
+  // Cmd-1..6: which dictionary a digit means, and when Cmd-6 has nowhere to go, is
+  // `dictionaryTabNavigation`'s; this applies the answer, and a digit pressed in the workspace
+  // leaves it for that dictionary, the one already selected included.
+  const handleDictionaryTabHotkey = useCallback(
+    async (key: string): Promise<void> => {
+      const navigation = await dictionaryTabNavigation(key, {
+        loadView: loadQuickAddView,
+        dictionaries: _dictionaries,
+        unreadDictionaryIds,
+      });
+      if (navigation?.kind === 'select') {
+        workspace.leave();
+        setSelectedDictionary(navigation.dictionaryId);
+      } else if (navigation?.kind === 'refused') toast.error(navigation.message);
+    },
+    [setSelectedDictionary, _dictionaries, unreadDictionaryIds, loadQuickAddView, workspace]
+  );
+
+  const handleOpenWorkspace = useCallback((): void => {
+    setError(null);
+    setShowDuplicatesMode(false);
+    workspace.open();
+  }, [workspace]);
+
   // Enter duplicate mode. Every dictionary is already in memory (ADR-005), and the rows are
   // derived from it, so there is nothing to load.
   const handleFindDuplicates = useCallback((): void => {
@@ -238,9 +295,20 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
   // tab switch, defeating its `memo`.
   const hotkeys = (
     <HotkeyHandler
-      handlers={{ undo: handleUndo, redo: handleRedo }}
+      handlers={{
+        undo: handleUndo,
+        redo: handleRedo,
+        dictionaryTabHotkey: handleDictionaryTabHotkey,
+        openWorkspace: handleOpenWorkspace,
+        previousMoveFamily: () => workspace.stepFamily(-1),
+        nextMoveFamily: () => workspace.stepFamily(1),
+        worklistNext: () => workspace.moveCursor(1),
+        worklistPrevious: () => workspace.moveCursor(-1),
+        worklistSkip: workspace.skip,
+      }}
       canUndo={canUndo}
       canRedo={canRedo}
+      workspaceOpen={workspaceOpen}
       ownTab="dictionary"
     />
   );
@@ -311,18 +379,39 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
           <button
             onClick={() => setShowAddEntry(true)}
             className={`primary ${styles.button}`}
-            disabled={isLoadingDictionary || showDuplicatesMode}
+            disabled={isLoadingDictionary || showDuplicatesMode || workspaceOpen}
             title="Add new entry"
           >
             <PlusCircle size={15} />
             Add Entry
           </button>
 
+          {workspaceOpen ? (
+            <button
+              onClick={() => workspace.leave()}
+              className={`secondary ${styles.button}`}
+              title="Back to the selected dictionary (Cmd-1..6 leave for that dictionary)"
+            >
+              <X size={15} />
+              Exit Workspace
+            </button>
+          ) : (
+            <button
+              onClick={handleOpenWorkspace}
+              className={`secondary ${styles.button}`}
+              disabled={isLoadingDictionary}
+              title="Work through duplicates across every dictionary (Cmd-7)"
+            >
+              <Layers size={15} />
+              Workspace
+            </button>
+          )}
+
           {!showDuplicatesMode ? (
             <button
               onClick={() => handleFindDuplicates()}
               className={`primary ${styles.button}`}
-              disabled={isLoadingDictionary}
+              disabled={isLoadingDictionary || workspaceOpen}
               title="Find entries with same source but different translations across all dictionaries"
             >
               <Search size={15} />
@@ -339,7 +428,7 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
             </button>
           )}
 
-          {selectionState && selectionState.selectedCount > 0 && (
+          {!workspaceOpen && selectionState && selectionState.selectedCount > 0 && (
             <>
               {selectionState.onBulkMove && (
                 <button
@@ -428,24 +517,26 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
         </div>
       )}
 
-      {!showDuplicatesMode && unreadDictionaryIds.includes(selectedDictionary) && (
-        <div className={styles.error} role="alert">
-          <AlertCircle size={15} />
-          <span>
-            Couldn&apos;t read {selectedDictionary}.json, so it shows no entries and edits to it are
-            refused rather than saved over the file. Fix the file, then Reload.
-          </span>
-          <button
-            type="button"
-            className={`secondary ${styles.button}`}
-            onClick={() => void loadDictionary(selectedDictionary)}
-            tabIndex={0}
-          >
-            <RotateCw size={15} />
-            Reload
-          </button>
-        </div>
-      )}
+      {!showDuplicatesMode &&
+        !workspaceOpen &&
+        unreadDictionaryIds.includes(selectedDictionary) && (
+          <div className={styles.error} role="alert">
+            <AlertCircle size={15} />
+            <span>
+              Couldn&apos;t read {selectedDictionary}.json, so it shows no entries and edits to it
+              are refused rather than saved over the file. Fix the file, then Reload.
+            </span>
+            <button
+              type="button"
+              className={`secondary ${styles.button}`}
+              onClick={() => void loadDictionary(selectedDictionary)}
+              tabIndex={0}
+            >
+              <RotateCw size={15} />
+              Reload
+            </button>
+          </div>
+        )}
 
       {showDuplicatesMode && duplicateRows.length > 0 && (
         <div className={styles.duplicateInfoBanner}>
@@ -457,19 +548,28 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
         </div>
       )}
 
-      <div className={styles.tableContainer}>
-        {/* Keyed by mode: switching modes remounts the table, which is what clears a selection
-            spanning several dictionaries when the duplicate view closes. */}
-        <EnhancedVirtualizedDictionaryTable
-          key={showDuplicatesMode ? 'duplicates' : 'dictionary-table'}
-          selectedDictionary={selectedDictionary}
-          searchRef={searchRef}
-          onSelectionChange={setSelectionState}
+      {workspaceOpen ? (
+        <WorklistView
+          workspace={workspace}
+          snapshot={workspaceSnapshot}
           isActive={isActive}
-          showDuplicatesMode={showDuplicatesMode}
-          duplicateRows={duplicateRows}
+          searchRef={searchRef}
         />
-      </div>
+      ) : (
+        <div className={styles.tableContainer}>
+          {/* Keyed by mode: switching modes remounts the table, which is what clears a selection
+            spanning several dictionaries when the duplicate view closes. */}
+          <EnhancedVirtualizedDictionaryTable
+            key={showDuplicatesMode ? 'duplicates' : 'dictionary-table'}
+            selectedDictionary={selectedDictionary}
+            searchRef={searchRef}
+            onSelectionChange={setSelectionState}
+            isActive={isActive}
+            showDuplicatesMode={showDuplicatesMode}
+            duplicateRows={duplicateRows}
+          />
+        </div>
+      )}
 
       {showAddEntry && (
         <DictionaryEntry

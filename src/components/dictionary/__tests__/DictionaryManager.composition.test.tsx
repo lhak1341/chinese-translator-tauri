@@ -31,6 +31,11 @@ let configDisk: ReturnType<typeof installFakeConfigDisk>;
 const binding = vi.hoisted(() => ({
   isBookOpen: false,
   boundFictionDictionary: null as string | null,
+  // What Cmd-5 and Cmd-6 decide from (`loadQuickAddView`).
+  quickAddView: null as {
+    activeProperNouns: string[];
+    defaultQuickAddDictionary: string | null;
+  } | null,
 }));
 vi.mock('../../BookBindingContext', async () => {
   const { useSyncExternalStore } = await import('react');
@@ -41,7 +46,7 @@ vi.mock('../../BookBindingContext', async () => {
   return {
     useBookBinding: () => {
       useSyncExternalStore(subscribe, () => contextVersion.value);
-      return { ...binding };
+      return { ...binding, loadQuickAddView: async () => binding.quickAddView };
     },
   };
 });
@@ -132,6 +137,8 @@ vi.mock('../DictionaryContext', async () => {
         loadDictionary,
         importDictionaries,
         dictionaryTypes,
+        getDictionaries: () => dictionariesRef.current,
+        subscribeDictionaries: subscribe,
       };
     },
   };
@@ -207,6 +214,7 @@ beforeEach(() => {
 
   binding.isBookOpen = false;
   binding.boundFictionDictionary = null;
+  binding.quickAddView = null;
   configDisk = installFakeConfigDisk({
     activeProperNouns: ['properNouns-Test', 'properNouns-Other'],
   });
@@ -678,5 +686,185 @@ describe('Undo, redo and export failures', () => {
     fireEvent.click(screen.getByRole('button', { name: /Export All/ }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Export error: ipc down');
+  });
+});
+
+/** The Dictionary tab is the one showing, so its hotkeys answer. */
+function onDictionaryTab({ children }: { children: React.ReactNode }) {
+  return <VisibleTabProvider initialTab="dictionary">{children}</VisibleTabProvider>;
+}
+
+async function press(key: string, init: KeyboardEventInit = {}): Promise<void> {
+  await act(async () => {
+    fireEvent.keyDown(window, { key, ...init });
+  });
+}
+
+describe('the cross-dictionary workspace', () => {
+  const familyButton = (name: string) =>
+    within(screen.getByRole('group', { name: 'Move family' })).getByRole('button', { name });
+
+  const card = () => screen.getByRole('article');
+
+  async function openWorkspace(): Promise<void> {
+    render(<DictionaryManager />, { wrapper: onDictionaryTab });
+    await screen.findByText('Xin chào');
+    await press('7', { metaKey: true });
+    await screen.findByRole('group', { name: 'Move family' });
+  }
+
+  beforeEach(() => {
+    dictionariesRef.current = {
+      'properNouns-Test': {
+        你好: { translation: 'Xin chào' },
+        再见: { translation: 'Tạm biệt' },
+      },
+      'properNouns-Other': {
+        你好: { translation: 'Hello' },
+        再见: { translation: 'Bye' },
+      },
+      patterns: { X的Y: { translation: 'Y của X' } },
+      'patterns-_Theme': { X的Y: { translation: 'Y cua X' } },
+    };
+  });
+
+  test('Cmd-7 opens it on the Worklist, Names & phrases first, in place of the table', async () => {
+    await openWorkspace();
+
+    expect(familyButton('Names & phrases')).toHaveAttribute('aria-pressed', 'true');
+    expect(card()).toHaveAccessibleName('Duplicate group 你好');
+    expect(within(card()).getByText('Hello')).toBeInTheDocument();
+    expect(within(card()).getByText('Xin chào')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Differs \(2\)/ })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.queryByRole('checkbox', { name: /Select/ })).not.toBeInTheDocument();
+  });
+
+  test('Cmd+] and Cmd+[ switch the move family', async () => {
+    await openWorkspace();
+
+    await press(']', { metaKey: true });
+    expect(familyButton('Patterns')).toHaveAttribute('aria-pressed', 'true');
+    expect(card()).toHaveAccessibleName('Duplicate group X的Y');
+
+    await press('[', { metaKey: true });
+    expect(familyButton('Names & phrases')).toHaveAttribute('aria-pressed', 'true');
+    expect(card()).toHaveAccessibleName('Duplicate group 你好');
+  });
+
+  test('J and K move the card through the queue, S skips', async () => {
+    await openWorkspace();
+
+    await press('j');
+    expect(card()).toHaveAccessibleName('Duplicate group 再见');
+    await press('k');
+    expect(card()).toHaveAccessibleName('Duplicate group 你好');
+    await press('s');
+    expect(card()).toHaveAccessibleName('Duplicate group 再见');
+    expect(screen.getByRole('option', { name: /你好/ })).toHaveTextContent('skipped');
+  });
+
+  test('a Cmd digit leaves it for that dictionary', async () => {
+    await openWorkspace();
+
+    await press('2', { metaKey: true });
+
+    expect(setSelectedDictionary).toHaveBeenCalledWith('phrases');
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: 'Move family' })).not.toBeInTheDocument()
+    );
+  });
+
+  test('a Cmd digit naming the dictionary already selected leaves it too', async () => {
+    binding.quickAddView = {
+      activeProperNouns: ['properNouns-Test'],
+      defaultQuickAddDictionary: 'properNouns-Test',
+    };
+    await openWorkspace();
+
+    await press('5', { metaKey: true });
+
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: 'Move family' })).not.toBeInTheDocument()
+    );
+    expect(setSelectedDictionary).toHaveBeenCalledWith('properNouns-Test');
+    expect(await screen.findByText('Xin chào')).toBeInTheDocument();
+  });
+
+  test('a type stored but not read in its dictionary still shows on the card, muted', async () => {
+    dictionariesRef.current = {
+      'properNouns-Test': { 你好: { translation: 'Xin chào' } },
+      phrases: {
+        你好: { translation: 'Xin chào', allowAsPatternVariable: false, semanticType: 'location' },
+      } as unknown as Record<string, { translation: string }>,
+    };
+    await openWorkspace();
+
+    expect(card()).toHaveAccessibleName('Duplicate group 你好');
+    expect(within(card()).getByText('LOC')).toHaveAttribute(
+      'title',
+      'Saved, but not read in this dictionary'
+    );
+  });
+
+  test('choosing a dictionary another way leaves it too', async () => {
+    await openWorkspace();
+
+    selectedDictionaryRef.current = 'properNouns-Other';
+    await act(async () => {
+      notifyContextChange();
+    });
+
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: 'Move family' })).not.toBeInTheDocument()
+    );
+  });
+
+  test('Exit Workspace returns to the table; Find Duplicates is still there', async () => {
+    await openWorkspace();
+    expect(screen.getByRole('button', { name: /Find Duplicates/ })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Exit Workspace/ }));
+
+    expect(await screen.findByText('Xin chào')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Find Duplicates/ })).toBeEnabled();
+  });
+});
+
+// Which dictionary each digit means is `DictionaryTabNavigation.test.ts`'s. These two check
+// that the Dictionary tab applies an answer: a selection, and a refusal as a toast.
+describe('Cmd-5 and Cmd-6 on the Dictionary tab', () => {
+  test('Cmd-6 toasts and does not switch when its patterns dictionary is not loaded', async () => {
+    const toast = (await import('../../../utils/toast')).default;
+    binding.quickAddView = {
+      activeProperNouns: ['properNouns-f_Novel'],
+      defaultQuickAddDictionary: 'properNouns-f_Novel',
+    };
+    render(<DictionaryManager />, { wrapper: onDictionaryTab });
+    await screen.findByText('Xin chào');
+
+    await press('6', { metaKey: true });
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'The structural pattern dictionary patterns-f_Novel is missing'
+      )
+    );
+    expect(setSelectedDictionary).not.toHaveBeenCalled();
+  });
+
+  test('Cmd-5 switches to the default when it is active', async () => {
+    binding.quickAddView = {
+      activeProperNouns: ['properNouns', 'properNouns-_Theme'],
+      defaultQuickAddDictionary: 'properNouns-_Theme',
+    };
+    render(<DictionaryManager />, { wrapper: onDictionaryTab });
+    await screen.findByText('Xin chào');
+
+    await press('5', { metaKey: true });
+
+    await waitFor(() => expect(setSelectedDictionary).toHaveBeenCalledWith('properNouns-_Theme'));
   });
 });

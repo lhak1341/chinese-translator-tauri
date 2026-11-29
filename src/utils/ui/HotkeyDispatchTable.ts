@@ -22,7 +22,13 @@ export type HotkeyAction =
   | { type: 'nextChapter' }
   | { type: 'openNewRule' }
   | { type: 'pageDown' }
-  | { type: 'pageUp' };
+  | { type: 'pageUp' }
+  | { type: 'openWorkspace' }
+  | { type: 'previousMoveFamily' }
+  | { type: 'nextMoveFamily' }
+  | { type: 'worklistNext' }
+  | { type: 'worklistPrevious' }
+  | { type: 'worklistSkip' };
 
 /**
  * The actions that start from a source text — the selection's Chinese, else the clipboard
@@ -64,7 +70,7 @@ export type HotkeyHandlers = {
 
 /**
  * The tab a hotkey registration belongs to. `'app'` is the tab container's own
- * registration (tab switching, Cmd+B, the Dictionary tab's Cmd-1..6 and Cmd+L, Cmd-7),
+ * registration (tab switching, Cmd+L, Cmd-7 on the Translator and Reader),
  * which answers whichever tab is showing.
  */
 export type HotkeyOwner = TabId | 'app';
@@ -103,6 +109,9 @@ export interface MatchHotkeyContext {
   ownTab: HotkeyOwner;
   canUndo?: boolean;
   canRedo?: boolean;
+  /** The Dictionary tab shows the cross-dictionary workspace: its family switch and Worklist
+   * keys answer only then. */
+  workspaceOpen?: boolean;
   isInputFocused: boolean;
 }
 
@@ -131,7 +140,7 @@ export function matchHotkey(
   context: MatchHotkeyContext
 ): HotkeyAction | null {
   if (context.isInputFocused) return null;
-  const { visibleTab, ownTab, canUndo, canRedo } = context;
+  const { visibleTab, ownTab, canUndo, canRedo, workspaceOpen } = context;
   if (ownTab !== 'app' && ownTab !== visibleTab) return null;
 
   // Space pages the reading panel, with or without Shift for direction — dispatched here
@@ -151,6 +160,16 @@ export function matchHotkey(
   // guard above exists for: typing a literal bracket into a search box or a dictionary
   // entry must never step a chapter.
   if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+    // The Worklist's J/K/S, unmodified like the chapter keys and guarded the same way. Only
+    // while the workspace shows: elsewhere on the tab a letter is nobody's.
+    if (visibleTab === 'dictionary') {
+      if (!workspaceOpen) return null;
+      const letter = event.key.toLowerCase();
+      if (letter === 'j') return { type: 'worklistNext' };
+      if (letter === 'k') return { type: 'worklistPrevious' };
+      if (letter === 's') return { type: 'worklistSkip' };
+      return null;
+    }
     if (visibleTab !== 'reader') return null;
     if (event.key === '[') return { type: 'previousChapter' };
     if (event.key === ']') return { type: 'nextChapter' };
@@ -203,8 +222,15 @@ export function matchHotkey(
   }
 
   switch (key) {
+    // Cmd-7 on the Dictionary tab opens the cross-dictionary workspace; Cmd-1..6 there keep
+    // naming a dictionary, and leave the workspace for it.
     case '7':
+      if (visibleTab === 'dictionary') return { type: 'openWorkspace' };
       return NEW_RULE_TABS.includes(visibleTab) ? { type: 'openNewRule' } : null;
+    case '[':
+      return visibleTab === 'dictionary' && workspaceOpen ? { type: 'previousMoveFamily' } : null;
+    case ']':
+      return visibleTab === 'dictionary' && workspaceOpen ? { type: 'nextMoveFamily' } : null;
     case 'l':
       return visibleTab === 'dictionary' ? { type: 'focusSearch' } : null;
     case 'z':

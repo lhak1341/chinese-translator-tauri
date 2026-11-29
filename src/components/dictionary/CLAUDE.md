@@ -139,6 +139,10 @@ General jsdom/RTL testing techniques (RAF mocking, event-bubbling for context me
 
 **Testing a `RowShell`-based row directly** (not through its parent table): `RowShell` renders a plain `<div role="row">`, not a real `<tr>` — render the component directly, don't wrap it in `<table><tbody>`. That wrapping is invalid DOM nesting (div inside tbody) and buys nothing; `role="row"`/`role="cell"` ARIA attributes work with `getByRole` without real table markup. Found writing `RuleRow.test.tsx`.
 
+## The cross-dictionary workspace follows the store, it does not copy it
+
+`CrossDictionaryWorkspace.ts` (GLOSSARY.md "Cross-dictionary workspace", "Worklist") reads the Dictionary Store through `getDictionaries` and `subscribeDictionaries` and rebuilds its duplicate groups only while open, and only when the `dictionaries` object, the family or the active list changed. Keep the build there: a `useMemo` over the provider's `dictionaries` would rebuild on every edit anywhere and drop the cursor, which the module keeps by group key so an edit around the card leaves the card where it was. It writes nothing yet (#65); consolidation, intentional marks and the Basket are later tickets of spec #63.
+
 ## Dictionary id order is the disk's, not sorted
 
 `Object.keys(dictionaries)` follows `list_dictionaries_with_prefix` (`fs::read_dir`, no sort in Rust or `DictionaryStore`; the load order is inferred, not probed), so any list or first-match scan built from it is in arbitrary order (probed 2026-11-24: the production folder lists `properNouns` 18th and `phrases` 23rd). Anything that lists ids or stops at the first dictionary holding something goes through `inDisplayOrder` (`DictionaryIdClassifier.ts`, GLOSSARY.md "Dictionary display order"), never a `localeCompare` of its own: a picker (`quickAddChoices` already returns that order), or a scan such as `findExistingEntry`, whose disk-order loop hid the Add form's overwrite warning until 2026-11-26.

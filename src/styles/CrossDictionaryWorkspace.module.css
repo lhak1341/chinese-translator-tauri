@@ -1,0 +1,316 @@
+/* The cross-dictionary workspace: the family switch over the Worklist (queue + card). */
+
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.familyBar {
+  display: flex;
+  align-items: center;
+  gap: var(--lk-space-3);
+  padding: var(--lk-space-2) var(--lk-space-4);
+  border-bottom: 1px solid var(--lk-border);
+  background: var(--lk-surface-chrome);
+  flex-shrink: 0;
+}
+
+.familySwitch {
+  display: inline-flex;
+  border: 1px solid var(--lk-border);
+  border-radius: var(--lk-radius-m);
+  overflow: hidden;
+}
+
+.familyButton {
+  border-width: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--lk-text-muted);
+  font-size: var(--lk-step-sm);
+  padding-block: var(--lk-space-1);
+  padding-inline: var(--lk-space-4);
+}
+
+.familyButton:hover {
+  background-color: var(--lk-surface-hover);
+}
+
+.familyButtonOn,
+.familyButtonOn:hover {
+  background-color: var(--lk-accent-soft);
+  color: var(--lk-text);
+}
+
+.hint {
+  font-size: var(--lk-step-xs);
+  color: var(--lk-text-faint);
+}
+
+.hint kbd,
+.cardActions kbd {
+  font-family: var(--lk-font-code);
+  font-size: var(--lk-step-xs);
+  padding: 0 var(--lk-space-1);
+  border: 1px solid var(--lk-border);
+  border-radius: var(--lk-radius-s);
+  color: var(--lk-text-muted);
+}
+
+.split {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(280px, 34%) 1fr;
+}
+
+/* ---- queue ---- */
+
+.queue {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--lk-border);
+  background: var(--lk-surface);
+}
+
+.queueTools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lk-space-2);
+  padding: var(--lk-space-3);
+  border-bottom: 1px solid var(--lk-border);
+}
+
+.queueSearch {
+  width: 100%;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lk-space-1);
+}
+
+.filterChip {
+  border: 1px solid var(--lk-border);
+  border-radius: var(--lk-radius-pill);
+  background-color: transparent;
+  color: var(--lk-text-muted);
+  font-size: var(--lk-step-xs);
+  padding-block: 2px;
+  padding-inline: var(--lk-space-3);
+}
+
+.filterChip:hover {
+  background-color: var(--lk-surface-hover);
+}
+
+.filterChipOn,
+.filterChipOn:hover {
+  border-color: var(--lk-accent);
+  background-color: var(--lk-accent-soft);
+  color: var(--lk-text);
+}
+
+.queueMeta,
+.meta {
+  font-size: var(--lk-step-xs);
+  color: var(--lk-text-faint);
+}
+
+.queueScroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+}
+
+.queueItem {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--lk-space-2);
+  padding-block: 0;
+  padding-inline: var(--lk-space-3);
+  border-width: 0 0 0 3px;
+  border-style: solid;
+  border-color: transparent;
+  border-radius: 0;
+  background-color: var(--lk-surface);
+  color: var(--lk-text);
+  text-align: left;
+}
+
+.queueItem:hover {
+  background-color: var(--lk-surface-hover);
+}
+
+/* index.css's `button:active` nudges a button down 1px; these are rows and segments, not
+   buttons that press. */
+.familyButton:active,
+.filterChip:active,
+.queueItem:active {
+  transform: none;
+}
+
+.queueItemOn,
+.queueItemOn:hover {
+  border-left-color: var(--lk-accent);
+  background-color: var(--lk-accent-soft);
+}
+
+.queueText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--lk-space-2);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.source {
+  font-family: var(--lk-font-chinese);
+  flex-shrink: 0;
+}
+
+.gloss {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--lk-step-xs);
+  color: var(--lk-text-faint);
+  font-style: italic;
+}
+
+.copyCount {
+  font-size: var(--lk-step-xs);
+  color: var(--lk-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.skippedTag {
+  font-size: var(--lk-step-xs);
+  color: var(--lk-warning);
+}
+
+/* ---- card ---- */
+
+.cardPane {
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--lk-space-6);
+}
+
+.card {
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--lk-space-3);
+}
+
+.cardHead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--lk-space-4);
+  flex-wrap: wrap;
+}
+
+.cardSource {
+  font-family: var(--lk-font-chinese);
+  font-size: var(--lk-step-xl);
+}
+
+.cardGloss {
+  color: var(--lk-text-muted);
+  font-style: italic;
+}
+
+.copies {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--lk-border);
+  border-radius: var(--lk-radius-m);
+  overflow: hidden;
+}
+
+.copy {
+  display: grid;
+  grid-template-columns: 14rem 1fr 12rem;
+  align-items: center;
+  gap: var(--lk-space-3);
+  padding: var(--lk-space-2) var(--lk-space-3);
+  background: var(--lk-surface);
+}
+
+.copy + .copy {
+  border-top: 1px solid var(--lk-border);
+}
+
+.dictionary {
+  display: flex;
+  align-items: baseline;
+  gap: var(--lk-space-2);
+  min-width: 0;
+  font-size: var(--lk-step-sm);
+}
+
+.dictionaryName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tier {
+  font-size: var(--lk-step-xs);
+  color: var(--lk-text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.inactiveMark {
+  font-size: var(--lk-step-xs);
+  color: var(--lk-warning);
+}
+
+.translation {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.metadata {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--lk-space-1);
+}
+
+.metaChip {
+  font-size: var(--lk-step-xs);
+  padding: 0 var(--lk-space-2);
+  border: 1px solid var(--lk-border);
+  border-radius: var(--lk-radius-s);
+  color: var(--lk-text-muted);
+  white-space: nowrap;
+}
+
+.metaChipHidden {
+  color: var(--lk-text-faint);
+  border-style: dashed;
+}
+
+.cardActions {
+  display: flex;
+  align-items: center;
+  gap: var(--lk-space-3);
+}
+
+.empty {
+  color: var(--lk-text-faint);
+}

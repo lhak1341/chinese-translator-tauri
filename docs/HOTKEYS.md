@@ -119,8 +119,21 @@ spanning more than one line is refused with a toast. See "Selection mapping" in 
 | `Cmd/Ctrl + 3`         | Switch to Proper Nouns dictionary                           |
 | `Cmd/Ctrl + 4`         | Switch to Patterns dictionary                               |
 | `Cmd/Ctrl + 5`         | Switch to default custom proper noun (set in Configuration) |
+| `Cmd/Ctrl + 6`         | Switch to default structural patterns dictionary            |
+| `Cmd/Ctrl + 7`         | Open the cross-dictionary workspace on its Worklist         |
 | `Cmd/Ctrl + Z`         | Undo the last dictionary edit                               |
 | `Cmd/Ctrl + Shift + Z` | Redo                                                        |
+
+In the cross-dictionary workspace, with no field focused:
+
+| Shortcut             | Action                                          |
+| -------------------- | ----------------------------------------------- |
+| `Cmd/Ctrl + [`       | Previous move family (_Names & phrases_)        |
+| `Cmd/Ctrl + ]`       | Next move family (_Patterns_)                   |
+| `J` / `K`            | Next / previous duplicate group on the Worklist |
+| `S`                  | Skip the group on the card                      |
+| `Cmd/Ctrl + L`       | Focus the Worklist's text box                   |
+| `Cmd/Ctrl + 1` – `6` | Leave the workspace for that dictionary         |
 
 Undo and redo act on the app-wide edit history, quick-adds from the Translator and Reader
 included, but only here: this is the one tab that shows what was undone, or that it failed.

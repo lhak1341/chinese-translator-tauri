@@ -21,6 +21,8 @@ export interface HotkeyHandlerOptions {
   handlers: HotkeyHandlers;
   canUndo?: boolean;
   canRedo?: boolean;
+  /** The Dictionary tab shows the cross-dictionary workspace (`matchHotkey`'s `workspaceOpen`). */
+  workspaceOpen?: boolean;
   /**
    * The tab this registration belongs to, or `'app'` for the tab container's. Not whether
    * it is showing: that comes from `VisibleTabProvider`, so no caller can get it wrong.
@@ -43,6 +45,9 @@ export interface HotkeyHandlerOptions {
  * - `[` / `]`: Previous / next chapter (Reader tab only, no modifier)
  * - Space / Shift+Space: Page the reading panel down / up (Reader tab only, no modifier)
  * - Cmd/Ctrl+L: Focus search (Dictionary tab only)
+ * - Cmd/Ctrl+7: Open the cross-dictionary workspace (Dictionary tab only)
+ * - Cmd/Ctrl+[ / ]: Previous / next move family, J / K / S: next / previous / skip a duplicate
+ *   group (Dictionary tab, while the workspace shows)
  * - Cmd/Ctrl+Z: Undo (Dictionary tab only)
  * - Cmd/Ctrl+Shift+Z: Redo (Dictionary tab only)
  * - Cmd/Ctrl+Shift+V: Translate from clipboard (Translator tab only)
@@ -120,6 +125,7 @@ export function useHotkeyHandler(options: HotkeyHandlerOptions): void {
           ownTab: optionsRef.current.ownTab,
           canUndo: optionsRef.current.canUndo,
           canRedo: optionsRef.current.canRedo,
+          workspaceOpen: optionsRef.current.workspaceOpen,
           isInputFocused: isEditableTarget(event.target),
         });
         if (!action) return;
