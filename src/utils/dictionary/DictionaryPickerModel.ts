@@ -1,6 +1,5 @@
 import type { DictionaryData } from '../../types/DictionaryTypes';
 import type { EntryRef } from './DictionaryEdit';
-import { shouldSkipKey } from './DuplicateAnalyzer';
 import {
   hasPairedPatterns,
   isPatternsDict,
@@ -153,7 +152,7 @@ export function buildPickerTargets({
       kind: kindOfTarget(id),
       name: readableDictionaryName(id),
       tier: TIER_TAG[tierOf(id)],
-      count: dictionary ? Object.keys(dictionary).filter((k) => !shouldSkipKey(k)).length : null,
+      count: dictionary ? Object.keys(dictionary).length : null,
       active: isActiveDictionary(activeProperNouns, id),
       openBook: openBookIds.has(id),
       lives: living.length,

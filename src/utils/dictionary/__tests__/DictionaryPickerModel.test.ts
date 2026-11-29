@@ -72,7 +72,7 @@ describe('pickerCaption', () => {
 
 describe('buildPickerTargets', () => {
   const dictionaries = {
-    phrases: { 你好: { translation: 'xin chào' }, _meta: 'x' },
+    phrases: { 你好: { translation: 'xin chào' } },
     properNouns: { 张三: { translation: 'Truong Tam' } },
     'properNouns-f_Book': { 张三: { translation: 'Trương Tam' }, 李四: { translation: 'Lý Tứ' } },
     'properNouns-_Topic': {},
@@ -125,7 +125,7 @@ describe('buildPickerTargets', () => {
     });
   });
 
-  test('counts entries, not metadata keys; a dictionary not in memory has no count', () => {
+  test('counts entries; a dictionary not in memory has no count', () => {
     const targets = build();
     expect(byId(targets, 'phrases').count).toBe(1);
     expect(byId(targets, 'properNouns-f_Book').count).toBe(2);

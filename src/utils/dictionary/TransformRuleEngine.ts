@@ -7,7 +7,6 @@ import { isPhrasesDict, isProperNounsDict } from './DictionaryIdClassifier';
 import type { TransformRule } from '../../types/TransformRuleTypes';
 import type { DictionaryData } from '../../types/DictionaryTypes';
 import type { SemanticType, PatternSemanticTypeRef } from '../../constants/SemanticTypes';
-import { shouldSkipKey } from './DuplicateAnalyzer';
 import { entryFields } from './EntryValue';
 import { getDictionaryLabel } from './DictionaryLabels';
 import {
@@ -161,7 +160,6 @@ export function findRuleMatchingEntries(
     if (!dict || !dictionarySupportsTransformRules(dictionaryId)) continue;
 
     for (const [source, value] of Object.entries(dict)) {
-      if (shouldSkipKey(source)) continue;
       if (!ruleMatches(alwaysEnabledRule, source)) continue;
 
       const fields = entryFields(value);

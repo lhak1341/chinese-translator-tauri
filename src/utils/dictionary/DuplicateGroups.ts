@@ -14,7 +14,6 @@
  */
 
 import type { DictionaryEntryValue } from '../../types/DictionaryTypes';
-import { shouldSkipKey } from './DuplicateAnalyzer';
 import { entryFields, type EntryFields } from './EntryValue';
 import {
   entryCapabilities,
@@ -125,7 +124,6 @@ export function buildDuplicateGroups(
     if (!dictionary) continue;
     const active = isActive(dictionaryId);
     for (const [source, value] of Object.entries(dictionary)) {
-      if (shouldSkipKey(source)) continue;
       const copy: DuplicateCopy = { dictionaryId, fields: entryFields(value), active };
       const copies = bySource.get(source);
       if (copies) copies.push(copy);
