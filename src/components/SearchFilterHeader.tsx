@@ -105,7 +105,7 @@ interface FilterDimensionRowProps {
 export function FilterDimensionRow({ label, children }: FilterDimensionRowProps) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-      <span style={{ fontSize: '0.75rem', color: 'var(--muted-text)', fontWeight: 600 }}>
+      <span style={{ fontSize: '0.75rem', color: 'var(--lk-text-muted)', fontWeight: 600 }}>
         {label}
       </span>
       {children}

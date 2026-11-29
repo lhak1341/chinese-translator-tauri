@@ -200,7 +200,7 @@
   padding: 0.2rem 0.55rem;
   min-height: auto;
   background-color: var(--secondary-button-bg);
-  color: var(--secondary-button-text);
+  color: var(--lk-text);
   border: 1px solid var(--border-color);
   border-radius: 999px;
   cursor: pointer;

@@ -49,7 +49,8 @@ const ClickableOriginalSemantic: React.FC<ClickableOriginalSemanticProps> = ({
       `"${sanitizeString(segment.originalText || '', 100)}" → "${sanitizeString(segment.translatedText || '', 100)}" (${segment.source})`,
     isHighlighted: (segment: any) => isUnitHighlighted(segment.unitIndex, highlightedUnitIndex),
     onUnitClick: handleUnitClick,
-    getNonClickableClassName: () => styles.nonClickableText,
+    // Text outside a unit (punctuation, spaces) renders in the panel's own colour.
+    getNonClickableClassName: () => '',
     renderFallback: () =>
       !originalText ? (
         <div>Chinese text</div>

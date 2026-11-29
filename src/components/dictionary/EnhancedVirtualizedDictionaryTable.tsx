@@ -197,7 +197,7 @@ const EnhancedVirtualizedDictionaryTable: React.FC<EnhancedVirtualizedDictionary
         style={{
           padding: '0.5rem 1rem',
           fontSize: '0.875rem',
-          color: 'var(--muted-text)',
+          color: 'var(--lk-text-muted)',
           borderBottom: '1px solid var(--border-color)',
           display: 'flex',
           justifyContent: 'space-between',

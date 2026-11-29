@@ -11,8 +11,3 @@
 .paragraph {
   white-space: pre-wrap;
 }
-
-/* Non-clickable Text */
-.nonClickableText {
-  color: var(--muted-text);
-}

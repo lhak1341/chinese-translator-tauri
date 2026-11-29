@@ -39,8 +39,8 @@ const ClickableTranslationSemantic: React.FC<ClickableTranslationSemanticProps> 
     isHighlighted: (segment: any) =>
       isUnitHighlighted(segment.unitIndex, highlightedTranslationUnitIndex),
     onUnitClick: handleUnitClick,
-    getNonClickableClassName: (segment: any) =>
-      segment.type === 'space' ? '' : styles.nonClickableText,
+    // Text outside a unit (punctuation, spaces) renders in the panel's own colour.
+    getNonClickableClassName: () => '',
     renderFallback: () => <span>{translatedText}</span>,
     containerClassName: styles.container,
     paragraphClassName: styles.paragraph,

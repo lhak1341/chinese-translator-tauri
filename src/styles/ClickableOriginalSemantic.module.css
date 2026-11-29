@@ -12,11 +12,6 @@
   white-space: pre-wrap;
 }
 
-/* Non-clickable Text */
-.nonClickableText {
-  color: var(--muted-text);
-}
-
 /* Fallback */
 .fallback {
   white-space: pre-wrap;
