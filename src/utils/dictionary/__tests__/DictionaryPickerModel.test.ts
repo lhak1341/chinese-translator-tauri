@@ -3,6 +3,7 @@ import {
   buildPickerTargets,
   pickerCaption,
   pickerCreateOptions,
+  hasMatchableText,
   pickerMatchRank,
   rankPickerTargets,
   type PickerTarget,
@@ -11,6 +12,23 @@ import {
 describe('pickerMatchRank', () => {
   test('an empty query matches everything at the top rank', () => {
     expect(pickerMatchRank('', 'Harry Potter')).toBe(0);
+    expect(pickerMatchRank('   ', 'Harry Potter')).toBe(0);
+  });
+
+  test('a query with no letter or digit names nothing, so it matches nothing', () => {
+    expect(pickerMatchRank('修仙', 'Harry Potter')).toBeNull();
+    expect(pickerMatchRank('-', 'Harry Potter')).toBeNull();
+    expect(pickerMatchRank('…', 'Harry Potter')).toBeNull();
+    expect(rankPickerTargets('修仙', [{ name: 'Harry Potter' }, { name: 'Proper Nouns' }])).toEqual(
+      []
+    );
+  });
+
+  test('hasMatchableText: a letter or digit, diacritics folded', () => {
+    expect(hasMatchableText('Tiên')).toBe(true);
+    expect(hasMatchableText('修仙 2')).toBe(true);
+    expect(hasMatchableText('修仙')).toBe(false);
+    expect(hasMatchableText('_.-')).toBe(false);
   });
 
   test("a name's start ranks first, ignoring case and spaces", () => {
@@ -198,6 +216,11 @@ describe('pickerCreateOptions', () => {
     expect(
       pickerCreateOptions('f_Novel', 'lexical', none).options.map((option) => option.kind)
     ).toEqual(['generic']);
+  });
+
+  test('a name with no letter or digit offers nothing, with no id problem to name', () => {
+    expect(pickerCreateOptions('-', 'lexical', none)).toEqual({ options: [], problem: null });
+    expect(pickerCreateOptions('_.', 'lexical', none)).toEqual({ options: [], problem: null });
   });
 
   test('nothing for an empty field', () => {

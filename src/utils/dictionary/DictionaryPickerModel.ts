@@ -61,13 +61,22 @@ function inOrder(query: string, text: string): boolean {
 }
 
 /**
+ * Whether `query` holds anything a name can match: a letter or digit once diacritics are
+ * folded. Names are ASCII (dictionary ids are), so Han characters and punctuation never match.
+ */
+export function hasMatchableText(query: string): boolean {
+  return folded(query) !== '';
+}
+
+/**
  * How well `query` matches a readable name, lower is better: 0 the name's start, 1 its
  * initials (`pntt` for Pham Nhan Tu Tien), 2 its letters in order; `null` no match. Case,
- * spaces and diacritics are ignored. An empty query matches at 0.
+ * spaces and diacritics are ignored. A blank query matches at 0; one with no letter or digit
+ * (`修仙`, `-`) names nothing and matches nothing.
  */
 export function pickerMatchRank(query: string, name: string): 0 | 1 | 2 | null {
   const q = folded(query);
-  if (!q) return 0;
+  if (!q) return query.trim() === '' ? 0 : null;
   const n = folded(name);
   if (n.startsWith(q)) return 0;
   if (initialsOf(name).startsWith(q)) return 1;
@@ -140,6 +149,8 @@ export function pickerCreateOptions(
   }
   const problem = dictionaryNameProblem(candidates[0].name);
   if (problem) return { options: [], problem };
+  // A valid id made of `_ . -` alone (`_-`) is never a name anyone meant.
+  if (!hasMatchableText(base)) return { options: [], problem: null };
   const options = candidates.filter((option) => {
     // A custom name such as `f_X` would be a novel's dictionary: not this row's to make.
     if (option.kind === 'custom' && tierOf(option.properNounsId) !== 'custom') return false;

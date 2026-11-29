@@ -9,6 +9,7 @@ import {
   buildPickerTargets,
   pickerCaption,
   pickerCreateOptions,
+  hasMatchableText,
   rankPickerTargets,
   type PickerCreate,
   type PickerKind,
@@ -207,7 +208,9 @@ export default function DictionaryPicker({
           <div className={styles.empty}>
             {created.problem
               ? `No dictionary matches, and none can be created: ${created.problem}.`
-              : 'No dictionary matches. Clear the field to see all.'}
+              : hasMatchableText(query)
+                ? 'No dictionary matches. Clear the field to see all.'
+                : 'No dictionary matches: dictionary names use Latin letters; type a name or its initials (pntt).'}
           </div>
         )}
         {rows.map((row, i) => (

@@ -52,6 +52,27 @@ function renderPicker(family: MoveFamily, onCreate?: (properNounsId: string) => 
 const createRows = () =>
   screen.queryAllByRole('option').filter((o) => o.hasAttribute('data-create'));
 
+describe('a query with no letter or digit (the Move dialog and the Worklist card)', () => {
+  test('matches no row, and says names use Latin letters', async () => {
+    const field = renderPicker('lexical');
+    await userEvent.setup().type(field, '修仙');
+    expect(screen.queryAllByRole('option')).toEqual([]);
+    expect(
+      screen.getByText(
+        'No dictionary matches: dictionary names use Latin letters; type a name or its initials (pntt).'
+      )
+    ).toBeInTheDocument();
+  });
+
+  test('a query with letters that matches nothing keeps the plain message', async () => {
+    const field = renderPicker('lexical');
+    await userEvent.setup().type(field, 'zzz');
+    expect(
+      screen.getByText('No dictionary matches. Clear the field to see all.')
+    ).toBeInTheDocument();
+  });
+});
+
 describe('Create rows', () => {
   test('a name nothing matches offers a generic and a custom dictionary; Enter picks the first', async () => {
     const onCreate = vi.fn();
@@ -90,6 +111,20 @@ describe('Create rows', () => {
     await userEvent.setup().type(field, 'zq/x');
     expect(createRows()).toEqual([]);
     expect(screen.getByText(/letters A-Z/)).toBeInTheDocument();
+  });
+
+  test('a Chinese name says why none can be created', async () => {
+    const field = renderPicker('lexical', vi.fn());
+    await userEvent.setup().type(field, '修仙');
+    expect(screen.queryAllByRole('option')).toEqual([]);
+    expect(screen.getByText(/none can be created: Use only letters A-Z/)).toBeInTheDocument();
+  });
+
+  test('a name of punctuation alone offers nothing and asks for Latin letters', async () => {
+    const field = renderPicker('lexical', vi.fn());
+    await userEvent.setup().type(field, '-');
+    expect(screen.queryAllByRole('option')).toEqual([]);
+    expect(screen.getByText(/dictionary names use Latin letters/)).toBeInTheDocument();
   });
 
   test('without onCreate, nothing is offered', async () => {
