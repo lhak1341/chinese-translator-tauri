@@ -16,6 +16,8 @@ import {
  *   to stay apart from a novel's.
  * - `dictionarySelectorLabel` — the Dictionary tab's selector.
  * - `configurationDictionaryName` — the Configuration screen's rows and headings.
+ * - `readableDictionaryName` — the dictionary picker's rows, where a kind glyph and a tier tag
+ *   stand beside the name, so it carries neither.
  */
 
 function capitalized(id: string): string {
@@ -82,4 +84,25 @@ export function dictionarySelectorLabel(dictionaryId: string): string {
  */
 export function configurationDictionaryName(dictionaryId: string): string {
   return dictionaryId === 'properNouns' ? 'General Purpose Dictionary' : bareNameOf(dictionaryId);
+}
+
+/**
+ * A dictionary's name as people read it: the kind prefix and the tier marker (`f_`, `_`)
+ * dropped, the camel case split into words. The words come from the id's capitals, so
+ * `DotA` reads "Dot A".
+ *
+ * @example
+ * readableDictionaryName('properNouns-f_PhamNhanTuTien') // 'Pham Nhan Tu Tien'
+ */
+export function readableDictionaryName(id: string): string {
+  if (tierOf(id) === 'root') {
+    if (id === 'properNouns') return 'Proper Nouns';
+    return id.charAt(0).toUpperCase() + id.slice(1);
+  }
+  return bareNameOf(id)
+    .replace(/^f_|^_/, '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/[_.-]+/g, ' ')
+    .trim();
 }

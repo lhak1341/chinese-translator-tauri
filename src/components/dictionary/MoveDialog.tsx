@@ -1,12 +1,15 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useDictionary } from './DictionaryContext';
 import { AlertTriangle, Loader } from 'lucide-react';
-import { Dialog, DialogClose, DialogPopup, Select } from '@lhak/style/react';
+import { Dialog, DialogClose, DialogPopup } from '@lhak/style/react';
 import styles from '../../styles/MoveDialog.module.css';
 import { logger } from '../../utils/logger';
 import { buildEntryMetadata, entryFields } from '../../utils/dictionary';
 import { overwrittenByMove, planMove } from '../../utils/dictionary/DictionaryEdit';
 import { useMoveTargetDictionaries } from '../../hooks/useMoveTargetDictionaries';
+import { getMoveFamily } from '../../utils/dictionary/DictionaryIdClassifier';
+import { rememberMoveTarget } from '../../utils/dictionary/RecentMoveTargets';
+import DictionaryPicker from './DictionaryPicker';
 import type { DictionaryEntryMetadata } from '../../types/DictionaryTypes';
 import { SEMANTIC_TYPE_LABELS } from '../../constants/SemanticTypes';
 import type { SemanticType } from '../../constants/SemanticTypes';
@@ -50,14 +53,19 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
   // `onOpenChangeComplete` hands over to the parent (and `onSuccess` after a move).
   const [open, setOpen] = useState(true);
   const moved = useRef(false);
-  const selectRef = useRef<HTMLButtonElement>(null);
+  const pickerRef = useRef<HTMLInputElement>(null);
 
   const { moveEntries, dictionaries, loadDictionary } = useDictionary();
   const { availableDictionaries, sourceLabel: sourceDictionaryLabel } =
     useMoveTargetDictionaries(currentDictionary);
-  const targetItems = useMemo(
-    () => availableDictionaries.map(({ id, label }) => ({ value: id, label })),
+  const targetIds = useMemo(
+    () => availableDictionaries.map(({ id }) => id),
     [availableDictionaries]
+  );
+  const moveFamily = getMoveFamily(currentDictionary);
+  const selection = useMemo(
+    () => entries.map((key) => ({ dictionaryId: currentDictionary, key })),
+    [entries, currentDictionary]
   );
 
   const isSingle = entries.length === 1;
@@ -131,6 +139,7 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
         fullEntries.map((e) => e.source),
         getSelectedLabel()
       );
+      rememberMoveTarget(selectedDictionary);
       moved.current = true;
       setOpen(false);
     } catch (err) {
@@ -173,7 +182,7 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
         title={title}
         className={styles.modal}
         closeDisabled={isMoving}
-        initialFocus={() => selectRef.current ?? true}
+        initialFocus={() => pickerRef.current ?? true}
         onKeyDown={handleKeyDown}
       >
         {/* Entry context display */}
@@ -234,23 +243,21 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
             <label htmlFor="move-target-dict" className={styles.label}>
               To:
             </label>
-            {availableDictionaries.length === 0 ? (
+            {availableDictionaries.length === 0 || !moveFamily ? (
               <div className={styles.emptyState}>
                 No compatible dictionaries. Patterns move only between pattern dictionaries; phrases
                 and proper nouns move between each other.
               </div>
             ) : (
-              // The kit Select: a native <select>'s open list is drawn by macOS in the system
-              // font, which no CSS reaches (style-kit issue 15).
-              <Select
-                id="move-target-dict"
-                triggerRef={selectRef}
-                items={targetItems}
-                value={selectedDictionary || null}
-                onValueChange={(value) => setSelectedDictionary(value ?? '')}
-                placeholder="Choose destination dictionary..."
+              <DictionaryPicker
+                inputId="move-target-dict"
+                inputRef={pickerRef}
+                targets={targetIds}
+                family={moveFamily}
+                selection={selection}
+                value={selectedDictionary}
+                onChange={setSelectedDictionary}
                 disabled={isMoving}
-                className={`${styles.select} ${error ? styles.selectWithError : ''}`}
               />
             )}
           </div>

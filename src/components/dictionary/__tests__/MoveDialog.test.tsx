@@ -7,11 +7,11 @@
  */
 
 import { describe, test, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import React from 'react';
 import MoveDialog from '../MoveDialog';
-import { getDictionaryDropdownLabel } from '../../../utils/dictionary/DictionaryLabels';
+import { forgetRecentMoveTargets } from '../../../utils/dictionary/RecentMoveTargets';
 
 const mockUseDictionary = vi.fn();
 vi.mock('../DictionaryContext', () => ({
@@ -31,34 +31,52 @@ const mockDictionaryTypes = {
   punctuation: { label: 'Punctuation' },
 };
 
-// The destination is a kit Select (style-kit issue 15): its options exist only while it is
-// open, and show each dictionary's dropdown label, not its id.
+// The destination is the dictionary picker: a combobox field over a listbox of rows, each
+// naming its dictionary in `data-dictionary-id`.
 const targetTrigger = () => screen.getByRole('combobox', { name: 'To:' });
 
 async function openTargets(): Promise<void> {
-  const trigger = await waitFor(targetTrigger);
-  if (trigger.getAttribute('aria-expanded') === 'true') return;
-  const user = userEvent.setup();
-  act(() => trigger.focus());
-  await user.keyboard('{ArrowDown}');
-  await screen.findByRole('listbox');
+  await waitFor(targetTrigger);
 }
 
-/** The ids of the offered destinations, read back from their labels. */
+/** The ids of the offered destinations, in list order, each once. */
 function targetIds(): string[] {
-  const labels = screen.getAllByRole('option').map((o) => o.textContent);
-  return Object.keys(mockDictionaryTypes).filter((id) =>
-    labels.includes(getDictionaryDropdownLabel(id))
-  );
+  const ids = screen.getAllByRole('option').map((o) => o.getAttribute('data-dictionary-id')!);
+  return [...new Set(ids)];
+}
+
+function optionFor(id: string): HTMLElement {
+  const option = screen
+    .getAllByRole('option')
+    .find((o) => o.getAttribute('data-dictionary-id') === id);
+  if (!option) throw new Error(`no option for ${id}`);
+  return option;
 }
 
 async function chooseTarget(id: string): Promise<void> {
   await openTargets();
-  await userEvent
-    .setup()
-    .click(screen.getByRole('option', { name: getDictionaryDropdownLabel(id) }));
-  await waitFor(() => expect(targetTrigger()).toHaveTextContent(getDictionaryDropdownLabel(id)));
+  await userEvent.setup().click(optionFor(id));
+  await waitFor(() => expect(optionFor(id)).toHaveAttribute('aria-selected', 'true'));
 }
+
+// Only the base proper-nouns dictionary is active, and no book is open. One config object, so
+// the picker's memo deps keep their identity.
+vi.mock(import('../../../hooks/useAppConfig'), async () => {
+  const { DEFAULT_APP_CONFIG } = await vi.importActual<typeof import('../../../utils/appConfig')>(
+    '../../../utils/appConfig'
+  );
+  const config = {
+    ...DEFAULT_APP_CONFIG,
+    engine: { ...DEFAULT_APP_CONFIG.engine, activeProperNouns: ['properNouns'] },
+  };
+  return { useAppConfig: () => ({ config, isLoading: false }) };
+});
+vi.mock(import('../../BookBindingContext'), () => ({
+  useBookBinding: () =>
+    ({ isBookOpen: false, boundFictionDictionary: null }) as unknown as ReturnType<
+      typeof import('../../BookBindingContext').useBookBinding
+    >,
+}));
 
 describe('MoveDialog', () => {
   const mockMoveEntries = vi.fn();
@@ -89,6 +107,7 @@ describe('MoveDialog', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    forgetRecentMoveTargets();
     mockUseDictionary.mockReturnValue({
       dictionaries: mockDictionaries,
       dictionaryTypes: mockDictionaryTypes,
@@ -152,9 +171,6 @@ describe('MoveDialog', () => {
       await openTargets();
       await chooseTarget('properNouns');
 
-      await waitFor(() =>
-        expect(targetTrigger()).toHaveTextContent(getDictionaryDropdownLabel('properNouns'))
-      );
       expect(screen.queryByText(/already exists in target dictionary/)).not.toBeInTheDocument();
     });
 
@@ -478,7 +494,7 @@ describe('MoveDialog', () => {
       expect(mockOnSuccess).not.toHaveBeenCalled();
     });
 
-    test('opens with focus on the destination select', async () => {
+    test('opens with focus on the destination field', async () => {
       render(
         <MoveDialog
           entries={['你好']}
@@ -550,6 +566,197 @@ describe('MoveDialog', () => {
         expect(screen.getByText(/No compatible dictionaries/)).toBeInTheDocument()
       );
       expect(screen.getByRole('button', { name: 'Move Entry' })).toBeDisabled();
+    });
+  });
+  describe('the dictionary picker', () => {
+    const renderPhrasesMove = (entries = ['你好']) =>
+      render(
+        <MoveDialog
+          entries={entries}
+          currentDictionary="phrases"
+          onClose={mockOnClose}
+          onSuccess={mockOnSuccess}
+        />
+      );
+
+    test('an empty field lists every target in display order under a heading naming the list', async () => {
+      renderPhrasesMove();
+      await openTargets();
+      expect(screen.getByText('3 phrase and proper-noun dictionaries')).toBeInTheDocument();
+      expect(targetIds()).toEqual(['properNouns', 'properNouns-NovelName', 'properNouns-Unloaded']);
+    });
+
+    test("names a pattern move's list as pattern dictionaries", async () => {
+      render(
+        <MoveDialog
+          entries={['在<X>眼中']}
+          currentDictionary="patterns"
+          onClose={mockOnClose}
+          onSuccess={mockOnSuccess}
+        />
+      );
+      await openTargets();
+      expect(screen.getByText('1 pattern dictionary')).toBeInTheDocument();
+    });
+
+    test('typing ranks by name start, then initials, then letters in order', async () => {
+      renderPhrasesMove();
+      const user = userEvent.setup();
+      await user.type(await waitFor(targetTrigger), 'nn');
+      // Novel Name by its initials; Proper Nouns has n…n in order; Unloaded has one n.
+      expect(targetIds()).toEqual(['properNouns-NovelName', 'properNouns']);
+
+      await user.clear(targetTrigger());
+      await user.type(targetTrigger(), 'unl');
+      expect(targetIds()).toEqual(['properNouns-Unloaded']);
+
+      await user.clear(targetTrigger());
+      await user.type(targetTrigger(), 'zzz');
+      expect(screen.queryAllByRole('option')).toHaveLength(0);
+      expect(screen.getByText(/No dictionary matches/)).toBeInTheDocument();
+    });
+
+    test('rows show readable names', async () => {
+      renderPhrasesMove();
+      await openTargets();
+      expect(optionFor('properNouns-NovelName')).toHaveTextContent('Novel Name');
+      expect(optionFor('properNouns')).toHaveTextContent('Proper Nouns');
+    });
+
+    test('↓ moves, the first Enter picks without moving, Enter on the picked row moves', async () => {
+      mockMoveEntries.mockResolvedValue(undefined);
+      renderPhrasesMove();
+      const user = userEvent.setup();
+      await waitFor(() => expect(document.activeElement).toBe(targetTrigger()));
+
+      await user.keyboard('{ArrowDown}');
+      await user.keyboard('{Enter}');
+      expect(optionFor('properNouns-NovelName')).toHaveAttribute('aria-selected', 'true');
+      expect(mockMoveEntries).not.toHaveBeenCalled();
+
+      await user.keyboard('{Enter}');
+      await waitFor(() =>
+        expect(mockMoveEntries).toHaveBeenCalledWith(
+          'phrases',
+          'properNouns-NovelName',
+          ['你好'],
+          'Proper Nouns - NovelName'
+        )
+      );
+    });
+
+    test('Enter on another row re-picks rather than moving to the row picked before', async () => {
+      mockMoveEntries.mockResolvedValue(undefined);
+      renderPhrasesMove();
+      const user = userEvent.setup();
+      await waitFor(() => expect(document.activeElement).toBe(targetTrigger()));
+      await user.keyboard('{Enter}');
+      expect(optionFor('properNouns')).toHaveAttribute('aria-selected', 'true');
+
+      await user.keyboard('{ArrowDown}{Enter}');
+      expect(optionFor('properNouns-NovelName')).toHaveAttribute('aria-selected', 'true');
+      expect(mockMoveEntries).not.toHaveBeenCalled();
+    });
+
+    test('Enter with no row showing does not move to the target picked before', async () => {
+      mockMoveEntries.mockResolvedValue(undefined);
+      renderPhrasesMove();
+      const user = userEvent.setup();
+      await waitFor(() => expect(document.activeElement).toBe(targetTrigger()));
+      await user.keyboard('{Enter}');
+      expect(optionFor('properNouns')).toHaveAttribute('aria-selected', 'true');
+
+      await user.type(targetTrigger(), 'zzz{Enter}');
+      expect(mockMoveEntries).not.toHaveBeenCalled();
+    });
+
+    test('↑ stops at the first row', async () => {
+      renderPhrasesMove();
+      const user = userEvent.setup();
+      await waitFor(() => expect(document.activeElement).toBe(targetTrigger()));
+      await user.keyboard('{ArrowUp}{ArrowUp}{Enter}');
+      expect(optionFor('properNouns')).toHaveAttribute('aria-selected', 'true');
+    });
+
+    test('a successful move lists its target first, under Recent, the next time', async () => {
+      mockMoveEntries.mockResolvedValue(undefined);
+      const first = renderPhrasesMove();
+      await chooseTarget('properNouns-Unloaded');
+      fireEvent.click(screen.getByRole('button', { name: 'Move Entry' }));
+      await waitFor(() => expect(mockOnClose).toHaveBeenCalled());
+      first.unmount();
+
+      renderPhrasesMove();
+      await openTargets();
+      expect(screen.getByText('Recent')).toBeInTheDocument();
+      expect(screen.getAllByRole('option')[0]).toHaveAttribute(
+        'data-dictionary-id',
+        'properNouns-Unloaded'
+      );
+      // …and again in the full list.
+      expect(screen.getAllByRole('option')).toHaveLength(4);
+    });
+
+    test('a failed move is not remembered', async () => {
+      mockMoveEntries.mockRejectedValue(new Error('disk full'));
+      const first = renderPhrasesMove();
+      await chooseTarget('properNouns-Unloaded');
+      fireEvent.click(screen.getByRole('button', { name: 'Move Entry' }));
+      await waitFor(() => expect(screen.getByText(/disk full/)).toBeInTheDocument());
+      first.unmount();
+
+      renderPhrasesMove();
+      await openTargets();
+      expect(screen.queryByText('Recent')).not.toBeInTheDocument();
+    });
+
+    test('each row leads with its kind glyph, named on hover, then tier, count and markers', async () => {
+      renderPhrasesMove();
+      await openTargets();
+
+      const base = optionFor('properNouns');
+      const kind = within(base).getByTitle('Proper nouns');
+      expect(kind).toHaveTextContent('名');
+      expect(base).toHaveTextContent('Base');
+      expect(base).toHaveTextContent('2'); // 张三, 你好
+      // 你好 already lives there: moving it collides.
+      expect(within(base).getByText('has 1')).toBeInTheDocument();
+      expect(within(base).queryByText('inactive')).not.toBeInTheDocument();
+
+      const novel = optionFor('properNouns-NovelName');
+      expect(novel).toHaveTextContent('Custom');
+      expect(within(novel).getByText('inactive')).toBeInTheDocument();
+      expect(within(novel).queryByText(/^has /)).not.toBeInTheDocument();
+
+      expect(optionFor('properNouns-Unloaded')).toHaveTextContent('unread');
+    });
+
+    test('a pattern row carries the patterns glyph', async () => {
+      render(
+        <MoveDialog
+          entries={['在<X>眼中']}
+          currentDictionary="patterns"
+          onClose={mockOnClose}
+          onSuccess={mockOnSuccess}
+        />
+      );
+      await openTargets();
+      expect(within(optionFor('patterns-f_NovelName')).getByTitle('Patterns')).toHaveTextContent(
+        '式'
+      );
+    });
+
+    test('a phrases row carries the phrases glyph', async () => {
+      render(
+        <MoveDialog
+          entries={['张三']}
+          currentDictionary="properNouns"
+          onClose={mockOnClose}
+          onSuccess={mockOnSuccess}
+        />
+      );
+      await openTargets();
+      expect(within(optionFor('phrases')).getByTitle('Phrases')).toHaveTextContent('词');
     });
   });
 });

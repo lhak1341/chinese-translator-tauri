@@ -128,15 +128,6 @@
   font-style: italic;
 }
 
-/* The destination is the kit Select (@lhak/style): only its width and the error border are ours. */
-.select {
-  width: 100%;
-}
-
-.selectWithError {
-  border-color: var(--lk-danger);
-}
-
 /* Notification Styles */
 .notification {
   border-radius: 6px;

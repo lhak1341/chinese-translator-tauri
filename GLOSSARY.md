@@ -385,7 +385,20 @@ The dialog owns its own close-on-success (calls `onClose()` itself, then `onSucc
 
 Trigger hooks stayed untouched: `useEntryEditAndMove` (single, context-menu — `moveEntry`/`closeMove`) and `useEntrySelection` (bulk, multi-select — `selectedRefs`/`showBulkMoveDialog`) are still two separate hooks with their own state. `DictionaryTableView.tsx` converges them at the render site only: `entries={moveEntry ? [moveEntry.source] : selectedRefs.map((ref) => ref.key)}` (bulk move is normal-view only, so every selected entry is in the selected dictionary), rendering exactly one `<MoveDialog>`.
 
+The target is chosen with the **Dictionary picker**.
+
 Entry point: `src/components/dictionary/MoveDialog.tsx`, styled by `src/styles/MoveDialog.module.css` (unprefixed class names — the old `bulkMove*`-prefixed classes that lived inside `EnhancedVirtualizedDictionaryTable.module.css` were deleted, not migrated).
+
+## Dictionary picker
+
+The text field that picks a target dictionary out of the ~65 an entry can move to (#57, #64): `src/components/dictionary/DictionaryPicker.tsx`, over the pure `DictionaryPickerModel.ts` (`src/utils/dictionary/`). The caller passes the targets, already filtered by `canMoveBetween` and in display order (`useMoveTargetDictionaries` for the Move dialog), with their move family and the selection; the cross-dictionary workspace is its second intended caller.
+
+- **Matching** (`pickerMatchRank`, `rankPickerTargets`): a name's start, then its initials (`pntt` → Pham Nhan Tu Tien), then its letters in order, case, spaces and diacritics ignored, display order kept within a rank. Names are read by `readableDictionaryName` (`properNouns-f_PhamNhanTuTien` → "Pham Nhan Tu Tien"); the words come from the id's capitals, so `DotA` reads "Dot A".
+- **Empty field:** recent targets first (`RecentMoveTargets.ts`, module memory for the session, written after a successful move only), then every target under a heading naming the list ("63 pattern dictionaries").
+- **Keys:** ↑↓ move, the first Enter picks and stops there, Enter on the picked row is left to the caller (the Move dialog moves).
+- **Each row:** the kind as one glyph in a tinted square, full name on hover (式 patterns, 名 proper nouns, 词 phrases), the readable name, the tier tag (Base / Generic / Novel / Custom), markers (open book; "N from here", selected entries living there; "has N", selected sources it already holds, i.e. collisions; inactive, as the open book's binding implies it), and the entry count ("unread" for a dictionary not in memory).
+
+No "Create …" rows yet.
 
 ## Dictionary table view
 

@@ -1,0 +1,182 @@
+/* The dictionary picker (DictionaryPicker.tsx): a text field over a list of dictionaries. */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--lk-border-strong);
+  border-radius: var(--lk-radius-m);
+  background-color: var(--lk-surface);
+  color: var(--lk-text-muted);
+}
+
+.field:focus-within {
+  border-color: var(--lk-accent);
+  box-shadow: var(--lk-focus-ring);
+}
+
+/* Longhands only: index.css styles every bare input. */
+.field input {
+  flex: 1;
+  min-width: 0;
+  border-style: none;
+  outline: none;
+  background-color: transparent;
+  padding-top: 9px;
+  padding-bottom: 9px;
+  padding-left: 0;
+  padding-right: 0;
+  font-size: 0.9375rem;
+  color: var(--lk-text);
+  box-shadow: none;
+}
+
+.list {
+  max-height: 290px;
+  overflow-y: auto;
+  border: 1px solid var(--lk-border);
+  border-radius: var(--lk-radius-m);
+  padding: 2px;
+}
+
+.heading {
+  font-size: 0.75rem;
+  color: var(--lk-text-muted);
+  padding: 6px 8px 2px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--lk-radius-s);
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+
+.rowHighlighted {
+  background-color: var(--lk-surface-hover);
+}
+
+.rowPicked,
+.rowHighlighted.rowPicked {
+  background-color: var(--lk-accent-soft);
+}
+
+.check {
+  flex: none;
+  width: 14px;
+  display: inline-flex;
+  color: var(--lk-accent);
+}
+
+/* The kind leads every row as one glyph in a small tinted square. */
+.kind {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--lk-radius-s);
+  font-family: var(--lk-font-chinese);
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.kindPatterns {
+  color: var(--lk-orange);
+  background-color: var(--lk-orange-soft);
+}
+
+.kindProperNouns {
+  color: var(--lk-blue);
+  background-color: var(--lk-blue-soft);
+}
+
+.kindPhrases {
+  color: var(--lk-green);
+  background-color: var(--lk-green-soft);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tier {
+  flex: none;
+  color: var(--lk-text-faint);
+  font-size: 0.75rem;
+}
+
+.markers {
+  flex: none;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.markers > span {
+  font-size: 0.6875rem;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--lk-radius-pill);
+  line-height: 1.5;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.openBook {
+  background-color: var(--lk-cyan-soft);
+  color: var(--lk-cyan);
+}
+
+.lives {
+  background-color: var(--lk-surface-sunken);
+  color: var(--lk-text-muted);
+}
+
+.holds {
+  background-color: var(--lk-warning-soft);
+  color: var(--lk-warning);
+}
+
+.markers > .inactive {
+  color: var(--lk-text-faint);
+  border-color: var(--lk-border);
+}
+
+.count {
+  flex: none;
+  width: 3.5rem;
+  color: var(--lk-text-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.empty {
+  padding: 12px 8px;
+  color: var(--lk-text-muted);
+  font-size: 0.875rem;
+}
+
+.hint {
+  font-size: 0.75rem;
+  color: var(--lk-text-faint);
+}

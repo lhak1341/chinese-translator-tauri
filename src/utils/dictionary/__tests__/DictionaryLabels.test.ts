@@ -1,10 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, test, expect } from 'vitest';
 import { bareNameOf } from '../DictionaryIdClassifier';
 import {
   configurationDictionaryName,
   dictionarySelectorLabel,
   getDictionaryDropdownLabel,
   getDictionaryLabel,
+  readableDictionaryName,
 } from '../DictionaryLabels';
 
 const IDS = [
@@ -104,5 +105,22 @@ describe('one name per screen', () => {
 
   it('a root default quick-add id reads as the root dictionary, not as its raw id', () => {
     expect(configurationDictionaryName('properNouns')).not.toBe('properNouns');
+  });
+});
+
+describe('readableDictionaryName', () => {
+  test.each([
+    ['properNouns-f_PhamNhanTuTien', 'Pham Nhan Tu Tien'],
+    ['patterns-f_PhamNhanTuTien', 'Pham Nhan Tu Tien'],
+    ['properNouns-HarryPotter', 'Harry Potter'],
+    ['properNouns-_Cultivation', 'Cultivation'],
+    ['patterns-_Cultivation', 'Cultivation'],
+    ['properNouns-f_Book2Part', 'Book2 Part'],
+    ['properNouns-f_NPCNames', 'NPC Names'],
+    ['properNouns', 'Proper Nouns'],
+    ['patterns', 'Patterns'],
+    ['phrases', 'Phrases'],
+  ])('%s reads "%s"', (id, name) => {
+    expect(readableDictionaryName(id)).toBe(name);
   });
 });

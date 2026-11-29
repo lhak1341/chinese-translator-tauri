@@ -98,6 +98,16 @@ export function quickAddTarget(
  * view) is never missing from its own dropdown. Returned in display order (`inDisplayOrder`),
  * whatever order `dictionaryIds` came in.
  */
+/**
+ * Whether `id` is read by translations under `activeProperNouns` (an active list as the open
+ * book's binding implies it): a proper-nouns dictionary when listed, a paired patterns one when
+ * its proper-nouns half is, every other dictionary always.
+ */
+export function isActiveDictionary(activeProperNouns: readonly string[], id: string): boolean {
+  if (isPairedPatternsId(id)) return activeProperNouns.includes(toProperNounsId(id));
+  return !isProperNounsDict(id) || activeProperNouns.includes(id);
+}
+
 export function quickAddChoices(
   view: QuickAddView | null,
   dictionaryIds: readonly string[],
@@ -105,11 +115,7 @@ export function quickAddChoices(
 ): string[] {
   const active = view?.activeProperNouns ?? [];
   return inDisplayOrder(
-    dictionaryIds.filter((id) => {
-      if (id === opened) return true;
-      if (isPairedPatternsId(id)) return active.includes(toProperNounsId(id));
-      return !isProperNounsDict(id) || active.includes(id);
-    })
+    dictionaryIds.filter((id) => id === opened || isActiveDictionary(active, id))
   );
 }
 
