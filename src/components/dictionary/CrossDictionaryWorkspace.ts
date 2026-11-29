@@ -50,6 +50,16 @@ import {
   type WorklistFilter,
 } from '../../utils/dictionary/DuplicateGroups';
 import { createGlossCache } from '../../utils/dictionary/CharacterGloss';
+import type { AppFileReadable } from '../../utils/appFile';
+import {
+  intentionalMark,
+  intentionalMarkKey,
+  type IntentionalMark,
+  type IntentionalMarks,
+} from '../../utils/dictionary/IntentionalMarks';
+import { extractErrorMessage } from '../../utils/errorHelpers';
+import { logger } from '../../utils/logger';
+import type { HistoryEffects } from './useDictionaryHistory';
 
 type Dictionaries = Readonly<Record<string, Record<string, DictionaryEntryValue | string>>>;
 
@@ -64,9 +74,23 @@ export interface WorkspaceDeps {
   };
   /**
    * The Dictionary Store's commit, recording the edit in the dictionary history on success
-   * (one Cmd+Z undoes a consolidation). Optional: without it the card cannot consolidate.
+   * (one Cmd+Z undoes a consolidation), with `effects` beside it: what undoing and redoing the
+   * entry also does. Optional: without it the card cannot consolidate.
    */
-  commit?: (plan: (dicts: EditDictionaries) => PlanResult) => Promise<CommitResult>;
+  commit?: (
+    plan: (dicts: EditDictionaries) => PlanResult,
+    effects?: HistoryEffects
+  ) => Promise<CommitResult>;
+  /** The intentional marks (`IntentionalMarksBackend.ts`). Optional: without them no group
+   * is intentional and I does nothing. */
+  marks?: WorkspaceMarks;
+}
+
+/** The marks file as the workspace reads and writes it. Each write rejects while it is unread. */
+export interface WorkspaceMarks {
+  file: AppFileReadable<IntentionalMarks>;
+  mark: (mark: IntentionalMark) => Promise<void>;
+  unmark: (mark: IntentionalMark) => Promise<void>;
 }
 
 /** One copy on the card. */
@@ -108,6 +132,10 @@ export interface ConsolidationResult {
   result: CommitResult;
   /** Unticked copies left where they are. */
   left: number;
+  /** A partial consolidation marked what it left (the survivor plus the unticked copies). */
+  marked: boolean;
+  /** Why that mark could not be written, or `null`. */
+  markError: string | null;
 }
 
 export interface WorkspaceSnapshot {
@@ -120,6 +148,8 @@ export interface WorkspaceSnapshot {
   queue: readonly DuplicateGroup[];
   /** How many groups each filter would show under the current query. */
   counts: Readonly<Record<WorklistFilter, number>>;
+  /** Whether the group on the card is marked intentional (I then unmarks it). */
+  currentIntentional: boolean;
   /** Index of the group on the card, or -1 for an empty queue. */
   cursor: number;
   current: DuplicateGroup | null;
@@ -149,6 +179,12 @@ export interface CrossDictionaryWorkspace {
   selectIndex: (index: number) => void;
   /** S: marks the card's group skipped and moves to the next group not skipped. */
   skip: () => void;
+  /**
+   * I: marks the card's group intentional, or unmarks it when it is (under *Intentional*).
+   * Not recorded in history. `null` with no card or no marks; rejects while the marks file
+   * is unread, saving nothing.
+   */
+  toggleIntentional: () => Promise<{ marked: boolean } | null>;
   /**
    * The active list, as the open book's binding implies it (`useActiveView`). `null` until
    * config has loaded: every dictionary then counts as active.
@@ -201,7 +237,31 @@ const EMPTY_COUNTS: Record<WorklistFilter, number> = {
   inactive: 0,
   perNovel: 0,
   all: 0,
+  intentional: 0,
 };
+
+/** The mark naming `group` as it is now. */
+function markOf(group: DuplicateGroup): IntentionalMark {
+  return intentionalMark(
+    group.family,
+    group.source,
+    group.copies.map((copy) => copy.dictionaryId)
+  );
+}
+
+/** A history effect's marks write: nothing awaits it, so a failure is logged, never thrown
+ * into the replay that runs it. */
+function quietly(write: () => Promise<void>, what: string): () => void {
+  return () => {
+    void (async () => {
+      try {
+        await write();
+      } catch (error) {
+        logger.error(`Could not ${what} an intentional mark:`, error);
+      }
+    })();
+  };
+}
 
 export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictionaryWorkspace {
   const listeners = new Set<() => void>();
@@ -231,7 +291,19 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   let consolidating = false;
 
   let unsubscribe: (() => void) | null = null;
+  // The marks, as keys, rebuilt only when the file's state changes.
+  let marksFrom: IntentionalMarks | null | undefined;
+  let markedKeys: ReadonlySet<string> = new Set();
   let snapshot: WorkspaceSnapshot = derive();
+
+  function currentMarkedKeys(): ReadonlySet<string> {
+    const value = deps.marks?.file.state().value ?? null;
+    if (value !== marksFrom) {
+      marksFrom = value;
+      markedKeys = new Set((value?.marks ?? []).map(intentionalMarkKey));
+    }
+    return markedKeys;
+  }
 
   function currentGroups(): DuplicateGroup[] {
     if (!isOpen) return groups;
@@ -329,12 +401,23 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
 
   function derive(): WorkspaceSnapshot {
     const all = currentGroups();
+    const marked = currentMarkedKeys();
     const narrowed = all.filter((group) => matchesWorklistQuery(group, query));
+    const intentional = new Set(
+      marked.size === 0
+        ? []
+        : narrowed.filter((group) => marked.has(intentionalMarkKey(markOf(group))))
+    );
     const counts = { ...EMPTY_COUNTS };
     for (const group of narrowed) {
-      for (const f of WORKLIST_FILTERS) if (passesWorklistFilter(group, f)) counts[f] += 1;
+      const isIntentional = intentional.has(group);
+      for (const f of WORKLIST_FILTERS) {
+        if (passesWorklistFilter(group, f, isIntentional)) counts[f] += 1;
+      }
     }
-    const queue = narrowed.filter((group) => passesWorklistFilter(group, filter));
+    const queue = narrowed.filter((group) =>
+      passesWorklistFilter(group, filter, intentional.has(group))
+    );
     let cursor = -1;
     if (queue.length > 0) {
       const kept = cursorKey === null ? -1 : queue.findIndex((group) => group.key === cursorKey);
@@ -350,6 +433,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       query,
       queue,
       counts,
+      currentIntentional: current !== null && intentional.has(current),
       cursor,
       current,
       skipped,
@@ -394,9 +478,27 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
 
     attach() {
       if (unsubscribe) return;
-      unsubscribe = deps.dictionaries.subscribe(() => {
+      const fromDictionaries = deps.dictionaries.subscribe(() => {
         if (isOpen) publish();
       });
+      const marks = deps.marks?.file;
+      const fromMarks = marks?.subscribe(() => {
+        if (isOpen) publish();
+      });
+      unsubscribe = () => {
+        fromDictionaries();
+        fromMarks?.();
+      };
+      // A failed read leaves the file unreadable (no marks, every write refused).
+      if (marks) {
+        void (async () => {
+          try {
+            await marks.load();
+          } catch (error) {
+            logger.error('Could not read the intentional marks:', error);
+          }
+        })();
+      }
       publish();
     },
 
@@ -462,6 +564,17 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       publish();
     },
 
+    async toggleIntentional() {
+      const { current: group, currentIntentional } = snapshot;
+      const marks = deps.marks;
+      // The card is disabled while it commits: its group is about to change.
+      if (!group || !marks || consolidating) return null;
+      const mark = markOf(group);
+      if (currentIntentional) await marks.unmark(mark);
+      else await marks.mark(mark);
+      return { marked: !currentIntentional };
+    },
+
     setActiveProperNouns(next) {
       if (next === activeProperNouns) return;
       activeProperNouns = next;
@@ -507,22 +620,57 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       const plan = cardPlan;
       const commit = deps.commit;
       if (!card?.canConsolidate || !group || !plan || isInvalidPlan(plan) || !commit) return null;
-      const left = card.copies.filter((copy) => !copy.included).length;
+      const leftOut = card.copies.filter((copy) => !copy.included);
+      const left = leftOut.length;
+      // A partial consolidation leaves a smaller group on purpose: the survivor plus the copies
+      // left out. Its mark is written after the commit and taken back by its undo, which puts
+      // back the mark the whole group had (consolidated under *Intentional*), if any.
+      const marks = deps.marks;
+      const previous = snapshot.currentIntentional ? markOf(group) : null;
+      const mark =
+        left > 0 && marks
+          ? intentionalMark(group.family, group.source, [
+              card.targetId,
+              ...leftOut.map((copy) => copy.dictionaryId),
+            ])
+          : null;
+      const effects: HistoryEffects | undefined =
+        mark && marks
+          ? {
+              // Writing `previous` drops `mark` with it: one mark per source.
+              undone: quietly(
+                () => (previous ? marks.mark(previous) : marks.unmark(mark)),
+                'remove'
+              ),
+              redone: quietly(() => marks.mark(mark), 'restore'),
+            }
+          : undefined;
       consolidating = true;
       publish();
       let result: CommitResult;
       try {
-        result = await commit(() => plan);
+        result = await commit(() => plan, effects);
       } catch (error) {
         consolidating = false;
         publish();
         throw error;
       }
+      let marked = false;
+      let markError: string | null = null;
+      if (result.status === 'ok' && mark && marks) {
+        try {
+          await marks.mark(mark);
+          marked = true;
+        } catch (error) {
+          markError = extractErrorMessage(error);
+        }
+      }
       consolidating = false;
-      // A partly consolidated group stays in the queue; its card starts over.
+      // A partly consolidated group leaves the queue once marked; unmarked, it stays, and its
+      // card starts over.
       if (result.status === 'ok' && cardState?.key === group.key) cardState = null;
       publish();
-      return { result, left };
+      return { result, left, marked, markError };
     },
   };
 }

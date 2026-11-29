@@ -23,6 +23,7 @@ import type {
   BookRecordsResult,
 } from './types/ElectronTypes';
 import type { AppConfiguration, AppearanceSettings } from './types/ComponentTypes';
+import type { IntentionalMarks } from './utils/dictionary/IntentionalMarks';
 import type {
   BookFingerprint,
   BookLines,
@@ -74,6 +75,8 @@ export const CMD = {
   PRUNE_BOOK_INDEX: 'prune_book_index',
   LOAD_BOOK_RECORDS: 'load_book_records',
   SAVE_BOOK_RECORDS: 'save_book_records',
+  LOAD_INTENTIONAL_MARKS: 'load_intentional_marks',
+  SAVE_INTENTIONAL_MARKS: 'save_intentional_marks',
 } as const;
 
 // ── Tauri-specific types ──────────────────────────────────────────────────────
@@ -414,6 +417,17 @@ const tauriAPI = {
 
   saveBookRecords: async (records: BookRecords): Promise<SaveResult> =>
     callTauriCommand<SaveResult>(CMD.SAVE_BOOK_RECORDS, { records }, 'saveBookRecords'),
+
+  /** `intentional-duplicates.json`, as stored; `IntentionalMarksBackend.ts` parses it. */
+  loadIntentionalMarks: async (): Promise<ElectronResult<unknown>> =>
+    callTauriCommand<ElectronResult<unknown>>(
+      CMD.LOAD_INTENTIONAL_MARKS,
+      undefined,
+      'loadIntentionalMarks'
+    ),
+
+  saveIntentionalMarks: async (marks: IntentionalMarks): Promise<SaveResult> =>
+    callTauriCommand<SaveResult>(CMD.SAVE_INTENTIONAL_MARKS, { marks }, 'saveIntentionalMarks'),
 
   exportDictionaries: async (): Promise<DictionaryOperationResult> =>
     callTauriCommand<DictionaryOperationResult>(

@@ -105,6 +105,20 @@ describe('describeConsolidation', () => {
     );
   });
 
+  it('a partial one says what it left was marked intentional, or why it was not', () => {
+    expect(describeConsolidation(gathered(2), 1, { marked: true, markError: null })).toEqual({
+      level: 'success',
+      message: 'Consolidated 2 copies into _Theme; 1 copy left where it is, marked intentional',
+    });
+    expect(
+      describeConsolidation(gathered(2), 2, { marked: false, markError: 'disk full' })
+    ).toEqual({
+      level: 'warning',
+      message:
+        'Consolidated 2 copies into _Theme; 2 copies left where they are, but not marked intentional: disk full',
+    });
+  });
+
   it('a refused one names the changed keys', () => {
     expect(describeConsolidation({ status: 'refused', changedKeys: ['张三', '李四'] }, 0)).toEqual({
       level: 'error',

@@ -69,6 +69,7 @@ describe('opening', () => {
       inactive: 0,
       perNovel: 1,
       all: 5,
+      intentional: 0,
     });
     workspace.setFilter('perNovel');
     expect(sources()).toEqual(['孙七']);

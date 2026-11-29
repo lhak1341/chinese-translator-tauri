@@ -7,9 +7,25 @@ import { describeReplayFailure } from './CommitFeedback';
 
 const MAX_HISTORY = 100;
 
+/**
+ * What undoing and redoing one entry also does, outside the dictionaries: a partial
+ * consolidation's intentional mark is removed by its undo and written again by its redo. Each
+ * runs inside the replay's commit turn, after it succeeded, and must not throw.
+ */
+export interface HistoryEffects {
+  undone: () => void;
+  redone: () => void;
+}
+
+interface HistoryEntry {
+  edit: DictionaryEdit;
+  effects?: HistoryEffects;
+}
+
 export interface DictionaryHistoryAPI {
-  /** Records a committed edit; a new edit drops anything that could still be redone. */
-  record: (edit: DictionaryEdit) => void;
+  /** Records a committed edit, with what replaying it also does; a new edit drops anything
+   * that could still be redone. */
+  record: (edit: DictionaryEdit, effects?: HistoryEffects) => void;
   undo: () => Promise<boolean>;
   redo: () => Promise<boolean>;
   /** Forgets every edit — after something outside history rewrote or renamed dictionaries. */
@@ -33,7 +49,7 @@ function reportFailure(action: 'undo' | 'redo', result: CommitResult): void {
  * between them. `version` only makes `canUndo`/`canRedo` re-render.
  */
 export function useDictionaryHistory(committer: EditCommitter): DictionaryHistoryAPI {
-  const historyRef = useRef<{ edits: DictionaryEdit[]; cursor: number }>({
+  const historyRef = useRef<{ edits: HistoryEntry[]; cursor: number }>({
     edits: [],
     cursor: -1,
   });
@@ -41,10 +57,10 @@ export function useDictionaryHistory(committer: EditCommitter): DictionaryHistor
   const bump = useCallback(() => setVersion((v) => v + 1), []);
 
   const record = useCallback(
-    (edit: DictionaryEdit): void => {
+    (edit: DictionaryEdit, effects?: HistoryEffects): void => {
       const h = historyRef.current;
       const edits = h.edits.slice(0, h.cursor + 1);
-      edits.push(edit);
+      edits.push({ edit, effects });
       if (edits.length > MAX_HISTORY) edits.shift();
       historyRef.current = { edits, cursor: edits.length - 1 };
       bump();
@@ -61,11 +77,13 @@ export function useDictionaryHistory(committer: EditCommitter): DictionaryHistor
     const result = await committer.commit(
       () => {
         const { edits, cursor } = historyRef.current;
-        return cursor >= 0 ? invert(edits[cursor]) : { invalid: 'Nothing to undo' };
+        return cursor >= 0 ? invert(edits[cursor].edit) : { invalid: 'Nothing to undo' };
       },
       () => {
-        historyRef.current = { ...historyRef.current, cursor: historyRef.current.cursor - 1 };
+        const { edits, cursor } = historyRef.current;
+        historyRef.current = { edits, cursor: cursor - 1 };
         bump();
+        edits[cursor].effects?.undone();
       }
     );
     reportFailure('undo', result);
@@ -76,11 +94,13 @@ export function useDictionaryHistory(committer: EditCommitter): DictionaryHistor
     const result = await committer.commit(
       () => {
         const { edits, cursor } = historyRef.current;
-        return cursor < edits.length - 1 ? edits[cursor + 1] : { invalid: 'Nothing to redo' };
+        return cursor < edits.length - 1 ? edits[cursor + 1].edit : { invalid: 'Nothing to redo' };
       },
       () => {
-        historyRef.current = { ...historyRef.current, cursor: historyRef.current.cursor + 1 };
+        const { edits, cursor } = historyRef.current;
+        historyRef.current = { edits, cursor: cursor + 1 };
         bump();
+        edits[cursor + 1].effects?.redone();
       }
     );
     reportFailure('redo', result);

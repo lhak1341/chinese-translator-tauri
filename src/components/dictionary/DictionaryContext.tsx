@@ -154,7 +154,10 @@ export function DictionaryProvider({ children }: DictionaryProviderProps): React
   const getDictionaries = useCallback(() => store.getSnapshot().dictionaries, [store]);
   // One commit, one history entry: a consolidation undoes with one Cmd+Z.
   const commitEdit = useCallback(
-    (plan: Parameters<DictionaryContextValue['commitEdit']>[0]) => store.commit(plan, record),
+    (
+      plan: Parameters<DictionaryContextValue['commitEdit']>[0],
+      effects?: Parameters<DictionaryContextValue['commitEdit']>[1]
+    ) => store.commit(plan, (edit) => record(edit, effects)),
     [store, record]
   );
   const getDictionarySnapshot = useCallback(() => {

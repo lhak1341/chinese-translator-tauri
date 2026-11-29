@@ -28,6 +28,7 @@ const FILTER_LABELS: Record<WorklistFilter, string> = {
   inactive: 'Involves inactive',
   perNovel: 'Per novel',
   all: 'All',
+  intentional: 'Intentional',
 };
 
 function GroupCard({
@@ -38,6 +39,8 @@ function GroupCard({
   onSkip,
   workspace,
   onConsolidate,
+  intentional,
+  onToggleIntentional,
 }: {
   group: DuplicateGroup;
   card: WorklistCard;
@@ -46,6 +49,8 @@ function GroupCard({
   onSkip: () => void;
   workspace: CrossDictionaryWorkspace;
   onConsolidate: () => void;
+  intentional: boolean;
+  onToggleIntentional: () => void;
 }): React.ReactElement {
   // Keyed by group (`WorklistView`), so a new group starts with the picker closed.
   const [choosingHome, setChoosingHome] = useState(false);
@@ -82,6 +87,7 @@ function GroupCard({
         {group.copies.length} copies · {translations}{' '}
         {translations === 1 ? 'translation' : 'distinct translations'}
         {skipped && ' · skipped'}
+        {intentional && ' · intentional'}
       </div>
 
       <SurvivorCard
@@ -148,9 +154,12 @@ function GroupCard({
         <button type="button" className="secondary" onClick={onSkip} disabled={busy}>
           Skip <kbd>S</kbd>
         </button>
+        <button type="button" className="secondary" onClick={onToggleIntentional} disabled={busy}>
+          {intentional ? 'Unmark' : 'Intentional'} <kbd>I</kbd>
+        </button>
         <span className={styles.meta}>
           {left > 0
-            ? `${left} unticked ${left === 1 ? 'copy stays' : 'copies stay'} where ${left === 1 ? 'it is' : 'they are'}`
+            ? `${left} unticked ${left === 1 ? 'copy stays' : 'copies stay'} where ${left === 1 ? 'it is' : 'they are'}, and what is left is marked intentional`
             : 'J / K move through the queue'}
         </span>
       </div>
@@ -167,6 +176,8 @@ export interface WorklistViewProps {
   searchRef?: React.RefObject<HTMLInputElement>;
   /** Enter or the Consolidate button: commits the card and reports the outcome. */
   onConsolidate: () => void;
+  /** I or the card's button: marks the card's group intentional, or unmarks it. */
+  onToggleIntentional: () => void;
 }
 
 /**
@@ -181,6 +192,7 @@ export default function WorklistView({
   isActive,
   searchRef,
   onConsolidate,
+  onToggleIntentional,
 }: WorklistViewProps): React.ReactElement {
   const { family, filter, query, queue, counts, cursor, current, skipped, card } = snapshot;
 
@@ -312,6 +324,8 @@ export default function WorklistView({
               onSkip={workspace.skip}
               workspace={workspace}
               onConsolidate={onConsolidate}
+              intentional={snapshot.currentIntentional}
+              onToggleIntentional={onToggleIntentional}
             />
           ) : (
             <p className={styles.empty}>Nothing in this queue.</p>

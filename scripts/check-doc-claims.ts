@@ -113,6 +113,7 @@ const EXTERNAL_PATHS = new Set([
   'appearance.json',
   'transform-rules.json',
   'books.json',
+  'intentional-duplicates.json',
   // A config file the docs tell you to create
   'bunfig.toml',
   // Rust std sources as they appear in panic backtraces

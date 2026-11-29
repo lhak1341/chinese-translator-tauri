@@ -7,6 +7,10 @@ import {
 import { invalidateAppConfig, loadAppConfig } from '../appConfig';
 import { invalidateTransformRules, loadTransformRules } from '../dictionary/TransformRuleBackend';
 import { invalidateBookRecords, loadBookRecords } from '../reader/BookRecordsBackend';
+import {
+  invalidateIntentionalMarks,
+  loadIntentionalMarks,
+} from '../dictionary/IntentionalMarksBackend';
 
 // Rust owns each App file's shape only: an absent or set-aside file reads as the kind's empty
 // value (`{}`, or `[]` for the rules), and the TS module wrapping the file owns the defaults.
@@ -17,11 +21,13 @@ describe('an absent or set-aside App file, as Rust reports it', () => {
     invalidateAppConfig();
     invalidateTransformRules();
     invalidateBookRecords();
+    invalidateIntentionalMarks();
     global.window.electronAPI = {
       loadAppearanceSettings: vi.fn().mockResolvedValue({ success: true, data: {} }),
       loadConfiguration: vi.fn().mockResolvedValue({ success: true, data: {} }),
       loadTransformRules: vi.fn().mockResolvedValue({ success: true, data: [] }),
       loadBookRecords: vi.fn().mockResolvedValue({ success: true, data: {} }),
+      loadIntentionalMarks: vi.fn().mockResolvedValue({ success: true, data: {} }),
     } as unknown as typeof window.electronAPI;
   });
 
@@ -43,5 +49,9 @@ describe('an absent or set-aside App file, as Rust reports it', () => {
 
   it('books.json reads as no records, none dropped', async () => {
     expect(await loadBookRecords()).toEqual({ records: {}, droppedCount: 0 });
+  });
+
+  it('intentional-duplicates.json reads as no marks', async () => {
+    expect(await loadIntentionalMarks()).toEqual({ marks: [] });
   });
 });

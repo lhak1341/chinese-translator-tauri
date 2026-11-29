@@ -1,10 +1,10 @@
 /**
  * An **App File** (GLOSSARY.md "App file"): one of the JSON files the app keeps beside the
- * dictionaries — `config.json`, `appearance.json`, `transform-rules.json`, `books.json` — read
- * once, cached, and written only by read-modify-write under one lock per file. Each file's own
- * module supplies the IPC calls and a parser; this module owns everything the four have in
- * common, which until 2026-09-29 each hand-copied and let drift (architecture review
- * candidate #2 grilling).
+ * dictionaries — `config.json`, `appearance.json`, `transform-rules.json`, `books.json`,
+ * `intentional-duplicates.json` — read once, cached, and written only by read-modify-write
+ * under one lock per file. Each file's own module supplies the IPC calls and a parser; this
+ * module owns everything the five have in common, which until 2026-09-29 each hand-copied
+ * and let drift (architecture review candidate #2 grilling).
  *
  * The two ways a file can fail to load, and what happens (the "Unreadable app files" rules):
  *

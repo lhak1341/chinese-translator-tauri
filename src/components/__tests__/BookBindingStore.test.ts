@@ -53,12 +53,14 @@ const {
   renameBoundDictionary,
   unbindDictionary,
   dropFromDictionarySets,
+  renameMarkedDictionary,
 } = vi.hoisted(() => ({
   setBookBinding: vi.fn().mockResolvedValue(undefined),
   setBookDictionarySet: vi.fn().mockResolvedValue(undefined),
   renameBoundDictionary: vi.fn().mockResolvedValue(undefined),
   unbindDictionary: vi.fn().mockResolvedValue(undefined),
   dropFromDictionarySets: vi.fn().mockResolvedValue(undefined),
+  renameMarkedDictionary: vi.fn().mockResolvedValue(undefined),
 }));
 const listProperNounsDictionaryIds = vi.fn();
 
@@ -90,6 +92,7 @@ function setup(): BookBindingStore {
     renameBoundDictionary,
     unbindDictionary,
     dropFromDictionarySets,
+    renameMarkedDictionary,
     createDictionaryFiles: (dictionaryId) => createDictionary(dictionaryId, pairOps),
     renameDictionary: (oldId, newId) => renameDictionary(oldId, newId, pairOps),
     reinitializeEngine,
@@ -138,6 +141,7 @@ beforeEach(() => {
   renameBoundDictionary.mockResolvedValue(undefined);
   unbindDictionary.mockResolvedValue(undefined);
   dropFromDictionarySets.mockResolvedValue(undefined);
+  renameMarkedDictionary.mockResolvedValue(undefined);
   listProperNounsDictionaryIds.mockResolvedValue([
     'properNouns',
     'properNouns-_AiCap',
@@ -367,6 +371,11 @@ describe('renaming a dictionary', () => {
       ['properNouns-f_TapDo', 'properNouns-f_TapDoMoi'],
       ['patterns-f_TapDo', 'patterns-f_TapDoMoi'],
     ]);
+    // Intentional duplicate marks name it too (its patterns half is the marks module's).
+    expect(renameMarkedDictionary).toHaveBeenCalledWith(
+      'properNouns-f_TapDo',
+      'properNouns-f_TapDoMoi'
+    );
     expect(snap().binding).toEqual({ fictionDictionary: 'properNouns-f_TapDoMoi' });
     expect(inUse()).toBe('properNouns-f_TapDoMoi');
     // Rust already renamed the config's entry, and the dictionary's data is unchanged.
@@ -393,6 +402,10 @@ describe('renaming a dictionary', () => {
       'properNouns-_AiCap',
       'properNouns-_AiCapMoi'
     );
+    expect(renameMarkedDictionary).toHaveBeenCalledWith(
+      'properNouns-_AiCap',
+      'properNouns-_AiCapMoi'
+    );
     expect(disk.disk.raw.dictionaryPresets).toEqual([
       { name: 'Hiện đại', dictionaries: ['properNouns-_AiCapMoi', 'properNouns-_Other'] },
       { name: 'Tu tiên', dictionaries: ['properNouns-_TuTien'] },
@@ -408,7 +421,22 @@ describe('renaming a dictionary', () => {
 
     expect(response).toEqual({ success: false, error: 'already exists', filesMoved: false });
     expect(renameBoundDictionary).not.toHaveBeenCalled();
+    expect(renameMarkedDictionary).not.toHaveBeenCalled();
     expect(applyRename).not.toHaveBeenCalled();
+  });
+
+  test('a failed marks rewrite is reported, and the rename still stands', async () => {
+    renameMarkedDictionary.mockRejectedValueOnce(
+      new Error("Couldn't read intentional-duplicates.json; not saving over it")
+    );
+    const store = setup();
+
+    const response = await store.renameDictionary('properNouns-_AiCap', 'properNouns-_AiCapMoi');
+
+    expect(response.success).toBe(false);
+    expect(response.filesMoved).toBe(true);
+    expect(response.error).toContain('intentional duplicates still name the old dictionary');
+    expect(renameBoundDictionary).toHaveBeenCalled();
   });
 
   test('a failed records rewrite is reported, and the open book shows its binding missing', async () => {
@@ -486,6 +514,10 @@ describe('moving a dictionary between fiction and generic', () => {
     ]);
     // Each book bound to it keeps its names, in its own set, as the generic it became.
     expect(unbindDictionary).toHaveBeenCalledWith('properNouns-f_TapDo', 'properNouns-_TapDo');
+    expect(renameMarkedDictionary).toHaveBeenCalledWith(
+      'properNouns-f_TapDo',
+      'properNouns-_TapDo'
+    );
     // Answered "none", not unanswered: the offer must not come back.
     expect(snap().binding).toEqual({ fictionDictionary: null });
     expect(config.engine.activeProperNouns).toContain('properNouns-_TapDo');
@@ -519,6 +551,10 @@ describe('moving a dictionary between fiction and generic', () => {
 
     expect(response?.newId).toBe('properNouns-f_AiCap');
     expect(unbindDictionary).not.toHaveBeenCalled();
+    expect(renameMarkedDictionary).toHaveBeenCalledWith(
+      'properNouns-_AiCap',
+      'properNouns-f_AiCap'
+    );
     expect(config.engine.activeProperNouns).toEqual(['properNouns', 'properNouns-f_TapDo']);
     expect(snap().binding).toEqual({ fictionDictionary: 'properNouns-f_TapDo' });
   });
@@ -532,6 +568,7 @@ describe('moving a dictionary between fiction and generic', () => {
 
     expect(response).toMatchObject({ success: false, filesMoved: false });
     expect(unbindDictionary).not.toHaveBeenCalled();
+    expect(renameMarkedDictionary).not.toHaveBeenCalled();
     expect(disk.saveConfiguration).not.toHaveBeenCalled();
     expect(reinitializeEngine).not.toHaveBeenCalled();
   });

@@ -23,7 +23,7 @@ function only(groups: DuplicateGroup[], source: string): DuplicateGroup {
 
 function filtersOf(group: DuplicateGroup): WorklistFilter[] {
   return (['differs', 'same', 'inactive', 'perNovel', 'all'] as const).filter((f) =>
-    passesWorklistFilter(group, f)
+    passesWorklistFilter(group, f, false)
   );
 }
 

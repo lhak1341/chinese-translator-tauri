@@ -33,6 +33,12 @@ import { dictionaryTabNavigation } from '../../utils/dictionary/DictionaryTabNav
 import { createCrossDictionaryWorkspace } from './CrossDictionaryWorkspace';
 import WorklistView from './WorklistView';
 import { describeConsolidation } from './CommitFeedback';
+import {
+  intentionalMarksFile,
+  markIntentional,
+  unmarkIntentional,
+} from '../../utils/dictionary/IntentionalMarksBackend';
+import { extractErrorMessage } from '../../utils/errorHelpers';
 
 /**
  * Props for DictionaryManager component
@@ -101,6 +107,7 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
         subscribe: subscribeDictionaries,
       },
       commit: commitEdit,
+      marks: { file: intentionalMarksFile, mark: markIntentional, unmark: unmarkIntentional },
     })
   );
   useEffect(() => {
@@ -224,8 +231,17 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
   const handleConsolidate = useCallback(async (): Promise<void> => {
     const outcome = await workspace.consolidate();
     if (!outcome) return;
-    const feedback = describeConsolidation(outcome.result, outcome.left);
+    const feedback = describeConsolidation(outcome.result, outcome.left, outcome);
     toast[feedback.level](feedback.message);
+  }, [workspace]);
+
+  // I or the card's button: marks the group intentional, or unmarks it. Outside undo.
+  const handleToggleIntentional = useCallback(async (): Promise<void> => {
+    try {
+      await workspace.toggleIntentional();
+    } catch (error) {
+      toast.error(`Could not change the intentional mark: ${extractErrorMessage(error)}`);
+    }
   }, [workspace]);
 
   const handleOpenWorkspace = useCallback((): void => {
@@ -277,6 +293,7 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
         worklistNext: () => workspace.moveCursor(1),
         worklistPrevious: () => workspace.moveCursor(-1),
         worklistSkip: workspace.skip,
+        worklistIntentional: () => void handleToggleIntentional(),
         // A focused button answers Enter itself (it clicks); only the card's own Enter is ours.
         worklistConsolidate: () => {
           if (document.activeElement instanceof HTMLButtonElement) return;
@@ -496,6 +513,7 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
           isActive={isActive}
           searchRef={searchRef}
           onConsolidate={() => void handleConsolidate()}
+          onToggleIntentional={() => void handleToggleIntentional()}
         />
       ) : (
         <div className={styles.tableContainer}>

@@ -312,18 +312,22 @@ describe('the cross-dictionary workspace', () => {
     ).toBeNull();
   });
 
-  it('J / K / S move and skip on the Worklist, unmodified, caps lock included', () => {
+  it('J / K / S / I move, skip and mark intentional on the Worklist, unmodified, caps lock included', () => {
     const open = dict({ workspaceOpen: true });
     expect(matchHotkey(key('j'), open)).toEqual({ type: 'worklistNext' });
     expect(matchHotkey(key('k'), open)).toEqual({ type: 'worklistPrevious' });
     expect(matchHotkey(key('s'), open)).toEqual({ type: 'worklistSkip' });
+    expect(matchHotkey(key('i'), open)).toEqual({ type: 'worklistIntentional' });
+    expect(matchHotkey(key('I'), open)).toEqual({ type: 'worklistIntentional' });
     expect(matchHotkey(key('J'), open)).toEqual({ type: 'worklistNext' });
     expect(matchHotkey(key('a'), open)).toBeNull();
   });
 
-  it('J / K / S are nobody’s with the workspace closed, in a field, or with a modifier', () => {
+  it('J / K / S / I are nobody’s with the workspace closed, in a field, or with a modifier', () => {
     expect(matchHotkey(key('j'), dict())).toBeNull();
+    expect(matchHotkey(key('i'), dict())).toBeNull();
     expect(matchHotkey(key('j'), dict({ workspaceOpen: true, isInputFocused: true }))).toBeNull();
+    expect(matchHotkey(key('i'), dict({ workspaceOpen: true, isInputFocused: true }))).toBeNull();
     expect(matchHotkey(key('s', { meta: true }), dict({ workspaceOpen: true }))).toBeNull();
     expect(matchHotkey(key('j', { shift: true }), dict({ workspaceOpen: true }))).toBeNull();
   });

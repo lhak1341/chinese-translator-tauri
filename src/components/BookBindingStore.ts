@@ -87,6 +87,9 @@ export interface BookBindingDeps {
   unbindDictionary: (dictionaryId: string, promotedId: string) => Promise<void>;
   /** Takes a demoted generic dictionary out of every book's dictionary set. */
   dropFromDictionarySets: (dictionaryId: string) => Promise<void>;
+  /** Carries a rename (a tier move too) into every intentional duplicate mark, the pair's
+   * patterns half included (`IntentionalMarksBackend.ts`). */
+  renameMarkedDictionary: (oldId: string, newId: string) => Promise<void>;
   /** Create a proper-nouns dictionary (the pair, for fiction) and load every half. Creates
    * files only; activating it is the caller's (`bind` does for `createAndBind`). */
   createDictionaryFiles: (dictionaryId: string) => Promise<DictionaryCreateResult>;
@@ -527,6 +530,14 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
             `books that use it still name the old dictionary: ${extractErrorMessage(cause)}`
           );
         }
+        try {
+          await deps.renameMarkedDictionary(oldId, newId);
+        } catch (cause) {
+          logger.error('Failed to carry a dictionary rename into intentional marks:', cause);
+          failures.push(
+            `intentional duplicates still name the old dictionary: ${extractErrorMessage(cause)}`
+          );
+        }
         if (!isFictionProperNounsId(oldId)) {
           try {
             await carryIntoPresets(oldId, newId);
@@ -572,6 +583,12 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
 
         // Every failure below is reported, not rolled back: the files did move.
         const failures: string[] = [];
+        try {
+          await deps.renameMarkedDictionary(dictionaryId, newId);
+        } catch (cause) {
+          logger.error('Failed to carry a tier move into intentional marks:', cause);
+          failures.push(`intentional duplicates still name it: ${extractErrorMessage(cause)}`);
+        }
         if (promoting) {
           try {
             // Each book bound to it reads it on as a generic dictionary, in its own set.

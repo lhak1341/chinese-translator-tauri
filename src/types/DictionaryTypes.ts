@@ -14,6 +14,7 @@ import type {
   PlanResult,
 } from '../utils/dictionary/DictionaryEdit';
 import type { CommitResult } from '../components/dictionary/EditCommitter';
+import type { HistoryEffects } from '../components/dictionary/useDictionaryHistory';
 
 /**
  * Dictionary entry value type (can be string or object with metadata)
@@ -185,8 +186,13 @@ export interface DictionaryContextInterface {
   subscribeDictionaries: (listener: () => void) => () => void;
   /** Commits a Dictionary Edit through the store's queue and records it in history on success,
    * with no message of its own — for a plain module that owns its plan and its feedback (the
-   * cross-dictionary workspace's consolidation). CRUD callers use the typed operations. */
-  commitEdit: (plan: (dicts: Dictionaries) => PlanResult) => Promise<CommitResult>;
+   * cross-dictionary workspace's consolidation). CRUD callers use the typed operations.
+   * `effects` go into the history entry: what undoing and redoing it also does (a partial
+   * consolidation's intentional mark). */
+  commitEdit: (
+    plan: (dicts: Dictionaries) => PlanResult,
+    effects?: HistoryEffects
+  ) => Promise<CommitResult>;
   /** Re-read every dictionary for force reload; resolves to what memory then holds and how
    * the load went (a `critical` outcome means no dictionary loaded). */
   reloadAllDictionaries: () => Promise<{

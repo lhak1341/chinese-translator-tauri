@@ -65,6 +65,8 @@ pub fn run() {
             dictionary_commands::save_transform_rules,
             dictionary_commands::load_book_records,
             dictionary_commands::save_book_records,
+            dictionary_commands::load_intentional_marks,
+            dictionary_commands::save_intentional_marks,
             dictionary_commands::export_dictionaries,
             dictionary_commands::import_dictionaries,
             book_commands::scan_library,

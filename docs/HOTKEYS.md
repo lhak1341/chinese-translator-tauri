@@ -132,9 +132,13 @@ In the cross-dictionary workspace, with no field focused:
 | `Cmd/Ctrl + ]`       | Next move family (_Patterns_)                   |
 | `J` / `K`            | Next / previous duplicate group on the Worklist |
 | `S`                  | Skip the group on the card                      |
+| `I`                  | Mark the group intentional, or unmark it        |
 | `Enter`              | Consolidate the card's ticked copies (one undo) |
 | `Cmd/Ctrl + L`       | Focus the Worklist's text box                   |
 | `Cmd/Ctrl + 1` – `6` | Leave the workspace for that dictionary         |
+
+A marked group leaves every filter but _Intentional_, where `I` unmarks it. Marking is not
+undone by `Cmd/Ctrl + Z`; undoing a partial consolidation removes the mark it wrote.
 
 Enter also consolidates from the card's own fields: a tick, a survivor pick, the survivor's
 translation, or the "Keep in" picker on its picked row (the first Enter there picks).

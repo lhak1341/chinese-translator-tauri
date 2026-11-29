@@ -20,6 +20,7 @@ import {
   setBookDictionarySet,
   unbindDictionary,
 } from '../utils/reader/BookRecordsBackend';
+import { renameMarkedDictionary } from '../utils/dictionary/IntentionalMarksBackend';
 import {
   createBookBindingStore,
   type DictionaryCreateOutcome,
@@ -152,6 +153,7 @@ export function BookBindingProvider({
       renameBoundDictionary,
       unbindDictionary,
       dropFromDictionarySets,
+      renameMarkedDictionary,
       createDictionaryFiles: (dictionaryId) => createDictionary(dictionaryId, pairOps),
       renameDictionary: (oldId, newId) => renameDictionary(oldId, newId, pairOps),
       reinitializeEngine: (rawDictionaries, options) =>

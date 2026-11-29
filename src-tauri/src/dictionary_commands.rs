@@ -760,12 +760,12 @@ fn save_json_file(
     Ok(DictionaryResponse::ok())
 }
 
-/// The 4 single-JSON-blob persistence kinds sharing `load_json_file_with_default`/
+/// The 5 single-JSON-blob persistence kinds sharing `load_json_file_with_default`/
 /// `save_json_file` (architecture review 2026-09-08, candidate #2 grilling). Each
 /// `#[tauri::command]` pair below is a 1-line delegation to `load_blob`/`save_blob` —
-/// this enum is the single place that knows about all 4 kinds, so a 5th blob type is
+/// this enum is the single place that knows about all 5 kinds, so a 6th blob type is
 /// one match arm here instead of 2 new near-duplicate command functions. Kept as an
-/// internal Rust-only enum, never serialized across IPC: the 8 command names and their
+/// internal Rust-only enum, never serialized across IPC: the 10 command names and their
 /// `tauriAPI.ts`/`ElectronTypes.d.ts` call sites are unchanged, since collapsing the IPC
 /// surface itself would touch unrelated TS modules for the same organizational win.
 ///
@@ -785,6 +785,10 @@ enum BlobKind {
     /// marking) lives entirely in TS (`src/utils/reader/`) — this is just the 4th
     /// blob kind, same shape as the other 3.
     Books,
+    /// The Worklist's intentional-duplicate marks (GLOSSARY.md "Intentional duplicate"):
+    /// `{ "marks": [{ family, source, dictionaryIds }] }`. Keys, validation and the rename
+    /// carry live in TS (`IntentionalMarksBackend.ts`).
+    IntentionalMarks,
 }
 
 impl BlobKind {
@@ -794,6 +798,7 @@ impl BlobKind {
             BlobKind::TransformRules => "transform-rules.json",
             BlobKind::Appearance => "appearance.json",
             BlobKind::Books => "books.json",
+            BlobKind::IntentionalMarks => "intentional-duplicates.json",
         }
     }
 
@@ -801,7 +806,10 @@ impl BlobKind {
     fn empty_value(&self) -> serde_json::Value {
         match self {
             BlobKind::TransformRules => serde_json::json!([]),
-            BlobKind::Config | BlobKind::Appearance | BlobKind::Books => serde_json::json!({}),
+            BlobKind::Config
+            | BlobKind::Appearance
+            | BlobKind::Books
+            | BlobKind::IntentionalMarks => serde_json::json!({}),
         }
     }
 }
@@ -870,6 +878,21 @@ pub async fn save_book_records(
     records: serde_json::Value,
 ) -> Result<DictionaryResponse, String> {
     save_blob(&app_handle, BlobKind::Books, &records)
+}
+
+#[tauri::command]
+pub async fn load_intentional_marks(
+    app_handle: tauri::AppHandle,
+) -> Result<DictionaryResponse, String> {
+    load_blob(&app_handle, BlobKind::IntentionalMarks)
+}
+
+#[tauri::command]
+pub async fn save_intentional_marks(
+    app_handle: tauri::AppHandle,
+    marks: serde_json::Value,
+) -> Result<DictionaryResponse, String> {
+    save_blob(&app_handle, BlobKind::IntentionalMarks, &marks)
 }
 
 #[tauri::command]
@@ -1639,23 +1662,35 @@ mod tests {
             BlobKind::TransformRules.filename(),
             BlobKind::Appearance.filename(),
             BlobKind::Books.filename(),
+            BlobKind::IntentionalMarks.filename(),
         ];
         assert_eq!(
             filenames,
-            ["config.json", "transform-rules.json", "appearance.json", "books.json"]
+            [
+                "config.json",
+                "transform-rules.json",
+                "appearance.json",
+                "books.json",
+                "intentional-duplicates.json"
+            ]
         );
     }
 
     #[test]
     fn test_blob_kind_empty_values_carry_a_shape_and_no_content() {
         assert_eq!(BlobKind::TransformRules.empty_value(), serde_json::json!([]));
-        for kind in [BlobKind::Config, BlobKind::Appearance, BlobKind::Books] {
+        for kind in [
+            BlobKind::Config,
+            BlobKind::Appearance,
+            BlobKind::Books,
+            BlobKind::IntentionalMarks,
+        ] {
             assert_eq!(kind.empty_value(), serde_json::json!({}), "{}", kind.filename());
         }
     }
 
     /// Exercises the same `load_json_file_with_default`/`save_json_file` round trip
-    /// `load_blob`/`save_blob` delegate to, for all 4 `BlobKind`s — `load_blob`/`save_blob`
+    /// `load_blob`/`save_blob` delegate to, for every `BlobKind` — `load_blob`/`save_blob`
     /// themselves need a real `AppHandle` (path resolution only) so aren't unit-tested
     /// directly; this covers the part that actually varies per kind.
     #[test]
@@ -1678,6 +1713,7 @@ mod tests {
             BlobKind::TransformRules,
             BlobKind::Appearance,
             BlobKind::Books,
+            BlobKind::IntentionalMarks,
         ] {
             let dir = temp_test_dir(&format!("blob_round_trip_{}", kind.filename()));
             let path = dir.join(kind.filename());
@@ -1703,6 +1739,7 @@ mod tests {
             BlobKind::TransformRules,
             BlobKind::Appearance,
             BlobKind::Books,
+            BlobKind::IntentionalMarks,
         ] {
             let dir = temp_test_dir(&format!("blob_quarantine_{}", kind.filename()));
             let path = dir.join(kind.filename());

@@ -1,5 +1,5 @@
 /**
- * One rule across the four JSON files the app keeps (architecture review 2026-09-29,
+ * One rule across the five JSON files the app keeps (architecture review 2026-09-29,
  * candidate #4 grilling): a file that failed to load is never saved over.
  *
  * Every loader used to turn `{ success: false }` into "no data" — `{}`, `[]` or defaults —
@@ -30,6 +30,13 @@ import {
   saveAppearanceConfig,
   invalidateAppearanceConfig,
 } from '../appearanceConfig';
+import {
+  invalidateIntentionalMarks,
+  loadIntentionalMarks,
+  markIntentional,
+  renameMarkedDictionary,
+} from '../dictionary/IntentionalMarksBackend';
+import { intentionalMark } from '../dictionary/IntentionalMarks';
 
 const failed = { success: false, error: 'Invalid JSON format in config file' };
 
@@ -40,6 +47,7 @@ beforeEach(() => {
   invalidateAppConfig();
   invalidateTransformRules();
   invalidateAppearanceConfig();
+  invalidateIntentionalMarks();
   api = {
     loadBookRecords: vi.fn().mockResolvedValue(failed),
     saveBookRecords: vi.fn().mockResolvedValue({ success: true }),
@@ -49,6 +57,8 @@ beforeEach(() => {
     saveTransformRules: vi.fn().mockResolvedValue({ success: true }),
     loadAppearanceSettings: vi.fn().mockResolvedValue(failed),
     saveAppearanceSettings: vi.fn().mockResolvedValue({ success: true }),
+    loadIntentionalMarks: vi.fn().mockResolvedValue(failed),
+    saveIntentionalMarks: vi.fn().mockResolvedValue({ success: true }),
   };
   global.window.electronAPI = api as unknown as typeof window.electronAPI;
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -108,5 +118,17 @@ describe('appearance.json', () => {
     expect(await loadAppearanceConfig()).toEqual(DEFAULT_APPEARANCE);
     await expect(saveAppearanceConfig(DEFAULT_APPEARANCE)).rejects.toThrow(/not saving over it/);
     expect(api.saveAppearanceSettings).not.toHaveBeenCalled();
+  });
+});
+
+describe('intentional-duplicates.json', () => {
+  test('a failed load reads as no marks, but neither a mark nor a rename is saved over it', async () => {
+    expect(await loadIntentionalMarks()).toEqual({ marks: [] });
+    const mark = intentionalMark('lexical', '张三', ['properNouns', 'properNouns-_Theme']);
+    await expect(markIntentional(mark)).rejects.toThrow(/not saving over it/);
+    await expect(renameMarkedDictionary('properNouns-_Theme', 'properNouns-_T')).rejects.toThrow(
+      /not saving over it/
+    );
+    expect(api.saveIntentionalMarks).not.toHaveBeenCalled();
   });
 });

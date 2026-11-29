@@ -29,7 +29,7 @@ export interface ElectronResult<T = any> {
   data?: T;
   /** Error message (if failed) */
   error?: string;
-  /** Set by the four app-file loads when the file could not be read and was renamed aside
+  /** Set by the five app-file loads when the file could not be read and was renamed aside
    * (the new file name) — see `utils/appFile.ts`. */
   quarantined?: string;
 }

@@ -47,8 +47,9 @@ export interface DuplicateGroup {
   allFiction: boolean;
 }
 
-/** The Worklist's filters. `perNovel` and `differs` never share a group. */
-export type WorklistFilter = 'differs' | 'same' | 'inactive' | 'perNovel' | 'all';
+/** The Worklist's filters. `perNovel` and `differs` never share a group, and an intentional
+ * group shows under `intentional` alone. */
+export type WorklistFilter = 'differs' | 'same' | 'inactive' | 'perNovel' | 'all' | 'intentional';
 
 export const WORKLIST_FILTERS: readonly WorklistFilter[] = [
   'differs',
@@ -56,6 +57,7 @@ export const WORKLIST_FILTERS: readonly WorklistFilter[] = [
   'inactive',
   'perNovel',
   'all',
+  'intentional',
 ];
 
 export function groupKey(family: MoveFamily, source: string): string {
@@ -155,8 +157,17 @@ export function buildDuplicateGroups(
  * dictionaries is a per-novel duplicate: a book reads one fiction dictionary, so no book sees
  * two of its copies. It leaves *Differs* for *Per novel* without a mark. One that agrees stays
  * under *Same translation*, a candidate for promotion into a generic dictionary.
+ *
+ * A group the user marked intentional (`intentional`, read from the marks file by the caller)
+ * leaves every other filter, *All* included, and shows under *Intentional* only.
  */
-export function passesWorklistFilter(group: DuplicateGroup, filter: WorklistFilter): boolean {
+export function passesWorklistFilter(
+  group: DuplicateGroup,
+  filter: WorklistFilter,
+  intentional: boolean
+): boolean {
+  if (filter === 'intentional') return intentional;
+  if (intentional) return false;
   switch (filter) {
     case 'differs':
       return group.differs && !group.allFiction;

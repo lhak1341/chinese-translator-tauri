@@ -95,7 +95,8 @@ const copies = (n: number): string => `${n} ${n === 1 ? 'copy' : 'copies'}`;
  */
 export function describeConsolidation(
   result: CommitResult,
-  left: number
+  left: number,
+  marking: { marked: boolean; markError: string | null } = { marked: false, markError: null }
 ): { level: 'success' | Feedback['level']; message: string } {
   switch (result.status) {
     case 'ok': {
@@ -105,7 +106,18 @@ export function describeConsolidation(
         outcome.kind === 'gathered' ? ` into ${getDictionaryLabel(outcome.targetId)}` : '';
       const rest =
         left > 0 ? `; ${copies(left)} left where ${left === 1 ? 'it is' : 'they are'}` : '';
-      return { level: 'success', message: `Consolidated ${copies(count)}${into}${rest}` };
+      const message = `Consolidated ${copies(count)}${into}${rest}`;
+      // What a partial consolidation left is marked intentional, so it leaves the queue.
+      if (marking.markError !== null) {
+        return {
+          level: 'warning',
+          message: `${message}, but not marked intentional: ${marking.markError}`,
+        };
+      }
+      return {
+        level: 'success',
+        message: marking.marked ? `${message}, marked intentional` : message,
+      };
     }
     case 'refused':
       return {
