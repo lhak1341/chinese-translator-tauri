@@ -81,8 +81,7 @@ pub fn decode(bytes: &[u8], encoding_label: &str) -> Option<Vec<u32>> {
     if rest.len() != count.checked_mul(4)? {
         return None;
     }
-    let hashes: Vec<u32> =
-        rest.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+    let hashes: Vec<u32> = rest.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect();
     // Binary search needs it sorted; a file that is not was not written by `encode`.
     hashes.windows(2).all(|w| w[0] < w[1]).then_some(hashes)
 }
