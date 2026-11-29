@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   buildPickerTargets,
   pickerCaption,
+  pickerCreateOptions,
   pickerMatchRank,
   rankPickerTargets,
   type PickerTarget,
@@ -165,5 +166,52 @@ describe('buildPickerTargets', () => {
     expect(byId(targets, 'properNouns-f_Book')).toMatchObject({ lives: 2, holds: 0 });
     expect(byId(targets, 'properNouns')).toMatchObject({ lives: 0, holds: 1 });
     expect(byId(targets, 'phrases')).toMatchObject({ lives: 1, holds: 0 });
+  });
+});
+
+describe('pickerCreateOptions', () => {
+  const none = () => false;
+
+  test('a name offers a generic and, outside the pattern family, a custom dictionary', () => {
+    expect(pickerCreateOptions('Tu Tiên', 'lexical', none)).toEqual({
+      options: [
+        { kind: 'generic', name: '_TuTien', properNounsId: 'properNouns-_TuTien' },
+        { kind: 'custom', name: 'TuTien', properNounsId: 'properNouns-TuTien' },
+      ],
+      problem: null,
+    });
+  });
+
+  test('the pattern family offers only the generic pair', () => {
+    expect(pickerCreateOptions('Topic', 'patterns', none).options).toEqual([
+      { kind: 'generic', name: '_Topic', properNounsId: 'properNouns-_Topic' },
+    ]);
+  });
+
+  test('a typed leading underscore is the generic marker, not part of the name, and offers no custom', () => {
+    expect(pickerCreateOptions('_Topic', 'lexical', none).options).toEqual([
+      { kind: 'generic', name: '_Topic', properNounsId: 'properNouns-_Topic' },
+    ]);
+  });
+
+  test('a custom name that would read as a novel is not offered', () => {
+    expect(
+      pickerCreateOptions('f_Novel', 'lexical', none).options.map((option) => option.kind)
+    ).toEqual(['generic']);
+  });
+
+  test('nothing for an empty field', () => {
+    expect(pickerCreateOptions('   ', 'lexical', none)).toEqual({ options: [], problem: null });
+  });
+
+  test('a name no id can hold offers nothing, and says why', () => {
+    const { options, problem } = pickerCreateOptions('修仙', 'lexical', none);
+    expect(options).toEqual([]);
+    expect(problem).toMatch(/letters A-Z/);
+  });
+
+  test('a dictionary that exists, either half of a pair included, is not offered again', () => {
+    const exists = (id: string) => id === 'patterns-_Topic' || id === 'properNouns-Topic';
+    expect(pickerCreateOptions('Topic', 'lexical', exists)).toEqual({ options: [], problem: null });
   });
 });

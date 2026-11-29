@@ -1,7 +1,9 @@
 import type { DictionaryData } from '../../types/DictionaryTypes';
 import type { EntryRef } from './DictionaryEdit';
 import {
+  dictionaryNameProblem,
   hasPairedPatterns,
+  toProperNounsDictionaryId,
   isPatternsDict,
   isPhrasesDict,
   tierOf,
@@ -101,6 +103,53 @@ export const TIER_TAG: Record<ReturnType<typeof tierOf>, PickerTier> = {
   fiction: 'Novel',
   custom: 'Custom',
 };
+
+/** A dictionary the picker offers to create: "Create generic `_X`" or "Create custom `X`". */
+export interface PickerCreate {
+  kind: 'generic' | 'custom';
+  /** As the row shows it: `_X` or `X`. */
+  name: string;
+  /** What is created (a generic one with its patterns half). */
+  properNounsId: string;
+}
+
+/** A custom dictionary has no patterns half, so the pattern family cannot gather into one. */
+const OFFERS_CUSTOM: Record<MoveFamily, boolean> = { lexical: true, patterns: false };
+
+/**
+ * What the picker offers to create for a typed name (GLOSSARY.md "Dictionary picker"): a
+ * generic dictionary and, outside the pattern family (a custom dictionary has no patterns
+ * half), a custom one. The name loses its spaces and diacritics (`Tu Tiên` → `TuTien`); a
+ * typed leading `_` is the generic marker. A dictionary that exists, or either half of a
+ * pair that does, is not offered; a name no id can hold offers nothing and `problem` says
+ * why. Whether to show these at all (nothing matched) is the caller's.
+ */
+export function pickerCreateOptions(
+  query: string,
+  family: MoveFamily,
+  exists: (dictionaryId: string) => boolean
+): { options: PickerCreate[]; problem: string | null } {
+  const typed = foldDiacritics(query).replace(/\s+/g, '');
+  const base = typed.replace(/^_+/, '');
+  if (base === '') return { options: [], problem: null };
+  const candidates: PickerCreate[] = [
+    { kind: 'generic', name: '_' + base, properNounsId: toProperNounsDictionaryId('_' + base) },
+  ];
+  if (OFFERS_CUSTOM[family] && typed === base) {
+    candidates.push({ kind: 'custom', name: base, properNounsId: toProperNounsDictionaryId(base) });
+  }
+  const problem = dictionaryNameProblem(candidates[0].name);
+  if (problem) return { options: [], problem };
+  const options = candidates.filter((option) => {
+    // A custom name such as `f_X` would be a novel's dictionary: not this row's to make.
+    if (option.kind === 'custom' && tierOf(option.properNounsId) !== 'custom') return false;
+    const halves = hasPairedPatterns(option.properNounsId)
+      ? [option.properNounsId, toPatternsId(option.properNounsId)]
+      : [option.properNounsId];
+    return !halves.some(exists);
+  });
+  return { options, problem: null };
+}
 
 function kindOfTarget(id: string): PickerKind {
   if (isPatternsDict(id)) return 'patterns';

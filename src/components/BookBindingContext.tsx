@@ -86,8 +86,12 @@ export interface BookBindingContextValue {
   createAndBind: (rawName: string) => Promise<void>;
   /** Create a proper-nouns dictionary (the pair, for a `properNouns-f_*` id) and load it,
    * binding nothing. The Configuration tab's create, for every kind. Runs on the binding
-   * queue, behind any apply still in flight. */
-  createDictionary: (dictionaryId: string) => Promise<DictionaryCreateOutcome>;
+   * queue, behind any apply still in flight. It activates what it creates unless
+   * `activate: false` (the workspace's gather target, #70), which writes no config. */
+  createDictionary: (
+    dictionaryId: string,
+    options?: { activate?: boolean }
+  ) => Promise<DictionaryCreateOutcome>;
   /**
    * The quick-add view every Add in the app decides over — Translator, Dictionary tab and
    * Reader alike. With a book open: config as its binding implies it

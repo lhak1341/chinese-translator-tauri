@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useSyncExternalStore } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import {
   PlusCircle,
   Undo2,
@@ -84,7 +84,10 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     subscribeDictionaries,
     commitEdit,
   } = useDictionary();
-  const { loadQuickAddView } = useBookBinding();
+  const { loadQuickAddView, createDictionary } = useBookBinding();
+  // The workspace is made once; the create it calls is read at call time.
+  const createDictionaryRef = useRef(createDictionary);
+  createDictionaryRef.current = createDictionary;
 
   // Local state management for UI controls and feedback
   const [showAddEntry, setShowAddEntry] = useState<boolean>(false);
@@ -108,6 +111,10 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
       },
       commit: commitEdit,
       marks: { file: intentionalMarksFile, mark: markIntentional, unmark: unmarkIntentional },
+      // A gather's new target: created inactive and bound to no book (#70).
+      createDictionary: (properNounsId) =>
+        createDictionaryRef.current(properNounsId, { activate: false }),
+      notify: (message) => toast.success(message),
     })
   );
   useEffect(() => {

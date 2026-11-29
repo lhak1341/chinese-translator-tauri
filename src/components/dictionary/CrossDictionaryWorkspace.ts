@@ -25,9 +25,12 @@ import type { DictionaryEntryValue } from '../../types/DictionaryTypes';
 import {
   getMoveFamily,
   inDisplayOrder,
+  isProperNounsDict,
   tierOf,
+  toPatternsId,
   type MoveFamily,
 } from '../../utils/dictionary/DictionaryIdClassifier';
+import { getDictionaryLabel } from '../../utils/dictionary/DictionaryLabels';
 import {
   entryRefKey,
   isInvalidPlan,
@@ -47,6 +50,7 @@ import {
   type EntryPatch,
 } from '../../utils/dictionary/EntryValue';
 import type { CommitResult } from './EditCommitter';
+import type { DictionaryCreateResult } from '../../types/ElectronTypes';
 import { isActiveDictionary } from '../../utils/dictionary/QuickAddTarget';
 import {
   buildDuplicateGroups,
@@ -103,6 +107,14 @@ export interface WorkspaceDeps {
   /** The intentional marks (`IntentionalMarksBackend.ts`). Optional: without them no group
    * is intentional and I does nothing. */
   marks?: WorkspaceMarks;
+  /**
+   * Creates a proper-nouns dictionary (the pair, for a generic one), inactive and bound to no
+   * book, and loads every half into the Dictionary Store: the Book Binding Store's create,
+   * the Configuration tab's path. Optional: without it a pending target cannot be gathered.
+   */
+  createDictionary?: (properNounsId: string) => Promise<DictionaryCreateResult>;
+  /** Tells the user something that happened outside a direct action (an undo's note). */
+  notify?: (message: string) => void;
 }
 
 /** The marks file as the workspace reads and writes it. Each write rejects while it is unread. */
@@ -197,6 +209,8 @@ export interface GatherCard {
 /** The target's end state, shown once a target is chosen. */
 export interface GatherView {
   targetId: string;
+  /** Picked through "Create …": not created yet. Gather creates it first. */
+  pending: boolean;
   /** Every collision, in basket order. */
   conflicts: readonly GatherConflict[];
   /** How many conflicts merged on their own ("N identical, merged"). */
@@ -243,6 +257,22 @@ export interface BasketSnapshot {
   /** The target's end state; `null` with no target (or one no longer in memory). */
   gather: GatherView | null;
 }
+
+/** Whether `properNounsId` names a dictionary the picker may offer to create: a generic or a
+ * custom proper-nouns dictionary (the pattern family only a generic one, whose patterns half
+ * is the target). */
+function creatableTarget(properNounsId: string, family: MoveFamily): string | null {
+  if (!isProperNounsDict(properNounsId)) return null;
+  return CREATED_TARGET[family](properNounsId, tierOf(properNounsId));
+}
+
+const CREATED_TARGET: Record<
+  MoveFamily,
+  (properNounsId: string, tier: ReturnType<typeof tierOf>) => string | null
+> = {
+  lexical: (id, tier) => (tier === 'generic' || tier === 'custom' ? id : null),
+  patterns: (id, tier) => (tier === 'generic' ? toPatternsId(id) : null),
+};
 
 export interface WorkspaceSnapshot {
   /** Whether the Dictionary tab shows the workspace instead of one dictionary's table. */
@@ -305,6 +335,13 @@ export interface CrossDictionaryWorkspace {
    * another target means nothing here), and the first open conflict's card opens.
    */
   pickBasketTarget: (dictionaryId: string) => void;
+  /**
+   * Picks a dictionary that does not exist yet as the current family's target ("Create
+   * generic `_X`", "Create custom `X`"), named by its proper-nouns id. It stays pending and
+   * writes nothing; Gather creates it. In the pattern family the target is a generic pair's
+   * patterns half, and a custom name is refused. One that exists by now is picked as it is.
+   */
+  pickNewBasketTarget: (properNounsId: string) => void;
   /** Whether the current target holds `source` (a result's "in target" tag). */
   holdsInTarget: (source: string) => boolean;
   /** The "Not in target" filter, once a target is picked. */
@@ -495,6 +532,8 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   // The gather: a target, a "Not in target" filter and conflict decisions per family; the
   // open card; and the plan the view comes to, with the refs it moves.
   const basketTargets: Record<MoveFamily, string | null> = { lexical: null, patterns: null };
+  // A target picked through "Create …": the proper-nouns id Gather creates, per family.
+  const pendingCreates: Record<MoveFamily, string | null> = { lexical: null, patterns: null };
   const notInTarget: Record<MoveFamily, boolean> = { lexical: false, patterns: false };
   const conflictStates: Record<MoveFamily, Map<string, ConflictState>> = {
     lexical: new Map(),
@@ -665,12 +704,69 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     return entries;
   }
 
-  /** The current family's target as the store holds it, or `null`. */
-  function currentTarget(): { id: string; entries: Dictionaries[string] } | null {
+  /** The current family's target as the store holds it, or `null`. A pending target holds
+   * nothing until Gather creates it. */
+  function currentTarget(): { id: string; entries: Dictionaries[string]; pending: boolean } | null {
     const id = basketTargets[family];
     if (id === null) return null;
     const entries = deps.dictionaries.getSnapshot().dictionaries[id];
-    return entries ? { id, entries } : null;
+    if (entries) return { id, entries, pending: false };
+    return pendingCreates[family] !== null ? { id, entries: {}, pending: true } : null;
+  }
+
+  function setTarget(id: string, pendingCreate: string | null): void {
+    choosingTarget = false;
+    pendingCreates[family] = pendingCreate;
+    if (basketTargets[family] !== id) {
+      basketTargets[family] = id;
+      conflictStates[family].clear();
+      openSource = null;
+      publish();
+      openSource =
+        snapshot.basket.gather?.conflicts.find((conflict) => conflict.status === 'open')?.source ??
+        null;
+    }
+    publish();
+  }
+
+  /**
+   * Creates a pending target and waits for the Dictionary Store to hold it. The reason it
+   * could not, or `null`. Creation is outside the gather's edit, so outside its undo.
+   */
+  async function createPending(of: MoveFamily, targetId: string): Promise<string | null> {
+    const properNounsId = pendingCreates[of];
+    const create = deps.createDictionary;
+    if (!properNounsId || !create) return `${getDictionaryLabel(targetId)} cannot be created here`;
+    const label = getDictionaryLabel(properNounsId);
+    try {
+      const result = await create(properNounsId);
+      if (!result.success) {
+        return `Could not create ${label}: ${result.error ?? 'unknown error'}. Nothing was moved`;
+      }
+    } catch (error) {
+      return `Could not create ${label}: ${extractErrorMessage(error)}. Nothing was moved`;
+    }
+    if (!deps.dictionaries.getSnapshot().dictionaries[targetId]) {
+      return `${getDictionaryLabel(targetId)} was created but could not be loaded. Nothing was moved`;
+    }
+    if (pendingCreates[of] === properNounsId) pendingCreates[of] = null;
+    return null;
+  }
+
+  /** The entries a plan moves, as one comparable key. */
+  function movedKeys(moved: readonly EntryRef[]): string {
+    return moved.map(entryRefKey).sort().join('\n');
+  }
+
+  /** What undoing a gather into a dictionary it created leaves: the dictionary itself. */
+  function createdNote(targetId: string): string {
+    const entries = deps.dictionaries.getSnapshot().dictionaries[targetId];
+    const state = [
+      entries && Object.keys(entries).length === 0 ? 'empty' : null,
+      isActive(targetId) ? null : 'inactive',
+    ].filter((word) => word !== null);
+    const label = getDictionaryLabel(targetId);
+    return `Gather undone. ${label} was created for it and stays${state.length > 0 ? ', ' + state.join(' and ') : ''}: no dictionary is deleted`;
   }
 
   /**
@@ -687,6 +783,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     const target = currentTarget();
     if (!target) return null;
     const targetId = target.id;
+    const pending = target.pending;
     const states = conflictStates[family];
 
     const bySource = new Map<string, BasketEntry[]>();
@@ -793,7 +890,10 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
 
     if (open === 0 && moved.length > 0) {
       const { dictionaries } = deps.dictionaries.getSnapshot();
-      gatherPlan = planGather(dictionaries as EditDictionaries, moved, targetId, resolutions);
+      // A pending target is planned as the empty dictionary Gather will create; that plan is
+      // only shown, never committed (Gather plans again once the store holds the dictionary).
+      const planned = pending ? { ...dictionaries, [targetId]: {} } : dictionaries;
+      gatherPlan = planGather(planned as EditDictionaries, moved, targetId, resolutions);
       gatherMoved = moved;
     }
     const plan = gatherPlan;
@@ -801,6 +901,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     const hasChanges = plan !== null && !isInvalidPlan(plan) && plan.changes.length > 0;
     return {
       targetId,
+      pending,
       conflicts,
       merged,
       open,
@@ -808,7 +909,11 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       inTarget,
       card,
       problem,
-      canGather: hasChanges && !gathering && deps.commit !== undefined,
+      canGather:
+        hasChanges &&
+        !gathering &&
+        deps.commit !== undefined &&
+        (!pending || deps.createDictionary !== undefined),
       gathering,
     };
   }
@@ -1082,17 +1187,14 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
 
     pickBasketTarget(dictionaryId) {
       if (getMoveFamily(dictionaryId) !== family) return;
-      choosingTarget = false;
-      if (basketTargets[family] !== dictionaryId) {
-        basketTargets[family] = dictionaryId;
-        conflictStates[family].clear();
-        openSource = null;
-        publish();
-        openSource =
-          snapshot.basket.gather?.conflicts.find((conflict) => conflict.status === 'open')
-            ?.source ?? null;
-      }
-      publish();
+      setTarget(dictionaryId, null);
+    },
+
+    pickNewBasketTarget(properNounsId) {
+      const targetId = creatableTarget(properNounsId, family);
+      if (targetId === null) return;
+      const exists = deps.dictionaries.getSnapshot().dictionaries[targetId] !== undefined;
+      setTarget(targetId, exists ? null : properNounsId);
     },
 
     holdsInTarget(source) {
@@ -1150,30 +1252,58 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
 
     async gather() {
       const view = snapshot.basket.gather;
-      const plan = gatherPlan;
-      const moved = gatherMoved;
       const commit = deps.commit;
-      if (!view?.canGather || !plan || isInvalidPlan(plan) || !commit) return null;
+      if (!view?.canGather || !gatherPlan || isInvalidPlan(gatherPlan) || !commit) return null;
       const of = family;
+      const targetId = view.targetId;
+      const confirmed = movedKeys(gatherMoved);
       gathering = true;
       publish();
-      let result: CommitResult;
       try {
-        result = await commit(() => plan);
-      } catch (error) {
+        let effects: HistoryEffects | undefined;
+        if (view.pending) {
+          // The dictionary first; the move commits only once the store lists and loads it,
+          // planned again (by `publish`) against the store that holds it. Nothing stops the
+          // user while the create runs, so the new plan must move what Gather was pressed on.
+          const failure = await createPending(of, targetId);
+          if (failure) return { status: 'invalid', reason: failure };
+          publish();
+          if (
+            family !== of ||
+            basketTargets[of] !== targetId ||
+            movedKeys(gatherMoved) !== confirmed
+          ) {
+            return {
+              status: 'invalid',
+              reason: `The basket changed while ${getDictionaryLabel(targetId)} was created; nothing was moved. It exists now: check the basket and Gather again`,
+            };
+          }
+          const notify = deps.notify;
+          effects = {
+            undone: () => notify?.(createdNote(targetId)),
+            redone: () => {},
+          };
+        }
+        const plan = gatherPlan;
+        const moved = gatherMoved;
+        if (!plan || isInvalidPlan(plan)) {
+          return {
+            status: 'invalid',
+            reason: plan?.invalid ?? 'The basket changed; nothing was moved',
+          };
+        }
+        const result = await commit(() => plan, effects);
+        if (result.status === 'ok') {
+          for (const ref of moved) baskets[of].delete(entryRefKey(ref));
+          conflictStates[of].clear();
+          if (of === family) openSource = null;
+          rememberMoveTarget(targetId);
+        }
+        return result;
+      } finally {
         gathering = false;
         publish();
-        throw error;
       }
-      gathering = false;
-      if (result.status === 'ok') {
-        for (const ref of moved) baskets[of].delete(entryRefKey(ref));
-        conflictStates[of].clear();
-        if (of === family) openSource = null;
-        rememberMoveTarget(view.targetId);
-      }
-      publish();
-      return result;
     },
 
     leave() {

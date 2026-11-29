@@ -614,6 +614,8 @@ describe('MoveDialog', () => {
       await user.type(targetTrigger(), 'zzz');
       expect(screen.queryAllByRole('option')).toHaveLength(0);
       expect(screen.getByText(/No dictionary matches/)).toBeInTheDocument();
+      // The Move dialog's picker never offers to create a dictionary (#70).
+      expect(screen.queryByText(/Create (generic|custom)/)).toBeNull();
     });
 
     test('rows show readable names', async () => {

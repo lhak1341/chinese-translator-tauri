@@ -279,7 +279,9 @@ export default function GatherPane({
         <span className={styles.meta}>
           {open > 0
             ? `Resolve ${open} open ${open === 1 ? 'conflict' : 'conflicts'} first`
-            : `Into ${getDictionaryLabel(targetId)} (${TIER_TAG[tierOf(targetId)]}), one undo`}
+            : gather.pending
+              ? `Creates ${getDictionaryLabel(targetId)} (${TIER_TAG[tierOf(targetId)]}, inactive), then gathers into it, one undo; the dictionary stays after an undo`
+              : `Into ${getDictionaryLabel(targetId)} (${TIER_TAG[tierOf(targetId)]}), one undo`}
         </span>
       </div>
     </div>

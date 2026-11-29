@@ -622,6 +622,21 @@ describe('creating a dictionary from the Configuration tab', () => {
     expect(reinitializeEngine).not.toHaveBeenCalled();
   });
 
+  test('inactive, it writes no config and binds nothing (a gather target, #70)', async () => {
+    const store = setup();
+    disk.saveConfiguration.mockClear();
+
+    const response = await store.createDictionary('properNouns-_Topic', { activate: false });
+
+    expect(response.success).toBe(true);
+    expect(createFictionDictionaryPair).toHaveBeenCalledWith('properNouns-_Topic');
+    expect(loadDictionary).toHaveBeenCalledWith('properNouns-_Topic');
+    expect(loadDictionary).toHaveBeenCalledWith('patterns-_Topic');
+    expect(disk.saveConfiguration).not.toHaveBeenCalled();
+    expect(setBookBinding).not.toHaveBeenCalled();
+    expect(setBookDictionarySet).not.toHaveBeenCalled();
+  });
+
   test('leaves a quick-add default the reader set where it is', async () => {
     config.ui.defaultQuickAddDictionary = 'properNouns-_AiCap';
     const store = setup();

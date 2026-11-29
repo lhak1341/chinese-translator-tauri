@@ -341,6 +341,11 @@ export default function BasketView({
             ) : (
               <>
                 into <DictionaryName id={targetId} />
+                {gather?.pending && (
+                  <span className={styles.inTargetTag} title="Created, inactive, when you gather">
+                    new
+                  </span>
+                )}
               </>
             )}
           </span>
@@ -371,6 +376,7 @@ export default function BasketView({
               selection={selection}
               value={targetId ?? ''}
               onChange={workspace.pickBasketTarget}
+              onCreate={workspace.pickNewBasketTarget}
               inputRef={pickerInput}
             />
           </div>

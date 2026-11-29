@@ -126,8 +126,12 @@ export interface BookBindingStore {
   /** Create a proper-nouns dictionary (the pair, for fiction), load it and activate it,
    * binding nothing. With a book open the fiction slice stays the book's: an unbound fiction
    * dictionary is created but not activated. `warning` when it exists but could not be
-   * activated. */
-  createDictionary: (dictionaryId: string) => Promise<DictionaryCreateOutcome>;
+   * activated. `activate: false` writes no config at all: the workspace's gather target is
+   * created inactive (#70). */
+  createDictionary: (
+    dictionaryId: string,
+    options?: { activate?: boolean }
+  ) => Promise<DictionaryCreateOutcome>;
   /** Rename a dictionary. A fiction pair's new name is also carried into every book bound to it. */
   renameDictionary: (oldId: string, newId: string) => Promise<DictionaryRenameResult>;
   moveDictionaryTier: (dictionaryId: string) => Promise<TierMoveResult>;
@@ -459,10 +463,10 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
         }
       }),
 
-    createDictionary: (dictionaryId) =>
+    createDictionary: (dictionaryId, options) =>
       enqueue(async () => {
         const result = await deps.createDictionaryFiles(dictionaryId);
-        if (!result.success) return result;
+        if (!result.success || options?.activate === false) return result;
         try {
           // Activating is a config write like a toggle's: decided against the config as it
           // is at its turn, and only the list changes (a quick-add default the reader set is

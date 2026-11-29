@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { BookOpen, Check, Search } from 'lucide-react';
+import { BookOpen, Check, Plus, Search } from 'lucide-react';
 import { useDictionary } from './DictionaryContext';
 import { useBookBinding } from '../BookBindingContext';
 import { useActiveView } from '../../hooks/useActiveView';
@@ -8,7 +8,9 @@ import type { MoveFamily } from '../../utils/dictionary/DictionaryIdClassifier';
 import {
   buildPickerTargets,
   pickerCaption,
+  pickerCreateOptions,
   rankPickerTargets,
+  type PickerCreate,
   type PickerKind,
   type PickerTarget,
 } from '../../utils/dictionary/DictionaryPickerModel';
@@ -28,6 +30,12 @@ export interface DictionaryPickerProps {
   /** The picked dictionary id, or '' for none. */
   value: string;
   onChange: (id: string) => void;
+  /**
+   * Offers "Create generic `_X`" (and, outside the pattern family, "Create custom `X`")
+   * when nothing matches the typed name; picking one calls this with its proper-nouns id. A
+   * caller without it (the Move dialog) is offered no such rows. The picker writes nothing.
+   */
+  onCreate?: (properNounsId: string) => void;
   /** The field's id, for a `<label htmlFor>`. */
   inputId?: string;
   inputRef?: React.Ref<HTMLInputElement>;
@@ -43,12 +51,18 @@ const KIND: Record<PickerKind, { glyph: string; label: string; className: string
 /** Before config has loaded: no proper-nouns dictionary, nor its pattern half, reads as active. */
 const NONE_ACTIVE: readonly string[] = [];
 
-interface Row {
-  target: PickerTarget;
+type Row = {
   /** A heading drawn above this row. */
   heading?: string;
   key: string;
-}
+} & ({ target: PickerTarget; create?: undefined } | { create: PickerCreate; target?: undefined });
+
+/** The kind of dictionary a Create row makes the target: a proper-nouns one, or a pair's
+ * patterns half. */
+const CREATED_KIND: Record<MoveFamily, PickerKind> = {
+  lexical: 'properNouns',
+  patterns: 'patterns',
+};
 
 /**
  * The dictionary picker (GLOSSARY.md "Dictionary picker"): a text field over every dictionary
@@ -66,11 +80,12 @@ export default function DictionaryPicker({
   selection,
   value,
   onChange,
+  onCreate,
   inputId,
   inputRef,
   disabled,
 }: DictionaryPickerProps): React.ReactElement {
-  const { dictionaries } = useDictionary();
+  const { dictionaries, dictionaryTypes } = useDictionary();
   const { boundFictionDictionary } = useBookBinding();
   const activeView = useActiveView();
   const recent = useSyncExternalStore(subscribeRecentMoveTargets, getRecentMoveTargets);
@@ -93,6 +108,18 @@ export default function DictionaryPicker({
     [targets, dictionaries, selection, activeProperNouns, boundFictionDictionary]
   );
 
+  // What a name nothing matches offers to create, and why it offers nothing.
+  const created = useMemo(() => {
+    if (!onCreate || query.trim() === '' || rankPickerTargets(query, pickerTargets).length > 0) {
+      return { options: [], problem: null };
+    }
+    return pickerCreateOptions(
+      query,
+      family,
+      (id) => id in (dictionaryTypes ?? {}) || id in (dictionaries ?? {})
+    );
+  }, [onCreate, query, pickerTargets, family, dictionaryTypes, dictionaries]);
+
   const rows = useMemo<Row[]>(() => {
     if (query.trim() === '') {
       const byId = new Map(pickerTargets.map((t) => [t.id, t]));
@@ -111,11 +138,17 @@ export default function DictionaryPicker({
       }));
       return [...recentRows, ...allRows];
     }
-    return rankPickerTargets(query, pickerTargets).map((target) => ({
+    const matched: Row[] = rankPickerTargets(query, pickerTargets).map((target) => ({
       target,
       key: 'match:' + target.id,
     }));
-  }, [query, pickerTargets, recent, family]);
+    if (matched.length > 0) return matched;
+    return created.options.map((create, i) => ({
+      create,
+      key: 'create:' + create.properNounsId,
+      heading: i === 0 ? 'Created when you gather' : undefined,
+    }));
+  }, [query, pickerTargets, recent, family, created]);
 
   useEffect(() => setHighlight(0), [query]);
   const active = Math.min(highlight, rows.length - 1);
@@ -138,10 +171,11 @@ export default function DictionaryPicker({
       // Enter on the picked row goes on to the caller (the Move dialog moves). Any other Enter
       // stops here: it picks the highlighted row, or, with no row to highlight, does nothing,
       // so a filtered-out pick is never moved to unseen.
-      if (row?.target.id === value) return;
+      if (row?.target && row.target.id === value) return;
       e.preventDefault();
       e.stopPropagation();
-      if (row) onChange(row.target.id);
+      if (row?.target) onChange(row.target.id);
+      else if (row?.create) onCreate?.(row.create.properNounsId);
     }
   };
 
@@ -170,7 +204,11 @@ export default function DictionaryPicker({
       </div>
       <div className={styles.list} ref={listRef} role="listbox" id={listId}>
         {rows.length === 0 && (
-          <div className={styles.empty}>No dictionary matches. Clear the field to see all.</div>
+          <div className={styles.empty}>
+            {created.problem
+              ? `No dictionary matches, and none can be created: ${created.problem}.`
+              : 'No dictionary matches. Clear the field to see all.'}
+          </div>
         )}
         {rows.map((row, i) => (
           <React.Fragment key={row.key}>
@@ -179,18 +217,82 @@ export default function DictionaryPicker({
                 {row.heading}
               </div>
             )}
-            <PickerRow
-              id={optionId(row.key)}
-              target={row.target}
-              picked={row.target.id === value}
-              highlighted={i === active}
-              onHover={() => setHighlight(i)}
-              onPick={() => !disabled && onChange(row.target.id)}
-            />
+            {row.target ? (
+              <PickerRow
+                id={optionId(row.key)}
+                target={row.target}
+                picked={row.target.id === value}
+                highlighted={i === active}
+                onHover={() => setHighlight(i)}
+                onPick={() => !disabled && onChange(row.target.id)}
+              />
+            ) : (
+              <CreateRow
+                id={optionId(row.key)}
+                create={row.create}
+                kind={CREATED_KIND[family]}
+                highlighted={i === active}
+                onHover={() => setHighlight(i)}
+                onPick={() => !disabled && onCreate?.(row.create.properNounsId)}
+              />
+            )}
           </React.Fragment>
         ))}
       </div>
       <div className={styles.hint}>↑↓ to move · Enter picks · Enter again moves</div>
+    </div>
+  );
+}
+
+/** "Create generic `_X`": a dictionary that does not exist yet, made when the user gathers. */
+function CreateRow({
+  id,
+  create,
+  kind,
+  highlighted,
+  onHover,
+  onPick,
+}: {
+  id: string;
+  create: PickerCreate;
+  kind: PickerKind;
+  highlighted: boolean;
+  onHover: () => void;
+  onPick: () => void;
+}): React.ReactElement {
+  const mark = KIND[kind];
+  return (
+    <div
+      id={id}
+      role="option"
+      aria-selected={false}
+      data-create={create.properNounsId}
+      data-highlighted={highlighted}
+      className={`${styles.row} ${highlighted ? styles.rowHighlighted : ''}`}
+      onMouseMove={onHover}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onPick}
+    >
+      <span className={styles.check}>
+        <Plus size={14} aria-hidden />
+      </span>
+      <span
+        className={`${styles.kind} ${mark.className}`}
+        title={mark.label}
+        aria-label={mark.label}
+      >
+        {mark.glyph}
+      </span>
+      <span className={styles.name}>
+        Create {create.kind} <code>{create.name}</code>
+      </span>
+      <span className={styles.tier}>{create.kind === 'generic' ? 'Generic' : 'Custom'}</span>
+      <span className={styles.markers}>
+        <span className={styles.inactive} title="Created inactive, bound to no book">
+          new · inactive
+        </span>
+      </span>
+      <span className={styles.count} />
     </div>
   );
 }
