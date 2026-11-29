@@ -33,7 +33,7 @@ function semanticLabel(type: string): string {
  * than dropped, because the Worklist compares every stored field and a group must never sit
  * under *Differs* with copies that look the same.
  */
-function CopyMetadata({ copy }: { copy: DuplicateCopy }): React.ReactElement {
+export function CopyMetadata({ copy }: { copy: DuplicateCopy }): React.ReactElement {
   const { dictionaryId, fields } = copy;
   const capabilities = entryCapabilities(dictionaryId);
   const chips: { label: string; hidden: boolean }[] = [];

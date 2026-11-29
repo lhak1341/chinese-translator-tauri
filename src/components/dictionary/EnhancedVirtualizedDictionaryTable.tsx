@@ -3,8 +3,9 @@ import { Loader, ChevronsUp, ChevronsDown } from 'lucide-react';
 import { EmptyState } from '@lhak/style/react';
 import { useDictionary } from './DictionaryContext';
 import DictionaryTableView from './DictionaryTableView';
-import { ITEM_HEIGHT, SemanticTypeFilterChips, FilterChipButton } from './TableBuildingBlocks';
-import { SearchFilterHeader, FilterPanel, FilterDimensionRow } from '../SearchFilterHeader';
+import { ITEM_HEIGHT } from './TableBuildingBlocks';
+import { SearchFilterHeader, FilterPanel } from '../SearchFilterHeader';
+import { EntryFilterRows } from './EntryFilterRows';
 import { useDictionaryEntryFilter } from '../../hooks/useDictionaryEntryFilter';
 import type { SelectionState } from '../../hooks/useEntrySelection';
 import { useVirtualScrollRange } from '../../hooks/useVirtualScrollRange';
@@ -179,62 +180,16 @@ const EnhancedVirtualizedDictionaryTable: React.FC<EnhancedVirtualizedDictionary
 
       {/* Filter panel */}
       <FilterPanel open={showFilterPanel && hasFilterOptions}>
-        {showPatternFilter && (
-          <FilterDimensionRow label="Pattern:">
-            {(
-              [
-                ['x-only', 'X only'],
-                ['x-y', 'X–Y'],
-                ['no-variable', 'No variable'],
-              ] as const
-            ).map(([key, label]) => (
-              <FilterChipButton
-                key={key}
-                active={filterPatternType.has(key)}
-                activeColor="var(--accent-color)"
-                label={label}
-                onClick={() => togglePatternType(key)}
-              />
-            ))}
-          </FilterDimensionRow>
-        )}
-        {showVariableFilter && (
-          <FilterDimensionRow label="Variable:">
-            {(['all', 'allowed', 'not-allowed'] as const).map((opt) => (
-              <FilterChipButton
-                key={opt}
-                active={filterVariable === opt}
-                activeColor="var(--accent-color)"
-                label={opt === 'all' ? 'All' : opt === 'allowed' ? 'Allowed' : 'Not Allowed'}
-                onClick={() => setVariable(opt)}
-              />
-            ))}
-          </FilterDimensionRow>
-        )}
-        {showSemanticTypeFilter && (
-          <FilterDimensionRow label="Type:">
-            <SemanticTypeFilterChips
-              activeTypes={filterSemanticTypes}
-              onToggle={toggleSemanticType}
-            />
-            <FilterChipButton
-              active={filterSemanticTypes.has('none')}
-              activeColor="var(--accent-color)"
-              label="No Type"
-              onClick={() => toggleSemanticType('none')}
-            />
-          </FilterDimensionRow>
-        )}
-        {hasActiveFilter && (
-          <FilterChipButton
-            active={false}
-            activeColor="var(--accent-color)"
-            inactiveColor="var(--muted-text)"
-            label="Clear filters"
-            onClick={clearFilters}
-            style={{ marginLeft: 'auto' }}
-          />
-        )}
+        <EntryFilterRows
+          show={availableFilters}
+          patternTypes={filterPatternType}
+          variable={filterVariable}
+          semanticTypes={filterSemanticTypes}
+          onTogglePatternType={togglePatternType}
+          onSetVariable={setVariable}
+          onToggleSemanticType={toggleSemanticType}
+          onClear={hasActiveFilter ? clearFilters : undefined}
+        />
       </FilterPanel>
 
       {/* Enhanced entry count indicator with performance metrics */}

@@ -837,6 +837,108 @@ describe('the cross-dictionary workspace', () => {
     );
   });
 
+  describe('the Basket', () => {
+    const modeButton = (name: string) =>
+      within(screen.getByRole('group', { name: 'Workspace mode' })).getByRole('button', { name });
+    const basketPane = () => screen.getByRole('complementary', { name: 'Basket' });
+
+    async function openBasket(): Promise<void> {
+      await openWorkspace();
+      await press('Tab');
+      await screen.findByRole('searchbox', { name: 'Search every dictionary' });
+    }
+
+    const resultGroups = () =>
+      screen
+        .queryAllByRole('button', { name: /^Add every copy of / })
+        .map((button) => button.getAttribute('aria-label')?.replace('Add every copy of ', ''));
+
+    /** Types `text` and waits out the 150 ms debounce until the results are `expected`. */
+    async function search(text: string, expected: string[]): Promise<void> {
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Search every dictionary' }), {
+        target: { value: text },
+      });
+      await waitFor(() => expect(resultGroups()).toEqual(expected));
+    }
+
+    test('Tab switches the Worklist and the Basket', async () => {
+      await openWorkspace();
+      expect(modeButton('Worklist')).toHaveAttribute('aria-pressed', 'true');
+
+      await press('Tab');
+      expect(modeButton('Basket')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.queryByRole('article')).not.toBeInTheDocument();
+
+      await press('Tab');
+      expect(modeButton('Worklist')).toHaveAttribute('aria-pressed', 'true');
+      expect(card()).toHaveAccessibleName('Duplicate group 你好');
+    });
+
+    test('Tab on a focused button is the button’s', async () => {
+      await openWorkspace();
+      const button = modeButton('Worklist');
+      button.focus();
+      await act(async () => {
+        fireEvent.keyDown(button, { key: 'Tab' });
+      });
+      expect(modeButton('Worklist')).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    test('searches every dictionary live; A adds the group, Shift+A the first copy', async () => {
+      await openBasket();
+      // An empty query lists everything.
+      expect(resultGroups()).toEqual(['你好', '再见']);
+      await search('tạm', ['再见']);
+      expect(screen.getByText('×2 dictionaries')).toBeInTheDocument();
+
+      await press('a');
+      expect(within(basketPane()).getAllByText('再见')).toHaveLength(2);
+      expect(familyButton('Names & phrases · 2')).toBeInTheDocument();
+
+      await search('xin', ['你好']);
+      await press('A', { shiftKey: true });
+      expect(within(basketPane()).getAllByText('你好')).toHaveLength(1);
+      expect(familyButton('Names & phrases · 3')).toBeInTheDocument();
+    });
+
+    test('a copy is added and removed by click', async () => {
+      await openBasket();
+      await search('hello', ['你好']);
+      const add = screen.getByRole('button', { name: 'Add 你好 from Other' });
+      fireEvent.click(add);
+      expect(within(basketPane()).getByText('Hello')).toBeInTheDocument();
+
+      fireEvent.click(within(basketPane()).getByRole('button', { name: /^Remove 你好/ }));
+      expect(within(basketPane()).queryByText('Hello')).not.toBeInTheDocument();
+    });
+
+    test('the tab’s search ref (Cmd+L) is the Basket’s search box', async () => {
+      // Cast to the prop's type, as `TabbedInterface` casts its own `dictionarySearchRef`.
+      const searchRef = React.createRef<HTMLInputElement>() as React.RefObject<HTMLInputElement>;
+      render(<DictionaryManager searchRef={searchRef} />, { wrapper: onDictionaryTab });
+      await screen.findByText('Xin chào');
+      await press('7', { metaKey: true });
+      await press('Tab');
+      expect(searchRef.current).toBe(
+        await screen.findByRole('searchbox', { name: 'Search every dictionary' })
+      );
+    });
+
+    test('↓ in the search moves into the results at once, where J/K and A work', async () => {
+      await openBasket();
+      const box = screen.getByRole('searchbox', { name: 'Search every dictionary' });
+      box.focus();
+
+      fireEvent.change(box, { target: { value: 'b' } });
+      fireEvent.keyDown(box, { key: 'ArrowDown' });
+      expect(box).not.toHaveFocus();
+      // The query applied with no wait for the debounce: only 再见 (Bye) holds a "b".
+      expect(resultGroups()).toEqual(['再见']);
+      await press('a');
+      expect(within(basketPane()).getAllByText('再见')).toHaveLength(2);
+    });
+  });
+
   test('Exit Workspace returns to the table, and Add Entry with it', async () => {
     await openWorkspace();
     expect(screen.getByRole('button', { name: 'Add Entry' })).toBeDisabled();

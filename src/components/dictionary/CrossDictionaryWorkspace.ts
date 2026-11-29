@@ -1,10 +1,15 @@
 /**
  * The **cross-dictionary workspace** (GLOSSARY.md "Cross-dictionary workspace"): the Dictionary
  * tab's view over every phrase, proper-noun and pattern dictionary at once, one move family at a
- * time. This is its **Worklist**, a queue of duplicate groups shown one card at a time, where a
- * group is consolidated (GLOSSARY.md "Consolidation"): the ticked copies become one survivor in
- * one dictionary, as one Dictionary Edit committed through the Dictionary Store, so one undo
- * restores every copy.
+ * time, in two modes (Tab switches them):
+ *
+ * - its **Worklist**, a queue of duplicate groups shown one card at a time, where a group is
+ *   consolidated (GLOSSARY.md "Consolidation"): the ticked copies become one survivor in one
+ *   dictionary, as one Dictionary Edit committed through the Dictionary Store, so one undo
+ *   restores every copy;
+ * - its **Basket** (GLOSSARY.md "Basket"), a live search over the family (`BasketSearch.ts`)
+ *   from which copies and whole groups are added to a basket that lasts across searches, one
+ *   per family for the session. Building it writes nothing.
  *
  * A plain module over injected deps, like the Dictionary Store: one immutable snapshot that
  * React reads through `useSyncExternalStore`, and tests that run it without React over the fake
@@ -23,8 +28,10 @@ import {
   type MoveFamily,
 } from '../../utils/dictionary/DictionaryIdClassifier';
 import {
+  entryRefKey,
   isInvalidPlan,
   movedValue,
+  type EntryRef,
   planGather,
   type Dictionaries as EditDictionaries,
   type PlanResult,
@@ -50,6 +57,15 @@ import {
   type WorklistFilter,
 } from '../../utils/dictionary/DuplicateGroups';
 import { createGlossCache } from '../../utils/dictionary/CharacterGloss';
+import {
+  buildSearchIndex,
+  NO_BASKET_FILTERS,
+  searchBasket,
+  type BasketFilters,
+  type SearchGroup,
+  type SearchIndex,
+  type SearchResult,
+} from '../../utils/dictionary/BasketSearch';
 import type { AppFileReadable } from '../../utils/appFile';
 import {
   intentionalMark,
@@ -138,10 +154,41 @@ export interface ConsolidationResult {
   markError: string | null;
 }
 
+/** The workspace's two modes: housekeeping and gathering. */
+export type WorkspaceMode = 'worklist' | 'basket';
+
+/** One entry in the basket, as the Dictionary Store holds it now. */
+export interface BasketEntry {
+  ref: EntryRef;
+  fields: EntryFields;
+}
+
+/** The Basket mode: the search over the current family, and that family's basket. */
+export interface BasketSnapshot {
+  /** The query the results are for (the search box's text, after its debounce). */
+  query: string;
+  /** The current family's filters (each family keeps its own). */
+  filters: BasketFilters;
+  /** Ranked groups; empty outside the Basket mode, where nothing is searched. */
+  results: readonly SearchGroup[];
+  /** Matching copies per dictionary of the family, in display order: the chips' counts. */
+  dictionaryCounts: ReadonlyMap<string, number>;
+  /** Index of the result group under the cursor, or -1 with no results. */
+  cursor: number;
+  current: SearchGroup | null;
+  /** The current family's basket, in the order entries were added. An entry deleted since
+   * it was added is left out. */
+  entries: readonly BasketEntry[];
+}
+
 export interface WorkspaceSnapshot {
   /** Whether the Dictionary tab shows the workspace instead of one dictionary's table. */
   isOpen: boolean;
+  mode: WorkspaceMode;
   family: MoveFamily;
+  /** Each family's basket size, for the family switch ("Names & phrases · 34"). */
+  basketCounts: Readonly<Record<MoveFamily, number>>;
+  basket: BasketSnapshot;
   filter: WorklistFilter;
   query: string;
   /** The groups the filter and the query keep, in queue order. */
@@ -167,6 +214,27 @@ export interface CrossDictionaryWorkspace {
   detach: () => void;
   /** Shows the workspace, on its Worklist. */
   open: () => void;
+  /** Tab: Worklist to Basket and back. */
+  toggleMode: () => void;
+  setMode: (mode: WorkspaceMode) => void;
+  /** The Basket's search, already debounced by the caller. */
+  setSearchQuery: (query: string) => void;
+  /** Changes the current family's Basket filters. */
+  setBasketFilters: (patch: Partial<BasketFilters>) => void;
+  /** J (+1) and K (-1) in the Basket's results. */
+  moveResultCursor: (delta: number) => void;
+  selectResult: (index: number) => void;
+  /** A: every copy of the result group under the cursor goes into the basket. */
+  addCurrentGroup: () => void;
+  /** Shift+A: its first copy only. */
+  addCurrentFirstCopy: () => void;
+  /** Every copy of `group` (a click on a group's Add). */
+  addGroup: (group: SearchGroup) => void;
+  /** One copy. A copy already in the basket stays where it is. */
+  addCopy: (ref: EntryRef) => void;
+  removeFromBasket: (ref: EntryRef) => void;
+  /** Whether `ref` is in its family's basket. */
+  isInBasket: (ref: EntryRef) => boolean;
   /** Back to one dictionary's table. Family, filter and skips are kept for the session. */
   leave: () => void;
   setFamily: (family: MoveFamily) => void;
@@ -268,6 +336,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   const glossCache = createGlossCache();
 
   let isOpen = false;
+  let mode: WorkspaceMode = 'worklist';
   let family: MoveFamily = 'lexical';
   let filter: WorklistFilter = 'differs';
   let query = '';
@@ -289,6 +358,24 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   let cardState: CardState | null = null;
   let cardPlan: PlanResult | null = null;
   let consolidating = false;
+
+  // The Basket: one basket and one set of filters per family, one query for both.
+  const baskets: Record<MoveFamily, Map<string, EntryRef>> = {
+    lexical: new Map(),
+    patterns: new Map(),
+  };
+  const basketFilters: Record<MoveFamily, BasketFilters> = {
+    lexical: NO_BASKET_FILTERS,
+    patterns: NO_BASKET_FILTERS,
+  };
+  let searchQuery = '';
+  let resultKey: string | null = null;
+  let resultIndex = 0;
+  // The search index and the last search, and what each was made from.
+  let searchIndex: SearchIndex | null = null;
+  let indexFrom: { dictionaries: Dictionaries; active: readonly string[] | null } | null = null;
+  let searched: SearchResult | null = null;
+  let searchedFrom: { index: SearchIndex; query: string; filters: BasketFilters } | null = null;
 
   let unsubscribe: (() => void) | null = null;
   // The marks, as keys, rebuilt only when the file's state changes.
@@ -399,6 +486,77 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     publish();
   }
 
+  function isActive(id: string): boolean {
+    return activeProperNouns === null ? true : isActiveDictionary(activeProperNouns, id);
+  }
+
+  /** Searches only while the Basket shows; the index is kept per snapshot, family and active
+   * list, and the result per index, query and filters. */
+  function currentSearch(): SearchResult | null {
+    if (!isOpen || mode !== 'basket') return null;
+    const { dictionaries } = deps.dictionaries.getSnapshot();
+    if (
+      !searchIndex ||
+      searchIndex.family !== family ||
+      indexFrom?.dictionaries !== dictionaries ||
+      indexFrom.active !== activeProperNouns
+    ) {
+      searchIndex = buildSearchIndex(dictionaries, family, isActive);
+      indexFrom = { dictionaries, active: activeProperNouns };
+    }
+    const filters = basketFilters[family];
+    if (
+      !searched ||
+      searchedFrom?.index !== searchIndex ||
+      searchedFrom.query !== searchQuery ||
+      searchedFrom.filters !== filters
+    ) {
+      searched = searchBasket(searchIndex, searchQuery, filters);
+      searchedFrom = { index: searchIndex, query: searchQuery, filters };
+    }
+    return searched;
+  }
+
+  function basketEntries(of: MoveFamily): BasketEntry[] {
+    const { dictionaries } = deps.dictionaries.getSnapshot();
+    const entries: BasketEntry[] = [];
+    for (const ref of baskets[of].values()) {
+      const value = dictionaries[ref.dictionaryId]?.[ref.key];
+      if (value !== undefined) entries.push({ ref, fields: entryFields(value) });
+    }
+    return entries;
+  }
+
+  function deriveBasket(): { basket: BasketSnapshot; counts: Record<MoveFamily, number> } {
+    const search = currentSearch();
+    const results = search?.groups ?? [];
+    let cursor = -1;
+    if (results.length > 0) {
+      const kept = resultKey === null ? -1 : results.findIndex((group) => group.key === resultKey);
+      cursor = kept !== -1 ? kept : Math.min(Math.max(resultIndex, 0), results.length - 1);
+    }
+    resultIndex = Math.max(cursor, 0);
+    resultKey = cursor === -1 ? null : results[cursor].key;
+    const entries = basketEntries(family);
+    const other: MoveFamily = family === 'lexical' ? 'patterns' : 'lexical';
+    const counts = {
+      [family]: entries.length,
+      [other]: basketEntries(other).length,
+    } as Record<MoveFamily, number>;
+    return {
+      basket: {
+        query: searchQuery,
+        filters: basketFilters[family],
+        results,
+        dictionaryCounts: search?.dictionaryCounts ?? new Map(),
+        cursor,
+        current: cursor === -1 ? null : results[cursor],
+        entries,
+      },
+      counts,
+    };
+  }
+
   function derive(): WorkspaceSnapshot {
     const all = currentGroups();
     const marked = currentMarkedKeys();
@@ -426,9 +584,13 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     cursorIndex = Math.max(cursor, 0);
     cursorKey = cursor === -1 ? null : queue[cursor].key;
     const current = cursor === -1 ? null : queue[cursor];
+    const { basket, counts: basketCounts } = deriveBasket();
     return {
       isOpen,
+      mode,
       family,
+      basketCounts,
+      basket,
       filter,
       query,
       queue,
@@ -456,7 +618,39 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     if (next === family) return;
     family = next;
     restartCursor();
+    restartResultCursor();
     publish();
+  }
+
+  function restartResultCursor(): void {
+    resultKey = null;
+    resultIndex = 0;
+  }
+
+  function moveResultTo(index: number): void {
+    const { results } = snapshot.basket;
+    if (results.length === 0) return;
+    const clamped = Math.min(Math.max(index, 0), results.length - 1);
+    resultIndex = clamped;
+    resultKey = results[clamped].key;
+    publish();
+  }
+
+  /** Adds `refs` to the current family's basket, in order, keeping those already there. */
+  function addToBasket(refs: readonly EntryRef[]): void {
+    const basket = baskets[family];
+    let added = false;
+    for (const ref of refs) {
+      const key = entryRefKey(ref);
+      if (basket.has(key)) continue;
+      basket.set(key, ref);
+      added = true;
+    }
+    if (added) publish();
+  }
+
+  function refsOf(group: SearchGroup): EntryRef[] {
+    return group.copies.map((copy) => ({ dictionaryId: copy.dictionaryId, key: group.source }));
   }
 
   function moveTo(index: number): void {
@@ -510,7 +704,68 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     open() {
       if (isOpen) return;
       isOpen = true;
+      mode = 'worklist';
       publish();
+    },
+
+    toggleMode() {
+      mode = mode === 'worklist' ? 'basket' : 'worklist';
+      publish();
+    },
+
+    setMode(next) {
+      if (next === mode) return;
+      mode = next;
+      publish();
+    },
+
+    setSearchQuery(next) {
+      if (next === searchQuery) return;
+      searchQuery = next;
+      restartResultCursor();
+      publish();
+    },
+
+    setBasketFilters(patch) {
+      basketFilters[family] = { ...basketFilters[family], ...patch };
+      restartResultCursor();
+      publish();
+    },
+
+    moveResultCursor(delta) {
+      if (snapshot.basket.cursor === -1) return;
+      moveResultTo(snapshot.basket.cursor + delta);
+    },
+
+    selectResult(index) {
+      moveResultTo(index);
+    },
+
+    addCurrentGroup() {
+      const group = snapshot.basket.current;
+      if (group) addToBasket(refsOf(group));
+    },
+
+    addCurrentFirstCopy() {
+      const group = snapshot.basket.current;
+      if (group) addToBasket(refsOf(group).slice(0, 1));
+    },
+
+    addGroup(group) {
+      addToBasket(refsOf(group));
+    },
+
+    addCopy(ref) {
+      addToBasket([ref]);
+    },
+
+    removeFromBasket(ref) {
+      if (baskets[family].delete(entryRefKey(ref))) publish();
+    },
+
+    isInBasket(ref) {
+      const of = getMoveFamily(ref.dictionaryId);
+      return of !== null && baskets[of].has(entryRefKey(ref));
     },
 
     leave() {

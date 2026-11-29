@@ -1046,13 +1046,18 @@ _Avoid_: fiction conflict
 
 ## Cross-dictionary workspace
 
-The Dictionary tab's view over every phrase, proper-noun and pattern dictionary at once, active and inactive, one move family at a time (a switch at its top, _Names & phrases_ or _Patterns_; Cmd+[ / Cmd+]). Cmd-7 opens it on its Worklist; Cmd-1..6 leave it for that dictionary. A plain module (`createCrossDictionaryWorkspace`, `CrossDictionaryWorkspace.ts`) over the Dictionary Store, read by `DictionaryManager` through `useSyncExternalStore`; its family, filter and skips last for the session. Unread dictionaries are absent from the store's snapshot, so they are left out.
+The Dictionary tab's view over every phrase, proper-noun and pattern dictionary at once, active and inactive, one move family at a time (a switch at its top, _Names & phrases_ or _Patterns_, each with its basket's size; Cmd+[ / Cmd+]), in two modes, the Worklist and the Basket (Tab, with no field or control focused; `WorkspaceView.tsx`). Cmd-7 opens it on its Worklist; Cmd-1..6 leave it for that dictionary. A plain module (`createCrossDictionaryWorkspace`, `CrossDictionaryWorkspace.ts`) over the Dictionary Store, read by `DictionaryManager` through `useSyncExternalStore`; its family, filter and skips last for the session. Unread dictionaries are absent from the store's snapshot, so they are left out.
 _Avoid_: duplicate view (Find Duplicates, which the Worklist replaced), cross-dictionary search
 
 ## Worklist
 
 The cross-dictionary workspace's housekeeping queue: one card at a time for each **duplicate group** (one source held by two or more dictionaries of one move family; `buildDuplicateGroups`, `DuplicateGroups.ts`). Filters: _Differs_ (the default: the translation or a metadata field differs, a proper noun's never-read VAR flag counting as on), _Same translation_, _Involves inactive_, _Per novel_ (differing per-novel duplicates, which leave _Differs_) and _All_; a text box narrows by source or translation. J/K move the card, S skips (the group stays, tagged). On the card the group is consolidated: include ticks pick the copies that take part, the survivor card sets the entry, "Keep in" picks its home with the dictionary picker (suggested: a generic, else a base, ticked copy; it may hold none of them), and Enter commits `planGather` through the Dictionary Store as one edit and one undo. Unticked copies stay where they are, so a partly consolidated group stays a duplicate group. The plan is made from the dictionaries the card shows, so an entry changed since is refused with its key named. It replaced Find Duplicates (ADR-114).
 _Avoid_: duplicate list, queue view
+
+## Basket
+
+The cross-dictionary workspace's gathering mode (`BasketView.tsx`): a live search over every dictionary of the current move family, and a basket of entries built over several searches, one per family for the session. The search (`searchBasket`, `BasketSearch.ts`) matches the source or a copy's translation as a case-insensitive substring, diacritics significant (`thai` does not find `thái`); a query of Han characters only matches sources only; no regex. Results are grouped by source with every copy, ranked exact → prefix → contains → translation-only, then shorter source, then display order, uncapped and virtualized. Filters: dictionary chips with a count each, active/inactive, and VAR and semantic type (names & phrases) or pattern type (patterns), with the Dictionary tab's rules (`EntryFilters.ts`). A adds the group under the cursor, Shift+A its first copy; a click adds or removes one copy. Building a basket writes nothing; gathering it into a target is the next step of spec #63.
+_Avoid_: selection, cart, cross-dictionary search
 
 ## Survivor card
 

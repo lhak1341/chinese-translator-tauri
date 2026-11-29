@@ -343,6 +343,49 @@ describe('the cross-dictionary workspace', () => {
     expect(matchHotkey(key('Enter', { meta: true }), dict({ workspaceOpen: true }))).toBeNull();
   });
 
+  it('Tab switches Worklist and Basket, only with no field or control focused', () => {
+    const open = dict({ workspaceOpen: true });
+    expect(matchHotkey(key('Tab'), open)).toEqual({ type: 'toggleWorkspaceMode' });
+    expect(matchHotkey(key('Tab'), dict({ workspaceOpen: true, workspaceMode: 'basket' }))).toEqual(
+      { type: 'toggleWorkspaceMode' }
+    );
+    expect(matchHotkey(key('Tab'), dict())).toBeNull();
+    expect(matchHotkey(key('Tab'), dict({ workspaceOpen: true, isInputFocused: true }))).toBeNull();
+    // A focused button keeps Tab for moving focus.
+    expect(
+      matchHotkey(key('Tab'), dict({ workspaceOpen: true, isControlFocused: true }))
+    ).toBeNull();
+    expect(matchHotkey(key('Tab', { shift: true }), open)).toBeNull();
+    expect(matchHotkey(key('Tab', { meta: true }), open)).toBeNull();
+  });
+
+  it('on the Basket J / K move through the results, A adds the group, Shift+A its first copy', () => {
+    const basket = dict({ workspaceOpen: true, workspaceMode: 'basket' });
+    expect(matchHotkey(key('j'), basket)).toEqual({ type: 'basketNext' });
+    expect(matchHotkey(key('k'), basket)).toEqual({ type: 'basketPrevious' });
+    expect(matchHotkey(key('a'), basket)).toEqual({ type: 'basketAddGroup' });
+    expect(matchHotkey(key('A', { shift: true }), basket)).toEqual({ type: 'basketAddFirstCopy' });
+    // The Worklist's own keys are not the Basket's.
+    expect(matchHotkey(key('s'), basket)).toBeNull();
+    expect(matchHotkey(key('i'), basket)).toBeNull();
+    expect(matchHotkey(key('Enter'), basket)).toBeNull();
+    expect(matchHotkey(key('j', { shift: true }), basket)).toBeNull();
+    expect(matchHotkey(key('a'), dict({ workspaceMode: 'basket' }))).toBeNull();
+    expect(
+      matchHotkey(
+        key('a'),
+        dict({ workspaceOpen: true, workspaceMode: 'basket', isInputFocused: true })
+      )
+    ).toBeNull();
+    expect(matchHotkey(key('a', { meta: true }), basket)).toBeNull();
+  });
+
+  it('Cmd+L still focuses the search on the Basket', () => {
+    expect(
+      matchHotkey(key('l', { meta: true }), dict({ workspaceOpen: true, workspaceMode: 'basket' }))
+    ).toEqual({ type: 'focusSearch' });
+  });
+
   it('the Reader keeps its chapter keys whatever the workspace does', () => {
     expect(matchHotkey(key('['), ctx({ visibleTab: 'reader', workspaceOpen: true }))).toEqual({
       type: 'previousChapter',

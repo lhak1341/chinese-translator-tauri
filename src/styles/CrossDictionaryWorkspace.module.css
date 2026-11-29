@@ -1,4 +1,5 @@
-/* The cross-dictionary workspace: the family switch over the Worklist (queue + card). */
+/* The cross-dictionary workspace: the mode and family switches over the Worklist (queue +
+   card) or the Basket (search results + basket). */
 
 .workspace {
   flex: 1;
@@ -389,4 +390,140 @@
 
 .empty {
   color: var(--lk-text-faint);
+}
+
+/* ---- basket ---- */
+
+.resultsPane,
+.basketPane {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--lk-surface);
+}
+
+.resultsPane {
+  border-right: 1px solid var(--lk-border);
+}
+
+/* The results take the wider column: each group lists every copy. */
+.split:has(.resultsPane) {
+  grid-template-columns: 1fr minmax(320px, 38%);
+}
+
+.resultsMeta {
+  padding: var(--lk-space-2) var(--lk-space-4);
+  font-size: var(--lk-step-xs);
+  color: var(--lk-text-faint);
+  border-bottom: 1px solid var(--lk-border);
+}
+
+.resultTable {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.resultTable:focus-within {
+  outline: none;
+}
+
+.resultGroup,
+.resultCopy,
+.basketRow {
+  display: flex;
+  align-items: center;
+  gap: var(--lk-space-3);
+  padding-inline: var(--lk-space-3);
+  min-width: 0;
+}
+
+.resultCopy {
+  padding-inline-start: var(--lk-space-6);
+  font-size: var(--lk-step-sm);
+}
+
+.resultCopy .dictionary {
+  flex: 0 0 13rem;
+}
+
+.resultCopy .translation,
+.basketRow .translation {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.basketRow .dictionary {
+  flex: 0 0 9rem;
+}
+
+.resultSource {
+  font-family: var(--lk-font-chinese);
+  flex-shrink: 0;
+}
+
+.resultGroup .resultSource {
+  font-weight: 600;
+}
+
+.dupBadge {
+  font-size: var(--lk-step-xs);
+  color: var(--lk-warning);
+  white-space: nowrap;
+}
+
+.addButton {
+  flex-shrink: 0;
+  gap: var(--lk-space-1);
+  border: 1px solid var(--lk-border);
+  border-radius: var(--lk-radius-s);
+  background-color: transparent;
+  color: var(--lk-text-muted);
+  font-size: var(--lk-step-xs);
+  padding-block: 2px;
+  padding-inline: var(--lk-space-2);
+}
+
+.addButton:hover {
+  background-color: var(--lk-surface-hover);
+  color: var(--lk-text);
+}
+
+.addButton:active {
+  transform: none;
+}
+
+.addButton[aria-pressed='true'] {
+  border-color: var(--lk-accent);
+  color: var(--lk-accent);
+}
+
+.chipWrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lk-space-1);
+  max-height: 6rem;
+  overflow-y: auto;
+}
+
+.basketHead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--lk-space-2);
+  padding: var(--lk-space-3) var(--lk-space-4);
+  border-bottom: 1px solid var(--lk-border);
+  font-weight: 600;
+}
+
+.basketCount {
+  font-size: var(--lk-step-xs);
+  color: var(--lk-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.basketPane .empty {
+  padding: var(--lk-space-4);
 }

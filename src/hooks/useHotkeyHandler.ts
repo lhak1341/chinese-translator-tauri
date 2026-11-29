@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useVisibleTab } from '../components/VisibleTabContext';
-import { isEditableTarget } from '../utils/ui/EditableFocus';
+import { isEditableTarget, isFocusableControl } from '../utils/ui/EditableFocus';
 import {
   matchHotkey,
   takesSource,
@@ -8,7 +8,11 @@ import {
   type HotkeyHandlers,
 } from '../utils/ui/HotkeyDispatchTable';
 import { resolveQuickAddSource } from '../utils/highlighting/SelectionMapping';
-import type { HotkeyAction, HotkeyOwner } from '../utils/ui/HotkeyDispatchTable';
+import type {
+  HotkeyAction,
+  HotkeyOwner,
+  MatchHotkeyContext,
+} from '../utils/ui/HotkeyDispatchTable';
 import { extractErrorMessage } from '../utils/errorHelpers';
 import { logger } from '../utils/logger';
 import toast from '../utils/toast';
@@ -23,6 +27,8 @@ export interface HotkeyHandlerOptions {
   canRedo?: boolean;
   /** The Dictionary tab shows the cross-dictionary workspace (`matchHotkey`'s `workspaceOpen`). */
   workspaceOpen?: boolean;
+  /** Which workspace mode shows (`matchHotkey`'s `workspaceMode`). */
+  workspaceMode?: MatchHotkeyContext['workspaceMode'];
   /**
    * The tab this registration belongs to, or `'app'` for the tab container's. Not whether
    * it is showing: that comes from `VisibleTabProvider`, so no caller can get it wrong.
@@ -47,7 +53,8 @@ export interface HotkeyHandlerOptions {
  * - Cmd/Ctrl+L: Focus search (Dictionary tab only)
  * - Cmd/Ctrl+7: Open the cross-dictionary workspace (Dictionary tab only)
  * - Cmd/Ctrl+[ / ]: Previous / next move family, J / K / S: next / previous / skip a duplicate
- *   group (Dictionary tab, while the workspace shows)
+ *   group, Tab: Worklist / Basket, and on the Basket J / K / A / Shift+A (Dictionary tab, while
+ *   the workspace shows)
  * - Cmd/Ctrl+Z: Undo (Dictionary tab only)
  * - Cmd/Ctrl+Shift+Z: Redo (Dictionary tab only)
  * - Cmd/Ctrl+Shift+V: Translate from clipboard (Translator tab only)
@@ -126,7 +133,9 @@ export function useHotkeyHandler(options: HotkeyHandlerOptions): void {
           canUndo: optionsRef.current.canUndo,
           canRedo: optionsRef.current.canRedo,
           workspaceOpen: optionsRef.current.workspaceOpen,
+          workspaceMode: optionsRef.current.workspaceMode,
           isInputFocused: isEditableTarget(event.target),
+          isControlFocused: isFocusableControl(event.target),
         });
         if (!action) return;
         event.preventDefault();

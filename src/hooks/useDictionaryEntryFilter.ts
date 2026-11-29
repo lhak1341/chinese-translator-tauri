@@ -3,6 +3,12 @@ import { useThrottledValue } from './useThrottledValue';
 import type { DictionaryData, DictionaryEntryValue } from '../types/DictionaryTypes';
 import { entryCapabilities, entryFields } from '../utils/dictionary';
 import { toggled } from '../utils/ui/toggled';
+import {
+  matchesPatternType,
+  matchesSemanticTypes,
+  matchesVariable,
+  type PatternTypeFilter,
+} from '../utils/dictionary/EntryFilters';
 
 const SEARCH_DEBOUNCE_MS = 150;
 
@@ -39,10 +45,10 @@ export function useDictionaryEntryFilter(
   setShowFilterPanel: Dispatch<SetStateAction<boolean>>;
   filterVariable: 'all' | 'allowed' | 'not-allowed';
   filterSemanticTypes: Set<string>;
-  filterPatternType: Set<string>;
+  filterPatternType: Set<PatternTypeFilter>;
   availableFilters: AvailableFilters;
   toggleSemanticType: (type: string) => void;
-  togglePatternType: (type: 'x-only' | 'x-y' | 'no-variable') => void;
+  togglePatternType: (type: PatternTypeFilter) => void;
   setVariable: (v: 'all' | 'allowed' | 'not-allowed') => void;
   clearFilters: () => void;
 } {
@@ -50,7 +56,7 @@ export function useDictionaryEntryFilter(
   const [showFilterPanel, setShowFilterPanel] = useState(false);
   const [filterVariable, setFilterVariable] = useState<'all' | 'allowed' | 'not-allowed'>('all');
   const [filterSemanticTypes, setFilterSemanticTypes] = useState<Set<string>>(new Set());
-  const [filterPatternType, setFilterPatternType] = useState<Set<string>>(new Set());
+  const [filterPatternType, setFilterPatternType] = useState<Set<PatternTypeFilter>>(new Set());
 
   const debouncedSearchTerm = useThrottledValue(searchTerm, SEARCH_DEBOUNCE_MS);
 
@@ -89,33 +95,21 @@ export function useDictionaryEntryFilter(
       });
     }
 
+    // The rules are `EntryFilters.ts`'s, shared with the Basket's search.
     if (filterVariable !== 'all') {
-      entries = entries.filter(([, translation]) => {
-        const allowed = entryFields(translation).allowAsPatternVariable;
-        return filterVariable === 'allowed' ? allowed : !allowed;
-      });
+      entries = entries.filter(([, translation]) =>
+        matchesVariable(entryFields(translation).allowAsPatternVariable, filterVariable)
+      );
     }
 
     if (filterPatternType.size > 0) {
-      entries = entries.filter(([source]) => {
-        const hasX = source.includes('X');
-        const hasY = source.includes('Y');
-        const matchXOnly = filterPatternType.has('x-only') && hasX && !hasY;
-        const matchXY = filterPatternType.has('x-y') && hasX && hasY;
-        const matchNoVariable = filterPatternType.has('no-variable') && !hasX && !hasY;
-        return matchXOnly || matchXY || matchNoVariable;
-      });
+      entries = entries.filter(([source]) => matchesPatternType(source, filterPatternType));
     }
 
     if (filterSemanticTypes.size > 0) {
-      entries = entries.filter(([, translation]) => {
-        const semType = entryFields(translation).semanticType;
-        if (filterSemanticTypes.has('none')) {
-          const specificTypes = new Set([...filterSemanticTypes].filter((t) => t !== 'none'));
-          return semType === '' || specificTypes.has(semType);
-        }
-        return filterSemanticTypes.has(semType);
-      });
+      entries = entries.filter(([, translation]) =>
+        matchesSemanticTypes(entryFields(translation), filterSemanticTypes)
+      );
     }
 
     return entries;
@@ -137,7 +131,7 @@ export function useDictionaryEntryFilter(
     setFilterSemanticTypes((prev) => toggled(prev, type));
   }, []);
 
-  const togglePatternType = useCallback((type: 'x-only' | 'x-y' | 'no-variable'): void => {
+  const togglePatternType = useCallback((type: PatternTypeFilter): void => {
     setFilterPatternType((prev) => toggled(prev, type));
   }, []);
 

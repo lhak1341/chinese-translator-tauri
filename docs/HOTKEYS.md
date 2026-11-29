@@ -126,16 +126,36 @@ spanning more than one line is refused with a toast. See "Selection mapping" in 
 
 In the cross-dictionary workspace, with no field focused:
 
-| Shortcut             | Action                                          |
-| -------------------- | ----------------------------------------------- |
-| `Cmd/Ctrl + [`       | Previous move family (_Names & phrases_)        |
-| `Cmd/Ctrl + ]`       | Next move family (_Patterns_)                   |
-| `J` / `K`            | Next / previous duplicate group on the Worklist |
-| `S`                  | Skip the group on the card                      |
-| `I`                  | Mark the group intentional, or unmark it        |
-| `Enter`              | Consolidate the card's ticked copies (one undo) |
-| `Cmd/Ctrl + L`       | Focus the Worklist's text box                   |
-| `Cmd/Ctrl + 1` – `6` | Leave the workspace for that dictionary         |
+| Shortcut             | Action                                     |
+| -------------------- | ------------------------------------------ |
+| `Tab`                | Switch between the Worklist and the Basket |
+| `Cmd/Ctrl + [`       | Previous move family (_Names & phrases_)   |
+| `Cmd/Ctrl + ]`       | Next move family (_Patterns_)              |
+| `Cmd/Ctrl + L`       | Focus the search of the mode on screen     |
+| `Cmd/Ctrl + 1` – `6` | Leave the workspace for that dictionary    |
+
+On the Worklist:
+
+| Shortcut  | Action                                          |
+| --------- | ----------------------------------------------- |
+| `J` / `K` | Next / previous duplicate group                 |
+| `S`       | Skip the group on the card                      |
+| `I`       | Mark the group intentional, or unmark it        |
+| `Enter`   | Consolidate the card's ticked copies (one undo) |
+
+On the Basket:
+
+| Shortcut                | Action                                             |
+| ----------------------- | -------------------------------------------------- |
+| `↓` (in the search box) | Move into the results                              |
+| `J` / `K`               | Next / previous result group (`↓` / `↑` there too) |
+| `A`                     | Add every copy of the group under the cursor       |
+| `Shift + A`             | Add only its first copy                            |
+
+`Tab` is the mode switch only while no field or control has focus: on a focused button or
+checkbox it moves focus as usual. Clicking a result's `+` adds that copy (click again to take
+it out), `+ all` adds the group, and the basket's `×` removes an entry. Each family keeps its
+own basket for the session; the family switch shows each one's size.
 
 A marked group leaves every filter but _Intentional_, where `I` unmarks it. Marking is not
 undone by `Cmd/Ctrl + Z`; undoing a partial consolidation removes the mark it wrote.

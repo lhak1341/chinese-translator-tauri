@@ -30,7 +30,12 @@ export type HotkeyAction =
   | { type: 'worklistPrevious' }
   | { type: 'worklistSkip' }
   | { type: 'worklistIntentional' }
-  | { type: 'worklistConsolidate' };
+  | { type: 'worklistConsolidate' }
+  | { type: 'toggleWorkspaceMode' }
+  | { type: 'basketNext' }
+  | { type: 'basketPrevious' }
+  | { type: 'basketAddGroup' }
+  | { type: 'basketAddFirstCopy' };
 
 /**
  * The actions that start from a source text — the selection's Chinese, else the clipboard
@@ -114,7 +119,12 @@ export interface MatchHotkeyContext {
   /** The Dictionary tab shows the cross-dictionary workspace: its family switch and Worklist
    * keys answer only then. */
   workspaceOpen?: boolean;
+  /** Which of the workspace's modes shows: its unmodified letters differ (default Worklist). */
+  workspaceMode?: 'worklist' | 'basket';
   isInputFocused: boolean;
+  /** A button, link or other focusable control has focus: Tab is then its own, for moving
+   * focus, and never the workspace's mode switch. */
+  isControlFocused?: boolean;
 }
 
 /**
@@ -145,6 +155,31 @@ export function matchHotkey(
   const { visibleTab, ownTab, canUndo, canRedo, workspaceOpen } = context;
   if (ownTab !== 'app' && ownTab !== visibleTab) return null;
 
+  // The workspace's unmodified keys, guarded like the chapter keys below: Tab switches its
+  // mode, and each mode has its letters. Only while the workspace shows: elsewhere on the tab
+  // a letter is nobody's. Shift is allowed here for Shift+A alone.
+  if (visibleTab === 'dictionary' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    if (!workspaceOpen) return null;
+    if (event.key === 'Tab') {
+      return event.shiftKey || context.isControlFocused ? null : { type: 'toggleWorkspaceMode' };
+    }
+    const letter = event.key.toLowerCase();
+    if (context.workspaceMode === 'basket') {
+      if (letter === 'a') return { type: event.shiftKey ? 'basketAddFirstCopy' : 'basketAddGroup' };
+      if (event.shiftKey) return null;
+      if (letter === 'j') return { type: 'basketNext' };
+      if (letter === 'k') return { type: 'basketPrevious' };
+      return null;
+    }
+    if (event.shiftKey) return null;
+    if (letter === 'j') return { type: 'worklistNext' };
+    if (letter === 'k') return { type: 'worklistPrevious' };
+    if (letter === 's') return { type: 'worklistSkip' };
+    if (letter === 'i') return { type: 'worklistIntentional' };
+    if (event.key === 'Enter') return { type: 'worklistConsolidate' };
+    return null;
+  }
+
   // Space pages the reading panel, with or without Shift for direction — dispatched here
   // rather than left to the browser's own "scroll the focused element" behavior, which is
   // what silently broke: a virtualized row can leave the DOM (recycled out of view) while
@@ -162,18 +197,6 @@ export function matchHotkey(
   // guard above exists for: typing a literal bracket into a search box or a dictionary
   // entry must never step a chapter.
   if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
-    // The Worklist's J/K/S/I and Enter, unmodified like the chapter keys and guarded the same way. Only
-    // while the workspace shows: elsewhere on the tab a letter is nobody's.
-    if (visibleTab === 'dictionary') {
-      if (!workspaceOpen) return null;
-      const letter = event.key.toLowerCase();
-      if (letter === 'j') return { type: 'worklistNext' };
-      if (letter === 'k') return { type: 'worklistPrevious' };
-      if (letter === 's') return { type: 'worklistSkip' };
-      if (letter === 'i') return { type: 'worklistIntentional' };
-      if (event.key === 'Enter') return { type: 'worklistConsolidate' };
-      return null;
-    }
     if (visibleTab !== 'reader') return null;
     if (event.key === '[') return { type: 'previousChapter' };
     if (event.key === ']') return { type: 'nextChapter' };

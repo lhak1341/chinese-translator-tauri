@@ -31,7 +31,7 @@ import type { SelectionState } from '../../hooks/useEntrySelection';
 import { useBookBinding } from '../BookBindingContext';
 import { dictionaryTabNavigation } from '../../utils/dictionary/DictionaryTabNavigation';
 import { createCrossDictionaryWorkspace } from './CrossDictionaryWorkspace';
-import WorklistView from './WorklistView';
+import WorkspaceView from './WorkspaceView';
 import { describeConsolidation } from './CommitFeedback';
 import {
   intentionalMarksFile,
@@ -299,10 +299,16 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
           if (document.activeElement instanceof HTMLButtonElement) return;
           void handleConsolidate();
         },
+        toggleWorkspaceMode: workspace.toggleMode,
+        basketNext: () => workspace.moveResultCursor(1),
+        basketPrevious: () => workspace.moveResultCursor(-1),
+        basketAddGroup: workspace.addCurrentGroup,
+        basketAddFirstCopy: workspace.addCurrentFirstCopy,
       }}
       canUndo={canUndo}
       canRedo={canRedo}
       workspaceOpen={workspaceOpen}
+      workspaceMode={workspaceSnapshot.mode}
       ownTab="dictionary"
     />
   );
@@ -391,7 +397,7 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
               onClick={handleOpenWorkspace}
               className={`secondary ${styles.button}`}
               disabled={isLoadingDictionary}
-              title="Work through duplicates across every dictionary (Cmd-7)"
+              title="Work across every dictionary: duplicates and gathering (Cmd-7)"
             >
               <Layers size={15} />
               Workspace
@@ -507,7 +513,7 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
       )}
 
       {workspaceOpen ? (
-        <WorklistView
+        <WorkspaceView
           workspace={workspace}
           snapshot={workspaceSnapshot}
           isActive={isActive}

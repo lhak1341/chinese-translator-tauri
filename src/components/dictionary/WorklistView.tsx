@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualScrollRange } from '../../hooks/useVirtualScrollRange';
 import { getDictionaryLabel } from '../../utils/dictionary/DictionaryLabels';
-import { tierOf, type MoveFamily } from '../../utils/dictionary/DictionaryIdClassifier';
+import { tierOf } from '../../utils/dictionary/DictionaryIdClassifier';
 import type { DuplicateGroup, WorklistFilter } from '../../utils/dictionary/DuplicateGroups';
 import { WORKLIST_FILTERS } from '../../utils/dictionary/DuplicateGroups';
 import { TIER_TAG } from '../../utils/dictionary/DictionaryPickerModel';
 import {
-  MOVE_FAMILIES,
   type CrossDictionaryWorkspace,
   type WorklistCard,
   type WorkspaceSnapshot,
@@ -16,11 +15,6 @@ import DictionaryPicker from './DictionaryPicker';
 import styles from '../../styles/CrossDictionaryWorkspace.module.css';
 
 const QUEUE_ITEM_HEIGHT = 36;
-
-const FAMILY_LABELS: Record<MoveFamily, string> = {
-  lexical: 'Names & phrases',
-  patterns: 'Patterns',
-};
 
 const FILTER_LABELS: Record<WorklistFilter, string> = {
   differs: 'Differs',
@@ -181,8 +175,8 @@ export interface WorklistViewProps {
 }
 
 /**
- * The cross-dictionary workspace on its Worklist: the family switch on top, the queue of
- * duplicate groups on the left (virtualized), the card for the group under the cursor on the
+ * The cross-dictionary workspace on its Worklist (inside `WorkspaceView`'s frame): the queue
+ * of duplicate groups on the left (virtualized), the card for the group under the cursor on the
  * right, where the group is consolidated. Every state but whether the "Keep in" picker is open
  * lives in the workspace module; this only renders it.
  */
@@ -228,26 +222,7 @@ export default function WorklistView({
   const { startIndex, endIndex } = scroll.visibleRange;
 
   return (
-    <div className={styles.workspace}>
-      <div className={styles.familyBar}>
-        <div className={styles.familySwitch} role="group" aria-label="Move family">
-          {MOVE_FAMILIES.map((f) => (
-            <button
-              key={f}
-              type="button"
-              aria-pressed={f === family}
-              className={`${styles.familyButton} ${f === family ? styles.familyButtonOn : ''}`}
-              onClick={() => workspace.setFamily(f)}
-            >
-              {FAMILY_LABELS[f]}
-            </button>
-          ))}
-        </div>
-        <span className={styles.hint}>
-          <kbd>⌘[</kbd> <kbd>⌘]</kbd> switch · <kbd>⌘1</kbd>–<kbd>⌘6</kbd> leave for a dictionary
-        </span>
-      </div>
-
+    <>
       <div className={styles.split}>
         <aside className={styles.queue} aria-label="Worklist">
           <div className={styles.queueTools}>
@@ -332,6 +307,6 @@ export default function WorklistView({
           )}
         </section>
       </div>
-    </div>
+    </>
   );
 }
