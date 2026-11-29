@@ -76,9 +76,9 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
     });
   }, [entries, dictionaries, currentDictionary]);
 
-  // Targets are loaded lazily (fiction dicts are only in memory once opened). Load the chosen
-  // target on selection so the overwrite check below can see it and moveEntries doesn't reject it
-  // as "does not exist".
+  // Every listed dictionary is loaded at startup; a target is absent only when it is unread or
+  // was created since (dictionary/CLAUDE.md). Load such a target on selection so the overwrite
+  // check below can see it and moveEntries doesn't reject it as "does not exist".
   const [isLoadingTarget, setIsLoadingTarget] = useState<boolean>(false);
   const targetLoaded = Boolean(selectedDictionary && dictionaries?.[selectedDictionary]);
   useEffect(() => {
