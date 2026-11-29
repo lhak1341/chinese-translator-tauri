@@ -28,6 +28,11 @@ import {
   type MoveFamily,
 } from '../../../utils/dictionary/DictionaryIdClassifier';
 import styles from '../../../styles/WorkspacePrototype.module.css';
+// PROTOTYPE (wayfinder #57): the shared target picker, in place of the dropdown.
+import DictionaryPickerPrototype, {
+  newTargetLabel,
+  rememberTarget,
+} from '../prototype-picker/DictionaryPickerPrototype';
 
 type Dicts = Record<string, Record<string, DictionaryEntryValue | string>>;
 
@@ -218,7 +223,12 @@ function VariantA({ dicts, rows, groups, onPlan }: VariantProps) {
   // Per collision: the basket row key that survives, or 'target' to keep the target's own entry.
   const [survivor, setSurvivor] = useState<Record<string, string>>({});
   const [target, setTarget] = useState('');
+  const [picking, setPicking] = useState(false);
   const [showExisting, setShowExisting] = useState(false);
+  const pickerSelection = useMemo(
+    () => [...basket.values()].map((r) => ({ id: r.id, source: r.source })),
+    [basket]
+  );
 
   const targetDict = target && !target.startsWith(NEW_PREFIX) ? dicts[target] : undefined;
   const inTarget = (source: string) => Boolean(targetDict && source in targetDict);
@@ -291,6 +301,7 @@ function VariantA({ dicts, rows, groups, onPlan }: VariantProps) {
       for (const r of g) deletes.push({ source: r.source, from: r.id });
     }
     onPlan({ at: now(), variant: 'A', action: 'Gather', target, writes, deletes });
+    rememberTarget(target);
     setBasket(new Map());
     setSurvivor({});
   };
@@ -378,12 +389,27 @@ function VariantA({ dicts, rows, groups, onPlan }: VariantProps) {
 
       <aside className={styles.basket}>
         <div className={styles.basketTop}>
-          <TargetPicker
-            dicts={dicts}
-            family={families.size === 1 ? [...families][0] : null}
-            value={target}
-            onChange={setTarget}
-          />
+          {!target || picking ? (
+            <DictionaryPickerPrototype
+              family={families.size === 1 ? [...families][0] : null}
+              selection={pickerSelection}
+              value={target}
+              onChange={(v) => {
+                setTarget(v);
+                setPicking(false);
+              }}
+            />
+          ) : (
+            <div className={styles.meta}>
+              Target:{' '}
+              <strong>
+                {target.startsWith(NEW_PREFIX) ? newTargetLabel(target) : label(target)}
+              </strong>{' '}
+              <button className={styles.linkButton} onClick={() => setPicking(true)}>
+                change
+              </button>
+            </div>
+          )}
           <div className={styles.meta}>
             {!target
               ? 'No target yet: this is the basket. Choose a target to see what it will contain.'

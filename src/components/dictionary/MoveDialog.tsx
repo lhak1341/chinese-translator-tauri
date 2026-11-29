@@ -10,6 +10,15 @@ import { useMoveTargetDictionaries } from '../../hooks/useMoveTargetDictionaries
 import type { DictionaryEntryMetadata } from '../../types/DictionaryTypes';
 import { SEMANTIC_TYPE_LABELS } from '../../constants/SemanticTypes';
 import type { SemanticType } from '../../constants/SemanticTypes';
+// PROTOTYPE (wayfinder #57, branch prototype/dictionary-picker only)
+import DictionaryPickerPrototype, {
+  NEW_PREFIX,
+  newTargetLabel,
+  rememberTarget,
+  usePickerVariant,
+} from './prototype-picker/DictionaryPickerPrototype';
+import protoStyles from '../../styles/DictionaryPickerPrototype.module.css';
+import { getMoveFamily } from '../../utils/dictionary/DictionaryIdClassifier';
 
 /**
  * Full entry data with all metadata extracted from dictionary
@@ -61,6 +70,13 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
   );
 
   const isSingle = entries.length === 1;
+  // PROTOTYPE: the picker's view of the selection, and the plan a prototype "move" shows.
+  const pickerVariant = usePickerVariant();
+  const pickerSelection = useMemo(
+    () => entries.map((source) => ({ id: currentDictionary, source })),
+    [entries, currentDictionary]
+  );
+  const [planned, setPlanned] = useState<string | null>(null);
 
   // Full entry data (with metadata) for every entry being moved, read from current dictionary state.
   const fullEntries = useMemo<FullEntryData[]>(() => {
@@ -82,7 +98,7 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
   const [isLoadingTarget, setIsLoadingTarget] = useState<boolean>(false);
   const targetLoaded = Boolean(selectedDictionary && dictionaries?.[selectedDictionary]);
   useEffect(() => {
-    if (!selectedDictionary || targetLoaded) return;
+    if (!selectedDictionary || targetLoaded || selectedDictionary.startsWith(NEW_PREFIX)) return;
     let cancelled = false;
     setIsLoadingTarget(true);
     loadDictionary(selectedDictionary)
@@ -113,6 +129,7 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
   }, [selectedDictionary, dictionaries, currentDictionary, entries, isSingle]);
 
   const getSelectedLabel = useCallback((): string => {
+    if (selectedDictionary.startsWith(NEW_PREFIX)) return newTargetLabel(selectedDictionary);
     return (
       availableDictionaries.find((d) => d.id === selectedDictionary)?.label ?? selectedDictionary
     );
@@ -121,6 +138,14 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
   const handleMove = useCallback(async (): Promise<void> => {
     if (!selectedDictionary || fullEntries.length === 0) return;
 
+    if (import.meta.env.DEV) {
+      // PROTOTYPE: read-only. Show the plan, remember the target for "Recent", write nothing.
+      rememberTarget(selectedDictionary);
+      setPlanned(
+        `Prototype: would move ${fullEntries.length} ${fullEntries.length === 1 ? 'entry' : 'entries'} from ${sourceDictionaryLabel} into ${getSelectedLabel()} (${selectedDictionary}). Nothing was written.`
+      );
+      return;
+    }
     setIsMoving(true);
     setError(null);
 
@@ -139,7 +164,15 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
       setError(`Failed to move ${isSingle ? 'entry' : 'entries'}: ${message}`);
       setIsMoving(false);
     }
-  }, [selectedDictionary, fullEntries, isSingle, moveEntries, currentDictionary, getSelectedLabel]);
+  }, [
+    selectedDictionary,
+    fullEntries,
+    isSingle,
+    moveEntries,
+    currentDictionary,
+    getSelectedLabel,
+    sourceDictionaryLabel,
+  ]);
 
   // Escape, outside press and Close are the kit dialog's; Enter submits.
   const handleKeyDown = useCallback(
@@ -171,9 +204,13 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
     >
       <DialogPopup
         title={title}
-        className={styles.modal}
+        className={`${styles.modal} ${import.meta.env.DEV && pickerVariant === 'C' ? protoStyles.wide : ''}`}
         closeDisabled={isMoving}
-        initialFocus={() => selectRef.current ?? true}
+        initialFocus={() =>
+          selectRef.current ??
+          (document.querySelector('[data-picker-focus]') as HTMLElement | null) ??
+          true
+        }
         onKeyDown={handleKeyDown}
       >
         {/* Entry context display */}
@@ -234,7 +271,18 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
             <label htmlFor="move-target-dict" className={styles.label}>
               To:
             </label>
-            {availableDictionaries.length === 0 ? (
+            {import.meta.env.DEV ? (
+              <DictionaryPickerPrototype
+                family={getMoveFamily(currentDictionary)}
+                selection={pickerSelection}
+                exclude={currentDictionary}
+                value={selectedDictionary}
+                onChange={(v) => {
+                  setPlanned(null);
+                  setSelectedDictionary(v);
+                }}
+              />
+            ) : availableDictionaries.length === 0 ? (
               <div className={styles.emptyState}>
                 No compatible dictionaries. Patterns move only between pattern dictionaries; phrases
                 and proper nouns move between each other.
@@ -261,6 +309,14 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
               <div className={`${styles.notificationContent} ${styles.notificationWarning}`}>
                 <AlertTriangle size={16} className={styles.notificationIcon} />
                 <div className={styles.notificationText}>{warning}</div>
+              </div>
+            </div>
+          )}
+
+          {planned && (
+            <div className={styles.notification}>
+              <div className={`${styles.notificationContent} ${styles.notificationInfo}`}>
+                <div className={styles.notificationText}>{planned}</div>
               </div>
             </div>
           )}

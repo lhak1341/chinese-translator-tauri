@@ -1,0 +1,431 @@
+/* PROTOTYPE — wayfinder #57, branch prototype/dictionary-picker only. */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lk-space-2);
+}
+
+/* The switch strip is deliberately off-design: dashed, purple, so it never reads as the UI. */
+.switchStrip {
+  display: flex;
+  align-items: center;
+  gap: var(--lk-space-2);
+  padding: 4px 6px;
+  border: 1px dashed var(--lk-purple);
+  border-radius: var(--lk-radius-s);
+  color: var(--lk-purple);
+  font-size: 0.75rem;
+}
+.switchButton {
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  background-color: transparent;
+  color: var(--lk-purple);
+  border: 1px solid var(--lk-purple);
+  border-radius: var(--lk-radius-pill);
+}
+.switchOn {
+  background-color: var(--lk-purple);
+  color: var(--lk-text-on-accent);
+}
+
+/* ---------- shared row bits */
+.rowName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.tier {
+  color: var(--lk-text-faint);
+  font-size: 0.75rem;
+}
+.count {
+  color: var(--lk-text-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  min-width: 3.5rem;
+  text-align: right;
+}
+.markers {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.markers > span {
+  font-size: 0.6875rem;
+  padding: 0 6px;
+  border-radius: var(--lk-radius-pill);
+  line-height: 1.5;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.openBook {
+  background-color: var(--lk-cyan-soft);
+  color: var(--lk-cyan);
+}
+
+/* The kind leads every row: fixed width so names line up, colour per kind. */
+.kindBadge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--lk-radius-s);
+  font-family: var(--lk-font-chinese);
+  font-size: 12px;
+  line-height: 1;
+}
+.kindPatterns {
+  --kind: var(--lk-orange);
+  --kind-soft: var(--lk-orange-soft);
+}
+.kindProperNouns {
+  --kind: var(--lk-blue);
+  --kind-soft: var(--lk-blue-soft);
+}
+.kindPhrases {
+  --kind: var(--lk-green);
+  --kind-soft: var(--lk-green-soft);
+}
+.kindBadge.kindPatterns,
+.kindBadge.kindProperNouns,
+.kindBadge.kindPhrases {
+  color: var(--kind);
+  background-color: var(--kind-soft);
+}
+.lives {
+  background-color: var(--lk-surface-sunken);
+  color: var(--lk-text-muted);
+}
+.holds {
+  background-color: var(--lk-warning-soft);
+  color: var(--lk-warning);
+}
+.inactive {
+  color: var(--lk-text-faint);
+  border: 1px solid var(--lk-border);
+}
+.rowPicked {
+  background-color: var(--lk-accent-soft);
+}
+.sectionHead {
+  font-size: 0.75rem;
+  color: var(--lk-text-muted);
+  padding: 6px 8px 2px;
+}
+.hint {
+  font-size: 0.75rem;
+  color: var(--lk-text-faint);
+}
+.emptyLine {
+  padding: 12px 8px;
+  color: var(--lk-text-muted);
+  font-size: 0.875rem;
+}
+.check {
+  width: 14px;
+  display: inline-flex;
+  color: var(--lk-accent);
+}
+
+/* ---------- A: Type */
+.typeRoot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.typeField {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--lk-border-strong);
+  border-radius: var(--lk-radius-m);
+  background-color: var(--lk-surface);
+  color: var(--lk-text-muted);
+}
+.typeField:focus-within {
+  border-color: var(--lk-accent);
+  box-shadow: var(--lk-focus-ring);
+}
+.typeField input {
+  flex: 1;
+  border: none;
+  outline: none;
+  background-color: transparent;
+  padding: 9px 0;
+  font-size: 0.9375rem;
+  color: var(--lk-text);
+  box-shadow: none;
+}
+.typeList {
+  max-height: 290px;
+  overflow-y: auto;
+  border: 1px solid var(--lk-border);
+  border-radius: var(--lk-radius-m);
+  padding: 2px;
+}
+.typeRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--lk-radius-s);
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+.typeRowHi {
+  background-color: var(--lk-surface-hover);
+}
+.typeRowHi.rowPicked {
+  background-color: var(--lk-accent-soft);
+}
+
+/* ---------- B: Suggest */
+.suggestRoot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  outline: none;
+}
+.suggestList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+button.suggestCard {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--lk-border);
+  border-radius: var(--lk-radius-m);
+  background-color: var(--lk-surface);
+  color: var(--lk-text);
+  text-align: left;
+}
+button.suggestCard:hover {
+  background-color: var(--lk-surface-hover);
+}
+button.suggestCard.rowPicked {
+  background-color: var(--lk-accent-soft);
+  border-color: var(--lk-accent);
+}
+button.suggestCard:active {
+  transform: none;
+}
+.digit {
+  font-family: var(--lk-font-code);
+  font-size: 0.75rem;
+  color: var(--lk-text-muted);
+  border: 1px solid var(--lk-border-strong);
+  border-radius: var(--lk-radius-s);
+  padding: 0 5px;
+}
+.suggestMain {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.suggestName {
+  font-size: 0.9375rem;
+}
+.reason {
+  font-size: 0.75rem;
+  color: var(--lk-text-muted);
+}
+.suggestSide {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+button.moreButton {
+  align-self: flex-start;
+  background-color: transparent;
+  color: var(--lk-link);
+  padding: 2px 0;
+  font-size: 0.8125rem;
+}
+.moreBox {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.moreFilter {
+  padding: 6px 8px;
+  font-size: 0.875rem;
+}
+.moreList {
+  max-height: 200px;
+  overflow-y: auto;
+  border: 1px solid var(--lk-border);
+  border-radius: var(--lk-radius-m);
+}
+button.moreRow {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  background-color: transparent;
+  color: var(--lk-text);
+  font-size: 0.8125rem;
+  border-radius: 0;
+}
+button.moreRow:hover {
+  background-color: var(--lk-surface-hover);
+}
+button.moreRow.rowPicked {
+  background-color: var(--lk-accent-soft);
+}
+
+/* ---------- C: Shelf */
+.shelfRoot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  outline: none;
+  max-height: 420px;
+  overflow-y: auto;
+}
+.shelfSection {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.shelfHead {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--lk-text-muted);
+}
+.shelfN {
+  font-weight: 400;
+  color: var(--lk-text-faint);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+button.chip,
+button.chipNew {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  font-size: 0.8125rem;
+  border: 1px solid var(--lk-border);
+  border-radius: var(--lk-radius-pill);
+  background-color: var(--lk-surface);
+  color: var(--lk-text);
+  position: relative;
+}
+button.chip:hover {
+  background-color: var(--lk-surface-hover);
+}
+button.chip:active,
+button.chipNew:active {
+  transform: none;
+}
+button.chipPicked,
+button.chipPicked:hover {
+  background-color: var(--lk-accent);
+  border-color: var(--lk-accent);
+  color: var(--lk-text-on-accent);
+}
+button.chipPicked .chipCount {
+  color: var(--lk-text-on-accent);
+}
+.chipInactive {
+  opacity: 0.6;
+}
+button.chipDim {
+  opacity: 0.2;
+}
+button.chipFirst {
+  border-color: var(--lk-accent);
+}
+.chipCount {
+  font-size: 0.6875rem;
+  color: var(--lk-text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.chipBook {
+  color: var(--lk-cyan);
+}
+/* Shelf chips carry their kind as a coloured border. */
+/* (Shelf chips no longer take a kind border: the section header and, in a mixed list, a glyph say it.) */
+.shelfHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chipHolds,
+.chipLives {
+  font-size: 0.625rem;
+  min-width: 14px;
+  height: 14px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 3px;
+}
+.chipHolds {
+  background-color: var(--lk-warning);
+  color: var(--lk-text-on-accent);
+}
+.chipLives {
+  border: 1px solid var(--lk-text-muted);
+  color: var(--lk-text-muted);
+}
+button.chipNew {
+  border-style: dashed;
+  color: var(--lk-text-muted);
+  background-color: transparent;
+}
+.newChipForm input {
+  padding: 3px 8px;
+  font-size: 0.8125rem;
+  border-radius: var(--lk-radius-pill);
+  width: 10rem;
+}
+.shelfFoot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+  color: var(--lk-text-faint);
+  position: sticky;
+  bottom: 0;
+  background-color: var(--lk-surface-raised);
+  padding-top: 4px;
+}
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* The Move dialog widens for the shelf. */
+.wide {
+  width: 760px;
+}
