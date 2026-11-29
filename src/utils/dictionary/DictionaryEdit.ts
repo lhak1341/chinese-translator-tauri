@@ -17,7 +17,7 @@ import type {
   DictionaryEntryMetadata,
   DictionaryEntryValue,
 } from '../../types/DictionaryTypes';
-import { canMoveBetween, isLookupTableDict } from './DictionaryIdClassifier';
+import { canMoveBetween, entryCapabilities, isLookupTableDict } from './DictionaryIdClassifier';
 import { sanitizeDictionaryEntry } from './DictionaryEntrySanitizer';
 import { validatePersistEntry } from './PersistTimeValidator';
 import { entryFields } from './EntryValue';
@@ -201,8 +201,21 @@ export function planDelete(dicts: Dictionaries, targets: EntryRef[]): PlanResult
   return { changes, outcome: { kind: 'deleted', count: changes.length, missing } };
 }
 
+/** The value a move writes into `toId`. Verbatim, except out of a dictionary where every entry
+ * fills pattern variables (proper nouns) into one where the VAR flag decides (`phrases`): there
+ * the flag is turned on, since the stored one was never read and is almost always `false`.
+ * The source side keeps the original value, so undo restores it exactly. */
+function movedValue(fromId: string, toId: string, value: StoredValue): StoredValue {
+  const fromAlways = entryCapabilities(fromId).variableFlag === 'always';
+  const toToggle = entryCapabilities(toId).variableFlag === 'toggle';
+  if (!fromAlways || !toToggle) return value;
+  return typeof value === 'string'
+    ? { translation: value, allowAsPatternVariable: true }
+    : { ...value, allowAsPatternVariable: true };
+}
+
 /** Moves each present key from `fromId` to `toId`, overwriting the target's value if it has
- * one; absent keys are reported in `outcome.missing`. */
+ * one; absent keys are reported in `outcome.missing`. The value written is `movedValue`'s. */
 export function planMove(
   dicts: Dictionaries,
   fromId: string,
@@ -232,7 +245,12 @@ export function planMove(
       continue;
     }
     changes.push({ dictionaryId: fromId, key, before: value, after: undefined });
-    changes.push({ dictionaryId: toId, key, before: to[key], after: value });
+    changes.push({
+      dictionaryId: toId,
+      key,
+      before: to[key],
+      after: movedValue(fromId, toId, value),
+    });
     count++;
   }
   return { changes, outcome: { kind: 'moved', count, missing } };

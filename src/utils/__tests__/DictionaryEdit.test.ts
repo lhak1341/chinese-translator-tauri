@@ -162,6 +162,54 @@ describe('DictionaryEdit — plans', () => {
   });
 });
 
+describe('DictionaryEdit — the value a move writes', () => {
+  // In a proper-noun dictionary the VAR flag is not read (every entry fills pattern variables);
+  // in `phrases` it is, so a move there must write it on (#61).
+  function withPhrases(): Dictionaries {
+    return {
+      ...dicts(),
+      [A]: { 张三: entry('Trương Tam', { semanticType: 'character' }), 老李: 'Lão Lý' },
+      phrases: { 天下: entry('thiên hạ') },
+    };
+  }
+
+  test('a proper noun moved into phrases has VAR on, its other fields kept', () => {
+    const after = applyEdit(withPhrases(), edit(planMove(withPhrases(), A, 'phrases', ['张三'])));
+    expect(after.phrases['张三']).toEqual({
+      translation: 'Trương Tam',
+      allowAsPatternVariable: true,
+      semanticType: 'character',
+    });
+  });
+
+  test('a bare-string proper noun moved into phrases becomes an entry with VAR on', () => {
+    const after = applyEdit(withPhrases(), edit(planMove(withPhrases(), A, 'phrases', ['老李'])));
+    expect(after.phrases['老李']).toEqual({ translation: 'Lão Lý', allowAsPatternVariable: true });
+  });
+
+  test('undo restores the proper noun as it was, VAR off', () => {
+    const before = withPhrases();
+    const e = edit(planMove(before, A, 'phrases', ['张三', '老李']));
+    expect(applyEdit(applyEdit(before, e), invert(e))).toEqual(before);
+  });
+
+  test('a phrase moved into a proper-noun dictionary keeps its value verbatim', () => {
+    const after = applyEdit(withPhrases(), edit(planMove(withPhrases(), 'phrases', B, ['天下'])));
+    expect(after[B]['天下']).toEqual(entry('thiên hạ'));
+  });
+
+  test('a move between pattern dictionaries keeps VAR off', () => {
+    const d = { patterns: { X的Y: entry('Y của X') }, 'patterns-f_A': {} };
+    const after = applyEdit(d, edit(planMove(d, 'patterns', 'patterns-f_A', ['X的Y'])));
+    expect(after['patterns-f_A']['X的Y']).toEqual(entry('Y của X'));
+  });
+
+  test('a move between proper-noun dictionaries keeps its value verbatim', () => {
+    const after = applyEdit(withPhrases(), edit(planMove(withPhrases(), A, B, ['张三'])));
+    expect(after[B]['张三']).toEqual(entry('Trương Tam', { semanticType: 'character' }));
+  });
+});
+
 describe('DictionaryEdit — planAddAll', () => {
   const row = (dictionaryId: string, source: string, translation = 'x') => ({
     dictionaryId,
