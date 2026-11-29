@@ -296,8 +296,8 @@ mod tests {
         assert_eq!(pattern.variables[0], "X");
 
         // All except last should be literals
-        for i in 0..6 {
-            assert_eq!(pattern.tokens[i].token_type, TokenType::Literal);
+        for token in &pattern.tokens[..6] {
+            assert_eq!(token.token_type, TokenType::Literal);
         }
         assert_eq!(pattern.tokens[6].token_type, TokenType::Variable);
     }
