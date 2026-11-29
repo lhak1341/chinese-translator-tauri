@@ -35,7 +35,10 @@ export type HotkeyAction =
   | { type: 'basketNext' }
   | { type: 'basketPrevious' }
   | { type: 'basketAddGroup' }
-  | { type: 'basketAddFirstCopy' };
+  | { type: 'basketAddFirstCopy' }
+  | { type: 'basketChooseTarget' }
+  | { type: 'basketAcceptConflict' }
+  | { type: 'basketGather' };
 
 /**
  * The actions that start from a source text — the selection's Chinese, else the clipboard
@@ -169,6 +172,8 @@ export function matchHotkey(
       if (event.shiftKey) return null;
       if (letter === 'j') return { type: 'basketNext' };
       if (letter === 'k') return { type: 'basketPrevious' };
+      if (letter === 't') return { type: 'basketChooseTarget' };
+      if (event.key === 'Enter') return { type: 'basketAcceptConflict' };
       return null;
     }
     if (event.shiftKey) return null;
@@ -260,6 +265,11 @@ export function matchHotkey(
       return visibleTab === 'dictionary' && workspaceOpen ? { type: 'nextMoveFamily' } : null;
     case 'l':
       return visibleTab === 'dictionary' ? { type: 'focusSearch' } : null;
+    // Cmd+Enter gathers the Basket into its target.
+    case 'enter':
+      return visibleTab === 'dictionary' && workspaceOpen && context.workspaceMode === 'basket'
+        ? { type: 'basketGather' }
+        : null;
     case 'z':
       return visibleTab === 'dictionary' && canUndo ? { type: 'undo' } : null;
     // The Reader shares the Translator's reload, not a variant of it: the action is

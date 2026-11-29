@@ -4,6 +4,7 @@ import {
   describeOperationError,
   describeReplayFailure,
   describeConsolidation,
+  describeGather,
 } from '../CommitFeedback';
 import { SaveError, ValidationError } from '../../../utils/errors';
 
@@ -128,6 +129,37 @@ describe('describeConsolidation', () => {
 
   it('a save that could not be rolled back says so', () => {
     expect(describeConsolidation({ status: 'saveFailed', rolledBack: false }, 0).message).toMatch(
+      /could not be fully reverted/
+    );
+  });
+});
+
+describe('describeGather', () => {
+  const gathered = (count: number) => ({
+    status: 'ok' as const,
+    edit: {
+      changes: [],
+      outcome: { kind: 'gathered' as const, count, targetId: 'properNouns-_Topic' },
+    },
+  });
+
+  it('names how many copies went into which dictionary', () => {
+    expect(describeGather(gathered(5))).toEqual({
+      level: 'success',
+      message: 'Gathered 5 copies into _Topic',
+    });
+    expect(describeGather(gathered(1)).message).toBe('Gathered 1 copy into _Topic');
+  });
+
+  it('a refused one names the changed keys', () => {
+    expect(describeGather({ status: 'refused', changedKeys: ['张三'] })).toEqual({
+      level: 'error',
+      message: 'Not gathered: 张三 changed since the basket was shown — check it again',
+    });
+  });
+
+  it('a save that could not be rolled back says so', () => {
+    expect(describeGather({ status: 'saveFailed', rolledBack: false }).message).toMatch(
       /could not be fully reverted/
     );
   });

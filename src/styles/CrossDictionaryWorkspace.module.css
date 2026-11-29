@@ -527,3 +527,156 @@
 .basketPane .empty {
   padding: var(--lk-space-4);
 }
+
+/* ---- gather: the target and its end state ---- */
+
+.targetLabel {
+  display: flex;
+  align-items: baseline;
+  gap: var(--lk-space-1);
+  margin-inline-start: auto;
+  min-width: 0;
+  font-weight: 400;
+  font-size: var(--lk-step-sm);
+  color: var(--lk-text-muted);
+}
+
+.targetPicker {
+  padding: var(--lk-space-3) var(--lk-space-4);
+  border-bottom: 1px solid var(--lk-border);
+}
+
+.inTargetTag {
+  flex-shrink: 0;
+  font-size: var(--lk-step-xs);
+  color: var(--lk-accent);
+  white-space: nowrap;
+}
+
+.gather {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.gatherSection {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--lk-border);
+}
+
+.sectionHead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--lk-space-2);
+  padding: var(--lk-space-2) var(--lk-space-4);
+  font-weight: 600;
+  font-size: var(--lk-step-sm);
+}
+
+.sectionHead .meta {
+  font-weight: 400;
+}
+
+.openCount {
+  font-size: var(--lk-step-xs);
+  font-weight: 400;
+  color: var(--lk-warning);
+}
+
+.sectionEmpty {
+  margin: 0;
+  padding: 0 var(--lk-space-4) var(--lk-space-3);
+  font-size: var(--lk-step-sm);
+  color: var(--lk-text-faint);
+}
+
+.sectionTable {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+/* Longhands only: index.css styles every bare button. */
+.conflictButton {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: var(--lk-space-2);
+  border-style: none;
+  background-color: transparent;
+  padding-left: 0;
+  padding-right: 0;
+  color: inherit;
+  text-align: start;
+}
+
+.conflictButton:hover,
+.conflictButton:active {
+  background-color: transparent;
+  transform: none;
+}
+
+.conflictStatus {
+  flex-shrink: 0;
+  font-size: var(--lk-step-xs);
+  white-space: nowrap;
+}
+
+.statusOpen {
+  color: var(--lk-warning);
+}
+
+.statusResolved {
+  color: var(--lk-success);
+}
+
+.statusMerged {
+  color: var(--lk-text-faint);
+}
+
+.conflictCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lk-space-3);
+  padding: var(--lk-space-3) var(--lk-space-4);
+  border-bottom: 1px solid var(--lk-border);
+  background-color: var(--lk-surface-sunken);
+}
+
+.conflictCard .cardHead .addButton {
+  margin-inline-start: auto;
+}
+
+.foldButton {
+  justify-content: flex-start;
+  gap: var(--lk-space-1);
+  border-style: none;
+  background-color: transparent;
+  padding: var(--lk-space-2) var(--lk-space-4);
+  font-weight: 600;
+  font-size: var(--lk-step-sm);
+  color: inherit;
+}
+
+.foldButton:hover,
+.foldButton:active {
+  background-color: var(--lk-surface-hover);
+  transform: none;
+}
+
+.gatherBar {
+  display: flex;
+  align-items: center;
+  gap: var(--lk-space-3);
+  margin-top: auto;
+  padding: var(--lk-space-3) var(--lk-space-4);
+  border-top: 1px solid var(--lk-border);
+}
+
+.gather .problem {
+  margin: 0;
+  padding: var(--lk-space-2) var(--lk-space-4);
+}

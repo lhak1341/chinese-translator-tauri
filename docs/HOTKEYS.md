@@ -151,11 +151,17 @@ On the Basket:
 | `J` / `K`               | Next / previous result group (`↓` / `↑` there too) |
 | `A`                     | Add every copy of the group under the cursor       |
 | `Shift + A`             | Add only its first copy                            |
+| `T`                     | Choose the target (the dictionary picker)          |
+| `Enter`                 | Accept the open conflict's card, open the next     |
+| `Cmd/Ctrl + Enter`      | Gather the basket into the target (one undo)       |
 
 `Tab` is the mode switch only while no field or control has focus: on a focused button or
 checkbox it moves focus as usual. Clicking a result's `+` adds that copy (click again to take
 it out), `+ all` adds the group, and the basket's `×` removes an entry. Each family keeps its
 own basket for the session; the family switch shows each one's size.
+
+In the target picker, `Escape` closes it. In a field of the target pane (a conflict's survivor
+translation, say) `Enter` accepts that conflict and `Cmd/Ctrl + Enter` gathers.
 
 A marked group leaves every filter but _Intentional_, where `I` unmarks it. Marking is not
 undone by `Cmd/Ctrl + Z`; undoing a partial consolidation removes the mark it wrote.

@@ -132,3 +132,30 @@ export function describeConsolidation(
     }
   }
 }
+
+/** A gather's commit (`CrossDictionaryWorkspace.gather`), landed or not. */
+export function describeGather(result: CommitResult): {
+  level: 'success' | Feedback['level'];
+  message: string;
+} {
+  switch (result.status) {
+    case 'ok': {
+      const { outcome } = result.edit;
+      const count = outcome.kind === 'gathered' ? outcome.count : 0;
+      const into =
+        outcome.kind === 'gathered' ? ` into ${getDictionaryLabel(outcome.targetId)}` : '';
+      return { level: 'success', message: `Gathered ${copies(count)}${into}` };
+    }
+    case 'refused':
+      return {
+        level: 'error',
+        message: `Not gathered: ${result.changedKeys.join(', ')} changed since the basket was shown — check it again`,
+      };
+    case 'invalid':
+      return { level: 'error', message: `Not gathered: ${result.reason}` };
+    case 'saveFailed': {
+      const message = 'Failed to save the gather';
+      return { level: 'error', message: result.rolledBack ? message : withHalfApplied(message) };
+    }
+  }
+}

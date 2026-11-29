@@ -32,7 +32,7 @@ import { useBookBinding } from '../BookBindingContext';
 import { dictionaryTabNavigation } from '../../utils/dictionary/DictionaryTabNavigation';
 import { createCrossDictionaryWorkspace } from './CrossDictionaryWorkspace';
 import WorkspaceView from './WorkspaceView';
-import { describeConsolidation } from './CommitFeedback';
+import { describeConsolidation, describeGather } from './CommitFeedback';
 import {
   intentionalMarksFile,
   markIntentional,
@@ -235,6 +235,18 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     toast[feedback.level](feedback.message);
   }, [workspace]);
 
+  // Gather (the button or Cmd+Enter): one commit, and its outcome as one toast.
+  const handleGather = useCallback(async (): Promise<void> => {
+    try {
+      const result = await workspace.gather();
+      if (!result) return;
+      const feedback = describeGather(result);
+      toast[feedback.level](feedback.message);
+    } catch (error) {
+      toast.error(`Could not gather: ${extractErrorMessage(error)}`);
+    }
+  }, [workspace]);
+
   // I or the card's button: marks the group intentional, or unmarks it. Outside undo.
   const handleToggleIntentional = useCallback(async (): Promise<void> => {
     try {
@@ -304,6 +316,13 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
         basketPrevious: () => workspace.moveResultCursor(-1),
         basketAddGroup: workspace.addCurrentGroup,
         basketAddFirstCopy: workspace.addCurrentFirstCopy,
+        basketChooseTarget: () => workspace.setChoosingTarget(true),
+        // A focused button answers Enter itself (it clicks).
+        basketAcceptConflict: () => {
+          if (document.activeElement instanceof HTMLButtonElement) return;
+          workspace.acceptConflict();
+        },
+        basketGather: () => void handleGather(),
       }}
       canUndo={canUndo}
       canRedo={canRedo}
@@ -520,6 +539,7 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
           searchRef={searchRef}
           onConsolidate={() => void handleConsolidate()}
           onToggleIntentional={() => void handleToggleIntentional()}
+          onGather={() => void handleGather()}
         />
       ) : (
         <div className={styles.tableContainer}>

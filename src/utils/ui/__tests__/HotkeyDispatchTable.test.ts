@@ -368,7 +368,6 @@ describe('the cross-dictionary workspace', () => {
     // The Worklist's own keys are not the Basket's.
     expect(matchHotkey(key('s'), basket)).toBeNull();
     expect(matchHotkey(key('i'), basket)).toBeNull();
-    expect(matchHotkey(key('Enter'), basket)).toBeNull();
     expect(matchHotkey(key('j', { shift: true }), basket)).toBeNull();
     expect(matchHotkey(key('a'), dict({ workspaceMode: 'basket' }))).toBeNull();
     expect(
@@ -378,6 +377,25 @@ describe('the cross-dictionary workspace', () => {
       )
     ).toBeNull();
     expect(matchHotkey(key('a', { meta: true }), basket)).toBeNull();
+  });
+
+  it('on the Basket T opens the target picker, Enter accepts the open conflict, Cmd+Enter gathers', () => {
+    const basket = dict({ workspaceOpen: true, workspaceMode: 'basket' });
+    expect(matchHotkey(key('t'), basket)).toEqual({ type: 'basketChooseTarget' });
+    expect(matchHotkey(key('Enter'), basket)).toEqual({ type: 'basketAcceptConflict' });
+    expect(matchHotkey(key('Enter', { meta: true }), basket)).toEqual({ type: 'basketGather' });
+    expect(matchHotkey(key('Enter', { ctrl: true }), basket)).toEqual({ type: 'basketGather' });
+    // Not on the Worklist, not with the workspace shut, not in a field.
+    expect(matchHotkey(key('t'), dict({ workspaceOpen: true }))).toBeNull();
+    expect(matchHotkey(key('Enter', { meta: true }), dict({ workspaceOpen: true }))).toBeNull();
+    expect(matchHotkey(key('Enter', { meta: true }), dict({ workspaceMode: 'basket' }))).toBeNull();
+    expect(
+      matchHotkey(
+        key('Enter', { meta: true }),
+        dict({ workspaceOpen: true, workspaceMode: 'basket', isInputFocused: true })
+      )
+    ).toBeNull();
+    expect(matchHotkey(key('t', { shift: true }), basket)).toBeNull();
   });
 
   it('Cmd+L still focuses the search on the Basket', () => {

@@ -937,6 +937,48 @@ describe('the cross-dictionary workspace', () => {
       await press('a');
       expect(within(basketPane()).getAllByText('再见')).toHaveLength(2);
     });
+
+    test('T opens the target picker, Enter accepts the open conflict, Cmd+Enter gathers', async () => {
+      const toast = (await import('../../../utils/toast')).default;
+      await openBasket();
+      await search('xin', ['你好']);
+      fireEvent.click(screen.getByRole('button', { name: 'Add 你好 from Test' }));
+
+      await press('t');
+      const picker = within(basketPane()).getByRole('listbox');
+      fireEvent.click(
+        within(picker)
+          .getAllByRole('option')
+          .find((row) => row.getAttribute('data-dictionary-id') === 'properNouns-Other')!
+      );
+      expect(within(basketPane()).queryByRole('listbox')).not.toBeInTheDocument();
+
+      // Other holds 你好 already: a conflict, open, and Gather unavailable until it is decided.
+      expect(screen.getByRole('article', { name: 'Conflict 你好' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^Gather/ })).toBeDisabled();
+      // The copy living in the target cannot be added.
+      expect(screen.getByRole('button', { name: 'Add 你好 from Other' })).toBeDisabled();
+
+      (document.activeElement as HTMLElement | null)?.blur();
+      await press('Enter');
+      expect(screen.queryByRole('article', { name: 'Conflict 你好' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^Gather/ })).toBeEnabled();
+
+      commitEdit.mockClear();
+      await press('Enter', { metaKey: true });
+      expect(commitEdit).toHaveBeenCalledTimes(1);
+      // The target's own entry was kept: the incoming copy is deleted, nothing is written.
+      const edit = await commitEdit.mock.results[0].value;
+      expect(edit.edit.changes).toEqual([
+        {
+          dictionaryId: 'properNouns-Test',
+          key: '你好',
+          before: { translation: 'Xin chào' },
+          after: undefined,
+        },
+      ]);
+      expect(toast.success).toHaveBeenCalledWith('Gathered 1 copy into Other');
+    });
   });
 
   test('Exit Workspace returns to the table, and Add Entry with it', async () => {

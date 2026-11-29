@@ -30,6 +30,7 @@ export interface WorkspaceViewProps {
   searchRef?: React.RefObject<HTMLInputElement>;
   onConsolidate: () => void;
   onToggleIntentional: () => void;
+  onGather: () => void;
 }
 
 /**
@@ -43,6 +44,7 @@ export default function WorkspaceView({
   searchRef,
   onConsolidate,
   onToggleIntentional,
+  onGather,
 }: WorkspaceViewProps): React.ReactElement {
   const { family, mode, basketCounts } = snapshot;
   return (
@@ -96,6 +98,7 @@ export default function WorkspaceView({
           snapshot={snapshot}
           isActive={isActive}
           searchRef={searchRef}
+          onGather={onGather}
         />
       )}
     </div>

@@ -27,6 +27,16 @@ function semanticLabel(type: string): string {
   return SEMANTIC_TYPE_ABBREVIATIONS[type as SemanticType] ?? type;
 }
 
+/** A dictionary's readable name with its tier tag; the full id on hover. */
+export function DictionaryName({ id }: { id: string }): React.ReactElement {
+  return (
+    <span className={styles.dictionary} title={id}>
+      <span className={styles.dictionaryName}>{getDictionaryLabel(id)}</span>
+      <span className={styles.tier}>{TIER_TAG[tierOf(id)]}</span>
+    </span>
+  );
+}
+
 /**
  * What a copy carries, read-only. Fields its dictionary's kind shows (`entryCapabilities`) are
  * plain; a field stored but not shown there (a type on a phrase with VAR off) is muted rather

@@ -9,7 +9,8 @@
  *   restores every copy;
  * - its **Basket** (GLOSSARY.md "Basket"), a live search over the family (`BasketSearch.ts`)
  *   from which copies and whole groups are added to a basket that lasts across searches, one
- *   per family for the session. Building it writes nothing.
+ *   per family for the session. Building it writes nothing; a **Gather** moves it into the
+ *   family's target as one Dictionary Edit, once every collision is resolved.
  *
  * A plain module over injected deps, like the Dictionary Store: one immutable snapshot that
  * React reads through `useSyncExternalStore`, and tests that run it without React over the fake
@@ -32,10 +33,12 @@ import {
   isInvalidPlan,
   movedValue,
   type EntryRef,
+  type GatherResolution,
   planGather,
   type Dictionaries as EditDictionaries,
   type PlanResult,
 } from '../../utils/dictionary/DictionaryEdit';
+import { rememberMoveTarget } from '../../utils/dictionary/RecentMoveTargets';
 import {
   applyEntryPatch,
   buildEntryMetadata,
@@ -163,6 +166,56 @@ export interface BasketEntry {
   fields: EntryFields;
 }
 
+/**
+ * How one collision of a gather stands. `open` waits for the user and blocks Gather;
+ * `merged` is a collision whose copies (the target's included) agree in every field, landed
+ * without asking; `resolved` is one the user decided on its card.
+ */
+export type ConflictStatus = 'open' | 'resolved' | 'merged';
+
+/** A source the gather collides on: two basket copies of it, or one the target already holds. */
+export interface GatherConflict {
+  source: string;
+  status: ConflictStatus;
+  /** The target's own copy first (locked: it is always a choice), then the basket's. */
+  copies: readonly CardCopy[];
+}
+
+/** The survivor card of the conflict that is open (GLOSSARY.md "Survivor card"). */
+export interface GatherCard {
+  source: string;
+  status: ConflictStatus;
+  copies: readonly CardCopy[];
+  /** The copy whose fields the survivor starts from; the target's own means "keep it". */
+  survivorId: string | null;
+  /** What will be written, as the target's kind treats it, with the user's edits. */
+  fields: EntryFields;
+  /** Fields that differ between the ticked copies (the target's included). */
+  differs: ReadonlySet<ComparedField>;
+}
+
+/** The target's end state, shown once a target is chosen. */
+export interface GatherView {
+  targetId: string;
+  /** Every collision, in basket order. */
+  conflicts: readonly GatherConflict[];
+  /** How many conflicts merged on their own ("N identical, merged"). */
+  merged: number;
+  /** How many conflicts still wait for the user: Gather is unavailable while any does. */
+  open: number;
+  /** The rest of the basket: lands in the target as it is. */
+  incoming: readonly BasketEntry[];
+  /** The target's own entries the search matches ("Already in target"). */
+  inTarget: readonly BasketEntry[];
+  /** The conflict whose card is open, or `null`. */
+  card: GatherCard | null;
+  /** Why the gather cannot be planned (an invalid survivor), or `null`. */
+  problem: string | null;
+  /** Nothing open, something to commit, nothing in flight, and a commit to commit through. */
+  canGather: boolean;
+  gathering: boolean;
+}
+
 /** The Basket mode: the search over the current family, and that family's basket. */
 export interface BasketSnapshot {
   /** The query the results are for (the search box's text, after its debounce). */
@@ -179,6 +232,16 @@ export interface BasketSnapshot {
   /** The current family's basket, in the order entries were added. An entry deleted since
    * it was added is left out. */
   entries: readonly BasketEntry[];
+  /** The current family's target, or `null` before one is picked. */
+  targetId: string | null;
+  /** The target picker is open (T). */
+  choosingTarget: boolean;
+  /** What the picker offers: every dictionary of the family in memory, in display order. */
+  targets: readonly string[];
+  /** The "Not in target" filter: results whose source the target holds are hidden. */
+  notInTarget: boolean;
+  /** The target's end state; `null` with no target (or one no longer in memory). */
+  gather: GatherView | null;
 }
 
 export interface WorkspaceSnapshot {
@@ -235,6 +298,35 @@ export interface CrossDictionaryWorkspace {
   removeFromBasket: (ref: EntryRef) => void;
   /** Whether `ref` is in its family's basket. */
   isInBasket: (ref: EntryRef) => boolean;
+  /** T opens the target picker; picking or Escape closes it. */
+  setChoosingTarget: (open: boolean) => void;
+  /**
+   * Picks the current family's target. Every conflict decision is dropped (one made for
+   * another target means nothing here), and the first open conflict's card opens.
+   */
+  pickBasketTarget: (dictionaryId: string) => void;
+  /** Whether the current target holds `source` (a result's "in target" tag). */
+  holdsInTarget: (source: string) => boolean;
+  /** The "Not in target" filter, once a target is picked. */
+  setNotInTarget: (on: boolean) => void;
+  /** Opens a conflict's survivor card, or closes it with `null`. */
+  openConflict: (source: string | null) => void;
+  /** On the open card: ticks or unticks a basket copy. An unticked copy stays where it is. */
+  toggleConflictInclude: (dictionaryId: string) => void;
+  /** On the open card: starts the survivor from a ticked copy, dropping edits. Picking a
+   * copy decides the conflict; picking the target's own keeps it and writes nothing. */
+  pickConflictSurvivor: (dictionaryId: string) => void;
+  /** On the open card: edits the survivor's fields. */
+  editConflictSurvivor: (patch: EntryPatch) => void;
+  /** Enter on the open card: decides it as shown, and opens the next open conflict. */
+  acceptConflict: () => void;
+  /**
+   * Gather (button or Cmd+Enter): commits the basket into the target as one Dictionary Edit,
+   * planned against the dictionaries the view shows, so an entry changed since is refused
+   * with its key named. On success the moved entries leave the basket. `null` when Gather
+   * was unavailable.
+   */
+  gather: () => Promise<CommitResult | null>;
   /** Back to one dictionary's table. Family, filter and skips are kept for the session. */
   leave: () => void;
   setFamily: (family: MoveFamily) => void;
@@ -274,6 +366,29 @@ export interface CrossDictionaryWorkspace {
    * nothing to commit.
    */
   consolidate: () => Promise<ConsolidationResult | null>;
+}
+
+/** What the user did on one conflict's card. Kept per family and source; dropped when the
+ * target changes and after a gather. */
+interface ConflictState {
+  excluded: ReadonlySet<string>;
+  survivorId: string | null;
+  edits: EntryPatch;
+  /** The copies (`copySetKey`) the user decided over by picking a survivor or accepting the
+   * card, or `null`. A copy added or gone since reopens the conflict: it was not decided. */
+  decidedOver: string | null;
+}
+
+const FRESH_CONFLICT: ConflictState = {
+  excluded: new Set(),
+  survivorId: null,
+  edits: {},
+  decidedOver: null,
+};
+
+/** The copies a conflict decision was made over, as one string. */
+function copySetKey(copies: readonly CardCopy[]): string {
+  return copies.map((copy) => copy.dictionaryId).join('\t');
 }
 
 /** The card's own state: what the user did on it. Dropped when the card's group changes. */
@@ -377,6 +492,20 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   let searched: SearchResult | null = null;
   let searchedFrom: { index: SearchIndex; query: string; filters: BasketFilters } | null = null;
 
+  // The gather: a target, a "Not in target" filter and conflict decisions per family; the
+  // open card; and the plan the view comes to, with the refs it moves.
+  const basketTargets: Record<MoveFamily, string | null> = { lexical: null, patterns: null };
+  const notInTarget: Record<MoveFamily, boolean> = { lexical: false, patterns: false };
+  const conflictStates: Record<MoveFamily, Map<string, ConflictState>> = {
+    lexical: new Map(),
+    patterns: new Map(),
+  };
+  let choosingTarget = false;
+  let openSource: string | null = null;
+  let gatherPlan: PlanResult | null = null;
+  let gatherMoved: readonly EntryRef[] = [];
+  let gathering = false;
+
   let unsubscribe: (() => void) | null = null;
   // The marks, as keys, rebuilt only when the file's state changes.
   let marksFrom: IntentionalMarks | null | undefined;
@@ -476,6 +605,15 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     };
   }
 
+  /** Applies `change` to the open conflict's card. */
+  function updateConflict(change: (state: ConflictState, card: GatherCard) => ConflictState): void {
+    const card = snapshot.basket.gather?.card;
+    if (!card) return;
+    const states = conflictStates[family];
+    states.set(card.source, change(states.get(card.source) ?? FRESH_CONFLICT, card));
+    publish();
+  }
+
   /** Applies `change` to the card of the group under the cursor. */
   function updateCard(change: (state: CardState, card: WorklistCard) => CardState): void {
     const group = snapshot.current;
@@ -527,9 +665,162 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     return entries;
   }
 
+  /** The current family's target as the store holds it, or `null`. */
+  function currentTarget(): { id: string; entries: Dictionaries[string] } | null {
+    const id = basketTargets[family];
+    if (id === null) return null;
+    const entries = deps.dictionaries.getSnapshot().dictionaries[id];
+    return entries ? { id, entries } : null;
+  }
+
+  /**
+   * The target's end state, and the plan it comes to. Planned against the dictionaries the
+   * view is built from, never the commit turn's `dicts`, so a Gather queued behind an edit to
+   * one of its entries is refused rather than overwriting that edit.
+   */
+  function deriveGather(
+    entries: readonly BasketEntry[],
+    results: readonly SearchGroup[]
+  ): GatherView | null {
+    gatherPlan = null;
+    gatherMoved = [];
+    const target = currentTarget();
+    if (!target) return null;
+    const targetId = target.id;
+    const states = conflictStates[family];
+
+    const bySource = new Map<string, BasketEntry[]>();
+    for (const item of entries) {
+      // A copy living in the target is the target's own entry, not something to move.
+      if (item.ref.dictionaryId === targetId) continue;
+      const items = bySource.get(item.ref.key);
+      if (items) items.push(item);
+      else bySource.set(item.ref.key, [item]);
+    }
+
+    const conflicts: GatherConflict[] = [];
+    const incoming: BasketEntry[] = [];
+    const moved: EntryRef[] = [];
+    const resolutions: Record<string, GatherResolution> = {};
+    let card: GatherCard | null = null;
+    let merged = 0;
+    let open = 0;
+    for (const [source, items] of bySource) {
+      const targetValue = target.entries[source];
+      if (items.length === 1 && targetValue === undefined) {
+        incoming.push(items[0]);
+        moved.push(items[0].ref);
+        continue;
+      }
+      const state = states.get(source) ?? FRESH_CONFLICT;
+      const own: CardCopy | null =
+        targetValue === undefined
+          ? null
+          : {
+              dictionaryId: targetId,
+              fields: entryFields(targetValue),
+              active: isActive(targetId),
+              included: true,
+              locked: true,
+            };
+      const copies: CardCopy[] = [
+        ...(own ? [own] : []),
+        ...items.map((item) => ({
+          dictionaryId: item.ref.dictionaryId,
+          fields: item.fields,
+          active: isActive(item.ref.dictionaryId),
+          included: !state.excluded.has(item.ref.dictionaryId),
+          locked: false,
+        })),
+      ];
+      const ticked = copies.filter((copy) => copy.included);
+      // The target's own copy leads `ticked` (always ticked), so it is the default survivor.
+      const survivor =
+        ticked.find((copy) => copy.dictionaryId === state.survivorId) ?? ticked[0] ?? null;
+      // The survivor as the target's kind will hold it (`movedValue`), then the user's edits.
+      const fields = survivor
+        ? applyEntryPatch(
+            entryFields(movedValue(survivor.dictionaryId, targetId, asValue(survivor.fields))),
+            state.edits
+          )
+        : copies[0].fields;
+      const movedHere = items.filter((item) => !state.excluded.has(item.ref.dictionaryId));
+      // Identical in every field, the target's copy included: nothing to decide. Nor with
+      // every basket copy unticked: nothing moves.
+      const status: ConflictStatus =
+        state.decidedOver === copySetKey(copies) || movedHere.length === 0
+          ? 'resolved'
+          : differingFields(copies).size === 0
+            ? 'merged'
+            : 'open';
+      if (status === 'open') open += 1;
+      if (status === 'merged') merged += 1;
+      conflicts.push({ source, status, copies });
+      if (source === openSource) {
+        card = {
+          source,
+          status,
+          copies,
+          survivorId: survivor?.dictionaryId ?? null,
+          fields,
+          differs: differingFields(ticked),
+        };
+      }
+
+      if (movedHere.length === 0) continue;
+      for (const item of movedHere) moved.push(item.ref);
+      const edited = Object.keys(state.edits).length > 0;
+      resolutions[source] =
+        survivor === own && own !== null && !edited
+          ? { kind: 'keepTarget' }
+          : {
+              kind: 'write',
+              translation: fields.translation,
+              metadata: buildEntryMetadata(fields),
+            };
+    }
+
+    const inTarget: BasketEntry[] = [];
+    for (const group of results) {
+      const value = target.entries[group.source];
+      if (value !== undefined) {
+        inTarget.push({
+          ref: { dictionaryId: targetId, key: group.source },
+          fields: entryFields(value),
+        });
+      }
+    }
+
+    if (open === 0 && moved.length > 0) {
+      const { dictionaries } = deps.dictionaries.getSnapshot();
+      gatherPlan = planGather(dictionaries as EditDictionaries, moved, targetId, resolutions);
+      gatherMoved = moved;
+    }
+    const plan = gatherPlan;
+    const problem = plan && isInvalidPlan(plan) ? plan.invalid : null;
+    const hasChanges = plan !== null && !isInvalidPlan(plan) && plan.changes.length > 0;
+    return {
+      targetId,
+      conflicts,
+      merged,
+      open,
+      incoming,
+      inTarget,
+      card,
+      problem,
+      canGather: hasChanges && !gathering && deps.commit !== undefined,
+      gathering,
+    };
+  }
+
   function deriveBasket(): { basket: BasketSnapshot; counts: Record<MoveFamily, number> } {
     const search = currentSearch();
-    const results = search?.groups ?? [];
+    const searchedGroups = search?.groups ?? [];
+    const target = currentTarget();
+    const results =
+      target && notInTarget[family]
+        ? searchedGroups.filter((group) => target.entries[group.source] === undefined)
+        : searchedGroups;
     let cursor = -1;
     if (results.length > 0) {
       const kept = resultKey === null ? -1 : results.findIndex((group) => group.key === resultKey);
@@ -552,6 +843,15 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
         cursor,
         current: cursor === -1 ? null : results[cursor],
         entries,
+        targetId: basketTargets[family],
+        choosingTarget,
+        targets: inDisplayOrder(
+          Object.keys(deps.dictionaries.getSnapshot().dictionaries).filter(
+            (id) => getMoveFamily(id) === family
+          )
+        ),
+        notInTarget: notInTarget[family],
+        gather: deriveGather(entries, searchedGroups),
       },
       counts,
     };
@@ -617,6 +917,8 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   function setFamily(next: MoveFamily): void {
     if (next === family) return;
     family = next;
+    openSource = null;
+    choosingTarget = false;
     restartCursor();
     restartResultCursor();
     publish();
@@ -636,13 +938,15 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     publish();
   }
 
-  /** Adds `refs` to the current family's basket, in order, keeping those already there. */
+  /** Adds `refs` to the current family's basket, in order, keeping those already there. A
+   * copy living in the target is never added: it would be gathered onto itself. */
   function addToBasket(refs: readonly EntryRef[]): void {
     const basket = baskets[family];
+    const targetId = basketTargets[family];
     let added = false;
     for (const ref of refs) {
       const key = entryRefKey(ref);
-      if (basket.has(key)) continue;
+      if (basket.has(key) || ref.dictionaryId === targetId) continue;
       basket.set(key, ref);
       added = true;
     }
@@ -748,7 +1052,9 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
 
     addCurrentFirstCopy() {
       const group = snapshot.basket.current;
-      if (group) addToBasket(refsOf(group).slice(0, 1));
+      const targetId = basketTargets[family];
+      const first = group && refsOf(group).find((ref) => ref.dictionaryId !== targetId);
+      if (first) addToBasket([first]);
     },
 
     addGroup(group) {
@@ -766,6 +1072,108 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     isInBasket(ref) {
       const of = getMoveFamily(ref.dictionaryId);
       return of !== null && baskets[of].has(entryRefKey(ref));
+    },
+
+    setChoosingTarget(open) {
+      if (open === choosingTarget) return;
+      choosingTarget = open;
+      publish();
+    },
+
+    pickBasketTarget(dictionaryId) {
+      if (getMoveFamily(dictionaryId) !== family) return;
+      choosingTarget = false;
+      if (basketTargets[family] !== dictionaryId) {
+        basketTargets[family] = dictionaryId;
+        conflictStates[family].clear();
+        openSource = null;
+        publish();
+        openSource =
+          snapshot.basket.gather?.conflicts.find((conflict) => conflict.status === 'open')
+            ?.source ?? null;
+      }
+      publish();
+    },
+
+    holdsInTarget(source) {
+      return currentTarget()?.entries[source] !== undefined;
+    },
+
+    setNotInTarget(on) {
+      if (notInTarget[family] === on) return;
+      notInTarget[family] = on;
+      restartResultCursor();
+      publish();
+    },
+
+    openConflict(source) {
+      if (source === openSource) return;
+      openSource = source;
+      publish();
+    },
+
+    toggleConflictInclude(dictionaryId) {
+      updateConflict((state, card) => {
+        const copy = card.copies.find((c) => c.dictionaryId === dictionaryId);
+        if (!copy || copy.locked) return state;
+        const excluded = new Set(state.excluded);
+        if (excluded.has(dictionaryId)) excluded.delete(dictionaryId);
+        else excluded.add(dictionaryId);
+        return { ...state, excluded };
+      });
+    },
+
+    pickConflictSurvivor(dictionaryId) {
+      updateConflict((state, card) =>
+        card.copies.some((copy) => copy.dictionaryId === dictionaryId && copy.included)
+          ? { ...state, survivorId: dictionaryId, edits: {}, decidedOver: copySetKey(card.copies) }
+          : state
+      );
+    },
+
+    editConflictSurvivor(patch) {
+      updateConflict((state) => ({ ...state, edits: { ...state.edits, ...patch } }));
+    },
+
+    acceptConflict() {
+      const card = snapshot.basket.gather?.card;
+      if (!card) return;
+      updateConflict((state, open) => ({ ...state, decidedOver: copySetKey(open.copies) }));
+      const conflicts = snapshot.basket.gather?.conflicts ?? [];
+      const at = conflicts.findIndex((conflict) => conflict.source === card.source);
+      const next =
+        conflicts.slice(at + 1).find((conflict) => conflict.status === 'open') ??
+        conflicts.find((conflict) => conflict.status === 'open');
+      openSource = next?.source ?? null;
+      publish();
+    },
+
+    async gather() {
+      const view = snapshot.basket.gather;
+      const plan = gatherPlan;
+      const moved = gatherMoved;
+      const commit = deps.commit;
+      if (!view?.canGather || !plan || isInvalidPlan(plan) || !commit) return null;
+      const of = family;
+      gathering = true;
+      publish();
+      let result: CommitResult;
+      try {
+        result = await commit(() => plan);
+      } catch (error) {
+        gathering = false;
+        publish();
+        throw error;
+      }
+      gathering = false;
+      if (result.status === 'ok') {
+        for (const ref of moved) baskets[of].delete(entryRefKey(ref));
+        conflictStates[of].clear();
+        if (of === family) openSource = null;
+        rememberMoveTarget(view.targetId);
+      }
+      publish();
+      return result;
     },
 
     leave() {

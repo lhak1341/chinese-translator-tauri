@@ -1,7 +1,7 @@
 /**
  * The cross-dictionary workspace's Basket, run without React over the real Dictionary Store and
  * the fake dictionary disk: live search over the family, and a basket built over several
- * searches. The Basket writes nothing in this ticket.
+ * searches. Building a basket writes nothing; gathering it is `CrossDictionaryWorkspace.gather.test.ts`.
  */
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { createDictionaryStore, type DictionaryStore } from '../DictionaryStore';

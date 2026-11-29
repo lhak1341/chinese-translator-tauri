@@ -4,8 +4,6 @@ import { Table } from '@lhak/style/react';
 import { useVirtualScrollRange } from '../../hooks/useVirtualScrollRange';
 import { useThrottledValue } from '../../hooks/useThrottledValue';
 import { getDictionaryLabel } from '../../utils/dictionary/DictionaryLabels';
-import { tierOf } from '../../utils/dictionary/DictionaryIdClassifier';
-import { TIER_TAG } from '../../utils/dictionary/DictionaryPickerModel';
 import { entryRefKey } from '../../utils/dictionary/DictionaryEdit';
 import {
   FAMILY_FILTERS,
@@ -18,7 +16,9 @@ import { SearchFilterHeader, FilterPanel, FilterDimensionRow } from '../SearchFi
 import { FilterChipButton, ITEM_HEIGHT, RowShell } from './TableBuildingBlocks';
 import { EntryFilterRows } from './EntryFilterRows';
 import { VirtualTableBody } from './VirtualTableBody';
-import { CopyMetadata } from './SurvivorCard';
+import { CopyMetadata, DictionaryName } from './SurvivorCard';
+import DictionaryPicker from './DictionaryPicker';
+import GatherPane from './GatherPane';
 import type {
   BasketEntry,
   CrossDictionaryWorkspace,
@@ -50,15 +50,6 @@ function rowKey(row: ResultRow): string {
   return row.kind === 'group' ? row.group.key : row.group.key + '\t' + row.copy.dictionaryId;
 }
 
-function DictionaryName({ id }: { id: string }): React.ReactElement {
-  return (
-    <span className={styles.dictionary} title={id}>
-      <span className={styles.dictionaryName}>{getDictionaryLabel(id)}</span>
-      <span className={styles.tier}>{TIER_TAG[tierOf(id)]}</span>
-    </span>
-  );
-}
-
 export interface BasketViewProps {
   workspace: CrossDictionaryWorkspace;
   snapshot: WorkspaceSnapshot;
@@ -66,6 +57,8 @@ export interface BasketViewProps {
   isActive?: boolean;
   /** Cmd+L focuses the Basket's search while it shows. */
   searchRef?: React.RefObject<HTMLInputElement>;
+  /** Gather (the button or Cmd+Enter in a field): commits and reports the outcome. */
+  onGather: () => void;
 }
 
 /**
@@ -79,9 +72,17 @@ export default function BasketView({
   snapshot,
   isActive,
   searchRef,
+  onGather,
 }: BasketViewProps): React.ReactElement {
   const { family, basket } = snapshot;
-  const { results, cursor, filters, dictionaryCounts, entries } = basket;
+  const { results, cursor, filters, dictionaryCounts, entries, targetId, gather } = basket;
+
+  // T opens the picker with its field focused; Escape there closes it.
+  const pickerInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (basket.choosingTarget) pickerInput.current?.focus();
+  }, [basket.choosingTarget]);
+  const selection = useMemo(() => entries.map((entry) => entry.ref), [entries]);
 
   // The box's text, debounced into the workspace's query. It starts from the workspace's, so
   // the query survives a trip to the Worklist (this view unmounts there).
@@ -131,6 +132,7 @@ export default function BasketView({
 
   const setFilters = workspace.setBasketFilters;
   const hasActiveFilter =
+    basket.notInTarget ||
     filters.dictionaries.size > 0 ||
     filters.activity !== 'all' ||
     filters.semanticTypes.size > 0 ||
@@ -145,9 +147,12 @@ export default function BasketView({
     const on = row.groupIndex === cursor;
     if (row.kind === 'group') {
       const { group } = row;
-      const all = group.copies.every((copy) =>
-        workspace.isInBasket({ dictionaryId: copy.dictionaryId, key: group.source })
+      const all = group.copies.every(
+        (copy) =>
+          copy.dictionaryId === targetId ||
+          workspace.isInBasket({ dictionaryId: copy.dictionaryId, key: group.source })
       );
+      const inTarget = workspace.holdsInTarget(group.source);
       return (
         <RowShell index={index} isSelected={on} className={styles.resultGroup}>
           <span className={styles.queueText} onClick={() => workspace.selectResult(row.groupIndex)}>
@@ -156,6 +161,11 @@ export default function BasketView({
           </span>
           {group.copies.length > 1 && (
             <span className={styles.dupBadge}>×{group.copies.length} dictionaries</span>
+          )}
+          {inTarget && (
+            <span className={styles.inTargetTag} title="The target already holds this source">
+              in target
+            </span>
           )}
           <button
             type="button"
@@ -174,6 +184,8 @@ export default function BasketView({
     const ref = { dictionaryId: copy.dictionaryId, key: group.source };
     const label = getDictionaryLabel(copy.dictionaryId);
     const added = workspace.isInBasket(ref);
+    // A copy living in the target cannot be gathered onto itself.
+    const isTarget = copy.dictionaryId === targetId;
     return (
       <RowShell index={index} isSelected={on} className={styles.resultCopy}>
         <button
@@ -182,11 +194,19 @@ export default function BasketView({
           onClick={() => (added ? workspace.removeFromBasket(ref) : workspace.addCopy(ref))}
           aria-pressed={added}
           aria-label={`${added ? 'Remove' : 'Add'} ${group.source} from ${label}`}
-          title={added ? 'In the basket: click to remove' : 'Add this copy'}
+          title={
+            isTarget && !added
+              ? 'This copy lives in the target'
+              : added
+                ? 'In the basket: click to remove'
+                : 'Add this copy'
+          }
+          disabled={isTarget && !added}
         >
           {added ? <Check size={14} /> : <Plus size={14} />}
         </button>
         <DictionaryName id={copy.dictionaryId} />
+        {isTarget && <span className={styles.inTargetTag}>target</span>}
         {!copy.active && <span className={styles.inactiveMark}>inactive</span>}
         <span className={styles.translation}>{copy.fields.translation}</span>
         <CopyMetadata copy={copy} />
@@ -246,6 +266,16 @@ export default function BasketView({
               ))}
             </span>
           </FilterDimensionRow>
+          {targetId !== null && (
+            <FilterDimensionRow label="Target:">
+              <FilterChipButton
+                active={basket.notInTarget}
+                activeColor="var(--lk-accent)"
+                label="Not in target"
+                onClick={() => workspace.setNotInTarget(!basket.notInTarget)}
+              />
+            </FilterDimensionRow>
+          )}
           <FilterDimensionRow label="Read:">
             {(['all', 'active', 'inactive'] as const).map((opt) => (
               <FilterChipButton
@@ -269,7 +299,14 @@ export default function BasketView({
             onToggleSemanticType={(type) =>
               setFilters({ semanticTypes: toggled(filters.semanticTypes, type) })
             }
-            onClear={hasActiveFilter ? () => setFilters(NO_BASKET_FILTERS) : undefined}
+            onClear={
+              hasActiveFilter
+                ? () => {
+                    setFilters(NO_BASKET_FILTERS);
+                    workspace.setNotInTarget(false);
+                  }
+                : undefined
+            }
           />
         </FilterPanel>
         <div className={styles.resultsMeta}>
@@ -298,8 +335,54 @@ export default function BasketView({
       <aside className={styles.basketPane} aria-label="Basket">
         <div className={styles.basketHead}>
           Basket <span className={styles.basketCount}>{entries.length}</span>
+          <span className={styles.targetLabel}>
+            {targetId === null ? (
+              'No target'
+            ) : (
+              <>
+                into <DictionaryName id={targetId} />
+              </>
+            )}
+          </span>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => workspace.setChoosingTarget(!basket.choosingTarget)}
+            aria-expanded={basket.choosingTarget}
+          >
+            {basket.choosingTarget ? 'Done' : targetId === null ? 'Choose target…' : 'Change…'}{' '}
+            <kbd>T</kbd>
+          </button>
         </div>
-        {entries.length === 0 ? (
+        {basket.choosingTarget && (
+          <div
+            className={styles.targetPicker}
+            onKeyDown={(e) => {
+              // Escape, or Enter on the row already picked (the picker leaves that one to us),
+              // closes the picker.
+              if (e.defaultPrevented || (e.key !== 'Escape' && e.key !== 'Enter')) return;
+              e.preventDefault();
+              workspace.setChoosingTarget(false);
+            }}
+          >
+            <DictionaryPicker
+              targets={basket.targets}
+              family={family}
+              selection={selection}
+              value={targetId ?? ''}
+              onChange={workspace.pickBasketTarget}
+              inputRef={pickerInput}
+            />
+          </div>
+        )}
+        {gather ? (
+          <GatherPane
+            workspace={workspace}
+            gather={gather}
+            isActive={isActive}
+            onGather={onGather}
+          />
+        ) : entries.length === 0 ? (
           <p className={styles.empty}>
             Add entries from any search. They stay here while you search again.
           </p>
