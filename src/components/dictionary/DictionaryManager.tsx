@@ -31,6 +31,8 @@ import { useAppConfig } from '../../hooks/useAppConfig';
 import toast from '../../utils/toast';
 import { useBookBinding } from '../BookBindingContext';
 import type { SelectionState } from '../../hooks/useEntrySelection';
+// PROTOTYPE (wayfinder #56, branch prototype/cross-dictionary-workspace only)
+import WorkspacePrototype from './prototype-workspace/WorkspacePrototype';
 
 /**
  * Props for DictionaryManager component
@@ -112,6 +114,10 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
   // (a resolved conflict simply disappears) without reloading every dictionary from disk or
   // remounting the table — which is what used to lose the scroll position.
   const [showDuplicatesMode, setShowDuplicatesMode] = useState<boolean>(false);
+  // PROTOTYPE: the cross-dictionary workspace, opened by ?variant= or its button.
+  const [showWorkspace, setShowWorkspace] = useState<boolean>(
+    () => import.meta.env.DEV && new URLSearchParams(window.location.search).has('variant')
+  );
   // A dictionary chosen while duplicates are shown (Cmd-1..6; the selector is disabled) leaves
   // the duplicate view for that dictionary, as the key does in the normal view. Decided during
   // render, not in an effect, so the duplicate view never renders against the new dictionary.
@@ -413,6 +419,17 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
             </>
           )}
 
+          {import.meta.env.DEV && (
+            <button
+              onClick={() => setShowWorkspace((s) => !s)}
+              className={`secondary ${styles.button}`}
+              title="Prototype: cross-dictionary workspace"
+            >
+              <Search size={15} />
+              {showWorkspace ? 'Exit workspace' : 'Workspace (prototype)'}
+            </button>
+          )}
+
           <button
             onClick={handleExportDictionaries}
             className={`secondary ${styles.button}`}
@@ -480,19 +497,28 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
         </div>
       )}
 
-      <div className={styles.tableContainer}>
-        {/* Keyed by mode: switching modes remounts the table, which is what clears a selection
-            spanning several dictionaries when the duplicate view closes. */}
-        <EnhancedVirtualizedDictionaryTable
-          key={showDuplicatesMode ? 'duplicates' : 'dictionary-table'}
-          selectedDictionary={selectedDictionary}
-          searchRef={searchRef}
-          onSelectionChange={setSelectionState}
-          isActive={isActive}
-          showDuplicatesMode={showDuplicatesMode}
-          duplicateRows={duplicateRows}
+      {showWorkspace ? (
+        <WorkspacePrototype
+          dictionaries={_dictionaries}
+          activeProperNouns={activeView?.activeProperNouns ?? []}
+          isActive={isActive ?? false}
+          onExit={() => setShowWorkspace(false)}
         />
-      </div>
+      ) : (
+        <div className={styles.tableContainer}>
+          {/* Keyed by mode: switching modes remounts the table, which is what clears a selection
+            spanning several dictionaries when the duplicate view closes. */}
+          <EnhancedVirtualizedDictionaryTable
+            key={showDuplicatesMode ? 'duplicates' : 'dictionary-table'}
+            selectedDictionary={selectedDictionary}
+            searchRef={searchRef}
+            onSelectionChange={setSelectionState}
+            isActive={isActive}
+            showDuplicatesMode={showDuplicatesMode}
+            duplicateRows={duplicateRows}
+          />
+        </div>
+      )}
 
       {showAddEntry && (
         <DictionaryEntry
