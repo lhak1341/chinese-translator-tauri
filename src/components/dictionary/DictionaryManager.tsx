@@ -26,6 +26,7 @@ import { logger } from '../../utils/logger';
 import { inDisplayOrder } from '../../utils/dictionary/DictionaryIdClassifier';
 import { quickAddChoices } from '../../utils/dictionary/QuickAddTarget';
 import { useActiveView } from '../../hooks/useActiveView';
+import { bookRecordsFile } from '../../utils/reader/BookRecordsBackend';
 import toast from '../../utils/toast';
 import type { SelectionState } from '../../hooks/useEntrySelection';
 import { useBookBinding } from '../BookBindingContext';
@@ -84,10 +85,12 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     subscribeDictionaries,
     commitEdit,
   } = useDictionary();
-  const { loadQuickAddView, createDictionary } = useBookBinding();
-  // The workspace is made once; the create it calls is read at call time.
+  const { loadQuickAddView, createDictionary, keepReading } = useBookBinding();
+  // The workspace is made once; the create and the "keep them" it calls are read at call time.
   const createDictionaryRef = useRef(createDictionary);
   createDictionaryRef.current = createDictionary;
+  const keepReadingRef = useRef(keepReading);
+  keepReadingRef.current = keepReading;
 
   // Local state management for UI controls and feedback
   const [showAddEntry, setShowAddEntry] = useState<boolean>(false);
@@ -115,6 +118,10 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
       createDictionary: (properNounsId) =>
         createDictionaryRef.current(properNounsId, { activate: false }),
       notify: (message) => toast.success(message),
+      // Each dictionary's Reach is read from the book records; "keep them" writes them (#71).
+      books: bookRecordsFile,
+      keepReading: (dictionaryId, fingerprints) =>
+        keepReadingRef.current(dictionaryId, fingerprints),
     })
   );
   useEffect(() => {
@@ -247,7 +254,7 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     try {
       const result = await workspace.gather();
       if (!result) return;
-      const feedback = describeGather(result);
+      const feedback = describeGather(result, result.keep ?? null);
       toast[feedback.level](feedback.message);
     } catch (error) {
       toast.error(`Could not gather: ${extractErrorMessage(error)}`);

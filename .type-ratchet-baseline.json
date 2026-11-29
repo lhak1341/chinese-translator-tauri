@@ -686,7 +686,6 @@
   },
   "src/utils/reader/__tests__/BookRecordsBackend.test.ts": {
     "errors": {
-      "TS2304: Cannot find name 'BookRecords'.": 1,
       "TS2322: Type 'Mock<() => Promise<unknown>>' is not assignable to type '(records: BookRecords) => Promise<SaveResult>'.": 1,
       "TS2322: Type 'Mock<() => Promise<{ success: boolean; data: Record<string, unknown>; }>>' is not assignable to type '() => Promise<BookRecordsResult>'.": 1
     }

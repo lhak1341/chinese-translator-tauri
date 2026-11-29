@@ -30,6 +30,7 @@ const { renameBoundDictionary } = vi.hoisted(() => ({
 vi.mock('../../../utils/reader/BookRecordsBackend', () => ({
   setBookDictionarySet,
   dropFromDictionarySets: vi.fn().mockResolvedValue(undefined),
+  addToDictionarySets: vi.fn().mockResolvedValue(undefined),
   setBookBinding: vi.fn().mockResolvedValue(undefined),
   renameBoundDictionary,
   unbindDictionary: vi.fn().mockResolvedValue(undefined),

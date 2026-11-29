@@ -15,10 +15,12 @@ import {
   renameBoundDictionary,
   unbindDictionary,
   dropFromDictionarySets,
+  addToDictionarySets,
   setBookDictionarySet,
   recordBookOpened,
 } from '../BookRecordsBackend';
 import { READER_ANSWER_FIELDS } from '../BookRecord';
+import type { BookRecords } from '../../../types/ReaderTypes';
 import { makeBookRecord } from './bookRecordFixture';
 import { installFakeAppFile } from '../../../test/fakeAppFile';
 
@@ -522,6 +524,49 @@ describe('dictionary sets in book records', () => {
 
     await dropFromDictionarySets('properNouns-_Old');
     await renameBoundDictionary('properNouns-_Old', 'properNouns-_New');
+
+    expect(saveFn).not.toHaveBeenCalled();
+  });
+
+  test("keeping books reading a dictionary adds it to just those books' sets, an unsaved one from the default", async () => {
+    const saveFn = install({ fpA: withTheme, fpB: without, fpC: unsaved });
+
+    await addToDictionarySets('properNouns-_Old', ['fpA', 'fpB', 'fpC']);
+
+    expect(saveFn).toHaveBeenCalledWith({
+      fpA: withTheme,
+      fpB: {
+        ...without,
+        dictionarySet: {
+          activeProperNouns: ['properNouns', 'properNouns-_Old'],
+          defaultQuickAddDictionary: null,
+        },
+      },
+      fpC: {
+        ...unsaved,
+        dictionarySet: {
+          activeProperNouns: ['properNouns', 'properNouns-_Old'],
+          defaultQuickAddDictionary: null,
+        },
+      },
+    });
+
+    saveFn.mockClear();
+    await addToDictionarySets('properNouns-_New', ['fpB']);
+    const saved = saveFn.mock.calls[0][0] as BookRecords;
+    expect(saved.fpB.dictionarySet?.activeProperNouns).toEqual([
+      'properNouns',
+      'properNouns-_Old',
+      'properNouns-_New',
+    ]);
+    expect(saved.fpA).toEqual(withTheme);
+    expect(saved.fpC.dictionarySet?.activeProperNouns).toEqual(['properNouns', 'properNouns-_Old']);
+  });
+
+  test('writes nothing when every book named already reads it', async () => {
+    const saveFn = install({ fpA: withTheme, fpB: without });
+
+    await addToDictionarySets('properNouns-_Old', ['fpA', 'gone']);
 
     expect(saveFn).not.toHaveBeenCalled();
   });

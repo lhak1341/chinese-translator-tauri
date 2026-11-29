@@ -11,6 +11,7 @@ import {
   type WorkspaceSnapshot,
 } from './CrossDictionaryWorkspace';
 import SurvivorCard from './SurvivorCard';
+import ImpactLine from './ImpactLine';
 import DictionaryPicker from './DictionaryPicker';
 import styles from '../../styles/CrossDictionaryWorkspace.module.css';
 
@@ -135,6 +136,12 @@ function GroupCard({
           {card.problem}
         </p>
       )}
+
+      <ImpactLine
+        impact={card.impact}
+        targetId={card.targetId}
+        onKeepChange={workspace.setCardKeepReading}
+      />
 
       <div className={styles.cardActions}>
         <button

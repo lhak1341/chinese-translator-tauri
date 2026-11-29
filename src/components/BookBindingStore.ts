@@ -87,6 +87,8 @@ export interface BookBindingDeps {
   unbindDictionary: (dictionaryId: string, promotedId: string) => Promise<void>;
   /** Takes a demoted generic dictionary out of every book's dictionary set. */
   dropFromDictionarySets: (dictionaryId: string) => Promise<void>;
+  /** Adds a dictionary to the dictionary sets of the books named (`addToDictionarySets`). */
+  addToDictionarySets: (dictionaryId: string, fingerprints: readonly string[]) => Promise<void>;
   /** Carries a rename (a tier move too) into every intentional duplicate mark, the pair's
    * patterns half included (`IntentionalMarksBackend.ts`). */
   renameMarkedDictionary: (oldId: string, newId: string) => Promise<void>;
@@ -135,6 +137,14 @@ export interface BookBindingStore {
   /** Rename a dictionary. A fiction pair's new name is also carried into every book bound to it. */
   renameDictionary: (oldId: string, newId: string) => Promise<DictionaryRenameResult>;
   moveDictionaryTier: (dictionaryId: string) => Promise<TierMoveResult>;
+  /**
+   * "Keep them" after a move (GLOSSARY.md "Reach"): the books `fingerprints` names read
+   * `dictionaryId` from now on. The open book, while its set is saving, through config: the
+   * dictionary is activated and the engine rebuilt, and the set saves itself. Every other book
+   * through its record, as a promote does. With no book open config is left alone. Refuses a
+   * fiction dictionary, which only a binding may name. Rejects when a write failed.
+   */
+  keepReading: (dictionaryId: string, fingerprints: readonly string[]) => Promise<void>;
   /** The quick-add view every Add decides over. With a book open: config as its binding
    * implies it. With none: config as loaded. Reads the binding at call time. */
   loadQuickAddView: () => Promise<QuickAddView | null>;
@@ -281,6 +291,27 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
   function stopSavingSet(): void {
     unsubscribeConfig?.();
     unsubscribeConfig = null;
+  }
+
+  /**
+   * Adds `dictionaryId` to the active list, decided against the config as it is at its turn;
+   * only the list changes (a quick-add default the reader set is not this operation's to move).
+   * With a book open the fiction slice is its binding's, so an unbound fiction dictionary does
+   * not join the list. Whether the list changed.
+   */
+  async function activateInConfig(dictionaryId: string): Promise<boolean> {
+    return transformAppConfig((config) => {
+      const { activeProperNouns, changed } = activeListChange(config.engine.activeProperNouns, {
+        activate: dictionaryId,
+        binding: snapshot.openBook
+          ? { bound: dictionaryInUse(snapshot.binding, snapshot.missingFictionDictionary) }
+          : undefined,
+      });
+      return {
+        value: changed ? { ...config, engine: { ...config.engine, activeProperNouns } } : config,
+        result: changed,
+      };
+    });
   }
 
   /** Carries a dictionary's new id into every preset that names it (`presetsAfterRename`). */
@@ -472,23 +503,7 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
           // is at its turn, and only the list changes (a quick-add default the reader set is
           // not this operation's to move). With a book open the fiction slice is its
           // binding's, so an unbound fiction dictionary does not join the list.
-          await transformAppConfig((config) => {
-            const { activeProperNouns, changed } = activeListChange(
-              config.engine.activeProperNouns,
-              {
-                activate: dictionaryId,
-                binding: snapshot.openBook
-                  ? { bound: dictionaryInUse(snapshot.binding, snapshot.missingFictionDictionary) }
-                  : undefined,
-              }
-            );
-            return {
-              value: changed
-                ? { ...config, engine: { ...config.engine, activeProperNouns } }
-                : config,
-              result: undefined,
-            };
-          });
+          await activateInConfig(dictionaryId);
           return result;
         } catch (cause) {
           logger.error('Failed to activate a new dictionary:', cause);
@@ -649,6 +664,25 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
               newId,
             }
           : { success: true, filesMoved: true, newId };
+      }),
+
+    keepReading: (dictionaryId, fingerprints) =>
+      enqueue(async () => {
+        if (isFictionProperNounsId(dictionaryId)) {
+          throw new Error(`${dictionaryId} is a fiction dictionary: only a binding names one`);
+        }
+        const book = snapshot.openBook;
+        // Config holds the open book's set only while it is saving; before that (or after a
+        // failed apply) it may hold the previous book's, so the record is written instead.
+        const throughConfig =
+          book !== null && unsubscribeConfig !== null && fingerprints.includes(book.fingerprint)
+            ? book.fingerprint
+            : null;
+        const closed = fingerprints.filter((fingerprint) => fingerprint !== throughConfig);
+        if (closed.length > 0) await deps.addToDictionarySets(dictionaryId, closed);
+        if (throughConfig === null) return;
+        const activeChanged = await activateInConfig(dictionaryId);
+        if (activeChanged) await rebuildEngine();
       }),
 
     loadQuickAddView: async () => {

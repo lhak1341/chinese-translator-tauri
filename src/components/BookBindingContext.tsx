@@ -14,6 +14,7 @@ import { inDisplayOrder, isFictionProperNounsId } from '../utils/dictionary/Dict
 import { dictionaryInUse } from '../utils/reader/BindingActivation';
 import type { QuickAddView } from '../utils/dictionary/QuickAddTarget';
 import {
+  addToDictionarySets,
   dropFromDictionarySets,
   renameBoundDictionary,
   setBookBinding,
@@ -115,6 +116,10 @@ export interface BookBindingContextValue {
    * priority follows its tier.
    */
   moveDictionaryTier: (dictionaryId: string) => Promise<TierMoveResult>;
+  /** "Keep them" after a Consolidation or a Gather: the books named read `dictionaryId` from
+   * now on (the open book through config, with a rebuild; the others through their records).
+   * Rejects when a write failed. */
+  keepReading: (dictionaryId: string, fingerprints: readonly string[]) => Promise<void>;
 }
 
 const BookBindingContext = createContext<BookBindingContextValue | undefined>(undefined);
@@ -157,6 +162,7 @@ export function BookBindingProvider({
       renameBoundDictionary,
       unbindDictionary,
       dropFromDictionarySets,
+      addToDictionarySets,
       renameMarkedDictionary,
       createDictionaryFiles: (dictionaryId) => createDictionary(dictionaryId, pairOps),
       renameDictionary: (oldId, newId) => renameDictionary(oldId, newId, pairOps),
@@ -237,6 +243,7 @@ export function BookBindingProvider({
       createDictionary: store.createDictionary,
       renameDictionary: store.renameDictionary,
       moveDictionaryTier: store.moveDictionaryTier,
+      keepReading: store.keepReading,
       loadQuickAddView: store.loadQuickAddView,
     }),
     [

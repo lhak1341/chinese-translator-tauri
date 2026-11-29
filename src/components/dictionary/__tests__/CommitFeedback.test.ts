@@ -134,6 +134,22 @@ describe('describeConsolidation', () => {
   });
 });
 
+describe('describeConsolidation and "keep them"', () => {
+  const gathered = {
+    status: 'ok' as const,
+    edit: {
+      changes: [],
+      outcome: { kind: 'gathered' as const, count: 2, targetId: 'properNouns' },
+    },
+  };
+  it('adds the books that keep reading the target', () => {
+    const keep = { dictionaryId: 'properNouns', books: 2, error: null };
+    expect(
+      describeConsolidation(gathered, 0, { marked: false, markError: null, keep }).message
+    ).toBe('Consolidated 2 copies into Proper Nouns; 2 books keep reading it');
+  });
+});
+
 describe('describeGather', () => {
   const gathered = (count: number) => ({
     status: 'ok' as const,
@@ -162,5 +178,20 @@ describe('describeGather', () => {
     expect(describeGather({ status: 'saveFailed', rolledBack: false }).message).toMatch(
       /could not be fully reverted/
     );
+  });
+
+  it('says which books keep reading the target, and warns when they could not be given it', () => {
+    const keep = { dictionaryId: 'properNouns-_Topic', books: 3, error: null };
+    expect(describeGather(gathered(5), keep)).toEqual({
+      level: 'success',
+      message: 'Gathered 5 copies into _Topic; 3 books keep reading it',
+    });
+    expect(describeGather(gathered(5), { ...keep, books: 1 }).message).toBe(
+      'Gathered 5 copies into _Topic; 1 book keeps reading it'
+    );
+    expect(describeGather(gathered(5), { ...keep, error: 'disk full' })).toEqual({
+      level: 'warning',
+      message: 'Gathered 5 copies into _Topic, but 3 books were not given _Topic: disk full',
+    });
   });
 });

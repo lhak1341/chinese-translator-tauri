@@ -299,6 +299,29 @@ export function dropFromDictionarySets(dictionaryId: string): Promise<void> {
   });
 }
 
+/**
+ * Add `dictionaryId` to the dictionary sets of the books `fingerprints` names — "keep them"
+ * after a move took entries out of a dictionary those books read (GLOSSARY.md "Reach"). Like
+ * `unbindDictionary`'s addition, a write to the reader's answer the reader asked for at the
+ * move, not in the book; a set never saved starts from `DEFAULT_DICTIONARY_SET`. A book
+ * already reading it, or with no record, is left alone.
+ */
+export function addToDictionarySets(
+  dictionaryId: string,
+  fingerprints: readonly string[]
+): Promise<void> {
+  const named = new Set(fingerprints);
+  return rewriteRecords((record) => {
+    if (!named.has(record.fingerprint)) return record;
+    const set = record.dictionarySet ?? DEFAULT_DICTIONARY_SET;
+    if (set.activeProperNouns.includes(dictionaryId)) return record;
+    return {
+      ...record,
+      dictionarySet: { ...set, activeProperNouns: [...set.activeProperNouns, dictionaryId] },
+    };
+  });
+}
+
 /** One write over every record: `rewrite` returns the record itself for no change, and
  * nothing is saved when no record changed. */
 function rewriteRecords(rewrite: (record: BookRecord) => BookRecord): Promise<void> {

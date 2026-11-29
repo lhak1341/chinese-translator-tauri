@@ -2,6 +2,7 @@ import { isSaveError, isValidationError } from '../../utils/errors';
 import { extractErrorMessage } from '../../utils/errorHelpers';
 import type { CommitResult } from './EditCommitter';
 import { getDictionaryLabel } from '../../utils/dictionary/DictionaryLabels';
+import type { KeepOutcome } from './CrossDictionaryWorkspace';
 
 /**
  * What the user is told when a Dictionary Edit does not land — the one place the wording
@@ -89,6 +90,25 @@ export function describeOperationError(error: unknown, verb: string): Feedback |
 
 const copies = (n: number): string => `${n} ${n === 1 ? 'copy' : 'copies'}`;
 
+/** A landed commit's message with what its "keep them" tick did, if it was applied. */
+function withKeep(
+  message: string,
+  keep: KeepOutcome | null | undefined
+): { level: 'success' | 'warning'; message: string } {
+  if (!keep || keep.books === 0) return { level: 'success', message };
+  const books = `${keep.books} ${keep.books === 1 ? 'book' : 'books'}`;
+  if (keep.error !== null) {
+    return {
+      level: 'warning',
+      message: `${message}, but ${books} ${keep.books === 1 ? 'was' : 'were'} not given ${getDictionaryLabel(keep.dictionaryId)}: ${keep.error}`,
+    };
+  }
+  return {
+    level: 'success',
+    message: `${message}; ${books} ${keep.books === 1 ? 'keeps' : 'keep'} reading it`,
+  };
+}
+
 /**
  * A consolidation's commit (`CrossDictionaryWorkspace.consolidate`), landed or not. `left` is
  * how many unticked copies stayed where they are.
@@ -96,7 +116,10 @@ const copies = (n: number): string => `${n} ${n === 1 ? 'copy' : 'copies'}`;
 export function describeConsolidation(
   result: CommitResult,
   left: number,
-  marking: { marked: boolean; markError: string | null } = { marked: false, markError: null }
+  marking: { marked: boolean; markError: string | null; keep?: KeepOutcome | null } = {
+    marked: false,
+    markError: null,
+  }
 ): { level: 'success' | Feedback['level']; message: string } {
   switch (result.status) {
     case 'ok': {
@@ -114,10 +137,7 @@ export function describeConsolidation(
           message: `${message}, but not marked intentional: ${marking.markError}`,
         };
       }
-      return {
-        level: 'success',
-        message: marking.marked ? `${message}, marked intentional` : message,
-      };
+      return withKeep(marking.marked ? `${message}, marked intentional` : message, marking.keep);
     }
     case 'refused':
       return {
@@ -134,7 +154,10 @@ export function describeConsolidation(
 }
 
 /** A gather's commit (`CrossDictionaryWorkspace.gather`), landed or not. */
-export function describeGather(result: CommitResult): {
+export function describeGather(
+  result: CommitResult,
+  keep: KeepOutcome | null = null
+): {
   level: 'success' | Feedback['level'];
   message: string;
 } {
@@ -144,7 +167,7 @@ export function describeGather(result: CommitResult): {
       const count = outcome.kind === 'gathered' ? outcome.count : 0;
       const into =
         outcome.kind === 'gathered' ? ` into ${getDictionaryLabel(outcome.targetId)}` : '';
-      return { level: 'success', message: `Gathered ${copies(count)}${into}` };
+      return withKeep(`Gathered ${copies(count)}${into}`, keep);
     }
     case 'refused':
       return {

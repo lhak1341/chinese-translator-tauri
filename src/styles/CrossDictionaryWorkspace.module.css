@@ -680,3 +680,38 @@
   margin: 0;
   padding: var(--lk-space-2) var(--lk-space-4);
 }
+
+/* ---- impact line (both commit points) ---- */
+
+.impact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lk-space-1);
+  font-size: var(--lk-step-sm);
+}
+
+.impact summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.impactSummary {
+  color: var(--lk-text-muted);
+}
+
+.impactLoses {
+  color: var(--lk-warning);
+}
+
+.impactBooks {
+  margin: var(--lk-space-1) 0 0;
+  padding-left: var(--lk-space-5);
+  max-height: 10rem;
+  overflow-y: auto;
+}
+
+.impactKeep {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lk-space-2);
+}

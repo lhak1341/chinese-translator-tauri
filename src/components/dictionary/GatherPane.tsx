@@ -9,6 +9,7 @@ import { entryRefKey } from '../../utils/dictionary/DictionaryEdit';
 import { ITEM_HEIGHT, RowShell } from './TableBuildingBlocks';
 import { VirtualTableBody } from './VirtualTableBody';
 import SurvivorCard, { DictionaryName } from './SurvivorCard';
+import ImpactLine from './ImpactLine';
 import type {
   BasketEntry,
   ConflictStatus,
@@ -271,6 +272,12 @@ export default function GatherPane({
           {problem}
         </p>
       )}
+
+      <ImpactLine
+        impact={gather.impact}
+        targetId={gather.targetId}
+        onKeepChange={workspace.setGatherKeepReading}
+      />
 
       <div className={styles.gatherBar}>
         <button type="button" className="primary" onClick={onGather} disabled={!gather.canGather}>

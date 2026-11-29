@@ -24,12 +24,22 @@
 import type { DictionaryEntryValue } from '../../types/DictionaryTypes';
 import {
   getMoveFamily,
+  hasPairedPatterns,
   inDisplayOrder,
   isProperNounsDict,
   tierOf,
   toPatternsId,
   type MoveFamily,
 } from '../../utils/dictionary/DictionaryIdClassifier';
+import {
+  bookSetIdOf,
+  describeImpact,
+  moveImpact,
+  NO_IMPACT,
+  type MovedSource,
+  type MoveImpact,
+} from '../../utils/dictionary/DictionaryReach';
+import type { BookRecords } from '../../types/ReaderTypes';
 import { getDictionaryLabel } from '../../utils/dictionary/DictionaryLabels';
 import {
   entryRefKey,
@@ -115,7 +125,51 @@ export interface WorkspaceDeps {
   createDictionary?: (properNounsId: string) => Promise<DictionaryCreateResult>;
   /** Tells the user something that happened outside a direct action (an undo's note). */
   notify?: (message: string) => void;
+  /** The book records (`books.json`), read for each dictionary's Reach. Optional: without
+   * them no move has an impact. */
+  books?: AppFileReadable<BookRecords>;
+  /**
+   * "Keep them": the books named read the proper-nouns dictionary from now on (the Book
+   * Binding Store's `keepReading`: the open book through config, the others through their
+   * records). Rejects when a write failed. Optional: without it no tick is offered.
+   */
+  keepReading?: (dictionaryId: string, fingerprints: readonly string[]) => Promise<void>;
 }
+
+/**
+ * The "keep them" tick: the losing books get `dictionaryId` (the target, or a patterns
+ * target's proper-nouns half) in their dictionary sets. Offered only for a non-fiction target
+ * that some book loses entries to.
+ */
+export interface KeepOffer {
+  /** The proper-nouns id the books' sets get. */
+  dictionaryId: string;
+  /** Ticked (the default). */
+  on: boolean;
+  /** The target's entries the move does not bring, which those books also start reading. */
+  otherEntries: number;
+}
+
+/** A commit point's impact line: the books the move changes (GLOSSARY.md "Reach"). */
+export interface CommitImpact extends MoveImpact {
+  /** "3 books lose 14 entries · 1 gains 2", or `null` when no book changes. */
+  line: string | null;
+  /** The target is one novel's dictionary: no tick, the losing books lose the entries. */
+  fictionTarget: boolean;
+  keep: KeepOffer | null;
+}
+
+/** What applying the tick after a commit came to. */
+export interface KeepOutcome {
+  dictionaryId: string;
+  /** How many books were to keep reading it. */
+  books: number;
+  /** Why it could not be written, or `null`. */
+  error: string | null;
+}
+
+/** A gather's commit, with what the tick did when it was applied. */
+export type GatherResult = CommitResult & { keep?: KeepOutcome | null };
 
 /** The marks file as the workspace reads and writes it. Each write rejects while it is unread. */
 export interface WorkspaceMarks {
@@ -153,6 +207,8 @@ export interface WorklistCard {
   differs: ReadonlySet<ComparedField>;
   /** Why the consolidation cannot be planned (an invalid survivor), or `null`. */
   problem: string | null;
+  /** The books the consolidation changes, and the "keep them" tick. */
+  impact: CommitImpact;
   /** Something to commit, nothing in flight, and a commit to commit through. */
   canConsolidate: boolean;
   consolidating: boolean;
@@ -167,6 +223,8 @@ export interface ConsolidationResult {
   marked: boolean;
   /** Why that mark could not be written, or `null`. */
   markError: string | null;
+  /** What the "keep them" tick did, or `null` when it was not applied. */
+  keep: KeepOutcome | null;
 }
 
 /** The workspace's two modes: housekeeping and gathering. */
@@ -225,6 +283,8 @@ export interface GatherView {
   card: GatherCard | null;
   /** Why the gather cannot be planned (an invalid survivor), or `null`. */
   problem: string | null;
+  /** The books the gather changes, and the "keep them" tick. */
+  impact: CommitImpact;
   /** Nothing open, something to commit, nothing in flight, and a commit to commit through. */
   canGather: boolean;
   gathering: boolean;
@@ -363,7 +423,11 @@ export interface CrossDictionaryWorkspace {
    * with its key named. On success the moved entries leave the basket. `null` when Gather
    * was unavailable.
    */
-  gather: () => Promise<CommitResult | null>;
+  gather: () => Promise<GatherResult | null>;
+  /** The Gather's "keep them" tick. Back on whenever the target changes. */
+  setGatherKeepReading: (on: boolean) => void;
+  /** The Worklist card's "keep them" tick. Back on for each group. */
+  setCardKeepReading: (on: boolean) => void;
   /** Back to one dictionary's table. Family, filter and skips are kept for the session. */
   leave: () => void;
   setFamily: (family: MoveFamily) => void;
@@ -435,6 +499,8 @@ interface CardState {
   survivorId: string | null;
   targetId: string | null;
   edits: EntryPatch;
+  /** The "keep them" tick. */
+  keep: boolean;
 }
 
 /** The home a card suggests: a generic copy, else a base one, else the first ticked copy. */
@@ -467,6 +533,15 @@ function markOf(group: DuplicateGroup): IntentionalMark {
     group.source,
     group.copies.map((copy) => copy.dictionaryId)
   );
+}
+
+/** What undoing a move leaves of its "keep them": the books still read the target. */
+function keptNote(kept: KeepOutcome | null): string | null {
+  if (!kept || kept.error !== null || kept.books === 0) return null;
+  const label = getDictionaryLabel(kept.dictionaryId);
+  return kept.books === 1
+    ? `1 book still reads ${label}`
+    : `${kept.books} books still read ${label}`;
 }
 
 /** A history effect's marks write: nothing awaits it, so a failure is logged, never thrown
@@ -545,6 +620,9 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   let gatherMoved: readonly EntryRef[] = [];
   let gathering = false;
 
+  // The Gather's "keep them" tick, per family: back on when the target changes.
+  const keepGather: Record<MoveFamily, boolean> = { lexical: true, patterns: true };
+
   let unsubscribe: (() => void) | null = null;
   // The marks, as keys, rebuilt only when the file's state changes.
   let marksFrom: IntentionalMarks | null | undefined;
@@ -577,8 +655,61 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     return groups;
   }
 
+  /** The entries a book given `setId` starts reading besides the moved ones: both halves of
+   * a pair, less the moved sources the target already holds. */
+  function otherEntries(setId: string, targetId: string, movedKeys: ReadonlySet<string>): number {
+    const { dictionaries } = deps.dictionaries.getSnapshot();
+    let count = 0;
+    for (const id of hasPairedPatterns(setId) ? [setId, toPatternsId(setId)] : [setId]) {
+      for (const key of Object.keys(dictionaries[id] ?? {})) {
+        if (id !== targetId || !movedKeys.has(key)) count += 1;
+      }
+    }
+    return count;
+  }
+
+  /** A commit point's impact line and tick, for `moves` into `targetId`. */
+  function impactOf(
+    moves: readonly MovedSource[],
+    targetId: string,
+    keepOn: boolean
+  ): CommitImpact {
+    const records = deps.books?.state().value ?? null;
+    const impact = records ? moveImpact(moves, records) : NO_IMPACT;
+    const fictionTarget = tierOf(targetId) === 'fiction';
+    const setId = bookSetIdOf(targetId);
+    const keep =
+      !fictionTarget && setId !== null && impact.losing.length > 0 && deps.keepReading
+        ? {
+            dictionaryId: setId,
+            on: keepOn,
+            otherEntries: otherEntries(setId, targetId, new Set(moves.map((move) => move.key))),
+          }
+        : null;
+    return { ...impact, line: describeImpact(impact), fictionTarget, keep };
+  }
+
+  /** The "keep them" tick of `impact`, applied once its commit has landed. */
+  async function applyKeep(impact: CommitImpact): Promise<KeepOutcome | null> {
+    const keep = impact.keep;
+    const keepReading = deps.keepReading;
+    if (!keep?.on || !keepReading) return null;
+    const fingerprints = impact.losing.map((book) => book.fingerprint);
+    try {
+      await keepReading(keep.dictionaryId, fingerprints);
+      return { dictionaryId: keep.dictionaryId, books: fingerprints.length, error: null };
+    } catch (error) {
+      logger.error('Could not keep books reading a dictionary:', error);
+      return {
+        dictionaryId: keep.dictionaryId,
+        books: fingerprints.length,
+        error: extractErrorMessage(error),
+      };
+    }
+  }
+
   function freshCard(key: string): CardState {
-    return { key, excluded: new Set(), survivorId: null, targetId: null, edits: {} };
+    return { key, excluded: new Set(), survivorId: null, targetId: null, edits: {}, keep: true };
   }
 
   function deriveCard(group: DuplicateGroup | null): WorklistCard | null {
@@ -627,6 +758,21 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
           );
     const problem = cardPlan && isInvalidPlan(cardPlan) ? cardPlan.invalid : null;
     const hasChanges = cardPlan !== null && !isInvalidPlan(cardPlan) && cardPlan.changes.length > 0;
+    // Every copy of the family is on the card: before, each holds it; after, the home and the
+    // copies left out do.
+    const moves: MovedSource[] =
+      included.length === 0
+        ? []
+        : [
+            {
+              key: group.source,
+              before: group.copies.map((copy) => copy.dictionaryId),
+              after: [
+                targetId,
+                ...cardCopies.filter((copy) => !copy.included).map((copy) => copy.dictionaryId),
+              ],
+            },
+          ];
 
     return {
       copies: cardCopies,
@@ -639,6 +785,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       fields,
       differs: differingFields(included),
       problem,
+      impact: impactOf(moves, targetId, state.keep),
       canConsolidate: hasChanges && !consolidating && deps.commit !== undefined,
       consolidating,
     };
@@ -719,6 +866,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     pendingCreates[family] = pendingCreate;
     if (basketTargets[family] !== id) {
       basketTargets[family] = id;
+      keepGather[family] = true;
       conflictStates[family].clear();
       openSource = null;
       publish();
@@ -900,6 +1048,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     const problem = plan && isInvalidPlan(plan) ? plan.invalid : null;
     const hasChanges = plan !== null && !isInvalidPlan(plan) && plan.changes.length > 0;
     return {
+      impact: impactOf(gatherMoves(moved, targetId), targetId, keepGather[family]),
       targetId,
       pending,
       conflicts,
@@ -916,6 +1065,28 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
         (!pending || deps.createDictionary !== undefined),
       gathering,
     };
+  }
+
+  /** The basket's moves into `targetId`, per source: every dictionary of the family holding
+   * it before, and after, the ones not moved from plus the target. */
+  function gatherMoves(moved: readonly EntryRef[], targetId: string): MovedSource[] {
+    if (moved.length === 0) return [];
+    const { dictionaries } = deps.dictionaries.getSnapshot();
+    const movedFrom = new Map<string, Set<string>>();
+    for (const ref of moved) {
+      const from = movedFrom.get(ref.key);
+      if (from) from.add(ref.dictionaryId);
+      else movedFrom.set(ref.key, new Set([ref.dictionaryId]));
+    }
+    const familyIds = Object.keys(dictionaries).filter((id) => getMoveFamily(id) === family);
+    return [...movedFrom].map(([key, from]) => {
+      const holders = familyIds.filter((id) => dictionaries[id][key] !== undefined);
+      return {
+        key,
+        before: holders,
+        after: [...holders.filter((id) => !from.has(id) && id !== targetId), targetId],
+      };
+    });
   }
 
   function deriveBasket(): { basket: BasketSnapshot; counts: Record<MoveFamily, number> } {
@@ -1088,10 +1259,25 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       const fromMarks = marks?.subscribe(() => {
         if (isOpen) publish();
       });
+      const books = deps.books;
+      const fromBooks = books?.subscribe(() => {
+        if (isOpen) publish();
+      });
       unsubscribe = () => {
         fromDictionaries();
         fromMarks?.();
+        fromBooks?.();
       };
+      // A failed read leaves the records unreadable: no move then has an impact.
+      if (books) {
+        void (async () => {
+          try {
+            await books.load();
+          } catch (error) {
+            logger.error('Could not read the book records for the impact line:', error);
+          }
+        })();
+      }
       // A failed read leaves the file unreadable (no marks, every write refused).
       if (marks) {
         void (async () => {
@@ -1260,7 +1446,9 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       gathering = true;
       publish();
       try {
-        let effects: HistoryEffects | undefined;
+        // Set once the tick is applied, read by the undo note.
+        let kept: KeepOutcome | null = null;
+        let created = false;
         if (view.pending) {
           // The dictionary first; the move commits only once the store lists and loads it,
           // planned again (by `publish`) against the store that holds it. Nothing stops the
@@ -1278,14 +1466,23 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
               reason: `The basket changed while ${getDictionaryLabel(targetId)} was created; nothing was moved. It exists now: check the basket and Gather again`,
             };
           }
-          const notify = deps.notify;
-          effects = {
-            undone: () => notify?.(createdNote(targetId)),
-            redone: () => {},
-          };
+          created = true;
         }
+        const notify = deps.notify;
+        const effects: HistoryEffects = {
+          // Undo takes back the entries only: a dictionary created stays, and so does every
+          // book's set the tick added the target to.
+          undone: () => {
+            const note = keptNote(kept);
+            if (created)
+              notify?.(note ? `${createdNote(targetId)}. ${note}` : createdNote(targetId));
+            else if (note) notify?.(`Gather undone: ${note}`);
+          },
+          redone: () => {},
+        };
         const plan = gatherPlan;
         const moved = gatherMoved;
+        const impact = snapshot.basket.gather?.impact ?? view.impact;
         if (!plan || isInvalidPlan(plan)) {
           return {
             status: 'invalid',
@@ -1298,12 +1495,24 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
           conflictStates[of].clear();
           if (of === family) openSource = null;
           rememberMoveTarget(targetId);
+          kept = await applyKeep(impact);
+          return { ...result, keep: kept };
         }
         return result;
       } finally {
         gathering = false;
         publish();
       }
+    },
+
+    setGatherKeepReading(on) {
+      if (keepGather[family] === on) return;
+      keepGather[family] = on;
+      publish();
+    },
+
+    setCardKeepReading(on) {
+      updateCard((state) => (state.keep === on ? state : { ...state, keep: on }));
     },
 
     leave() {
@@ -1427,7 +1636,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
               ...leftOut.map((copy) => copy.dictionaryId),
             ])
           : null;
-      const effects: HistoryEffects | undefined =
+      const markEffects: HistoryEffects | undefined =
         mark && marks
           ? {
               // Writing `previous` drops `mark` with it: one mark per source.
@@ -1438,6 +1647,21 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
               redone: quietly(() => marks.mark(mark), 'restore'),
             }
           : undefined;
+      const impact = card.impact;
+      // Set once the tick is applied, read by the undo note: undo takes back the entries only.
+      let kept: KeepOutcome | null = null;
+      const notify = deps.notify;
+      const effects: HistoryEffects | undefined =
+        !markEffects && !impact.keep?.on
+          ? undefined
+          : {
+              undone: () => {
+                markEffects?.undone();
+                const note = keptNote(kept);
+                if (note) notify?.(`Consolidation undone: ${note}`);
+              },
+              redone: () => markEffects?.redone(),
+            };
       consolidating = true;
       publish();
       let result: CommitResult;
@@ -1450,6 +1674,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       }
       let marked = false;
       let markError: string | null = null;
+      if (result.status === 'ok') kept = await applyKeep(impact);
       if (result.status === 'ok' && mark && marks) {
         try {
           await marks.mark(mark);
@@ -1463,7 +1688,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       // card starts over.
       if (result.status === 'ok' && cardState?.key === group.key) cardState = null;
       publish();
-      return { result, left, marked, markError };
+      return { result, left, marked, markError, keep: kept };
     },
   };
 }

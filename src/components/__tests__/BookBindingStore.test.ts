@@ -53,6 +53,7 @@ const {
   renameBoundDictionary,
   unbindDictionary,
   dropFromDictionarySets,
+  addToDictionarySets,
   renameMarkedDictionary,
 } = vi.hoisted(() => ({
   setBookBinding: vi.fn().mockResolvedValue(undefined),
@@ -60,6 +61,7 @@ const {
   renameBoundDictionary: vi.fn().mockResolvedValue(undefined),
   unbindDictionary: vi.fn().mockResolvedValue(undefined),
   dropFromDictionarySets: vi.fn().mockResolvedValue(undefined),
+  addToDictionarySets: vi.fn().mockResolvedValue(undefined),
   renameMarkedDictionary: vi.fn().mockResolvedValue(undefined),
 }));
 const listProperNounsDictionaryIds = vi.fn();
@@ -92,6 +94,7 @@ function setup(): BookBindingStore {
     renameBoundDictionary,
     unbindDictionary,
     dropFromDictionarySets,
+    addToDictionarySets,
     renameMarkedDictionary,
     createDictionaryFiles: (dictionaryId) => createDictionary(dictionaryId, pairOps),
     renameDictionary: (oldId, newId) => renameDictionary(oldId, newId, pairOps),
@@ -141,6 +144,7 @@ beforeEach(() => {
   renameBoundDictionary.mockResolvedValue(undefined);
   unbindDictionary.mockResolvedValue(undefined);
   dropFromDictionarySets.mockResolvedValue(undefined);
+  addToDictionarySets.mockResolvedValue(undefined);
   renameMarkedDictionary.mockResolvedValue(undefined);
   listProperNounsDictionaryIds.mockResolvedValue([
     'properNouns',
@@ -1183,5 +1187,71 @@ describe("a book's dictionary set", () => {
       activeProperNouns: ['properNouns', 'properNouns-_TuTien', 'properNouns-_TruTien'],
       defaultQuickAddDictionary: 'properNouns-_TuTien',
     });
+  });
+});
+
+describe('keeping books reading a dictionary (a move\'s "keep them")', () => {
+  test('the open book activates it in config, rebuilds and saves its set; closed books get it in their records', async () => {
+    const store = setup();
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, AICAP_SET);
+    await settle();
+    reinitializeEngine.mockClear();
+    setBookDictionarySet.mockClear();
+
+    await store.keepReading('properNouns-_Topic', ['fp1', 'fp2', 'fp3']);
+    await settle();
+
+    expect(config.engine.activeProperNouns).toEqual([
+      'properNouns',
+      'properNouns-_AiCap',
+      'properNouns-_Topic',
+      'properNouns-f_TapDo',
+    ]);
+    expect(reinitializeEngine).toHaveBeenCalledTimes(1);
+    expect(setBookDictionarySet).toHaveBeenCalledWith('fp1', {
+      activeProperNouns: ['properNouns', 'properNouns-_AiCap', 'properNouns-_Topic'],
+      defaultQuickAddDictionary: null,
+    });
+    expect(addToDictionarySets).toHaveBeenCalledWith('properNouns-_Topic', ['fp2', 'fp3']);
+  });
+
+  test('an open book not among them changes nothing in config', async () => {
+    const store = setup();
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, AICAP_SET);
+    await settle();
+    disk.saveConfiguration.mockClear();
+    reinitializeEngine.mockClear();
+
+    await store.keepReading('properNouns-_Topic', ['fp2']);
+
+    expect(disk.saveConfiguration).not.toHaveBeenCalled();
+    expect(reinitializeEngine).not.toHaveBeenCalled();
+    expect(addToDictionarySets).toHaveBeenCalledWith('properNouns-_Topic', ['fp2']);
+  });
+
+  test('with no book open the config list is left alone and every book is written in its record', async () => {
+    const store = setup();
+
+    await store.keepReading('properNouns-_Topic', ['fp1', 'fp2']);
+
+    expect(disk.saveConfiguration).not.toHaveBeenCalled();
+    expect(reinitializeEngine).not.toHaveBeenCalled();
+    expect(addToDictionarySets).toHaveBeenCalledWith('properNouns-_Topic', ['fp1', 'fp2']);
+  });
+
+  test('a fiction dictionary is refused: only a binding names one', async () => {
+    const store = setup();
+
+    await expect(store.keepReading('properNouns-f_TapDo', ['fp2'])).rejects.toThrow(/fiction/);
+
+    expect(addToDictionarySets).not.toHaveBeenCalled();
+    expect(disk.saveConfiguration).not.toHaveBeenCalled();
+  });
+
+  test('a failed records write rejects, so the caller can say so', async () => {
+    const store = setup();
+    addToDictionarySets.mockRejectedValueOnce(new Error('disk full'));
+
+    await expect(store.keepReading('properNouns-_Topic', ['fp2'])).rejects.toThrow('disk full');
   });
 });
