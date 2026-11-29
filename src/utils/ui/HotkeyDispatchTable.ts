@@ -28,7 +28,8 @@ export type HotkeyAction =
   | { type: 'nextMoveFamily' }
   | { type: 'worklistNext' }
   | { type: 'worklistPrevious' }
-  | { type: 'worklistSkip' };
+  | { type: 'worklistSkip' }
+  | { type: 'worklistConsolidate' };
 
 /**
  * The actions that start from a source text — the selection's Chinese, else the clipboard
@@ -160,7 +161,7 @@ export function matchHotkey(
   // guard above exists for: typing a literal bracket into a search box or a dictionary
   // entry must never step a chapter.
   if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
-    // The Worklist's J/K/S, unmodified like the chapter keys and guarded the same way. Only
+    // The Worklist's J/K/S and Enter, unmodified like the chapter keys and guarded the same way. Only
     // while the workspace shows: elsewhere on the tab a letter is nobody's.
     if (visibleTab === 'dictionary') {
       if (!workspaceOpen) return null;
@@ -168,6 +169,7 @@ export function matchHotkey(
       if (letter === 'j') return { type: 'worklistNext' };
       if (letter === 'k') return { type: 'worklistPrevious' };
       if (letter === 's') return { type: 'worklistSkip' };
+      if (event.key === 'Enter') return { type: 'worklistConsolidate' };
       return null;
     }
     if (visibleTab !== 'reader') return null;

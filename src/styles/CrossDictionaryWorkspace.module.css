@@ -242,7 +242,7 @@
 
 .copy {
   display: grid;
-  grid-template-columns: 14rem 1fr 12rem;
+  grid-template-columns: 1.25rem 1.25rem 14rem 1fr 12rem;
   align-items: center;
   gap: var(--lk-space-3);
   padding: var(--lk-space-2) var(--lk-space-3);
@@ -303,6 +303,82 @@
 .metaChipHidden {
   color: var(--lk-text-faint);
   border-style: dashed;
+}
+
+.copyExcluded .dictionary,
+.copyExcluded .translation,
+.copyExcluded .metadata {
+  color: var(--lk-text-faint);
+}
+
+/* ---- survivor ---- */
+
+.survivor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lk-space-3);
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lk-space-2);
+  padding: var(--lk-space-3);
+  border: 1px solid var(--lk-border);
+  border-radius: var(--lk-radius-m);
+  background: var(--lk-surface);
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  align-items: center;
+  gap: var(--lk-space-3);
+}
+
+.fieldLabel {
+  display: flex;
+  align-items: baseline;
+  gap: var(--lk-space-2);
+  font-size: var(--lk-step-sm);
+  color: var(--lk-text-muted);
+}
+
+.differsMark {
+  font-size: var(--lk-step-xs);
+  color: var(--lk-warning);
+}
+
+.translationInput {
+  width: 100%;
+}
+
+.typeChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.keepIn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lk-space-2);
+}
+
+.keepInRow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--lk-space-3);
+  font-size: var(--lk-step-sm);
+}
+
+.keepInName {
+  font-weight: 600;
+}
+
+.problem {
+  font-size: var(--lk-step-sm);
+  color: var(--lk-danger);
 }
 
 .cardActions {

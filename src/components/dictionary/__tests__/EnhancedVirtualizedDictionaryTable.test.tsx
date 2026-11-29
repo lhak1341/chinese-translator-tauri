@@ -3,15 +3,11 @@
  * 2026-07-18, candidate 5). The hooks it composes (useDictionaryEntryFilter,
  * useVirtualScrollRange, useEntrySelection, useEntryEditAndMove, useContextMenu) are each
  * individually tested, and the wiring between them + DictionaryManager is covered by
- * DictionaryManager.composition.test.tsx — but that file never renders
- * showDuplicatesMode={true} or exercises the filter-panel toggle buttons. This file mounts
- * EVDT directly (not through DictionaryManager) so duplicate mode can be driven via props
- * instead of DictionaryManager's real find-duplicates scan flow.
+ * DictionaryManager.composition.test.tsx — but that file never exercises the filter-panel
+ * toggle buttons. This file mounts EVDT directly (not through DictionaryManager).
  *
- * Mocked (same treatment as the composition test): DictionaryContext, the 3 modal
- * components, and DuplicateDictionaryTableView (already covered by its own 11-test file —
- * this file only asserts EVDT dispatches to it with the right props). All 5 hooks run for
- * real.
+ * Mocked (same treatment as the composition test): DictionaryContext and the modal
+ * components. All 5 hooks run for real.
  */
 
 import { describe, test, expect, vi, beforeEach } from 'vitest';
@@ -19,7 +15,6 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import React from 'react';
 import EnhancedVirtualizedDictionaryTable from '../EnhancedVirtualizedDictionaryTable';
 import type { DictionaryData } from '../../../types/DictionaryTypes';
-import type { DuplicateRow } from '../../../utils/dictionary/DuplicateAnalyzer';
 import styles from '../../../styles/EnhancedVirtualizedDictionaryTable.module.css';
 
 const { dictionariesRef, isLoadingRef, bulkDeleteEntries, updateEntry, renameEntry, patchEntry } =
@@ -50,14 +45,6 @@ vi.mock('../MoveDialog', () => ({
   default: () => <div data-testid="move-dialog" />,
 }));
 
-const duplicateViewSpy = vi.fn();
-vi.mock('../DuplicateDictionaryTableView', () => ({
-  default: (props: any) => {
-    duplicateViewSpy(props);
-    return <div data-testid="duplicate-view" />;
-  },
-}));
-
 class MockResizeObserver {
   observe = vi.fn();
   unobserve = vi.fn();
@@ -79,46 +66,6 @@ beforeEach(() => {
 function setDict(id: string, entries: DictionaryData) {
   dictionariesRef.current = { ...dictionariesRef.current, [id]: entries };
 }
-
-describe('duplicate mode', () => {
-  test('renders the mocked DuplicateDictionaryTableView with correctly-shaped props', () => {
-    const duplicateRows: DuplicateRow[] = [
-      {
-        source: '你好',
-        translation: 'Xin chào',
-        dictionaryId: 'properNouns-A',
-        dictionaryLabel: 'A',
-      },
-      { source: '你好', translation: 'Chào', dictionaryId: 'properNouns-B', dictionaryLabel: 'B' },
-    ];
-
-    render(
-      <EnhancedVirtualizedDictionaryTable
-        selectedDictionary="properNouns-A"
-        showDuplicatesMode
-        duplicateRows={duplicateRows}
-      />
-    );
-
-    expect(screen.getByTestId('duplicate-view')).toBeTruthy();
-    expect(duplicateViewSpy).toHaveBeenCalled();
-    const props = duplicateViewSpy.mock.calls.at(-1)![0];
-    expect(props.rows).toHaveLength(2);
-    expect(props.duplicateGroupIndices).toEqual([0, 0]); // same source -> same group
-  });
-
-  test('does not render the normal search/filter chrome in duplicate mode', () => {
-    render(
-      <EnhancedVirtualizedDictionaryTable
-        selectedDictionary="properNouns-A"
-        showDuplicatesMode
-        duplicateRows={[]}
-      />
-    );
-
-    expect(screen.queryByPlaceholderText('Search dictionary entries...')).toBeNull();
-  });
-});
 
 describe('normal mode — row stripes', () => {
   // Each row paints its own band: a stripe gradient on the spacer showed none in the long

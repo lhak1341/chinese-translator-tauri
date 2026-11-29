@@ -1,25 +1,18 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualScrollRange } from '../../hooks/useVirtualScrollRange';
 import { getDictionaryLabel } from '../../utils/dictionary/DictionaryLabels';
-import {
-  entryCapabilities,
-  showsSemanticType,
-  tierOf,
-  type MoveFamily,
-} from '../../utils/dictionary/DictionaryIdClassifier';
-import type {
-  DuplicateCopy,
-  DuplicateGroup,
-  WorklistFilter,
-} from '../../utils/dictionary/DuplicateGroups';
+import { tierOf, type MoveFamily } from '../../utils/dictionary/DictionaryIdClassifier';
+import type { DuplicateGroup, WorklistFilter } from '../../utils/dictionary/DuplicateGroups';
 import { WORKLIST_FILTERS } from '../../utils/dictionary/DuplicateGroups';
 import { TIER_TAG } from '../../utils/dictionary/DictionaryPickerModel';
-import { SEMANTIC_TYPE_ABBREVIATIONS, type SemanticType } from '../../constants/SemanticTypes';
 import {
   MOVE_FAMILIES,
   type CrossDictionaryWorkspace,
+  type WorklistCard,
   type WorkspaceSnapshot,
 } from './CrossDictionaryWorkspace';
+import SurvivorCard from './SurvivorCard';
+import DictionaryPicker from './DictionaryPicker';
 import styles from '../../styles/CrossDictionaryWorkspace.module.css';
 
 const QUEUE_ITEM_HEIGHT = 36;
@@ -37,66 +30,50 @@ const FILTER_LABELS: Record<WorklistFilter, string> = {
   all: 'All',
 };
 
-function semanticLabel(type: string): string {
-  return SEMANTIC_TYPE_ABBREVIATIONS[type as SemanticType] ?? type;
-}
-
-/**
- * What a copy carries, read-only. Fields its dictionary's kind shows (`entryCapabilities`) are
- * plain; a field stored but not shown there (a type on a phrase with VAR off) is muted rather
- * than dropped, because the Worklist compares every stored field and a group must never sit
- * under *Differs* with copies that look the same.
- */
-function CopyMetadata({ copy }: { copy: DuplicateCopy }): React.ReactElement {
-  const { dictionaryId, fields } = copy;
-  const capabilities = entryCapabilities(dictionaryId);
-  const chips: { label: string; hidden: boolean }[] = [];
-  if (capabilities.variableFlag === 'toggle') {
-    chips.push({ label: fields.allowAsPatternVariable ? 'VAR' : 'no VAR', hidden: false });
-  }
-  if (fields.semanticType) {
-    chips.push({
-      label: semanticLabel(fields.semanticType),
-      hidden: !showsSemanticType(dictionaryId, fields.allowAsPatternVariable),
-    });
-  }
-  for (const [name, types] of Object.entries(fields.allowedVariableTypes)) {
-    if (types.length > 0) {
-      chips.push({
-        label: `${name}: ${types.map(semanticLabel).join(', ')}`,
-        hidden: !capabilities.variableTypes,
-      });
-    }
-  }
-  return (
-    <span className={styles.metadata}>
-      {chips.map(({ label, hidden }) => (
-        <span
-          key={label}
-          className={`${styles.metaChip} ${hidden ? styles.metaChipHidden : ''}`}
-          title={hidden ? 'Saved, but not read in this dictionary' : undefined}
-        >
-          {label}
-        </span>
-      ))}
-    </span>
-  );
-}
-
 function GroupCard({
   group,
+  card,
   gloss,
   skipped,
   onSkip,
+  workspace,
+  onConsolidate,
 }: {
   group: DuplicateGroup;
+  card: WorklistCard;
   gloss: string;
   skipped: boolean;
   onSkip: () => void;
+  workspace: CrossDictionaryWorkspace;
+  onConsolidate: () => void;
 }): React.ReactElement {
+  // Keyed by group (`WorklistView`), so a new group starts with the picker closed.
+  const [choosingHome, setChoosingHome] = useState(false);
   const translations = new Set(group.copies.map((copy) => copy.fields.translation)).size;
+  const selection = useMemo(
+    () =>
+      card.copies
+        .filter((copy) => copy.included)
+        .map((copy) => ({ dictionaryId: copy.dictionaryId, key: group.source })),
+    [card.copies, group.source]
+  );
+  const left = card.copies.filter((copy) => !copy.included).length;
+  const busy = card.consolidating;
   return (
-    <article className={styles.card} aria-label={`Duplicate group ${group.source}`}>
+    <article
+      className={styles.card}
+      aria-label={`Duplicate group ${group.source}`}
+      // Enter in one of the card's own fields (a tick, a survivor pick, the translation, the
+      // picker on its picked row) consolidates. The window's Enter hotkey stands down while a
+      // field has focus, and a focused button answers Enter by clicking.
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' || e.defaultPrevented) return;
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+        if (!(e.target instanceof HTMLInputElement)) return;
+        e.preventDefault();
+        if (card.canConsolidate) onConsolidate();
+      }}
+    >
       <div className={styles.cardHead}>
         <span className={styles.cardSource}>{group.source}</span>
         <span className={styles.cardGloss}>{gloss}</span>
@@ -106,24 +83,76 @@ function GroupCard({
         {translations === 1 ? 'translation' : 'distinct translations'}
         {skipped && ' · skipped'}
       </div>
-      <div className={styles.copies} role="list">
-        {group.copies.map((copy) => (
-          <div key={copy.dictionaryId} className={styles.copy} role="listitem">
-            <span className={styles.dictionary} title={copy.dictionaryId}>
-              <span className={styles.dictionaryName}>{getDictionaryLabel(copy.dictionaryId)}</span>
-              <span className={styles.tier}>{TIER_TAG[tierOf(copy.dictionaryId)]}</span>
-              {!copy.active && <span className={styles.inactiveMark}>inactive</span>}
-            </span>
-            <span className={styles.translation}>{copy.fields.translation}</span>
-            <CopyMetadata copy={copy} />
-          </div>
-        ))}
+
+      <SurvivorCard
+        source={group.source}
+        copies={card.copies}
+        survivorId={card.survivorId}
+        targetId={card.targetId}
+        fields={card.fields}
+        differs={card.differs}
+        onToggleInclude={workspace.toggleInclude}
+        onPickSurvivor={workspace.pickSurvivor}
+        onEdit={workspace.editSurvivor}
+        disabled={busy}
+      />
+
+      <div className={styles.keepIn}>
+        <div className={styles.keepInRow}>
+          <span className={styles.fieldLabel}>Keep in</span>
+          <span className={styles.keepInName} title={card.targetId}>
+            {getDictionaryLabel(card.targetId)}
+          </span>
+          <span className={styles.tier}>{TIER_TAG[tierOf(card.targetId)]}</span>
+          {card.targetId === card.suggestedTargetId && (
+            <span className={styles.meta}>suggested</span>
+          )}
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => setChoosingHome((open) => !open)}
+            aria-expanded={choosingHome}
+            disabled={busy}
+          >
+            {choosingHome ? 'Done' : 'Change…'}
+          </button>
+        </div>
+        {/* Enter on the picked row is left to the card: it consolidates. */}
+        {choosingHome && (
+          <DictionaryPicker
+            targets={card.targets}
+            family={group.family}
+            selection={selection}
+            value={card.targetId}
+            onChange={workspace.pickTarget}
+            disabled={busy}
+          />
+        )}
       </div>
+
+      {card.problem && (
+        <p className={styles.problem} role="alert">
+          {card.problem}
+        </p>
+      )}
+
       <div className={styles.cardActions}>
-        <button type="button" className="secondary" onClick={onSkip}>
+        <button
+          type="button"
+          className="primary"
+          onClick={onConsolidate}
+          disabled={!card.canConsolidate}
+        >
+          Consolidate <kbd>⏎</kbd>
+        </button>
+        <button type="button" className="secondary" onClick={onSkip} disabled={busy}>
           Skip <kbd>S</kbd>
         </button>
-        <span className={styles.meta}>J / K move through the queue</span>
+        <span className={styles.meta}>
+          {left > 0
+            ? `${left} unticked ${left === 1 ? 'copy stays' : 'copies stay'} where ${left === 1 ? 'it is' : 'they are'}`
+            : 'J / K move through the queue'}
+        </span>
       </div>
     </article>
   );
@@ -136,20 +165,24 @@ export interface WorklistViewProps {
   isActive?: boolean;
   /** Cmd+L focuses the Worklist's text box while the workspace shows. */
   searchRef?: React.RefObject<HTMLInputElement>;
+  /** Enter or the Consolidate button: commits the card and reports the outcome. */
+  onConsolidate: () => void;
 }
 
 /**
  * The cross-dictionary workspace on its Worklist: the family switch on top, the queue of
  * duplicate groups on the left (virtualized), the card for the group under the cursor on the
- * right. Read-only. Every state lives in the workspace module; this only renders it.
+ * right, where the group is consolidated. Every state but whether the "Keep in" picker is open
+ * lives in the workspace module; this only renders it.
  */
 export default function WorklistView({
   workspace,
   snapshot,
   isActive,
   searchRef,
+  onConsolidate,
 }: WorklistViewProps): React.ReactElement {
-  const { family, filter, query, queue, counts, cursor, current, skipped } = snapshot;
+  const { family, filter, query, queue, counts, cursor, current, skipped, card } = snapshot;
 
   const scroll = useVirtualScrollRange(queue.length, {
     itemHeight: QUEUE_ITEM_HEIGHT,
@@ -269,12 +302,16 @@ export default function WorklistView({
         </aside>
 
         <section className={styles.cardPane}>
-          {current ? (
+          {current && card ? (
             <GroupCard
+              key={current.key}
               group={current}
+              card={card}
               gloss={workspace.gloss(current.source)}
               skipped={skipped.has(current.key)}
               onSkip={workspace.skip}
+              workspace={workspace}
+              onConsolidate={onConsolidate}
             />
           ) : (
             <p className={styles.empty}>Nothing in this queue.</p>

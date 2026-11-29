@@ -10,7 +10,6 @@ import {
   Upload,
   Trash2,
   ArrowRightLeft,
-  Search,
   X,
   RotateCw,
   Layers,
@@ -24,7 +23,6 @@ import HotkeyHandler from '../HotkeyHandler';
 import type { DictionaryTypesCollection } from '../../types/ComponentTypes';
 import styles from '../../styles/DictionaryManager.module.css';
 import { logger } from '../../utils/logger';
-import { findConflictingEntries, type DuplicateRow } from '../../utils/dictionary';
 import { inDisplayOrder } from '../../utils/dictionary/DictionaryIdClassifier';
 import { quickAddChoices } from '../../utils/dictionary/QuickAddTarget';
 import { useActiveView } from '../../hooks/useActiveView';
@@ -34,6 +32,7 @@ import { useBookBinding } from '../BookBindingContext';
 import { dictionaryTabNavigation } from '../../utils/dictionary/DictionaryTabNavigation';
 import { createCrossDictionaryWorkspace } from './CrossDictionaryWorkspace';
 import WorklistView from './WorklistView';
+import { describeConsolidation } from './CommitFeedback';
 
 /**
  * Props for DictionaryManager component
@@ -77,6 +76,7 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     setSelectedDictionary,
     getDictionaries,
     subscribeDictionaries,
+    commitEdit,
   } = useDictionary();
   const { loadQuickAddView } = useBookBinding();
 
@@ -100,6 +100,7 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
         getSnapshot: () => ({ dictionaries: getDictionaries() }),
         subscribe: subscribeDictionaries,
       },
+      commit: commitEdit,
     })
   );
   useEffect(() => {
@@ -112,34 +113,11 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
   const workspaceSnapshot = useSyncExternalStore(workspace.subscribe, workspace.getSnapshot);
   const workspaceOpen = workspaceSnapshot.isOpen;
 
-  // Duplicate detection mode. The rows are derived from live dictionary state rather than
-  // snapshotted, so an edit / move / delete made from the duplicate view shows up immediately
-  // (a resolved conflict simply disappears) without reloading every dictionary from disk or
-  // remounting the table — which is what used to lose the scroll position.
-  const [showDuplicatesMode, setShowDuplicatesMode] = useState<boolean>(false);
-  // A dictionary chosen while duplicates are shown (Cmd-1..6; the selector is disabled) leaves
-  // the duplicate view for that dictionary, as the key does in the normal view. Decided during
-  // render, not in an effect, so the duplicate view never renders against the new dictionary.
-  const [dictionaryShown, setDictionaryShown] = useState(selectedDictionary);
-  if (dictionaryShown !== selectedDictionary) {
-    setDictionaryShown(selectedDictionary);
-    if (showDuplicatesMode) setShowDuplicatesMode(false);
-  }
-  // A dictionary chosen another way (the selector) leaves the workspace too. An effect, not
-  // the render-time block above: leaving publishes to the workspace's subscribers.
+  // A dictionary chosen another way (the selector) leaves the workspace too. An effect, not a
+  // render-time adjustment: leaving publishes to the workspace's subscribers.
   useEffect(() => {
     workspace.leave();
   }, [workspace, selectedDictionary]);
-  const duplicateRows = React.useMemo<DuplicateRow[]>(
-    () => (showDuplicatesMode ? findConflictingEntries(_dictionaries) : []),
-    [showDuplicatesMode, _dictionaries]
-  );
-
-  useEffect(() => {
-    if (showDuplicatesMode && duplicateRows.length === 0) {
-      toast.success('No duplicate entries found! All entries are unique across dictionaries.');
-    }
-  }, [showDuplicatesMode, duplicateRows.length]);
 
   // If the selected dictionary no longer exists (renamed), switch to the first one that does.
   useEffect(() => {
@@ -242,24 +220,18 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     [setSelectedDictionary, _dictionaries, unreadDictionaryIds, loadQuickAddView, workspace]
   );
 
-  const handleOpenWorkspace = useCallback((): void => {
-    setError(null);
-    setShowDuplicatesMode(false);
-    workspace.open();
+  // Enter or the card's button: one commit, and its outcome as one toast.
+  const handleConsolidate = useCallback(async (): Promise<void> => {
+    const outcome = await workspace.consolidate();
+    if (!outcome) return;
+    const feedback = describeConsolidation(outcome.result, outcome.left);
+    toast[feedback.level](feedback.message);
   }, [workspace]);
 
-  // Enter duplicate mode. Every dictionary is already in memory (ADR-005), and the rows are
-  // derived from it, so there is nothing to load.
-  const handleFindDuplicates = useCallback((): void => {
+  const handleOpenWorkspace = useCallback((): void => {
     setError(null);
-    setShowDuplicatesMode(true);
-  }, []);
-
-  // Handle exiting duplicate mode
-  const handleExitDuplicateMode = (): void => {
-    setShowDuplicatesMode(false);
-    setError(null);
-  };
+    workspace.open();
+  }, [workspace]);
 
   // The dropdown lists what the Add form would offer (`quickAddChoices`, one rule for both),
   // always including the selected dictionary, so the selector never shows a different one
@@ -305,6 +277,11 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
         worklistNext: () => workspace.moveCursor(1),
         worklistPrevious: () => workspace.moveCursor(-1),
         worklistSkip: workspace.skip,
+        // A focused button answers Enter itself (it clicks); only the card's own Enter is ours.
+        worklistConsolidate: () => {
+          if (document.activeElement instanceof HTMLButtonElement) return;
+          void handleConsolidate();
+        },
       }}
       canUndo={canUndo}
       canRedo={canRedo}
@@ -339,21 +316,18 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
           onValueChange={(value) => {
             if (value !== null) setSelectedDictionary(value);
           }}
-          disabled={isLoadingDictionary || showDuplicatesMode}
+          disabled={isLoadingDictionary}
         />
 
         <label
           className={styles.filterLabel}
           title="Show all proper nouns dictionaries, including inactive ones"
-          style={showDuplicatesMode ? { opacity: 0.5, pointerEvents: 'none' } : {}}
-          aria-disabled={showDuplicatesMode}
         >
           <input
             type="checkbox"
             checked={showAllDictionaries}
             onChange={(e) => setShowAllDictionaries(e.target.checked)}
             className={`lk-checkbox ${styles.filterCheckbox}`}
-            disabled={showDuplicatesMode}
           />
           Show all
         </label>
@@ -379,7 +353,7 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
           <button
             onClick={() => setShowAddEntry(true)}
             className={`primary ${styles.button}`}
-            disabled={isLoadingDictionary || showDuplicatesMode || workspaceOpen}
+            disabled={isLoadingDictionary || workspaceOpen}
             title="Add new entry"
           >
             <PlusCircle size={15} />
@@ -404,27 +378,6 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
             >
               <Layers size={15} />
               Workspace
-            </button>
-          )}
-
-          {!showDuplicatesMode ? (
-            <button
-              onClick={() => handleFindDuplicates()}
-              className={`primary ${styles.button}`}
-              disabled={isLoadingDictionary || workspaceOpen}
-              title="Find entries with same source but different translations across all dictionaries"
-            >
-              <Search size={15} />
-              Find Duplicates
-            </button>
-          ) : (
-            <button
-              onClick={handleExitDuplicateMode}
-              className={`secondary ${styles.button}`}
-              title="Return to normal dictionary view"
-            >
-              <X size={15} />
-              Exit Duplicate View
             </button>
           )}
 
@@ -517,34 +470,22 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
         </div>
       )}
 
-      {!showDuplicatesMode &&
-        !workspaceOpen &&
-        unreadDictionaryIds.includes(selectedDictionary) && (
-          <div className={styles.error} role="alert">
-            <AlertCircle size={15} />
-            <span>
-              Couldn&apos;t read {selectedDictionary}.json, so it shows no entries and edits to it
-              are refused rather than saved over the file. Fix the file, then Reload.
-            </span>
-            <button
-              type="button"
-              className={`secondary ${styles.button}`}
-              onClick={() => void loadDictionary(selectedDictionary)}
-              tabIndex={0}
-            >
-              <RotateCw size={15} />
-              Reload
-            </button>
-          </div>
-        )}
-
-      {showDuplicatesMode && duplicateRows.length > 0 && (
-        <div className={styles.duplicateInfoBanner}>
-          <Search size={16} />
+      {!workspaceOpen && unreadDictionaryIds.includes(selectedDictionary) && (
+        <div className={styles.error} role="alert">
+          <AlertCircle size={15} />
           <span>
-            Showing <strong>{duplicateRows.length}</strong> duplicate entries from{' '}
-            <strong>{new Set(duplicateRows.map((r) => r.dictionaryId)).size}</strong> dictionaries
+            Couldn&apos;t read {selectedDictionary}.json, so it shows no entries and edits to it are
+            refused rather than saved over the file. Fix the file, then Reload.
           </span>
+          <button
+            type="button"
+            className={`secondary ${styles.button}`}
+            onClick={() => void loadDictionary(selectedDictionary)}
+            tabIndex={0}
+          >
+            <RotateCw size={15} />
+            Reload
+          </button>
         </div>
       )}
 
@@ -554,19 +495,15 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
           snapshot={workspaceSnapshot}
           isActive={isActive}
           searchRef={searchRef}
+          onConsolidate={() => void handleConsolidate()}
         />
       ) : (
         <div className={styles.tableContainer}>
-          {/* Keyed by mode: switching modes remounts the table, which is what clears a selection
-            spanning several dictionaries when the duplicate view closes. */}
           <EnhancedVirtualizedDictionaryTable
-            key={showDuplicatesMode ? 'duplicates' : 'dictionary-table'}
             selectedDictionary={selectedDictionary}
             searchRef={searchRef}
             onSelectionChange={setSelectionState}
             isActive={isActive}
-            showDuplicatesMode={showDuplicatesMode}
-            duplicateRows={duplicateRows}
           />
         </div>
       )}

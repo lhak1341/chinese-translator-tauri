@@ -5,6 +5,7 @@ import {
   planUpdate,
   planDelete,
   planMove,
+  planGather,
   overwrittenByMove,
   invert,
   applyEdit,
@@ -14,6 +15,7 @@ import {
   touchedDictionaries,
 } from '../dictionary/DictionaryEdit';
 import type { Dictionaries, DictionaryEdit, PlanResult } from '../dictionary/DictionaryEdit';
+import { validatePersistEntry } from '../dictionary/PersistTimeValidator';
 
 const A = 'properNouns-A';
 const B = 'properNouns-B';
@@ -26,6 +28,9 @@ function dicts(): Dictionaries {
   return {
     [A]: { 张三: entry('Trương Tam'), 李四: entry('Lý Tứ') },
     [B]: { 张三: entry('Trương Tam (B)'), 王五: entry('Vương Ngũ') },
+    properNouns: {},
+    phrases: {},
+    patterns: { X的Y: entry('Y của X') },
     characters: { 我: 'ta' },
   };
 }
@@ -66,6 +71,25 @@ const plans: Array<[string, (d: Dictionaries) => PlanResult]> = [
   ['move to a free key', (d) => planMove(d, A, B, ['李四'])],
   ['move onto an existing key', (d) => planMove(d, A, B, ['张三'])],
   ['move several', (d) => planMove(d, A, B, ['张三', '李四', '无'])],
+  [
+    'gather a group into a dictionary holding one copy, survivor edited',
+    (d) =>
+      planGather(d, [at(A, '张三'), at(B, '张三')], B, {
+        张三: { kind: 'write', translation: 'Trương Tam mới', metadata: {} },
+      }),
+  ],
+  [
+    'gather a group into a dictionary holding none of the copies',
+    (d) =>
+      planGather(d, [at(A, '张三'), at(B, '张三')], 'properNouns', {
+        张三: { kind: 'write', translation: 'Trương Tam', metadata: { semanticType: 'character' } },
+      }),
+  ],
+  ['gather a lone copy, verbatim', (d) => planGather(d, [at(A, '李四')], B)],
+  [
+    "gather keeping the target's own entry",
+    (d) => planGather(d, [at(A, '张三')], B, { 张三: { kind: 'keepTarget' } }),
+  ],
 ];
 
 describe('DictionaryEdit — undo restores the dictionaries exactly', () => {
@@ -373,5 +397,78 @@ describe('DictionaryEdit — sameEntryValue', () => {
     expect(sameEntryValue('a', entry('a'))).toBe(false);
     expect(sameEntryValue(undefined, undefined)).toBe(true);
     expect(sameEntryValue(undefined, 'a')).toBe(false);
+  });
+});
+
+describe('DictionaryEdit — planGather', () => {
+  test('deletes every other copy and writes the survivor to the target, as one edit', () => {
+    const e = edit(
+      planGather(dicts(), [at(A, '张三'), at(B, '张三')], 'properNouns', {
+        张三: {
+          kind: 'write',
+          translation: ' Trương Tam ',
+          metadata: { semanticType: 'character' },
+        },
+      })
+    );
+    const after = applyEdit(dicts(), e);
+    expect(after[A]).toEqual({ 李四: entry('Lý Tứ') });
+    expect(after[B]).toEqual({ 王五: entry('Vương Ngũ') });
+    // Sanitized, as planAdd writes it.
+    expect(after.properNouns).toEqual({ 张三: entry('Trương Tam', { semanticType: 'character' }) });
+    expect(e.outcome).toEqual({ kind: 'gathered', count: 2, targetId: 'properNouns' });
+  });
+
+  test("the target's own copy is overwritten in place, never deleted", () => {
+    const e = edit(
+      planGather(dicts(), [at(A, '张三'), at(B, '张三')], B, {
+        张三: { kind: 'write', translation: 'Trương Tam', metadata: {} },
+      })
+    );
+    expect(applyEdit(dicts(), e)[B].张三).toEqual(entry('Trương Tam'));
+    expect(applyEdit(dicts(), e)[A].张三).toBeUndefined();
+  });
+
+  test('keepTarget deletes the incoming copies and writes nothing to the target', () => {
+    const e = edit(planGather(dicts(), [at(A, '张三')], B, { 张三: { kind: 'keepTarget' } }));
+    expect(touchedDictionaries(e)).toEqual([A]);
+    expect(applyEdit(dicts(), e)[B].张三).toEqual(entry('Trương Tam (B)'));
+  });
+
+  test('validates a written survivor like planAdd', () => {
+    const result = planGather(dicts(), [at('patterns', 'X的Y')], 'patterns', {
+      X的Y: { kind: 'write', translation: 'Y của Z', metadata: {} },
+    });
+    const reason = validatePersistEntry('patterns', 'X的Y', 'Y của Z');
+    expect(reason).toBeTruthy();
+    expect(isInvalidPlan(result) && result.invalid).toBe(`'X的Y': ${reason}`);
+  });
+
+  test('refuses a selection spanning two move families', () => {
+    const result = planGather(dicts(), [at(A, '张三'), at('patterns', 'X的Y')], B);
+    expect(isInvalidPlan(result) && result.invalid).toMatch(/move famil/);
+  });
+
+  test('refuses a lookup-table target', () => {
+    expect(isInvalidPlan(planGather(dicts(), [at(A, '李四')], 'characters'))).toBe(true);
+  });
+
+  test('refuses an unresolved collision', () => {
+    const result = planGather(dicts(), [at(A, '张三'), at(B, '张三')], 'properNouns');
+    expect(isInvalidPlan(result) && result.invalid).toMatch(/张三/);
+  });
+
+  test('refuses a dictionary not in memory, naming it', () => {
+    const result = planGather(dicts(), [at('properNouns-Gone', '张三')], A);
+    expect(isInvalidPlan(result) && result.missingDictionaryId).toBe('properNouns-Gone');
+  });
+
+  // The #61 rule, shared with planMove: a proper noun's VAR flag is never read, so it lands
+  // in phrases with VAR on.
+  test('a lone proper noun gathered into phrases arrives with VAR on', () => {
+    const e = edit(planGather(dicts(), [at(A, '李四')], 'phrases'));
+    expect(applyEdit(dicts(), e).phrases.李四).toEqual(
+      entry('Lý Tứ', { allowAsPatternVariable: true })
+    );
   });
 });

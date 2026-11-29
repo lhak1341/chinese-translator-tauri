@@ -4,11 +4,9 @@ import { useDictionary } from './DictionaryContext';
 import DictionaryEntry from './DictionaryEntry';
 import MoveDialog from './MoveDialog';
 import EntryContextMenu from './EntryContextMenu';
-import DuplicateDictionaryTableView from './DuplicateDictionaryTableView';
 import styles from '../../styles/EnhancedVirtualizedDictionaryTable.module.css';
 import { entryCapabilities, getMoveFamily } from '../../utils/dictionary';
 import { tableColumns } from './TableColumns';
-import type { DuplicateRow } from '../../utils/dictionary/DuplicateAnalyzer';
 import type { DictionaryEntryValue } from '../../types/DictionaryTypes';
 import type { EntryRef } from '../../utils/dictionary/DictionaryEdit';
 import { VirtualRowComponent, DICTIONARY_SEMANTIC_COLUMN_WIDTH } from './VirtualRowComponent';
@@ -18,18 +16,14 @@ import { useEntrySelection, type SelectionState } from '../../hooks/useEntrySele
 import { useContextMenu, type ContextMenuEntry } from '../../hooks/useContextMenu';
 import type { UseVirtualScrollRangeResult } from '../../hooks/useVirtualScrollRange';
 import { useEntryEditAndMove } from '../../hooks/useEntryEditAndMove';
-import { entryPatcher } from './EntryCells';
 
 export interface DictionaryTableViewProps {
   selectedDictionary: string;
-  showDuplicatesMode: boolean;
   filteredEntries: [string, DictionaryEntryValue][];
-  filteredDuplicateRows: DuplicateRow[];
-  duplicateGroupIndices: number[];
   /** The table's scroll state. It outlives this view (the scroll buttons above the rows read
    * it) and resets itself on a new view through its `resetKey`. */
   scroll: UseVirtualScrollRangeResult;
-  /** Shown in place of the rows when the normal view has none, or `null`. */
+  /** Shown in place of the rows when there are none, or `null`. */
   emptyState: React.ReactNode;
   onSelectionChange?: (state: SelectionState) => void;
 }
@@ -80,10 +74,7 @@ function getHeaderColumns(dictionaryId: string): HeaderColumn[] {
  */
 const DictionaryTableView: React.FC<DictionaryTableViewProps> = ({
   selectedDictionary,
-  showDuplicatesMode,
   filteredEntries,
-  filteredDuplicateRows,
-  duplicateGroupIndices,
   scroll,
   emptyState,
   onSelectionChange,
@@ -93,10 +84,8 @@ const DictionaryTableView: React.FC<DictionaryTableViewProps> = ({
   // The rows this view shows, as entries: select-all selects these.
   const viewEntries = useMemo(
     (): EntryRef[] =>
-      showDuplicatesMode
-        ? filteredDuplicateRows.map((row) => ({ dictionaryId: row.dictionaryId, key: row.source }))
-        : filteredEntries.map(([source]) => ({ dictionaryId: selectedDictionary, key: source })),
-    [showDuplicatesMode, filteredDuplicateRows, filteredEntries, selectedDictionary]
+      filteredEntries.map(([source]) => ({ dictionaryId: selectedDictionary, key: source })),
+    [filteredEntries, selectedDictionary]
   );
 
   const {
@@ -111,7 +100,7 @@ const DictionaryTableView: React.FC<DictionaryTableViewProps> = ({
   } = useEntrySelection({
     entries: viewEntries,
     dictionaries,
-    canBulkMove: !showDuplicatesMode && getMoveFamily(selectedDictionary) !== null,
+    canBulkMove: getMoveFamily(selectedDictionary) !== null,
     withScrollPreservation: scroll.withScrollPreservation,
     bulkDeleteEntries,
     onSelectionChange,
@@ -133,8 +122,7 @@ const DictionaryTableView: React.FC<DictionaryTableViewProps> = ({
     withScrollPreservation: scroll.withScrollPreservation,
   });
 
-  // Acts on the entry's own dictionary, not `selectedDictionary` — in the duplicate view every
-  // row can belong to a different one.
+  // Acts on the entry's own dictionary, which the context menu carries with the entry.
   const withScrollPreservation = scroll.withScrollPreservation;
   const onContextMenuDelete = useCallback(
     async (entry: ContextMenuEntry): Promise<void> => {
@@ -152,20 +140,7 @@ const DictionaryTableView: React.FC<DictionaryTableViewProps> = ({
   });
   const { handleContextMenu } = contextMenuApi;
 
-  // Duplicate view's Semantic column — keyed by the row's own dictionary.
-  const handleSetDuplicateSemanticType = useCallback(
-    (row: DuplicateRow, type: string): void =>
-      entryPatcher(
-        patchEntryWithScrollPreservation,
-        row.dictionaryId,
-        row.source
-      )({
-        semanticType: type,
-      }),
-    [patchEntryWithScrollPreservation]
-  );
-
-  // A normal-view row names its entry by source; the entry is in the selected dictionary.
+  // A row names its entry by source; the entry is in the selected dictionary.
   const selectSource = useCallback(
     (source: string, on: boolean): void =>
       setSelected({ dictionaryId: selectedDictionary, key: source }, on),
@@ -176,84 +151,69 @@ const DictionaryTableView: React.FC<DictionaryTableViewProps> = ({
 
   return (
     <>
-      {showDuplicatesMode
-        ? (emptyState ?? (
-            <DuplicateDictionaryTableView
-              scroll={scroll}
-              rows={filteredDuplicateRows}
-              duplicateGroupIndices={duplicateGroupIndices}
-              isSelected={isSelected}
-              onSelectEntry={setSelected}
-              allSelected={selectedCount > 0 && selectedCount === filteredDuplicateRows.length}
-              onSelectAll={handleSelectAll}
-              onSetSemanticType={handleSetDuplicateSemanticType}
-              onContextMenu={handleContextMenu}
-              menu={contextMenuApi}
+      {emptyState ?? (
+        <Table
+          aria-label="Dictionary entries"
+          rowCount={filteredEntries.length + 1}
+          style={{ flex: 1, overflow: 'hidden', position: 'relative', minHeight: 0 }}
+        >
+          {/* Fixed table header */}
+          <TableHeader>
+            <SelectAllCheckboxHeaderCell
+              checked={selectedCount > 0 && selectedCount === filteredEntries.length}
+              onChange={handleSelectAll}
             />
-          ))
-        : (emptyState ?? (
-            <Table
-              aria-label="Dictionary entries"
-              rowCount={filteredEntries.length + 1}
-              style={{ flex: 1, overflow: 'hidden', position: 'relative', minHeight: 0 }}
-            >
-              {/* Fixed table header */}
-              <TableHeader>
-                <SelectAllCheckboxHeaderCell
-                  checked={selectedCount > 0 && selectedCount === filteredEntries.length}
-                  onChange={handleSelectAll}
-                />
-                {headerColumns.map((col) =>
-                  col.className ? (
-                    <TableHeaderCell
-                      key={col.label}
-                      className={`${col.className} ${styles.headerCell}`}
-                      title={col.title}
-                    >
-                      {col.label}
-                    </TableHeaderCell>
-                  ) : (
-                    <TableHeaderCell
-                      key={col.label}
-                      align="center"
-                      className={col.widthClassName}
-                      style={col.width ? { width: col.width } : undefined}
-                      title={col.title}
-                    >
-                      {col.label}
-                    </TableHeaderCell>
-                  )
-                )}
-              </TableHeader>
+            {headerColumns.map((col) =>
+              col.className ? (
+                <TableHeaderCell
+                  key={col.label}
+                  className={`${col.className} ${styles.headerCell}`}
+                  title={col.title}
+                >
+                  {col.label}
+                </TableHeaderCell>
+              ) : (
+                <TableHeaderCell
+                  key={col.label}
+                  align="center"
+                  className={col.widthClassName}
+                  style={col.width ? { width: col.width } : undefined}
+                  title={col.title}
+                >
+                  {col.label}
+                </TableHeaderCell>
+              )
+            )}
+          </TableHeader>
 
-              {/* Scrollable rows, under one entry menu (one per table, not per row) */}
-              <EntryContextMenu
-                menu={contextMenuApi}
-                body={
-                  <VirtualTableBody
-                    scroll={scroll}
-                    items={filteredEntries}
-                    // Source alone is unique within a dictionary.
-                    getKey={([source]) => source}
-                    renderRow={([source, translation], index) => (
-                      <VirtualRowComponent
-                        source={source}
-                        translation={translation}
-                        isSelected={isSelected({ dictionaryId: selectedDictionary, key: source })}
-                        index={index}
-                        selectedDictionary={selectedDictionary}
-                        onRenameEntry={renameEntryWithScrollPreservation}
-                        onPatchEntry={patchEntryWithScrollPreservation}
-                        onSelectEntry={selectSource}
-                        onContextMenu={handleContextMenu}
-                      />
-                    )}
-                    style={{ flex: 1, minHeight: 0, maxHeight: '100%', overflow: 'auto' }}
+          {/* Scrollable rows, under one entry menu (one per table, not per row) */}
+          <EntryContextMenu
+            menu={contextMenuApi}
+            body={
+              <VirtualTableBody
+                scroll={scroll}
+                items={filteredEntries}
+                // Source alone is unique within a dictionary.
+                getKey={([source]) => source}
+                renderRow={([source, translation], index) => (
+                  <VirtualRowComponent
+                    source={source}
+                    translation={translation}
+                    isSelected={isSelected({ dictionaryId: selectedDictionary, key: source })}
+                    index={index}
+                    selectedDictionary={selectedDictionary}
+                    onRenameEntry={renameEntryWithScrollPreservation}
+                    onPatchEntry={patchEntryWithScrollPreservation}
+                    onSelectEntry={selectSource}
+                    onContextMenu={handleContextMenu}
                   />
-                }
+                )}
+                style={{ flex: 1, minHeight: 0, maxHeight: '100%', overflow: 'auto' }}
               />
-            </Table>
-          ))}
+            }
+          />
+        </Table>
+      )}
 
       {/* Entry editing modal */}
       {editingEntry && (
@@ -267,7 +227,7 @@ const DictionaryTableView: React.FC<DictionaryTableViewProps> = ({
       {/* Move dialog — single entry (context menu) or bulk (multi-select) */}
       {(moveEntry !== null || showBulkMoveDialog) && (
         <MoveDialog
-          // Bulk move is normal-view only, so every selected entry is in the selected dictionary.
+          // Every selected entry is in the selected dictionary.
           entries={moveEntry ? [moveEntry.source] : selectedRefs.map((ref) => ref.key)}
           currentDictionary={moveEntry ? moveEntry.dictionaryId : selectedDictionary}
           onClose={() => {

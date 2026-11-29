@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useDictionaryEntryFilter } from '../useDictionaryEntryFilter';
 import type { DictionaryData } from '../../types/DictionaryTypes';
-import type { DuplicateRow } from '../../utils/dictionary/DuplicateAnalyzer';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -24,40 +23,26 @@ const patterns: DictionaryData = {
 
 const dicts: Record<string, DictionaryData> = { phrases, patterns };
 
-function makeRows(rows: Partial<DuplicateRow>[]): DuplicateRow[] {
-  return rows.map((r) => ({
-    source: r.source ?? '',
-    translation: r.translation ?? '',
-    dictionaryId: r.dictionaryId ?? 'phrases',
-    dictionaryLabel: r.dictionaryLabel ?? 'Phrases',
-  }));
-}
-
 describe('useDictionaryEntryFilter — initial state', () => {
   it('returns all entries with no filters set', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', [], false));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases'));
     expect(result.current.filteredEntries).toHaveLength(5);
   });
 
   it('hasActiveFilter is false by default', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', [], false));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases'));
     expect(result.current.hasActiveFilter).toBe(false);
   });
 
   it('returns empty for unknown dictionary', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'nonexistent', [], false));
-    expect(result.current.filteredEntries).toHaveLength(0);
-  });
-
-  it('returns empty filteredEntries when showDuplicatesMode=true', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', [], true));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'nonexistent'));
     expect(result.current.filteredEntries).toHaveLength(0);
   });
 });
 
 describe('useDictionaryEntryFilter — search (debounced)', () => {
   it('filters by source text after debounce', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', [], false));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases'));
     act(() => {
       result.current.setSearchTerm('仙');
     });
@@ -68,7 +53,7 @@ describe('useDictionaryEntryFilter — search (debounced)', () => {
   });
 
   it('filters by translation text after debounce', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', [], false));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases'));
     act(() => {
       result.current.setSearchTerm('phượng');
     });
@@ -79,7 +64,7 @@ describe('useDictionaryEntryFilter — search (debounced)', () => {
   });
 
   it('search is case-insensitive', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', [], false));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases'));
     act(() => {
       result.current.setSearchTerm('RỒNG');
     });
@@ -90,7 +75,7 @@ describe('useDictionaryEntryFilter — search (debounced)', () => {
   });
 
   it('does not filter before debounce timer fires', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', [], false));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases'));
     act(() => {
       result.current.setSearchTerm('仙');
     });
@@ -101,7 +86,7 @@ describe('useDictionaryEntryFilter — search (debounced)', () => {
 
 describe('useDictionaryEntryFilter — filter state', () => {
   it('filterVariable=allowed shows only allowAsPatternVariable=true', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', [], false));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases'));
     act(() => {
       result.current.setVariable('allowed');
     });
@@ -113,7 +98,7 @@ describe('useDictionaryEntryFilter — filter state', () => {
   });
 
   it('filterVariable=not-allowed excludes allowAsPatternVariable=true', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', [], false));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases'));
     act(() => {
       result.current.setVariable('not-allowed');
     });
@@ -124,7 +109,7 @@ describe('useDictionaryEntryFilter — filter state', () => {
   });
 
   it('filterPatternType=x-only shows X patterns without Y', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'patterns', [], false));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'patterns'));
     act(() => {
       result.current.togglePatternType('x-only');
     });
@@ -135,7 +120,7 @@ describe('useDictionaryEntryFilter — filter state', () => {
   });
 
   it('filterPatternType=x-y shows patterns with both X and Y', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'patterns', [], false));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'patterns'));
     act(() => {
       result.current.togglePatternType('x-y');
     });
@@ -143,7 +128,7 @@ describe('useDictionaryEntryFilter — filter state', () => {
   });
 
   it('filterPatternType=no-variable shows only literal patterns with neither X nor Y', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'patterns', [], false));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'patterns'));
     act(() => {
       result.current.togglePatternType('no-variable');
     });
@@ -151,7 +136,7 @@ describe('useDictionaryEntryFilter — filter state', () => {
   });
 
   it('filterVariable filters pattern entries too — one variable filter for every toggle kind', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'patterns', [], false));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'patterns'));
     act(() => {
       result.current.setVariable('allowed');
     });
@@ -163,7 +148,7 @@ describe('useDictionaryEntryFilter — filter state', () => {
   });
 
   it('filterSemanticTypes filters by specific type', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', [], false));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases'));
     act(() => {
       result.current.toggleSemanticType('character');
     });
@@ -171,7 +156,7 @@ describe('useDictionaryEntryFilter — filter state', () => {
   });
 
   it('filterSemanticTypes with "none" includes untyped entries', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', [], false));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases'));
     act(() => {
       result.current.toggleSemanticType('none');
       result.current.toggleSemanticType('character');
@@ -181,7 +166,7 @@ describe('useDictionaryEntryFilter — filter state', () => {
   });
 
   it('filterSemanticTypes with only "none" excludes typed entries', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', [], false));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases'));
     act(() => {
       result.current.toggleSemanticType('none');
     });
@@ -191,7 +176,7 @@ describe('useDictionaryEntryFilter — filter state', () => {
   });
 
   it('combined: search + filterVariable', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', [], false));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases'));
     act(() => {
       result.current.setSearchTerm('真');
       result.current.setVariable('allowed');
@@ -205,7 +190,7 @@ describe('useDictionaryEntryFilter — filter state', () => {
 
 describe('useDictionaryEntryFilter — hasActiveFilter', () => {
   it('is true when filterVariable set', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', [], false));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases'));
     act(() => {
       result.current.setVariable('allowed');
     });
@@ -213,7 +198,7 @@ describe('useDictionaryEntryFilter — hasActiveFilter', () => {
   });
 
   it('is true when filterSemanticTypes non-empty', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', [], false));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases'));
     act(() => {
       result.current.toggleSemanticType('character');
     });
@@ -221,7 +206,7 @@ describe('useDictionaryEntryFilter — hasActiveFilter', () => {
   });
 
   it('is false when searchTerm set but no toggle filters', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', [], false));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases'));
     act(() => {
       result.current.setSearchTerm('龙');
     });
@@ -234,7 +219,7 @@ describe('useDictionaryEntryFilter — hasActiveFilter', () => {
 
 describe('useDictionaryEntryFilter — dictionary switch', () => {
   const renderFor = (id: string) =>
-    renderHook(({ id }) => useDictionaryEntryFilter(dicts, id, [], false), {
+    renderHook(({ id }) => useDictionaryEntryFilter(dicts, id), {
       initialProps: { id },
     });
 
@@ -338,96 +323,6 @@ describe('useDictionaryEntryFilter — dictionary switch', () => {
   });
 });
 
-describe('useDictionaryEntryFilter — filteredDuplicateRows', () => {
-  const rows = makeRows([
-    { source: '龙', translation: 'rồng', dictionaryLabel: 'Phrases' },
-    { source: '龙', translation: 'long', dictionaryLabel: 'Characters' },
-    { source: '凤', translation: 'phượng', dictionaryLabel: 'Phrases' },
-  ]);
-
-  it('returns empty when showDuplicatesMode=false', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', rows, false));
-    expect(result.current.filteredDuplicateRows).toHaveLength(0);
-  });
-
-  it('returns all rows when showDuplicatesMode=true and no search', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', rows, true));
-    expect(result.current.filteredDuplicateRows).toHaveLength(3);
-  });
-
-  it('filters by source in duplicate mode', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', rows, true));
-    act(() => {
-      result.current.setSearchTerm('凤');
-    });
-    act(() => {
-      vi.runAllTimers();
-    });
-    expect(result.current.filteredDuplicateRows).toHaveLength(1);
-    expect(result.current.filteredDuplicateRows[0].source).toBe('凤');
-  });
-
-  it('filters by translation in duplicate mode', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', rows, true));
-    act(() => {
-      result.current.setSearchTerm('long');
-    });
-    act(() => {
-      vi.runAllTimers();
-    });
-    expect(result.current.filteredDuplicateRows).toHaveLength(1);
-    expect(result.current.filteredDuplicateRows[0].translation).toBe('long');
-  });
-
-  it('filters by dictionaryLabel in duplicate mode', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', rows, true));
-    act(() => {
-      result.current.setSearchTerm('Characters');
-    });
-    act(() => {
-      vi.runAllTimers();
-    });
-    expect(result.current.filteredDuplicateRows).toHaveLength(1);
-    expect(result.current.filteredDuplicateRows[0].dictionaryLabel).toBe('Characters');
-  });
-});
-
-describe('useDictionaryEntryFilter — duplicateGroupIndices', () => {
-  const rows = makeRows([
-    { source: '龙' },
-    { source: '龙' },
-    { source: '凤' },
-    { source: '凤' },
-    { source: '凤' },
-  ]);
-
-  it('returns empty when showDuplicatesMode=false', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', rows, false));
-    expect(result.current.duplicateGroupIndices).toHaveLength(0);
-  });
-
-  it('returns empty when no duplicate rows', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', [], true));
-    expect(result.current.duplicateGroupIndices).toHaveLength(0);
-  });
-
-  it('assigns same group index to consecutive same-source rows', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', rows, true));
-    expect(result.current.duplicateGroupIndices).toEqual([0, 0, 1, 1, 1]);
-  });
-
-  it('produces correct indices after search narrows rows', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', rows, true));
-    act(() => {
-      result.current.setSearchTerm('凤');
-    });
-    act(() => {
-      vi.runAllTimers();
-    });
-    expect(result.current.duplicateGroupIndices).toEqual([0, 0, 0]);
-  });
-});
-
 describe('useDictionaryEntryFilter — availableFilters', () => {
   it.each([
     // id              patternType variable semantic
@@ -436,51 +331,7 @@ describe('useDictionaryEntryFilter — availableFilters', () => {
     ['properNouns-f_X', false, false, true],
     ['characters', false, false, false],
   ])('%s', (id, patternType, variable, semantic) => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, id, [], false));
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, id));
     expect(result.current.availableFilters).toEqual({ patternType, variable, semantic });
-  });
-});
-
-describe('useDictionaryEntryFilter — duplicate group filters', () => {
-  // 龙: phrases + a generic dictionary, translations differ. 凤: two generic copies, matching.
-  const rows = makeRows([
-    { source: '龙', translation: 'rồng', dictionaryId: 'phrases', dictionaryLabel: 'Phrases' },
-    { source: '龙', translation: 'Long', dictionaryId: 'properNouns-_X', dictionaryLabel: '_X' },
-    { source: '凤', translation: 'Phượng', dictionaryId: 'properNouns-_X', dictionaryLabel: '_X' },
-    { source: '凤', translation: 'Phượng', dictionaryId: 'properNouns-_Y', dictionaryLabel: '_Y' },
-  ]);
-
-  it('judges a group whole before the search narrows rows', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', rows, true));
-    act(() => result.current.toggleDuplicateTier('root'));
-    // Only 龙's group holds a Base dictionary; both its rows stay, the generic one included.
-    expect(result.current.filteredDuplicateRows.map((r) => r.dictionaryId)).toEqual([
-      'phrases',
-      'properNouns-_X',
-    ]);
-    act(() => {
-      result.current.setSearchTerm('Long');
-    });
-    act(() => {
-      vi.runAllTimers();
-    });
-    expect(result.current.filteredDuplicateRows.map((r) => r.translation)).toEqual(['Long']);
-  });
-
-  it('hasActiveFilter follows the duplicate filters in duplicates mode, and clearFilters resets them', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', rows, true));
-    expect(result.current.hasActiveFilter).toBe(false);
-    act(() => result.current.setDuplicateTranslations('match'));
-    expect(result.current.hasActiveFilter).toBe(true);
-    expect(result.current.filteredDuplicateRows.map((r) => r.source)).toEqual(['凤', '凤']);
-    act(() => result.current.clearFilters());
-    expect(result.current.hasActiveFilter).toBe(false);
-    expect(result.current.filteredDuplicateRows).toHaveLength(4);
-  });
-
-  it('a per-dictionary filter does not count as active in duplicates mode', () => {
-    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases', rows, true));
-    act(() => result.current.setVariable('allowed'));
-    expect(result.current.hasActiveFilter).toBe(false);
   });
 });

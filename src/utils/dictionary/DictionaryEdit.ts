@@ -17,7 +17,12 @@ import type {
   DictionaryEntryMetadata,
   DictionaryEntryValue,
 } from '../../types/DictionaryTypes';
-import { canMoveBetween, entryCapabilities, isLookupTableDict } from './DictionaryIdClassifier';
+import {
+  canMoveBetween,
+  entryCapabilities,
+  getMoveFamily,
+  isLookupTableDict,
+} from './DictionaryIdClassifier';
 import { sanitizeDictionaryEntry } from './DictionaryEntrySanitizer';
 import { validatePersistEntry } from './PersistTimeValidator';
 import { entryFields } from './EntryValue';
@@ -54,7 +59,9 @@ export type EditOutcome =
   | { kind: 'addedAll'; count: number; overwritten: number }
   | { kind: 'updated' }
   | { kind: 'deleted'; count: number; missing: EntryRef[] }
-  | { kind: 'moved'; count: number; missing: string[] };
+  | { kind: 'moved'; count: number; missing: string[] }
+  /** A gather or a consolidation: `count` copies now live as one entry each in `targetId`. */
+  | { kind: 'gathered'; count: number; targetId: string };
 
 export interface DictionaryEdit {
   changes: EntryChange[];
@@ -205,7 +212,7 @@ export function planDelete(dicts: Dictionaries, targets: EntryRef[]): PlanResult
  * fills pattern variables (proper nouns) into one where the VAR flag decides (`phrases`): there
  * the flag is turned on, since the stored one was never read and is almost always `false`.
  * The source side keeps the original value, so undo restores it exactly. */
-function movedValue(fromId: string, toId: string, value: StoredValue): StoredValue {
+export function movedValue(fromId: string, toId: string, value: StoredValue): StoredValue {
   const fromAlways = entryCapabilities(fromId).variableFlag === 'always';
   const toToggle = entryCapabilities(toId).variableFlag === 'toggle';
   if (!fromAlways || !toToggle) return value;
@@ -254,6 +261,89 @@ export function planMove(
     count++;
   }
   return { changes, outcome: { kind: 'moved', count, missing } };
+}
+
+/** How one source of a gather lands in its target (GLOSSARY.md "Gather", "Consolidation"). */
+export type GatherResolution =
+  /** The survivor, possibly edited: validated and written like an Add. */
+  | { kind: 'write'; translation: string; metadata: DictionaryEntryMetadata }
+  /** The target's own entry stays as it is; the incoming copies are deleted. */
+  | { kind: 'keepTarget' };
+
+/**
+ * A gather (GLOSSARY.md "Gather"), of which a consolidation is the one-source case: every
+ * `moved` copy outside `targetId` is deleted and each source ends as one entry in the target,
+ * all as one edit, so one undo restores every copy.
+ *
+ * A source with a resolution lands as it says; one without lands only if it is unambiguous
+ * (a single incoming copy and nothing in the target), verbatim but for `movedValue`'s rule.
+ * Anything else is an unresolved collision and makes the plan invalid. The selection must stay
+ * inside one move family (`getMoveFamily`), the target's.
+ */
+export function planGather(
+  dicts: Dictionaries,
+  moved: readonly EntryRef[],
+  targetId: string,
+  resolutions: Readonly<Record<string, GatherResolution>> = {}
+): PlanResult {
+  const to = dicts[targetId];
+  if (!to) return missingDictionary(targetId);
+  const family = getMoveFamily(targetId);
+  if (family === null) {
+    return { invalid: `Cannot gather entries into '${targetId}': it holds no movable entries` };
+  }
+
+  const bySource = new Map<string, EntryRef[]>();
+  const seen = new Set<string>();
+  for (const ref of moved) {
+    const dict = dicts[ref.dictionaryId];
+    if (!dict) return missingDictionary(ref.dictionaryId);
+    if (getMoveFamily(ref.dictionaryId) !== family) {
+      return {
+        invalid: `Cannot gather '${ref.dictionaryId}' into '${targetId}': the selection spans two move families`,
+      };
+    }
+    if (dict[ref.key] === undefined) {
+      return { invalid: `Entry '${ref.key}' does not exist in '${ref.dictionaryId}'` };
+    }
+    const id = entryRefKey(ref);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const refs = bySource.get(ref.key);
+    if (refs) refs.push(ref);
+    else bySource.set(ref.key, [ref]);
+  }
+
+  const changes: EntryChange[] = [];
+  const change = (dictionaryId: string, key: string, after: StoredValue | undefined): void => {
+    const before = dicts[dictionaryId][key];
+    if (!sameEntryValue(before, after)) changes.push({ dictionaryId, key, before, after });
+  };
+
+  for (const [key, refs] of bySource) {
+    const incoming = refs.filter((ref) => ref.dictionaryId !== targetId);
+    const resolution = resolutions[key];
+    let written: StoredValue | undefined;
+    if (resolution?.kind === 'write') {
+      const entry = prepareEntry(targetId, key, resolution.translation, resolution.metadata);
+      if ('invalid' in entry) return { invalid: `'${key}': ${entry.invalid}` };
+      // The source is the group's identity; a survivor never renames it.
+      if (entry.key !== key) return { invalid: `'${key}': the survivor would change its source` };
+      written = entry.value;
+    } else if (resolution?.kind === 'keepTarget') {
+      if (to[key] === undefined)
+        return { invalid: `'${key}': '${targetId}' holds no entry to keep` };
+    } else if (incoming.length === 1 && to[key] === undefined) {
+      const [only] = incoming;
+      written = movedValue(only.dictionaryId, targetId, dicts[only.dictionaryId][key]);
+    } else if (incoming.length > 0) {
+      return { invalid: `'${key}': a collision is not resolved` };
+    }
+    for (const ref of incoming) change(ref.dictionaryId, key, undefined);
+    if (written !== undefined) change(targetId, key, written);
+  }
+
+  return { changes, outcome: { kind: 'gathered', count: seen.size, targetId } };
 }
 
 /** The entries a move plan replaces in its target: the keys the target already held, with

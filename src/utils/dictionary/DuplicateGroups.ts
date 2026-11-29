@@ -71,21 +71,40 @@ function sortedTypes(types: Record<string, string[]>): string {
   );
 }
 
+/** The fields a duplicate group's copies are compared on: every field an entry stores. */
+export type ComparedField = keyof EntryFields;
+
+export const COMPARED_FIELDS: readonly ComparedField[] = [
+  'translation',
+  'allowAsPatternVariable',
+  'semanticType',
+  'allowedVariableTypes',
+];
+
 /**
- * What a copy means, as the comparison reads it. A proper noun's VAR flag is never read
- * (`variableFlag: 'always'`, and stored `false` on almost every entry), so it compares as on:
- * otherwise every proper noun held in `phrases` with VAR on would "differ" over a flag that
- * changes nothing.
+ * What a copy means, field by field, as the comparison reads it. A proper noun's VAR flag is
+ * never read (`variableFlag: 'always'`, and stored `false` on almost every entry), so it
+ * compares as on: otherwise every proper noun held in `phrases` with VAR on would "differ"
+ * over a flag that changes nothing.
  */
-function comparable(copy: DuplicateCopy): string {
+function comparable(copy: DuplicateCopy): Record<ComparedField, string> {
   const { translation, allowAsPatternVariable, semanticType, allowedVariableTypes } = copy.fields;
   const flag = entryCapabilities(copy.dictionaryId).variableFlag;
-  return JSON.stringify([
+  return {
     translation,
-    flag === 'always' ? true : allowAsPatternVariable,
+    allowAsPatternVariable: String(flag === 'always' ? true : allowAsPatternVariable),
     semanticType,
-    sortedTypes(allowedVariableTypes),
-  ]);
+    allowedVariableTypes: sortedTypes(allowedVariableTypes),
+  };
+}
+
+/** The fields on which two of `copies` disagree: the one rule behind *Differs* and the
+ * Worklist card's "differs" marks. */
+export function differingFields(copies: readonly DuplicateCopy[]): Set<ComparedField> {
+  const read = copies.map(comparable);
+  return new Set(
+    COMPARED_FIELDS.filter((field) => new Set(read.map((fields) => fields[field])).size > 1)
+  );
 }
 
 /**
@@ -122,7 +141,7 @@ export function buildDuplicateGroups(
       family,
       source,
       copies,
-      differs: new Set(copies.map(comparable)).size > 1,
+      differs: differingFields(copies).size > 0,
       involvesInactive: copies.some((copy) => !copy.active),
       allFiction: copies.every((copy) => tierOf(copy.dictionaryId) === 'fiction'),
     });

@@ -7,7 +7,13 @@ import type { EntryFields, EntryPatch } from '../utils/dictionary/EntryValue';
 import type { DictionaryTypesCollection } from './ComponentTypes';
 import type { ImportOutcome } from '../components/dictionary/DictionaryStore';
 import type { LoadOutcome } from '../utils/dictionary/DictionaryLoadClassifier';
-import type { EntryRef, NewEntry } from '../utils/dictionary/DictionaryEdit';
+import type {
+  Dictionaries,
+  EntryRef,
+  NewEntry,
+  PlanResult,
+} from '../utils/dictionary/DictionaryEdit';
+import type { CommitResult } from '../components/dictionary/EditCommitter';
 
 /**
  * Dictionary entry value type (can be string or object with metadata)
@@ -45,7 +51,7 @@ export interface EditingEntryData {
   source: string;
   translation: string | DictionaryEntryValue;
   allowAsPatternVariable?: boolean;
-  /** Owning dictionary — differs from the table's selected one in the duplicate view. */
+  /** Owning dictionary, carried from the context menu's entry (Rule Matches mixes dictionaries). */
   dictionaryId?: string;
 }
 
@@ -55,7 +61,7 @@ export interface EditingEntryData {
 export interface MoveEntryData {
   source: string;
   translation: string;
-  /** Owning dictionary — differs from the table's selected one in the duplicate view. */
+  /** Owning dictionary, carried from the context menu's entry (Rule Matches mixes dictionaries). */
   dictionaryId: string;
 }
 
@@ -177,6 +183,10 @@ export interface DictionaryContextInterface {
    * for a plain module following the store (the cross-dictionary workspace). Returns the
    * unsubscribe. */
   subscribeDictionaries: (listener: () => void) => () => void;
+  /** Commits a Dictionary Edit through the store's queue and records it in history on success,
+   * with no message of its own — for a plain module that owns its plan and its feedback (the
+   * cross-dictionary workspace's consolidation). CRUD callers use the typed operations. */
+  commitEdit: (plan: (dicts: Dictionaries) => PlanResult) => Promise<CommitResult>;
   /** Re-read every dictionary for force reload; resolves to what memory then holds and how
    * the load went (a `critical` outcome means no dictionary loaded). */
   reloadAllDictionaries: () => Promise<{

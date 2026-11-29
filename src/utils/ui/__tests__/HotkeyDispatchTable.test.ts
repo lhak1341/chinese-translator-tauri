@@ -328,6 +328,17 @@ describe('the cross-dictionary workspace', () => {
     expect(matchHotkey(key('j', { shift: true }), dict({ workspaceOpen: true }))).toBeNull();
   });
 
+  it('Enter consolidates the card, only while the workspace shows and no field is focused', () => {
+    expect(matchHotkey(key('Enter'), dict({ workspaceOpen: true }))).toEqual({
+      type: 'worklistConsolidate',
+    });
+    expect(matchHotkey(key('Enter'), dict())).toBeNull();
+    expect(
+      matchHotkey(key('Enter'), dict({ workspaceOpen: true, isInputFocused: true }))
+    ).toBeNull();
+    expect(matchHotkey(key('Enter', { meta: true }), dict({ workspaceOpen: true }))).toBeNull();
+  });
+
   it('the Reader keeps its chapter keys whatever the workspace does', () => {
     expect(matchHotkey(key('['), ctx({ visibleTab: 'reader', workspaceOpen: true }))).toEqual({
       type: 'previousChapter',

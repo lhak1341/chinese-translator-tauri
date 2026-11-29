@@ -2,8 +2,8 @@ import { useState, useCallback } from 'react';
 import { useRowMenu, type RowMenu } from '@lhak/style/react';
 import toast from '../utils/toast';
 
-/** The entry a context menu acts on. `dictionaryId` travels with it because the duplicate
- * view mixes rows from many dictionaries — the table's selected dictionary is not the owner. */
+/** The entry a context menu acts on. `dictionaryId` travels with it because the Rules tab's
+ * Matches view mixes rows from many dictionaries — a table's selected dictionary is not the owner. */
 export interface ContextMenuEntry {
   source: string;
   translation: string;

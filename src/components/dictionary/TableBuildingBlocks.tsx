@@ -341,12 +341,10 @@ export const SemanticTypeFilterChips: React.FC<{
  * Dictionary row rhythm (`ITEM_HEIGHT`). The kit paints the row's opaque band, its stripe and
  * its selection (`--lk-accent-soft`), and gives it `role="row"` and the kit's `ROW_CLASS`, so
  * its hover and focus reveal `RowActions`. Exported so every table-shaped view (Rules tab,
- * `DuplicateDictionaryTableView`, the Rules matches view) shares the same row metrics and
- * shading.
+ * the Rules matches view) shares the same row metrics and shading.
  *
  * `index` is the row's place in the whole list (not the rendered slice): it sets
- * `aria-rowindex` and, unless `stripe` says otherwise, stripes odd rows. A grouped view
- * passes `stripe` from its group's parity (duplicates). Every row paints its own band: a
+ * `aria-rowindex` and stripes odd rows. Every row paints its own band: a
  * stripe gradient on a virtualised list's spacer painted for short dictionaries but not for
  * characters, phrases and patterns, whose spacers are 165k-660k px tall (user report
  * 2026-11-14; a WebKit limit on painting so tall a background is inferred, not probed). */
@@ -354,13 +352,11 @@ export const RowShell: React.FC<{
   onContextMenu?: (e: React.MouseEvent) => void;
   isSelected?: boolean;
   index?: number;
-  stripe?: boolean;
   className?: string;
   children: React.ReactNode;
-}> = ({ onContextMenu, isSelected = false, index, stripe, className, children }) => (
+}> = ({ onContextMenu, isSelected = false, index, className, children }) => (
   <TableRow
     index={index}
-    stripe={stripe}
     selected={isSelected}
     onContextMenu={onContextMenu}
     className={className}
@@ -371,10 +367,9 @@ export const RowShell: React.FC<{
 );
 
 /** Row-selection checkbox cell — identical across all row layouts, no per-type variation.
- * Exported now that `DuplicateDictionaryTableView` is a second real caller (architecture
- * review 2026-08-28, candidate #2 grilling) — the original "add an export only when a second
- * real caller shows up" note was scoped to external (Rules tab) reuse; this is dictionary-
- * internal. `ariaLabel` overrides the default static title/accessible-name for callers that
+ * Exported for `VirtualRowComponent`; its second caller, the duplicate view, was deleted
+ * 2026-11-29. The policy stands: add an export to another module only when a second real
+ * caller shows up. `ariaLabel` overrides the default static title/accessible-name for callers that
  * render many rows of this cell at once and need a per-row label to disambiguate them (same
  * reasoning as `SemanticTypeToggleCell`'s `rowLabel`) — omit it to keep this component's own
  * original single-label behavior. */
@@ -397,7 +392,7 @@ export const CheckboxCell: React.FC<{
 
 /** Header select-all checkbox — was byte-identical hand-copied JSX in 4 of
  * EnhancedVirtualizedDictionaryTable's header branches, plus a 5th, separately hand-rolled
- * static `☐` glyph in DuplicateDictionaryTableView that had no `onChange` at all (architecture
+ * static `☐` glyph in the duplicate view (since deleted) that had no `onChange` at all (architecture
  * review 2026-09-09, candidate #1 grilling — closes the 10th recurrence of the badge/cell drift
  * this file's `CheckboxCell` doc comment tracks). Deliberately not `CheckboxCell`: that
  * component's title ("Select for deletion") and CSS classes are row-checkbox-specific, wrong

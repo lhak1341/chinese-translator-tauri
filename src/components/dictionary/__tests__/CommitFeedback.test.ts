@@ -3,6 +3,7 @@ import {
   describeFreshFailure,
   describeOperationError,
   describeReplayFailure,
+  describeConsolidation,
 } from '../CommitFeedback';
 import { SaveError, ValidationError } from '../../../utils/errors';
 
@@ -82,5 +83,38 @@ describe('describeOperationError', () => {
       level: 'error',
       message: 'Could not rename entry: boom',
     });
+  });
+});
+
+describe('describeConsolidation', () => {
+  const gathered = (count: number) => ({
+    status: 'ok' as const,
+    edit: {
+      changes: [],
+      outcome: { kind: 'gathered' as const, count, targetId: 'properNouns-_Theme' },
+    },
+  });
+
+  it('names how many copies went where, and what stayed', () => {
+    expect(describeConsolidation(gathered(3), 0)).toEqual({
+      level: 'success',
+      message: 'Consolidated 3 copies into _Theme',
+    });
+    expect(describeConsolidation(gathered(2), 1).message).toBe(
+      'Consolidated 2 copies into _Theme; 1 copy left where it is'
+    );
+  });
+
+  it('a refused one names the changed keys', () => {
+    expect(describeConsolidation({ status: 'refused', changedKeys: ['张三', '李四'] }, 0)).toEqual({
+      level: 'error',
+      message: 'Not consolidated: 张三, 李四 changed since the card was shown — check it again',
+    });
+  });
+
+  it('a save that could not be rolled back says so', () => {
+    expect(describeConsolidation({ status: 'saveFailed', rolledBack: false }, 0).message).toMatch(
+      /could not be fully reverted/
+    );
   });
 });

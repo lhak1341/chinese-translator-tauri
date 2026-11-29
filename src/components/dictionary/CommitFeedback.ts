@@ -1,6 +1,7 @@
 import { isSaveError, isValidationError } from '../../utils/errors';
 import { extractErrorMessage } from '../../utils/errorHelpers';
 import type { CommitResult } from './EditCommitter';
+import { getDictionaryLabel } from '../../utils/dictionary/DictionaryLabels';
 
 /**
  * What the user is told when a Dictionary Edit does not land — the one place the wording
@@ -12,6 +13,8 @@ import type { CommitResult } from './EditCommitter';
  *   dictionaries it commits to, so a `refused` outcome is a bug, not a normal event.
  * - **A replayed one** (`useDictionaryHistory`) is an old edit, which a later edit may have
  *   made stale — `refused` is expected and tells the user to edit the entry directly.
+ * - **A consolidation** (the Worklist's Enter) is planned from the dictionaries its card shows,
+ *   so `refused` is expected too: one of its copies changed since the card was drawn.
  */
 
 export interface Feedback {
@@ -82,4 +85,38 @@ export function describeOperationError(error: unknown, verb: string): Feedback |
   if (isValidationError(error)) return { level: error.severity, message: error.message };
   if (isSaveError(error)) return null;
   return { level: 'error', message: `Could not ${verb}: ${extractErrorMessage(error)}` };
+}
+
+const copies = (n: number): string => `${n} ${n === 1 ? 'copy' : 'copies'}`;
+
+/**
+ * A consolidation's commit (`CrossDictionaryWorkspace.consolidate`), landed or not. `left` is
+ * how many unticked copies stayed where they are.
+ */
+export function describeConsolidation(
+  result: CommitResult,
+  left: number
+): { level: 'success' | Feedback['level']; message: string } {
+  switch (result.status) {
+    case 'ok': {
+      const { outcome } = result.edit;
+      const count = outcome.kind === 'gathered' ? outcome.count : 0;
+      const into =
+        outcome.kind === 'gathered' ? ` into ${getDictionaryLabel(outcome.targetId)}` : '';
+      const rest =
+        left > 0 ? `; ${copies(left)} left where ${left === 1 ? 'it is' : 'they are'}` : '';
+      return { level: 'success', message: `Consolidated ${copies(count)}${into}${rest}` };
+    }
+    case 'refused':
+      return {
+        level: 'error',
+        message: `Not consolidated: ${result.changedKeys.join(', ')} changed since the card was shown — check it again`,
+      };
+    case 'invalid':
+      return { level: 'error', message: `Not consolidated: ${result.reason}` };
+    case 'saveFailed': {
+      const message = 'Failed to save the consolidation';
+      return { level: 'error', message: result.rolledBack ? message : withHalfApplied(message) };
+    }
+  }
 }

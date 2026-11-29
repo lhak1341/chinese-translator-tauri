@@ -24,7 +24,7 @@ interface EntryContextMenuProps {
 }
 
 /** Right-click menu for one dictionary entry: Edit / Move to... / Delete (two-click). Shared by
- * the Dictionary tab (normal and duplicate views) and the Rules tab's Matches view, so every
+ * the Dictionary tab's table and the Rules tab's Matches view, so every
  * place that lists entries offers the same actions with the same rules — Move is disabled for
  * entries in string-only lookup tables (`getMoveFamily`), Delete needs a confirming click.
  * One kit context menu wraps the table body (@lhak/style `useRowMenu`, kit issue 15), so a

@@ -1,6 +1,6 @@
 # ADR-113: Skip Splitting the Duplicate View
 
-**Status:** Decided
+**Status:** Superseded (2026-11-29) by [ADR-114](./ADR-114-the-worklist-replaces-find-duplicates.md) — the Worklist replaced Find Duplicates
 **Date:** 2026-11-26
 
 ## Context

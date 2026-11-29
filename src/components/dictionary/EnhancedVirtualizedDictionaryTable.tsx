@@ -8,17 +8,6 @@ import { SearchFilterHeader, FilterPanel, FilterDimensionRow } from '../SearchFi
 import { useDictionaryEntryFilter } from '../../hooks/useDictionaryEntryFilter';
 import type { SelectionState } from '../../hooks/useEntrySelection';
 import { useVirtualScrollRange } from '../../hooks/useVirtualScrollRange';
-import { tiersInDuplicates } from '../../utils/dictionary/DuplicateGroupFilter';
-import type { DictionaryTier } from '../../utils/dictionary/DictionaryIdClassifier';
-
-/** Chip text per tier in the duplicates filter. "Base" is the root dictionaries only (the ones
- * the Dictionary column shows in bold); a custom proper-nouns dictionary has its own chip. */
-const DUPLICATE_TIER_LABELS: Record<DictionaryTier, string> = {
-  root: 'Base',
-  generic: 'Generic',
-  fiction: 'Fiction',
-  custom: 'Custom',
-};
 
 /**
  * Props for EnhancedVirtualizedDictionaryTable component
@@ -32,11 +21,6 @@ interface EnhancedVirtualizedDictionaryTableProps {
   onSelectionChange?: (state: SelectionState) => void;
   /** Whether the parent tab is active (for remeasuring on visibility) */
   isActive?: boolean;
-  /** Whether to show duplicate mode (4-column layout) */
-  showDuplicatesMode?: boolean;
-  /** Duplicate rows to display when in duplicate mode. Derived live from dictionary state by
-   * the parent, so an edit/move/delete updates the view in place — no refresh, no remount. */
-  duplicateRows?: import('../../utils/dictionary/DuplicateAnalyzer').DuplicateRow[];
 }
 
 const numberFormat = new Intl.NumberFormat();
@@ -66,15 +50,11 @@ const EnhancedVirtualizedDictionaryTable: React.FC<EnhancedVirtualizedDictionary
   searchRef,
   onSelectionChange,
   isActive,
-  showDuplicatesMode = false,
-  duplicateRows = [],
 }) => {
   const { dictionaries, isLoading } = useDictionary();
 
   const {
     filteredEntries,
-    filteredDuplicateRows,
-    duplicateGroupIndices,
     hasActiveFilter,
     searchTerm,
     setSearchTerm,
@@ -88,14 +68,10 @@ const EnhancedVirtualizedDictionaryTable: React.FC<EnhancedVirtualizedDictionary
     toggleSemanticType,
     togglePatternType,
     setVariable,
-    duplicateFilter,
-    toggleDuplicateThreeOrMore,
-    toggleDuplicateTier,
-    setDuplicateTranslations,
     clearFilters,
-  } = useDictionaryEntryFilter(dictionaries, selectedDictionary, duplicateRows, showDuplicatesMode);
+  } = useDictionaryEntryFilter(dictionaries, selectedDictionary);
 
-  const totalItems = showDuplicatesMode ? filteredDuplicateRows.length : filteredEntries.length;
+  const totalItems = filteredEntries.length;
 
   // Back to the top whenever the list is a different list: another dictionary, a new search,
   // a changed filter. A stale scrollTop can push startIndex past the new list's end, leaving
@@ -109,9 +85,6 @@ const EnhancedVirtualizedDictionaryTable: React.FC<EnhancedVirtualizedDictionary
       filterVariable,
       [...filterSemanticTypes].sort().join(','),
       [...filterPatternType].sort().join(','),
-      String(duplicateFilter.threeOrMore),
-      [...duplicateFilter.includesTiers].sort().join(','),
-      duplicateFilter.translations,
     ].join('\u0000'),
   });
 
@@ -121,57 +94,41 @@ const EnhancedVirtualizedDictionaryTable: React.FC<EnhancedVirtualizedDictionary
     semantic: showSemanticTypeFilter,
   } = availableFilters;
 
-  const hasFilterOptions =
-    showDuplicatesMode || showPatternFilter || showVariableFilter || showSemanticTypeFilter;
-
-  const duplicateTiers = useMemo(
-    () => (showDuplicatesMode ? tiersInDuplicates(duplicateRows) : []),
-    [showDuplicatesMode, duplicateRows]
-  );
+  const hasFilterOptions = showPatternFilter || showVariableFilter || showSemanticTypeFilter;
 
   // "Rows 1,201–1,220 of 40,512" — where the viewport is in the whole list. The old
   // "Showing <rendered slice size> of N" counted the virtualization buffer, not what's on screen.
   const positionLabel = useMemo(() => {
-    const noun = showDuplicatesMode ? 'duplicate rows' : 'entries';
-    if (totalItems === 0) return `0 ${noun}`;
+    if (totalItems === 0) return '0 entries';
     const first = Math.min(scroll.visibleRange.firstVisibleIndex + 1, totalItems);
     const last = Math.min(first + scroll.visibleRange.visibleCount - 1, totalItems);
-    return `Rows ${numberFormat.format(first)}–${numberFormat.format(last)} of ${numberFormat.format(totalItems)} ${noun}`;
-  }, [
-    showDuplicatesMode,
-    totalItems,
-    scroll.visibleRange.firstVisibleIndex,
-    scroll.visibleRange.visibleCount,
-  ]);
+    return `Rows ${numberFormat.format(first)}–${numberFormat.format(last)} of ${numberFormat.format(totalItems)} entries`;
+  }, [totalItems, scroll.visibleRange.firstVisibleIndex, scroll.visibleRange.visibleCount]);
 
-  const emptyState = showDuplicatesMode ? (
-    filteredDuplicateRows.length === 0 && duplicateRows.length > 0 ? (
-      <EmptyState
-        title="No duplicates match"
-        description="Try a different search term or adjust the filters"
-      />
-    ) : null
-  ) : filteredEntries.length === 0 ? (
-    searchTerm || hasActiveFilter ? (
-      <EmptyState
-        title={
-          searchTerm ? `No entries matching "${searchTerm}"` : 'No entries match the active filters'
-        }
-        description={
-          searchTerm && hasActiveFilter
-            ? 'Try a different search term or adjust the filters'
-            : searchTerm
-              ? 'Try a different search term'
-              : 'Try adjusting or clearing the filters'
-        }
-      />
-    ) : (
-      <EmptyState
-        title="Dictionary is empty"
-        description="Use Add Entry above, or select text in the Translator or Reader tab and press Cmd/Ctrl+1–6"
-      />
-    )
-  ) : null;
+  const emptyState =
+    filteredEntries.length === 0 ? (
+      searchTerm || hasActiveFilter ? (
+        <EmptyState
+          title={
+            searchTerm
+              ? `No entries matching "${searchTerm}"`
+              : 'No entries match the active filters'
+          }
+          description={
+            searchTerm && hasActiveFilter
+              ? 'Try a different search term or adjust the filters'
+              : searchTerm
+                ? 'Try a different search term'
+                : 'Try adjusting or clearing the filters'
+          }
+        />
+      ) : (
+        <EmptyState
+          title="Dictionary is empty"
+          description="Use Add Entry above, or select text in the Translator or Reader tab and press Cmd/Ctrl+1–6"
+        />
+      )
+    ) : null;
 
   if (isLoading) {
     return (
@@ -189,9 +146,7 @@ const EnhancedVirtualizedDictionaryTable: React.FC<EnhancedVirtualizedDictionary
       <SearchFilterHeader
         searchValue={searchTerm}
         onSearchChange={setSearchTerm}
-        searchPlaceholder={
-          showDuplicatesMode ? 'Search duplicates...' : 'Search dictionary entries...'
-        }
+        searchPlaceholder="Search dictionary entries..."
         searchRef={searchRef}
         showFilterButton={hasFilterOptions}
         filterOpen={showFilterPanel}
@@ -224,49 +179,7 @@ const EnhancedVirtualizedDictionaryTable: React.FC<EnhancedVirtualizedDictionary
 
       {/* Filter panel */}
       <FilterPanel open={showFilterPanel && hasFilterOptions}>
-        {showDuplicatesMode && (
-          <>
-            <FilterDimensionRow label="Copies:">
-              <FilterChipButton
-                active={duplicateFilter.threeOrMore}
-                activeColor="var(--accent-color)"
-                label="3+"
-                ariaLabel="Only sources in three or more dictionaries"
-                onClick={toggleDuplicateThreeOrMore}
-              />
-            </FilterDimensionRow>
-            <FilterDimensionRow label="Includes:">
-              {duplicateTiers.map((tier) => (
-                <FilterChipButton
-                  key={tier}
-                  active={duplicateFilter.includesTiers.has(tier)}
-                  activeColor="var(--accent-color)"
-                  label={DUPLICATE_TIER_LABELS[tier]}
-                  ariaLabel={`Only duplicates involving a ${DUPLICATE_TIER_LABELS[tier]} dictionary`}
-                  onClick={() => toggleDuplicateTier(tier)}
-                />
-              ))}
-            </FilterDimensionRow>
-            <FilterDimensionRow label="Translations:">
-              {(
-                [
-                  ['all', 'All'],
-                  ['differ', 'Differ'],
-                  ['match', 'Match'],
-                ] as const
-              ).map(([value, label]) => (
-                <FilterChipButton
-                  key={value}
-                  active={duplicateFilter.translations === value}
-                  activeColor="var(--accent-color)"
-                  label={label}
-                  onClick={() => setDuplicateTranslations(value)}
-                />
-              ))}
-            </FilterDimensionRow>
-          </>
-        )}
-        {!showDuplicatesMode && showPatternFilter && (
+        {showPatternFilter && (
           <FilterDimensionRow label="Pattern:">
             {(
               [
@@ -285,7 +198,7 @@ const EnhancedVirtualizedDictionaryTable: React.FC<EnhancedVirtualizedDictionary
             ))}
           </FilterDimensionRow>
         )}
-        {!showDuplicatesMode && showVariableFilter && (
+        {showVariableFilter && (
           <FilterDimensionRow label="Variable:">
             {(['all', 'allowed', 'not-allowed'] as const).map((opt) => (
               <FilterChipButton
@@ -298,7 +211,7 @@ const EnhancedVirtualizedDictionaryTable: React.FC<EnhancedVirtualizedDictionary
             ))}
           </FilterDimensionRow>
         )}
-        {!showDuplicatesMode && showSemanticTypeFilter && (
+        {showSemanticTypeFilter && (
           <FilterDimensionRow label="Type:">
             <SemanticTypeFilterChips
               activeTypes={filterSemanticTypes}
@@ -342,10 +255,7 @@ const EnhancedVirtualizedDictionaryTable: React.FC<EnhancedVirtualizedDictionary
       <DictionaryTableView
         key={selectedDictionary}
         selectedDictionary={selectedDictionary}
-        showDuplicatesMode={showDuplicatesMode}
         filteredEntries={filteredEntries}
-        filteredDuplicateRows={filteredDuplicateRows}
-        duplicateGroupIndices={duplicateGroupIndices}
         scroll={scroll}
         emptyState={emptyState}
         onSelectionChange={onSelectionChange}

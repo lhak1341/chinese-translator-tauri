@@ -18,8 +18,8 @@ const dicts: Record<string, DictionaryData> = { phrases };
 const ref = (dictionaryId: string, key: string): EntryRef => ({ dictionaryId, key });
 const 龙 = ref('phrases', '龙');
 const 凤凰 = ref('phrases', '凤凰');
-// The duplicate view's rows: the same source in two dictionaries.
-const duplicateEntries = [ref('phrases', '龙'), ref('properNouns', '龙')];
+// Rows from two dictionaries holding the same source.
+const twoDictionaryEntries = [ref('phrases', '龙'), ref('properNouns', '龙')];
 
 function makeProps(overrides = {}) {
   return {
@@ -99,12 +99,12 @@ describe('useEntrySelection — handleSelectAll', () => {
     expect(result.current.selectedCount).toBe(0);
   });
 
-  it('selects duplicate-view rows by their own dictionary', () => {
+  it('selects rows by their own dictionary', () => {
     const { result } = renderHook(() =>
-      useEntrySelection(makeProps({ entries: duplicateEntries }))
+      useEntrySelection(makeProps({ entries: twoDictionaryEntries }))
     );
     act(() => result.current.handleSelectAll(true));
-    expect(result.current.selectedRefs).toEqual(duplicateEntries);
+    expect(result.current.selectedRefs).toEqual(twoDictionaryEntries);
   });
 });
 
@@ -131,12 +131,12 @@ describe('useEntrySelection — handleBulkDelete', () => {
 
   it('sends a selection spanning two dictionaries as one call', async () => {
     const bulkDeleteEntries = vi.fn().mockResolvedValue({ count: 2, missing: [] });
-    const props = makeProps({ entries: duplicateEntries, bulkDeleteEntries });
+    const props = makeProps({ entries: twoDictionaryEntries, bulkDeleteEntries });
     const { result } = renderHook(() => useEntrySelection(props));
     act(() => result.current.handleSelectAll(true));
     await act(async () => result.current.handleBulkDelete());
     expect(bulkDeleteEntries).toHaveBeenCalledTimes(1);
-    expect(bulkDeleteEntries).toHaveBeenCalledWith(duplicateEntries);
+    expect(bulkDeleteEntries).toHaveBeenCalledWith(twoDictionaryEntries);
     noToasts();
   });
 
@@ -281,15 +281,18 @@ describe('useEntrySelection — pruning stale entries', () => {
     expect(result.current.selectedRefs).toEqual([凤凰]);
   });
 
-  it('drops a duplicate-view entry whose own dictionary lost it, keeping the same source elsewhere', () => {
+  it('drops an entry whose own dictionary lost it, keeping the same source elsewhere', () => {
     let props = makeProps({
-      entries: duplicateEntries,
+      entries: twoDictionaryEntries,
       dictionaries: { phrases, properNouns: { 龙: { translation: 'con rồng' } } },
     });
     const { result, rerender } = renderHook(() => useEntrySelection(props));
     act(() => result.current.handleSelectAll(true));
 
-    props = makeProps({ entries: duplicateEntries, dictionaries: { phrases, properNouns: {} } });
+    props = makeProps({
+      entries: twoDictionaryEntries,
+      dictionaries: { phrases, properNouns: {} },
+    });
     rerender();
 
     expect(result.current.selectedRefs).toEqual([ref('phrases', '龙')]);

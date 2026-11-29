@@ -132,8 +132,12 @@ In the cross-dictionary workspace, with no field focused:
 | `Cmd/Ctrl + ]`       | Next move family (_Patterns_)                   |
 | `J` / `K`            | Next / previous duplicate group on the Worklist |
 | `S`                  | Skip the group on the card                      |
+| `Enter`              | Consolidate the card's ticked copies (one undo) |
 | `Cmd/Ctrl + L`       | Focus the Worklist's text box                   |
 | `Cmd/Ctrl + 1` – `6` | Leave the workspace for that dictionary         |
+
+Enter also consolidates from the card's own fields: a tick, a survivor pick, the survivor's
+translation, or the "Keep in" picker on its picked row (the first Enter there picks).
 
 Undo and redo act on the app-wide edit history, quick-adds from the Translator and Reader
 included, but only here: this is the one tab that shows what was undone, or that it failed.

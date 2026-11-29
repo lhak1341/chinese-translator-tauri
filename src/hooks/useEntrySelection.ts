@@ -16,9 +16,8 @@ interface UseEntrySelectionDeps {
   entries: EntryRef[];
   dictionaries: Record<string, DictionaryData>;
   /** Whether a selection can move as a whole; `onBulkMove` is `undefined` when not, and the
-   * parent shows Move on that alone. False in the duplicate view (a selection spans several
-   * dictionaries and one move dialog has one source; single rows still move from the context
-   * menu) and for a lookup table, whose string values move nowhere (`getMoveFamily`). */
+   * parent shows Move on that alone. False for a lookup table, whose string values move
+   * nowhere (`getMoveFamily`). */
   canBulkMove: boolean;
   withScrollPreservation: (asyncFn: () => Promise<void>) => Promise<void>;
   bulkDeleteEntries: DictionaryContextInterface['bulkDeleteEntries'];
@@ -30,8 +29,8 @@ interface UseEntrySelectionDeps {
 type Selection = Map<string, EntryRef>;
 
 /**
- * The Dictionary table's multi-select, bulk delete and bulk move. It speaks entries (`EntryRef`)
- * in both views: a normal-view row names the selected dictionary, a duplicate-view row its own.
+ * The Dictionary table's multi-select, bulk delete and bulk move. It speaks entries (`EntryRef`),
+ * each naming its dictionary, as `bulkDeleteEntries` takes them.
  */
 export function useEntrySelection({
   entries,

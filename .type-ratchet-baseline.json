@@ -108,7 +108,7 @@
     "untypedMocks": 1
   },
   "src/components/dictionary/__tests__/EnhancedVirtualizedDictionaryTable.test.tsx": {
-    "untypedMocks": 4
+    "untypedMocks": 3
   },
   "src/components/dictionary/__tests__/MoveDialog.test.tsx": {
     "untypedMocks": 1

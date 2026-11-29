@@ -167,21 +167,6 @@
   width: calc(65% - 20px);
 }
 
-/* Duplicate-mode view (DuplicateDictionaryTableView): checkbox (reuses the row `.checkboxCell`
-   component) | source (18%) | translation (41%) | dictionary label (25%) | semantic (16%, JS
-   constant). Fixed regardless of dictionary type — not one of the 4 type-scoped schemas above. */
-.duplicateSourceCol {
-  width: 18%;
-}
-
-.duplicateTranslationCol {
-  width: 41%;
-}
-
-.duplicateDictionaryCol {
-  width: calc(25% - 40px);
-}
-
 /* Badge Container */
 .badgeContainer {
   display: flex;

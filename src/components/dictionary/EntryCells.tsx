@@ -16,7 +16,7 @@ import { MetadataBadge, SemanticTypeToggleCell, BadgeChip } from './TableBuildin
 /**
  * The cells an entry row shows for what the entry can carry — the VAR flag, a semantic type,
  * X/Y variable types — each decided by `entryCapabilities` / `showsSemanticType` and nothing
- * else. Every view that lists entries (the Dictionary table, its duplicate view, Rule Matches)
+ * else. Every view that lists entries (the Dictionary table, Rule Matches)
  * renders these inside its own layout; which kind of dictionary a row comes from decides
  * column classes there, never a capability. See GLOSSARY.md "Entry capabilities".
  */

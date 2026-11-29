@@ -1,16 +1,8 @@
 import { useState, useCallback, useMemo, type Dispatch, type SetStateAction } from 'react';
 import { useThrottledValue } from './useThrottledValue';
 import type { DictionaryData, DictionaryEntryValue } from '../types/DictionaryTypes';
-import type { DuplicateRow } from '../utils/dictionary/DuplicateAnalyzer';
 import { entryCapabilities, entryFields } from '../utils/dictionary';
 import { toggled } from '../utils/ui/toggled';
-import {
-  filterDuplicateGroups,
-  isDuplicateFilterActive,
-  NO_DUPLICATE_FILTER,
-  type DuplicateGroupFilter,
-} from '../utils/dictionary/DuplicateGroupFilter';
-import type { DictionaryTier } from '../utils/dictionary/DictionaryIdClassifier';
 
 const SEARCH_DEBOUNCE_MS = 150;
 
@@ -36,13 +28,9 @@ export function availableFiltersFor(id: string): AvailableFilters {
 
 export function useDictionaryEntryFilter(
   dictionaries: Record<string, DictionaryData>,
-  selectedDictionary: string,
-  duplicateRows: DuplicateRow[],
-  showDuplicatesMode: boolean
+  selectedDictionary: string
 ): {
   filteredEntries: [string, DictionaryEntryValue][];
-  filteredDuplicateRows: DuplicateRow[];
-  duplicateGroupIndices: number[];
   hasActiveFilter: boolean;
   searchTerm: string;
   setSearchTerm: Dispatch<SetStateAction<string>>;
@@ -56,10 +44,6 @@ export function useDictionaryEntryFilter(
   toggleSemanticType: (type: string) => void;
   togglePatternType: (type: 'x-only' | 'x-y' | 'no-variable') => void;
   setVariable: (v: 'all' | 'allowed' | 'not-allowed') => void;
-  duplicateFilter: DuplicateGroupFilter;
-  toggleDuplicateThreeOrMore: () => void;
-  toggleDuplicateTier: (tier: DictionaryTier) => void;
-  setDuplicateTranslations: (v: DuplicateGroupFilter['translations']) => void;
   clearFilters: () => void;
 } {
   const [searchTerm, setSearchTerm] = useState('');
@@ -67,9 +51,6 @@ export function useDictionaryEntryFilter(
   const [filterVariable, setFilterVariable] = useState<'all' | 'allowed' | 'not-allowed'>('all');
   const [filterSemanticTypes, setFilterSemanticTypes] = useState<Set<string>>(new Set());
   const [filterPatternType, setFilterPatternType] = useState<Set<string>>(new Set());
-  // Find Duplicates' own filters, kept apart from the per-dictionary ones above: they survive
-  // a dictionary switch and apply only in duplicates mode.
-  const [duplicateFilter, setDuplicateFilter] = useState<DuplicateGroupFilter>(NO_DUPLICATE_FILTER);
 
   const debouncedSearchTerm = useThrottledValue(searchTerm, SEARCH_DEBOUNCE_MS);
 
@@ -88,13 +69,10 @@ export function useDictionaryEntryFilter(
     }
   }
 
-  const hasActiveFilter = showDuplicatesMode
-    ? isDuplicateFilterActive(duplicateFilter)
-    : filterVariable !== 'all' || filterSemanticTypes.size > 0 || filterPatternType.size > 0;
+  const hasActiveFilter =
+    filterVariable !== 'all' || filterSemanticTypes.size > 0 || filterPatternType.size > 0;
 
   const filteredEntries = useMemo((): [string, DictionaryEntryValue][] => {
-    if (showDuplicatesMode) return [];
-
     const dictionary = dictionaries[selectedDictionary];
     if (!dictionary) return [];
 
@@ -145,7 +123,6 @@ export function useDictionaryEntryFilter(
     dictionaries,
     selectedDictionary,
     debouncedSearchTerm,
-    showDuplicatesMode,
     filterVariable,
     filterSemanticTypes,
     filterPatternType,
@@ -155,39 +132,6 @@ export function useDictionaryEntryFilter(
     () => availableFiltersFor(selectedDictionary),
     [selectedDictionary]
   );
-
-  const filteredDuplicateRows = useMemo(() => {
-    if (!showDuplicatesMode) return [];
-    // Groups first, over every row, so a group is judged whole; the search then narrows rows.
-    const grouped = filterDuplicateGroups(duplicateRows, duplicateFilter);
-    if (!debouncedSearchTerm) return grouped;
-
-    const searchLower = debouncedSearchTerm.toLowerCase();
-    return grouped.filter(
-      (row) =>
-        row.source.toLowerCase().includes(searchLower) ||
-        row.translation.toLowerCase().includes(searchLower) ||
-        row.dictionaryLabel.toLowerCase().includes(searchLower)
-    );
-  }, [duplicateRows, duplicateFilter, debouncedSearchTerm, showDuplicatesMode]);
-
-  const duplicateGroupIndices = useMemo(() => {
-    if (!showDuplicatesMode || filteredDuplicateRows.length === 0) return [];
-
-    const indices: number[] = [];
-    let groupIndex = 0;
-    let lastSource = '';
-
-    for (const row of filteredDuplicateRows) {
-      if (row.source !== lastSource) {
-        if (lastSource !== '') groupIndex++;
-        lastSource = row.source;
-      }
-      indices.push(groupIndex);
-    }
-
-    return indices;
-  }, [filteredDuplicateRows, showDuplicatesMode]);
 
   const toggleSemanticType = useCallback((type: string): void => {
     setFilterSemanticTypes((prev) => toggled(prev, type));
@@ -201,23 +145,7 @@ export function useDictionaryEntryFilter(
     setFilterVariable(v);
   }, []);
 
-  const toggleDuplicateThreeOrMore = useCallback((): void => {
-    setDuplicateFilter((prev) => ({ ...prev, threeOrMore: !prev.threeOrMore }));
-  }, []);
-
-  const toggleDuplicateTier = useCallback((tier: DictionaryTier): void => {
-    setDuplicateFilter((prev) => ({ ...prev, includesTiers: toggled(prev.includesTiers, tier) }));
-  }, []);
-
-  const setDuplicateTranslations = useCallback(
-    (translations: DuplicateGroupFilter['translations']): void => {
-      setDuplicateFilter((prev) => ({ ...prev, translations }));
-    },
-    []
-  );
-
   const clearFilters = useCallback((): void => {
-    setDuplicateFilter(NO_DUPLICATE_FILTER);
     setFilterVariable('all');
     setFilterSemanticTypes(new Set());
     setFilterPatternType(new Set());
@@ -225,8 +153,6 @@ export function useDictionaryEntryFilter(
 
   return {
     filteredEntries,
-    filteredDuplicateRows,
-    duplicateGroupIndices,
     hasActiveFilter,
     searchTerm,
     setSearchTerm,
@@ -240,10 +166,6 @@ export function useDictionaryEntryFilter(
     toggleSemanticType,
     togglePatternType,
     setVariable,
-    duplicateFilter,
-    toggleDuplicateThreeOrMore,
-    toggleDuplicateTier,
-    setDuplicateTranslations,
     clearFilters,
   };
 }

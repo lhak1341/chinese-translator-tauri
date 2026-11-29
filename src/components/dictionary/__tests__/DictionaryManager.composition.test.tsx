@@ -65,6 +65,7 @@ const {
   loadDictionary,
   importDictionaries,
   dictionaryTypes,
+  commitEdit,
 } = vi.hoisted(() => ({
   dictionariesRef: {
     current: {
@@ -90,6 +91,10 @@ const {
   redo: vi.fn().mockResolvedValue(true),
   loadDictionary: vi.fn().mockResolvedValue(undefined),
   importDictionaries: vi.fn().mockResolvedValue({ status: 'imported', message: 'Imported' }),
+  commitEdit: vi.fn(async (plan: (dicts: Record<string, Record<string, unknown>>) => unknown) => ({
+    status: 'ok' as const,
+    edit: plan(dictionariesRef.current),
+  })),
   // The Dictionary Store's list, one identity across renders.
   dictionaryTypes: {
     'properNouns-Test': { label: 'Test' },
@@ -139,6 +144,7 @@ vi.mock('../DictionaryContext', async () => {
         dictionaryTypes,
         getDictionaries: () => dictionariesRef.current,
         subscribeDictionaries: subscribe,
+        commitEdit,
       };
     },
   };
@@ -532,41 +538,13 @@ describe('DictionaryManager + EnhancedVirtualizedDictionaryTable — composition
   });
 });
 
-describe('Find Duplicates and bulk Move', () => {
-  const tickFirstDuplicateRow = async (): Promise<void> => {
-    fireEvent.click(await screen.findByRole('button', { name: /Find Duplicates/ }));
-    const rowBox = (await screen.findAllByRole('checkbox')).find((box) =>
-      (box.getAttribute('title') ?? '').startsWith('Select for')
-    )!;
-    await act(async () => {
-      fireEvent.click(rowBox);
-    });
-    expect(screen.getByRole('button', { name: 'Delete (1)' })).toBeInTheDocument();
-  };
-
-  test('choosing a dictionary while duplicates are shown leaves the duplicate view for it', async () => {
+describe('Find Duplicates is gone, and bulk Move', () => {
+  // The duplicate view was replaced by the cross-dictionary workspace's Worklist (#66).
+  test('the Dictionary tab has no Find Duplicates button', async () => {
     render(<DictionaryManager />, { wrapper: VisibleTabProvider });
     await screen.findByText('Xin chào');
-    await tickFirstDuplicateRow();
 
-    // What a Cmd-1..6 press does: TabbedInterface sets the selected dictionary.
-    selectedDictionaryRef.current = 'properNouns-Other';
-    await act(async () => {
-      notifyContextChange();
-    });
-
-    expect(screen.queryByRole('button', { name: /Exit Duplicate View/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Find Duplicates/ })).toBeInTheDocument();
-    expect(await screen.findByText('Bye')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Delete \(/ })).not.toBeInTheDocument();
-  });
-
-  test('a selection in the duplicate view offers Delete but not Move', async () => {
-    render(<DictionaryManager />, { wrapper: VisibleTabProvider });
-    await screen.findByText('Xin chào');
-    await tickFirstDuplicateRow();
-
-    expect(screen.queryByRole('button', { name: /Move \(/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /find duplicates/i })).toBeNull();
   });
 
   test('a selection in a lookup table offers Delete but not Move', async () => {
@@ -754,6 +732,43 @@ describe('the cross-dictionary workspace', () => {
     expect(card()).toHaveAccessibleName('Duplicate group 你好');
   });
 
+  test('Enter consolidates the card through the store, one commit for every ticked copy', async () => {
+    await openWorkspace();
+    commitEdit.mockClear();
+
+    await press('Enter');
+
+    await waitFor(() => expect(commitEdit).toHaveBeenCalledTimes(1));
+    const edit = (await commitEdit.mock.results[0].value).edit as {
+      changes: { dictionaryId: string; key: string; after: unknown }[];
+      outcome: { kind: string; count: number };
+    };
+    expect(edit.outcome).toMatchObject({ kind: 'gathered', count: 2 });
+    expect(edit.changes.every((change) => change.key === '你好')).toBe(true);
+    expect(edit.changes.filter((change) => change.after === undefined)).toHaveLength(1);
+  });
+
+  test('Enter in the survivor translation box consolidates, once', async () => {
+    await openWorkspace();
+    commitEdit.mockClear();
+
+    await act(async () => {
+      fireEvent.keyDown(within(card()).getByLabelText('Survivor translation'), { key: 'Enter' });
+    });
+
+    await waitFor(() => expect(commitEdit).toHaveBeenCalledTimes(1));
+  });
+
+  test('Enter on a focused button is the button’s, not a consolidation', async () => {
+    await openWorkspace();
+    commitEdit.mockClear();
+
+    within(card()).getByRole('button', { name: /Skip/ }).focus();
+    await press('Enter');
+
+    expect(commitEdit).not.toHaveBeenCalled();
+  });
+
   test('J and K move the card through the queue, S skips', async () => {
     await openWorkspace();
 
@@ -822,14 +837,14 @@ describe('the cross-dictionary workspace', () => {
     );
   });
 
-  test('Exit Workspace returns to the table; Find Duplicates is still there', async () => {
+  test('Exit Workspace returns to the table, and Add Entry with it', async () => {
     await openWorkspace();
-    expect(screen.getByRole('button', { name: /Find Duplicates/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add Entry' })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: /Exit Workspace/ }));
 
     expect(await screen.findByText('Xin chào')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Find Duplicates/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Add Entry' })).toBeEnabled();
   });
 });
 
