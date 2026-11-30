@@ -8,9 +8,9 @@ import { entryRefKey } from '../../utils/dictionary/DictionaryEdit';
 import {
   FAMILY_FILTERS,
   NO_BASKET_FILTERS,
-  type SearchCopy,
   type SearchGroup,
 } from '../../utils/dictionary/BasketSearch';
+import type { FamilyCopy } from '../../utils/dictionary/FamilyIndex';
 import { toggled } from '../../utils/ui/toggled';
 import { SearchFilterHeader, FilterPanel, FilterDimensionRow } from '../SearchFilterHeader';
 import { FilterChipButton, ITEM_HEIGHT, RowShell } from './TableBuildingBlocks';
@@ -33,7 +33,7 @@ const SEARCH_DEBOUNCE_MS = 150;
  * uncapped list virtualizes through `VirtualTableBody`. */
 type ResultRow =
   | { kind: 'group'; group: SearchGroup; groupIndex: number }
-  | { kind: 'copy'; group: SearchGroup; groupIndex: number; copy: SearchCopy };
+  | { kind: 'copy'; group: SearchGroup; groupIndex: number; copy: FamilyCopy };
 
 function resultRows(groups: readonly SearchGroup[]): { rows: ResultRow[]; headRow: number[] } {
   const rows: ResultRow[] = [];

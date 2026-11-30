@@ -6,7 +6,8 @@ import {
   tierOf,
 } from '../../utils/dictionary/DictionaryIdClassifier';
 import { TIER_TAG } from '../../utils/dictionary/DictionaryPickerModel';
-import type { ComparedField, DuplicateCopy } from '../../utils/dictionary/DuplicateGroups';
+import type { ComparedField } from '../../utils/dictionary/DuplicateGroups';
+import type { FamilyCopy } from '../../utils/dictionary/FamilyIndex';
 import {
   toggleVariableType,
   type EntryFields,
@@ -43,7 +44,7 @@ export function DictionaryName({ id }: { id: string }): React.ReactElement {
  * than dropped, because the Worklist compares every stored field and a group must never sit
  * under *Differs* with copies that look the same.
  */
-export function CopyMetadata({ copy }: { copy: DuplicateCopy }): React.ReactElement {
+export function CopyMetadata({ copy }: { copy: FamilyCopy }): React.ReactElement {
   const { dictionaryId, fields } = copy;
   const capabilities = entryCapabilities(dictionaryId);
   const chips: { label: string; hidden: boolean }[] = [];

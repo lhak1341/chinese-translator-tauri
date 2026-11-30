@@ -5,6 +5,7 @@ import {
   searchBasket,
   type BasketFilters,
 } from '../BasketSearch';
+import { buildFamilyIndex } from '../FamilyIndex';
 
 const entry = (translation: string, extra: Record<string, unknown> = {}) => ({
   translation,
@@ -25,8 +26,11 @@ const dictionaries = {
   patterns: { X张三: entry('X Trương Tam') },
 };
 
+const searchIndexOf = (...args: Parameters<typeof buildFamilyIndex>) =>
+  buildSearchIndex(buildFamilyIndex(...args));
+
 const index = (active: (id: string) => boolean = () => true) =>
-  buildSearchIndex(dictionaries, 'lexical', active);
+  searchIndexOf(dictionaries, 'lexical', active);
 const sources = (query: string, filters: Partial<BasketFilters> = {}) =>
   searchBasket(index(), query, { ...NO_BASKET_FILTERS, ...filters }).groups.map(
     (group) => group.source
@@ -62,7 +66,7 @@ describe('matching', () => {
   });
 
   test('a Han query matches sources only', () => {
-    const withHanTranslation = buildSearchIndex(
+    const withHanTranslation = searchIndexOf(
       { phrases: { 天下: entry('张三 in a translation') }, properNouns: { 张三: entry('x') } },
       'lexical',
       () => true
@@ -75,26 +79,9 @@ describe('matching', () => {
   test('regex characters are plain text', () => {
     expect(sources('.*')).toEqual([]);
   });
-
-  test('only the family asked for, and no lookup table', () => {
-    expect(sources('trương')).not.toContain('X张三');
-    expect(sources('trương')).not.toContain('张');
-    const patterns = buildSearchIndex(dictionaries, 'patterns', () => true);
-    expect(searchBasket(patterns, '张三', NO_BASKET_FILTERS).groups.map((g) => g.source)).toEqual([
-      'X张三',
-    ]);
-  });
 });
 
 describe('groups', () => {
-  test('a group holds every copy of its source, in display order', () => {
-    const [group] = searchBasket(index(), '张三', NO_BASKET_FILTERS).groups;
-    expect(group.copies.map((copy) => copy.dictionaryId)).toEqual([
-      'properNouns',
-      'properNouns-f_A',
-    ]);
-  });
-
   test('a translation matching on one copy brings the whole group', () => {
     const [group] = searchBasket(index(), 'trương ba', NO_BASKET_FILTERS).groups;
     expect(group.copies).toHaveLength(2);
@@ -102,7 +89,7 @@ describe('groups', () => {
 });
 
 describe('filters', () => {
-  const filtered = buildSearchIndex(
+  const filtered = searchIndexOf(
     {
       properNouns: {
         张三: entry('Trương Tam', { semanticType: 'character' }),
@@ -177,7 +164,7 @@ describe('filters', () => {
   });
 
   test('pattern type, on patterns', () => {
-    const patterns = buildSearchIndex(
+    const patterns = searchIndexOf(
       { patterns: { X的Y: entry('Y của X'), X了: entry('X rồi'), 好的: entry('được') } },
       'patterns',
       () => true

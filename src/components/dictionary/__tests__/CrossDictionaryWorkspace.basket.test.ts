@@ -56,6 +56,15 @@ describe('the mode switch', () => {
     workspace.open();
     expect(workspace.getSnapshot().mode).toBe('worklist');
   });
+
+  test('both modes read one family index: a Worklist group and a search group share their copies', () => {
+    const fromWorklist = workspace.getSnapshot().queue.find((group) => group.source === '张三');
+    workspace.toggleMode();
+    workspace.setSearchQuery('张三');
+    const fromSearch = basket().results.find((group) => group.source === '张三');
+    expect(fromWorklist).toBeDefined();
+    expect(fromSearch?.copies).toBe(fromWorklist?.copies);
+  });
 });
 
 describe('searching', () => {

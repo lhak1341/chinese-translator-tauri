@@ -12,7 +12,8 @@
 
 import type { DictionaryEntryValue } from '../../types/DictionaryTypes';
 import { movedValue } from './DictionaryEdit';
-import { differingFields, type ComparedField, type DuplicateCopy } from './DuplicateGroups';
+import { differingFields, type ComparedField } from './DuplicateGroups';
+import type { FamilyCopy } from './FamilyIndex';
 import {
   applyEntryPatch,
   buildEntryMetadata,
@@ -33,7 +34,7 @@ export interface SurvivorChoice {
 export const NO_CHOICE: SurvivorChoice = { excluded: new Set(), survivorId: null, edits: {} };
 
 /** One copy on the card. */
-export interface CardCopy extends DuplicateCopy {
+export interface CardCopy extends FamilyCopy {
   /** Ticked: taken into the survivor. An unticked copy stays where it is. */
   included: boolean;
   /** The target's own copy: always included, since the survivor replaces it. */
@@ -57,7 +58,7 @@ function asValue(fields: EntryFields): DictionaryEntryValue {
 
 /** The card for `copies` (at least one) of one source, kept in `targetId`. */
 export function deriveSurvivor(
-  copies: readonly DuplicateCopy[],
+  copies: readonly FamilyCopy[],
   choice: SurvivorChoice,
   targetId: string
 ): DerivedSurvivor {

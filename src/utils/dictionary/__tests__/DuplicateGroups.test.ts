@@ -6,6 +6,7 @@ import {
   type DuplicateGroup,
   type WorklistFilter,
 } from '../DuplicateGroups';
+import { buildFamilyIndex } from '../FamilyIndex';
 
 const entry = (translation: string, extra: Record<string, unknown> = {}) => ({
   translation,
@@ -14,6 +15,9 @@ const entry = (translation: string, extra: Record<string, unknown> = {}) => ({
 });
 
 const allActive = () => true;
+
+const groupsOf = (...args: Parameters<typeof buildFamilyIndex>) =>
+  buildDuplicateGroups(buildFamilyIndex(...args));
 
 function only(groups: DuplicateGroup[], source: string): DuplicateGroup {
   const found = groups.filter((group) => group.source === source);
@@ -29,7 +33,7 @@ function filtersOf(group: DuplicateGroup): WorklistFilter[] {
 
 describe('which copies form a group', () => {
   test('a source held by two dictionaries of one family is a group, its copies in display order', () => {
-    const groups = buildDuplicateGroups(
+    const groups = groupsOf(
       {
         'properNouns-_Theme': { 张三: entry('Trương Tam') },
         phrases: { 张三: entry('trương tam') },
@@ -50,37 +54,12 @@ describe('which copies form a group', () => {
       phrases: { 天上: entry('trên trời') },
       patterns: { 天上: entry('trên trời') },
     };
-    expect(buildDuplicateGroups(dictionaries, 'lexical', allActive)).toEqual([]);
-    expect(buildDuplicateGroups(dictionaries, 'patterns', allActive)).toEqual([]);
-  });
-
-  test('lookup tables are never read', () => {
-    const groups = buildDuplicateGroups(
-      { characters: { 天: 'thiên' }, conversion: { 天: '天' }, phrases: { 天: entry('trời') } },
-      'lexical',
-      allActive
-    );
-    expect(groups).toEqual([]);
-  });
-
-  test('the patterns family groups pattern dictionaries only', () => {
-    const groups = buildDuplicateGroups(
-      {
-        patterns: { X的Y: entry('Y của X') },
-        'patterns-f_Novel': { X的Y: entry('Y của X') },
-        phrases: { X的Y: entry('?') },
-      },
-      'patterns',
-      allActive
-    );
-    expect(only(groups, 'X的Y').copies.map((copy) => copy.dictionaryId)).toEqual([
-      'patterns',
-      'patterns-f_Novel',
-    ]);
+    expect(groupsOf(dictionaries, 'lexical', allActive)).toEqual([]);
+    expect(groupsOf(dictionaries, 'patterns', allActive)).toEqual([]);
   });
 
   test('more copies first, then by source', () => {
-    const groups = buildDuplicateGroups(
+    const groups = groupsOf(
       {
         properNouns: { 乙: entry('b'), 甲: entry('a'), 丙: entry('c') },
         'properNouns-A': { 乙: entry('b'), 甲: entry('a'), 丙: entry('c') },
@@ -96,7 +75,7 @@ describe('which copies form a group', () => {
 describe('how a group is classified', () => {
   test('a different translation differs', () => {
     const group = only(
-      buildDuplicateGroups(
+      groupsOf(
         {
           properNouns: { 张三: entry('Trương Tam') },
           'properNouns-_A': { 张三: entry('Trương Ba') },
@@ -111,7 +90,7 @@ describe('how a group is classified', () => {
 
   test('the same translation with a different semantic type differs', () => {
     const group = only(
-      buildDuplicateGroups(
+      groupsOf(
         {
           properNouns: { 张三: entry('Trương Tam', { semanticType: 'character' }) },
           'properNouns-_A': { 张三: entry('Trương Tam', { semanticType: 'location' }) },
@@ -127,7 +106,7 @@ describe('how a group is classified', () => {
   test('different X/Y variable types differ; the same types in another order do not', () => {
     const build = (a: Record<string, string[]>, b: Record<string, string[]>) =>
       only(
-        buildDuplicateGroups(
+        groupsOf(
           {
             patterns: { X的Y: entry('Y của X', { allowedVariableTypes: a }) },
             'patterns-_A': { X的Y: entry('Y của X', { allowedVariableTypes: b }) },
@@ -148,7 +127,7 @@ describe('how a group is classified', () => {
 
   test("a proper noun's stored VAR flag is not compared: it is never read", () => {
     const group = only(
-      buildDuplicateGroups(
+      groupsOf(
         {
           properNouns: { 张三: entry('Trương Tam', { allowAsPatternVariable: false }) },
           phrases: { 张三: entry('Trương Tam', { allowAsPatternVariable: true }) },
@@ -163,7 +142,7 @@ describe('how a group is classified', () => {
 
   test('where VAR is read, a copy with VAR off and one with it on differ', () => {
     const group = only(
-      buildDuplicateGroups(
+      groupsOf(
         {
           patterns: { 天上: entry('trên trời', { allowAsPatternVariable: false }) },
           'patterns-_A': { 天上: entry('trên trời', { allowAsPatternVariable: true }) },
@@ -178,7 +157,7 @@ describe('how a group is classified', () => {
 
   test('copies that differ only in fiction dictionaries are per novel, not Differs', () => {
     const group = only(
-      buildDuplicateGroups(
+      groupsOf(
         {
           'properNouns-f_A': { 张三: entry('Trương Tam') },
           'properNouns-f_B': { 张三: entry('Trương Ba') },
@@ -193,7 +172,7 @@ describe('how a group is classified', () => {
 
   test('fiction copies that agree stay under Same translation', () => {
     const group = only(
-      buildDuplicateGroups(
+      groupsOf(
         {
           'properNouns-f_A': { 张三: entry('Trương Tam') },
           'properNouns-f_B': { 张三: entry('Trương Tam') },
@@ -208,7 +187,7 @@ describe('how a group is classified', () => {
 
   test('a fiction copy against a generic one is a real disagreement', () => {
     const group = only(
-      buildDuplicateGroups(
+      groupsOf(
         {
           'properNouns-f_A': { 张三: entry('Trương Tam') },
           'properNouns-_Theme': { 张三: entry('Trương Ba') },
@@ -223,7 +202,7 @@ describe('how a group is classified', () => {
 
   test('a copy in an inactive dictionary puts the group under Involves inactive', () => {
     const group = only(
-      buildDuplicateGroups(
+      groupsOf(
         {
           properNouns: { 张三: entry('Trương Tam') },
           'properNouns-_A': { 张三: entry('Trương Tam') },
@@ -240,7 +219,7 @@ describe('how a group is classified', () => {
 
 describe('the text box', () => {
   const group = only(
-    buildDuplicateGroups(
+    groupsOf(
       {
         properNouns: { 张三: entry('Trương Tam') },
         'properNouns-_A': { 张三: entry('Trương Ba') },

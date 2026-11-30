@@ -9,17 +9,12 @@
  * - Ranking: exact source, then a source starting with the query, then one containing it,
  *   then a translation-only match; within a tier shorter sources first, then the display order
  *   of the group's first copy (`inDisplayOrder`, never disk order).
- * - No index beyond the lowercased text, which `buildSearchIndex` computes once per snapshot.
+ * - No index beyond the lowercased text, which `buildSearchIndex` adds once per family index
+ *   (`FamilyIndex.ts`, which decides which dictionaries count and in what order).
  */
 
-import type { DictionaryEntryValue } from '../../types/DictionaryTypes';
-import { entryFields, type EntryFields } from './EntryValue';
-import {
-  entryCapabilities,
-  getMoveFamily,
-  inDisplayOrder,
-  type MoveFamily,
-} from './DictionaryIdClassifier';
+import { entryCapabilities, type MoveFamily } from './DictionaryIdClassifier';
+import { groupKey, type FamilyCopy, type FamilyIndex } from './FamilyIndex';
 import {
   matchesPatternType,
   matchesSemanticTypes,
@@ -28,21 +23,12 @@ import {
   type VariableFilter,
 } from './EntryFilters';
 
-type Dictionaries = Readonly<Record<string, Record<string, DictionaryEntryValue | string>>>;
-
-export interface SearchCopy {
-  dictionaryId: string;
-  fields: EntryFields;
-  /** Whether translations read this dictionary under the current active list. */
-  active: boolean;
-}
-
 export interface SearchGroup {
   /** `family` + source, as a duplicate group's key. */
   key: string;
   source: string;
   /** Every copy of the source in the family, in dictionary display order. */
-  copies: readonly SearchCopy[];
+  copies: readonly FamilyCopy[];
 }
 
 interface IndexedGroup extends SearchGroup {
@@ -101,31 +87,13 @@ function folded(text: string): string {
   return text.normalize('NFC').toLowerCase();
 }
 
-/** Every copy of every source of `family`, with its lowercased text, once per snapshot. */
-export function buildSearchIndex(
-  dictionaries: Dictionaries,
-  family: MoveFamily,
-  isActive: (dictionaryId: string) => boolean
-): SearchIndex {
-  const dictionaryIds = inDisplayOrder(
-    Object.keys(dictionaries).filter((id) => getMoveFamily(id) === family)
-  );
-  const bySource = new Map<string, SearchCopy[]>();
-  for (const dictionaryId of dictionaryIds) {
-    const dictionary = dictionaries[dictionaryId];
-    if (!dictionary) continue;
-    const active = isActive(dictionaryId);
-    for (const [source, value] of Object.entries(dictionary)) {
-      const copy: SearchCopy = { dictionaryId, fields: entryFields(value), active };
-      const copies = bySource.get(source);
-      if (copies) copies.push(copy);
-      else bySource.set(source, [copy]);
-    }
-  }
+/** Every source of the index's family, with its lowercased text, once per family index. */
+export function buildSearchIndex(index: FamilyIndex): SearchIndex {
+  const { family, dictionaryIds } = index;
   const groups: IndexedGroup[] = [];
-  for (const [source, copies] of bySource) {
+  for (const [source, copies] of index.bySource) {
     groups.push({
-      key: family + '\t' + source,
+      key: groupKey(family, source),
       source,
       copies,
       order: groups.length,
@@ -154,7 +122,7 @@ function sourceTier(sourceText: string, needle: string): number | null {
 
 /** The filters but the dictionary chips: what a chip's count is taken over. */
 function passesEntryFilters(
-  copy: SearchCopy,
+  copy: FamilyCopy,
   source: string,
   filters: BasketFilters,
   family: MoveFamily

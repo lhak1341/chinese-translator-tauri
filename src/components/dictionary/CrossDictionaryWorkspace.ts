@@ -25,7 +25,6 @@ import type { DictionaryEntryValue } from '../../types/DictionaryTypes';
 import {
   getMoveFamily,
   hasPairedPatterns,
-  inDisplayOrder,
   isProperNounsDict,
   tierOf,
   toPatternsId,
@@ -76,10 +75,14 @@ import {
   passesWorklistFilter,
   WORKLIST_FILTERS,
   type ComparedField,
-  type DuplicateCopy,
   type DuplicateGroup,
   type WorklistFilter,
 } from '../../utils/dictionary/DuplicateGroups';
+import {
+  buildFamilyIndex,
+  type FamilyCopy,
+  type FamilyIndex,
+} from '../../utils/dictionary/FamilyIndex';
 import { createGlossCache } from '../../utils/dictionary/CharacterGloss';
 import {
   buildSearchIndex,
@@ -492,7 +495,7 @@ interface CardState extends SurvivorChoice {
 }
 
 /** The home a card suggests: a generic copy, else a base one, else the first ticked copy. */
-function suggestTarget(included: readonly DuplicateCopy[], fallback: string): string {
+function suggestTarget(included: readonly FamilyCopy[], fallback: string): string {
   return (
     included.find((copy) => tierOf(copy.dictionaryId) === 'generic')?.dictionaryId ??
     included.find((copy) => tierOf(copy.dictionaryId) === 'root')?.dictionaryId ??
@@ -577,13 +580,13 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   let cursorKey: string | null = null;
   let cursorIndex = 0;
 
-  // The last build, and what it was built from.
+  // The family index both modes read, and what it was read from.
+  let familyIndex: FamilyIndex | null = null;
+  let familyIndexActive: readonly string[] | null = null;
+
+  // The last build of the duplicate groups, and the family index it was built over.
   let groups: DuplicateGroup[] = [];
-  let builtFrom: {
-    dictionaries: Dictionaries;
-    family: MoveFamily;
-    active: readonly string[] | null;
-  } | null = null;
+  let groupsFrom: FamilyIndex | null = null;
 
   // The card's consolidation: what the user did on it, and the plan it comes to.
   let cardState: CardState | null = null;
@@ -604,7 +607,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   let resultIndex = 0;
   // The search index and the last search, and what each was made from.
   let searchIndex: SearchIndex | null = null;
-  let indexFrom: { dictionaries: Dictionaries; active: readonly string[] | null } | null = null;
+  let searchIndexFrom: FamilyIndex | null = null;
   let searched: SearchResult | null = null;
   let searchedFrom: { index: SearchIndex; query: string; filters: BasketFilters } | null = null;
 
@@ -642,19 +645,27 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     return markedKeys;
   }
 
-  function currentGroups(): DuplicateGroup[] {
-    if (!isOpen) return groups;
+  /** The family index of the current snapshot, family and active list, read again only when
+   * one of them changed. Each caller decides whether it needs one now. */
+  function currentFamilyIndex(): FamilyIndex {
     const { dictionaries } = deps.dictionaries.getSnapshot();
     if (
-      builtFrom?.dictionaries !== dictionaries ||
-      builtFrom.family !== family ||
-      builtFrom.active !== activeProperNouns
+      familyIndex?.dictionaries !== dictionaries ||
+      familyIndex.family !== family ||
+      familyIndexActive !== activeProperNouns
     ) {
-      const active = activeProperNouns;
-      groups = buildDuplicateGroups(dictionaries, family, (id) =>
-        active === null ? true : isActiveDictionary(active, id)
-      );
-      builtFrom = { dictionaries, family, active };
+      familyIndex = buildFamilyIndex(dictionaries, family, isActive);
+      familyIndexActive = activeProperNouns;
+    }
+    return familyIndex;
+  }
+
+  function currentGroups(): DuplicateGroup[] {
+    if (!isOpen) return groups;
+    const index = currentFamilyIndex();
+    if (groupsFrom !== index) {
+      groups = buildDuplicateGroups(index);
+      groupsFrom = index;
     }
     return groups;
   }
@@ -759,12 +770,12 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
 
   function deriveCard(group: DuplicateGroup | null): WorklistCard | null {
     cardPlan = null;
-    if (!group || !isOpen || !builtFrom) return null;
+    if (!group || !isOpen || !groupsFrom) return null;
     if (cardState?.key !== group.key) cardState = null;
     const state = cardState ?? freshCard(group.key);
     // Planned against the dictionaries the card shows, so a commit queued behind an edit to one
     // of its copies is refused rather than overwriting that edit.
-    const dictionaries = builtFrom.dictionaries as EditDictionaries;
+    const dictionaries = groupsFrom.dictionaries as EditDictionaries;
 
     const ticked = group.copies.filter((copy) => !state.excluded.has(copy.dictionaryId));
     const suggestedTargetId = suggestTarget(ticked, group.copies[0].dictionaryId);
@@ -815,9 +826,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       survivorId: survivor?.dictionaryId ?? null,
       targetId,
       suggestedTargetId,
-      targets: inDisplayOrder(
-        Object.keys(dictionaries).filter((id) => getMoveFamily(id) === group.family)
-      ),
+      targets: groupsFrom.dictionaryIds,
       fields,
       differs,
       problem,
@@ -854,15 +863,10 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
    * list, and the result per index, query and filters. */
   function currentSearch(): SearchResult | null {
     if (!isOpen || mode !== 'basket') return null;
-    const { dictionaries } = deps.dictionaries.getSnapshot();
-    if (
-      !searchIndex ||
-      searchIndex.family !== family ||
-      indexFrom?.dictionaries !== dictionaries ||
-      indexFrom.active !== activeProperNouns
-    ) {
-      searchIndex = buildSearchIndex(dictionaries, family, isActive);
-      indexFrom = { dictionaries, active: activeProperNouns };
+    const index = currentFamilyIndex();
+    if (!searchIndex || searchIndexFrom !== index) {
+      searchIndex = buildSearchIndex(index);
+      searchIndexFrom = index;
     }
     const filters = basketFilters[family];
     if (
@@ -1103,16 +1107,15 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
    * it before, and after, the ones not moved from plus the target. */
   function gatherMoves(moved: readonly EntryRef[], targetId: string): MovedSource[] {
     if (moved.length === 0) return [];
-    const { dictionaries } = deps.dictionaries.getSnapshot();
+    const { bySource } = currentFamilyIndex();
     const movedFrom = new Map<string, Set<string>>();
     for (const ref of moved) {
       const from = movedFrom.get(ref.key);
       if (from) from.add(ref.dictionaryId);
       else movedFrom.set(ref.key, new Set([ref.dictionaryId]));
     }
-    const familyIds = Object.keys(dictionaries).filter((id) => getMoveFamily(id) === family);
     return [...movedFrom].map(([key, from]) => {
-      const holders = familyIds.filter((id) => dictionaries[id][key] !== undefined);
+      const holders = (bySource.get(key) ?? []).map((copy) => copy.dictionaryId);
       return {
         key,
         before: holders,
@@ -1153,11 +1156,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
         entries,
         targetId: basketTargets[family],
         choosingTarget,
-        targets: inDisplayOrder(
-          Object.keys(deps.dictionaries.getSnapshot().dictionaries).filter(
-            (id) => getMoveFamily(id) === family
-          )
-        ),
+        targets: currentFamilyIndex().dictionaryIds,
         notInTarget: notInTarget[family],
         gather: deriveGather(entries, searchedGroups),
       },

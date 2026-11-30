@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { DuplicateCopy } from '../DuplicateGroups';
+import type { FamilyCopy } from '../FamilyIndex';
 import type { EntryFields } from '../EntryValue';
 import {
   deriveSurvivor,
@@ -21,7 +21,7 @@ function fields(translation: string, extra: Partial<EntryFields> = {}): EntryFie
 }
 
 function copy(dictionaryId: string, translation: string, extra?: Partial<EntryFields>) {
-  return { dictionaryId, fields: fields(translation, extra), active: true } as DuplicateCopy;
+  return { dictionaryId, fields: fields(translation, extra), active: true } as FamilyCopy;
 }
 
 const A = 'properNouns-f_a';
