@@ -208,7 +208,7 @@ const DictionaryTableView: React.FC<DictionaryTableViewProps> = ({
                     onContextMenu={handleContextMenu}
                   />
                 )}
-                style={{ flex: 1, minHeight: 0, maxHeight: '100%', overflow: 'auto' }}
+                style={{ maxHeight: '100%', overflowX: 'auto' }}
               />
             }
           />

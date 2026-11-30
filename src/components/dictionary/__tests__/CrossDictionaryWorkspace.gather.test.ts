@@ -342,8 +342,29 @@ describe('the target picker', () => {
 });
 
 describe('the target on the left', () => {
-  test('a copy living in the target cannot be added; Not in target hides what it holds', () => {
+  const sources = () => workspace.getSnapshot().basket.results.map((g) => g.source);
+
+  test('picking a target turns Not in target on: what it holds is hidden', () => {
+    expect(workspace.getSnapshot().basket.notInTarget).toBe(false);
     workspace.pickBasketTarget(THEME);
+    expect(workspace.getSnapshot().basket.notInTarget).toBe(true);
+    search('');
+    expect(sources()).not.toContain('张三');
+    expect(sources()).toContain('李四');
+  });
+
+  test('turned off, it stays off for the same target and comes back on for another', () => {
+    workspace.pickBasketTarget(THEME);
+    workspace.setNotInTarget(false);
+    workspace.pickBasketTarget(THEME);
+    expect(workspace.getSnapshot().basket.notInTarget).toBe(false);
+    workspace.pickBasketTarget(NOVEL_A);
+    expect(workspace.getSnapshot().basket.notInTarget).toBe(true);
+  });
+
+  test('with the filter off, a copy living in the target cannot be added', () => {
+    workspace.pickBasketTarget(THEME);
+    workspace.setNotInTarget(false);
     search('张三');
     expect(workspace.holdsInTarget('张三')).toBe(true);
     workspace.addCurrentGroup();
@@ -351,10 +372,6 @@ describe('the target on the left', () => {
       ROOT,
       NOVEL_A,
     ]);
-    search('');
-    workspace.setNotInTarget(true);
-    expect(workspace.getSnapshot().basket.results.map((g) => g.source)).not.toContain('张三');
-    expect(workspace.getSnapshot().basket.results.map((g) => g.source)).toContain('李四');
   });
 
   test('Already in target lists the target entries the search matches', () => {

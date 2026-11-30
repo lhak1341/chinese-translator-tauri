@@ -31,6 +31,11 @@ export interface VirtualTableBodyProps<T> extends Omit<
  * stuck (`src/components/CLAUDE.md`, WebKit). Each row paints its own opaque band (the kit's
  * `TableRow`); behind the spacer is the kit body's solid surface.
  *
+ * It is the scroller itself: it fills the rest of its `Table` (a flex column, the kit's) and
+ * scrolls vertically, so a caller passes only what differs (the Dictionary table's sideways
+ * scroll). Each caller once set this by hand, and the Basket's three lists did not: their
+ * spacers spilled over the pane, nothing scrolled, and a capped section drew over the ones below.
+ *
  * It can be `EntryContextMenu`'s `body`: the props and ref the menu's trigger hands it land on
  * the scroll container, the ref alongside `scroll.scrollRefCallback`.
  */
@@ -60,7 +65,7 @@ export function VirtualTableBody<T>({
       {...bodyProps}
       ref={setNode}
       onScroll={handleScroll}
-      style={{ ...style, overflowAnchor: 'none' }}
+      style={{ flex: 1, minHeight: 0, overflowY: 'auto', ...style, overflowAnchor: 'none' }}
     >
       <div style={{ height: items.length * ITEM_HEIGHT, position: 'relative' }}>
         {items.slice(startIndex, endIndex).map((item, offset) => {

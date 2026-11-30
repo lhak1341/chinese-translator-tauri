@@ -65,7 +65,10 @@ export function CopyMetadata({ copy }: { copy: DuplicateCopy }): React.ReactElem
     }
   }
   return (
-    <span className={styles.metadata}>
+    <span
+      className={styles.metadata}
+      title={chips.map((chip) => chip.label).join(' · ') || undefined}
+    >
       {chips.map(({ label, hidden }) => (
         <span
           key={label}

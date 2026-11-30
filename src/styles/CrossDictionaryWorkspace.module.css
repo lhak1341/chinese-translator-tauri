@@ -460,6 +460,14 @@
   flex: 0 0 9rem;
 }
 
+/* A result row is ITEM_HEIGHT tall and absolutely placed: chips that wrapped would draw over the
+   next row, so they stay on one line and clip (the strip's title names them all). */
+.resultCopy .metadata {
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+}
+
 .resultSource {
   font-family: var(--lk-font-chinese);
   flex-shrink: 0;
@@ -659,6 +667,10 @@
   font-weight: 600;
   font-size: var(--lk-step-sm);
   color: inherit;
+}
+
+.foldButton .meta {
+  font-weight: 400;
 }
 
 .foldButton:hover,

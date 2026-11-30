@@ -42,16 +42,6 @@
   flex-direction: column;
 }
 
-/* The virtualized row list (RulesManager.tsx): every rule row stays mounted with the tab, so
-   only the rows in view are rendered. Rows sit at their own absolute offsets and scroll
-   anchoring is off — WebKit otherwise pulls scrollTop back as rows enter and leave. */
-.rowScroller {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  position: relative;
-}
-
 /* The header row and its type (face, size, weight, colour) are the kit's TableHeader
    (@lhak/style, kit issue 15), as in the Dictionary table. Only the padding is ours: it
    lines each header up with its row cells (Dictionary's header cells use the same). */

@@ -392,7 +392,8 @@ export interface CrossDictionaryWorkspace {
   setChoosingTarget: (open: boolean) => void;
   /**
    * Picks the current family's target. Every conflict decision is dropped (one made for
-   * another target means nothing here), and the first open conflict's card opens.
+   * another target means nothing here), the first open conflict's card opens, and a target
+   * other than the current one turns "Not in target" on.
    */
   pickBasketTarget: (dictionaryId: string) => void;
   /**
@@ -867,6 +868,11 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     if (basketTargets[family] !== id) {
       basketTargets[family] = id;
       keepGather[family] = true;
+      // A new target hides what it already holds: those sources are merges into it, which
+      // the user opts back into by turning the filter off. Picking the same target again
+      // leaves the filter as the user set it.
+      notInTarget[family] = true;
+      restartResultCursor();
       conflictStates[family].clear();
       openSource = null;
       publish();

@@ -1,7 +1,8 @@
 /**
  * VirtualTableBody owns the fixed-height list rule (`src/components/CLAUDE.md`, WebKit): rows
  * at their own absolute offsets inside a whole-list spacer, scroll anchoring off. The
- * Dictionary tab's two views and the Rules tab render through it, so these pins cover all three.
+ * Dictionary tab's two views, the Rules tab and the Basket's lists render through it, so these
+ * pins cover them all.
  */
 
 import { describe, test, expect, vi } from 'vitest';
@@ -100,6 +101,24 @@ describe('VirtualTableBody — scroll container', () => {
 
     fireEvent.scroll(scroller);
     expect(scroll.handleScroll).toHaveBeenCalled();
+  });
+
+  test('is the scroller with no caller style: fills its table and scrolls vertically', () => {
+    // The Basket's three lists passed no style and never scrolled: the spacer spilled over the
+    // pane, and a section capped at six rows drew over the sections below it.
+    render(
+      <VirtualTableBody
+        scroll={fakeScroll(0, 1)}
+        items={['only']}
+        getKey={(item) => item}
+        renderRow={(item) => <span>{item}</span>}
+      />
+    );
+
+    const scroller = screen.getByRole('rowgroup');
+    expect(scroller.style.overflowY).toBe('auto');
+    expect(scroller.style.flex).toContain('1');
+    expect(['0', '0px']).toContain(scroller.style.minHeight);
   });
 
   test('a ref handed in (the menu trigger hands one) gets the scroller too', () => {

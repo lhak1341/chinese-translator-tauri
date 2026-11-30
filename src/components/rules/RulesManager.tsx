@@ -217,7 +217,6 @@ const RulesManager = forwardRef<RulesManagerHandle>((_props, ref) => {
                   index={index}
                 />
               )}
-              className={styles.rowScroller}
             />
           </Table>
         )}

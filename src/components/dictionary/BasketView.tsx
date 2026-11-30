@@ -101,16 +101,21 @@ export default function BasketView({
   });
   const resultsNode = useRef<HTMLDivElement | null>(null);
 
-  // Keep the cursor's group head in view as J/K move it.
+  // Keep the cursor's group head in view as J/K move it. Keyed on where that head sits, not on
+  // the rows: with a target the results are refiltered on every publish (a new array), so a
+  // click that adds a copy scrolled back to a cursor the user had scrolled away from.
+  const cursorTop = cursor < 0 ? -1 : (headRow[cursor] ?? 0) * ITEM_HEIGHT;
   useEffect(() => {
     const node = resultsNode.current;
-    if (!node || cursor < 0) return;
-    const top = headRow[cursor] * ITEM_HEIGHT;
-    if (top < node.scrollTop) node.scrollTop = top;
-    else if (top + ITEM_HEIGHT > node.scrollTop + node.clientHeight && node.clientHeight > 0) {
-      node.scrollTop = top + ITEM_HEIGHT - node.clientHeight;
+    if (!node || cursorTop < 0) return;
+    if (cursorTop < node.scrollTop) node.scrollTop = cursorTop;
+    else if (
+      cursorTop + ITEM_HEIGHT > node.scrollTop + node.clientHeight &&
+      node.clientHeight > 0
+    ) {
+      node.scrollTop = cursorTop + ITEM_HEIGHT - node.clientHeight;
     }
-  }, [cursor, headRow]);
+  }, [cursorTop]);
 
   const basketScroll = useVirtualScrollRange(entries.length, {
     itemHeight: ITEM_HEIGHT,

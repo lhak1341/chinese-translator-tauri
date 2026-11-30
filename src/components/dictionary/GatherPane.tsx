@@ -253,8 +253,12 @@ export default function GatherPane({
           aria-expanded={showInTarget}
         >
           {showInTarget ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          Already in target <span className={styles.basketCount}>({inTarget.length})</span>
+          Already in target <span className={styles.basketCount}>{inTarget.length}</span>
+          <span className={styles.meta}>matching the search</span>
         </button>
+        {showInTarget && inTarget.length === 0 && (
+          <p className={styles.sectionEmpty}>The target holds none of the sources found.</p>
+        )}
         {showInTarget && inTarget.length > 0 && (
           <SectionList
             label="Already in target"

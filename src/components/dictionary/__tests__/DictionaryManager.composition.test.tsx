@@ -938,6 +938,42 @@ describe('the cross-dictionary workspace', () => {
       expect(within(basketPane()).getAllByText('再见')).toHaveLength(2);
     });
 
+    test('adding a copy leaves the results where they were scrolled', async () => {
+      dictionariesRef.current['properNouns-Test']['谢谢'] = { translation: 'Cảm ơn' };
+      await openBasket();
+      await press('t');
+      fireEvent.click(
+        within(within(basketPane()).getByRole('listbox'))
+          .getAllByRole('option')
+          .find((row) => row.getAttribute('data-dictionary-id') === 'properNouns-Other')!
+      );
+      // Not in target is on: the results are filtered on every publish.
+      expect(resultGroups()).toEqual(['谢谢']);
+      const scroller = within(screen.getByRole('table', { name: 'Search results' })).getByRole(
+        'rowgroup'
+      );
+      scroller.scrollTop = 200;
+
+      fireEvent.click(screen.getByRole('button', { name: 'Add 谢谢 from Test' }));
+
+      expect(within(basketPane()).getByText('谢谢')).toBeInTheDocument();
+      expect(scroller.scrollTop).toBe(200);
+    });
+
+    test('J brings the cursor group back into view when it sits above the scroll', async () => {
+      await openBasket();
+      expect(resultGroups()).toEqual(['你好', '再见']);
+      const scroller = within(screen.getByRole('table', { name: 'Search results' })).getByRole(
+        'rowgroup'
+      );
+      scroller.scrollTop = 200;
+
+      await press('j');
+
+      // 再见's head is row 3 (你好's head and its two copies come first).
+      expect(scroller.scrollTop).toBe(3 * 40);
+    });
+
     test('T opens the target picker, Enter accepts the open conflict, Cmd+Enter gathers', async () => {
       const toast = (await import('../../../utils/toast')).default;
       await openBasket();
@@ -956,8 +992,8 @@ describe('the cross-dictionary workspace', () => {
       // Other holds 你好 already: a conflict, open, and Gather unavailable until it is decided.
       expect(screen.getByRole('article', { name: 'Conflict 你好' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /^Gather/ })).toBeDisabled();
-      // The copy living in the target cannot be added.
-      expect(screen.getByRole('button', { name: 'Add 你好 from Other' })).toBeDisabled();
+      // Picking the target turned Not in target on: the results hide what Other holds.
+      expect(screen.queryByRole('button', { name: 'Add every copy of 你好' })).toBeNull();
 
       (document.activeElement as HTMLElement | null)?.blur();
       await press('Enter');
