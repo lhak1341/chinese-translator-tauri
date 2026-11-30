@@ -109,6 +109,33 @@ function withKeep(
   };
 }
 
+/** How a move's wording names it: its past participle, its noun, and the view it was shown in. */
+const MOVE_WORDS = {
+  consolidation: { done: 'consolidated', noun: 'consolidation', view: 'card' },
+  gather: { done: 'gathered', noun: 'gather', view: 'basket' },
+} as const;
+
+/** A consolidation's or a gather's commit that did not land. */
+function describeMoveFailure(
+  kind: keyof typeof MOVE_WORDS,
+  result: Exclude<CommitResult, { status: 'ok' }>
+): Feedback {
+  const words = MOVE_WORDS[kind];
+  switch (result.status) {
+    case 'refused':
+      return {
+        level: 'error',
+        message: `Not ${words.done}: ${result.changedKeys.join(', ')} changed since the ${words.view} was shown — check it again`,
+      };
+    case 'invalid':
+      return { level: 'error', message: `Not ${words.done}: ${result.reason}` };
+    case 'saveFailed': {
+      const message = `Failed to save the ${words.noun}`;
+      return { level: 'error', message: result.rolledBack ? message : withHalfApplied(message) };
+    }
+  }
+}
+
 /**
  * A consolidation's commit (`CrossDictionaryWorkspace.consolidate`), landed or not. `left` is
  * how many unticked copies stayed where they are.
@@ -139,17 +166,8 @@ export function describeConsolidation(
       }
       return withKeep(marking.marked ? `${message}, marked intentional` : message, marking.keep);
     }
-    case 'refused':
-      return {
-        level: 'error',
-        message: `Not consolidated: ${result.changedKeys.join(', ')} changed since the card was shown — check it again`,
-      };
-    case 'invalid':
-      return { level: 'error', message: `Not consolidated: ${result.reason}` };
-    case 'saveFailed': {
-      const message = 'Failed to save the consolidation';
-      return { level: 'error', message: result.rolledBack ? message : withHalfApplied(message) };
-    }
+    default:
+      return describeMoveFailure('consolidation', result);
   }
 }
 
@@ -169,16 +187,7 @@ export function describeGather(
         outcome.kind === 'gathered' ? ` into ${getDictionaryLabel(outcome.targetId)}` : '';
       return withKeep(`Gathered ${copies(count)}${into}`, keep);
     }
-    case 'refused':
-      return {
-        level: 'error',
-        message: `Not gathered: ${result.changedKeys.join(', ')} changed since the basket was shown — check it again`,
-      };
-    case 'invalid':
-      return { level: 'error', message: `Not gathered: ${result.reason}` };
-    case 'saveFailed': {
-      const message = 'Failed to save the gather';
-      return { level: 'error', message: result.rolledBack ? message : withHalfApplied(message) };
-    }
+    default:
+      return describeMoveFailure('gather', result);
   }
 }

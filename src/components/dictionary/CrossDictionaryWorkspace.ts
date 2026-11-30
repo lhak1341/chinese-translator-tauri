@@ -536,6 +536,26 @@ function markOf(group: DuplicateGroup): IntentionalMark {
   );
 }
 
+/** One move's commit, as `commitMove` runs it for a consolidation or a gather. */
+interface MoveCommit {
+  commit: NonNullable<WorkspaceDeps['commit']>;
+  /** A valid plan, made from the dictionaries the view was built from. */
+  plan: PlanResult;
+  impact: CommitImpact;
+  /** Where the entries go: remembered as a recent move target once the commit lands. */
+  targetId: string;
+  /** The undo note's word: "Consolidation undone: 1 book still reads …". */
+  verb: 'Consolidation' | 'Gather';
+  /** What undoing and redoing the entry also does, beside the undo note. */
+  extra?: HistoryEffects;
+  /** Replaces the undo note, given what "keep them" left (or `null`). */
+  undoneNote?: (keptNote: string | null) => string | null;
+  /** Sync cleanup once the commit lands, before the tick. */
+  onLanded?: () => void;
+  /** Async follow-up once the tick is applied. */
+  afterKeep?: () => Promise<void>;
+}
+
 /** What undoing a move leaves of its "keep them": the books still read the target. */
 function keptNote(kept: KeepOutcome | null): string | null {
   if (!kept || kept.error !== null || kept.books === 0) return null;
@@ -707,6 +727,47 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
         error: extractErrorMessage(error),
       };
     }
+  }
+
+  /**
+   * The commit both moves end in, a consolidation being a gather of one duplicate group
+   * (GLOSSARY.md "Consolidation"): the history effects (the caller's own, plus the undo note of
+   * "keep them"), the commit, then on `ok` only the caller's sync cleanup, the recent move
+   * target, the tick and the caller's async follow-up, in that order. A thrown commit is
+   * rethrown; the caller's `finally` clears its busy flag.
+   */
+  async function commitMove(move: MoveCommit): Promise<{
+    result: CommitResult;
+    keep: KeepOutcome | null;
+  }> {
+    // Set once the tick is applied, read by the undo note: undo takes back the entries only.
+    let kept: KeepOutcome | null = null;
+    const notify = deps.notify;
+    const { extra, undoneNote, verb } = move;
+    const effects: HistoryEffects | undefined =
+      !extra && !undoneNote && !move.impact.keep?.on
+        ? undefined
+        : {
+            undone: () => {
+              extra?.undone();
+              const note = keptNote(kept);
+              const message = undoneNote
+                ? undoneNote(note)
+                : note
+                  ? `${verb} undone: ${note}`
+                  : null;
+              if (message) notify?.(message);
+            },
+            redone: () => extra?.redone(),
+          };
+    const plan = move.plan;
+    const result = await move.commit(() => plan, effects);
+    if (result.status !== 'ok') return { result, keep: null };
+    move.onLanded?.();
+    rememberMoveTarget(move.targetId);
+    kept = await applyKeep(move.impact);
+    await move.afterKeep?.();
+    return { result, keep: kept };
   }
 
   function freshCard(key: string): CardState {
@@ -1452,8 +1513,6 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       gathering = true;
       publish();
       try {
-        // Set once the tick is applied, read by the undo note.
-        let kept: KeepOutcome | null = null;
         let created = false;
         if (view.pending) {
           // The dictionary first; the move commits only once the store lists and loads it,
@@ -1474,18 +1533,6 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
           }
           created = true;
         }
-        const notify = deps.notify;
-        const effects: HistoryEffects = {
-          // Undo takes back the entries only: a dictionary created stays, and so does every
-          // book's set the tick added the target to.
-          undone: () => {
-            const note = keptNote(kept);
-            if (created)
-              notify?.(note ? `${createdNote(targetId)}. ${note}` : createdNote(targetId));
-            else if (note) notify?.(`Gather undone: ${note}`);
-          },
-          redone: () => {},
-        };
         const plan = gatherPlan;
         const moved = gatherMoved;
         const impact = snapshot.basket.gather?.impact ?? view.impact;
@@ -1495,16 +1542,24 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
             reason: plan?.invalid ?? 'The basket changed; nothing was moved',
           };
         }
-        const result = await commit(() => plan, effects);
-        if (result.status === 'ok') {
-          for (const ref of moved) baskets[of].delete(entryRefKey(ref));
-          conflictStates[of].clear();
-          if (of === family) openSource = null;
-          rememberMoveTarget(targetId);
-          kept = await applyKeep(impact);
-          return { ...result, keep: kept };
-        }
-        return result;
+        const { result, keep } = await commitMove({
+          commit,
+          plan,
+          impact,
+          targetId,
+          verb: 'Gather',
+          // Undo takes back the entries only: a dictionary created stays, and so does every
+          // book's set the tick added the target to.
+          undoneNote: created
+            ? (note) => (note ? `${createdNote(targetId)}. ${note}` : createdNote(targetId))
+            : undefined,
+          onLanded: () => {
+            for (const ref of moved) baskets[of].delete(entryRefKey(ref));
+            conflictStates[of].clear();
+            if (of === family) openSource = null;
+          },
+        });
+        return result.status === 'ok' ? { ...result, keep } : result;
       } finally {
         gathering = false;
         publish();
@@ -1653,48 +1708,36 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
               redone: quietly(() => marks.mark(mark), 'restore'),
             }
           : undefined;
-      const impact = card.impact;
-      // Set once the tick is applied, read by the undo note: undo takes back the entries only.
-      let kept: KeepOutcome | null = null;
-      const notify = deps.notify;
-      const effects: HistoryEffects | undefined =
-        !markEffects && !impact.keep?.on
-          ? undefined
-          : {
-              undone: () => {
-                markEffects?.undone();
-                const note = keptNote(kept);
-                if (note) notify?.(`Consolidation undone: ${note}`);
-              },
-              redone: () => markEffects?.redone(),
-            };
       consolidating = true;
       publish();
-      let result: CommitResult;
       try {
-        result = await commit(() => plan, effects);
-      } catch (error) {
+        let marked = false;
+        let markError: string | null = null;
+        const { result, keep } = await commitMove({
+          commit,
+          plan,
+          impact: card.impact,
+          targetId: card.targetId,
+          verb: 'Consolidation',
+          extra: markEffects,
+          afterKeep: async () => {
+            if (!mark || !marks) return;
+            try {
+              await marks.mark(mark);
+              marked = true;
+            } catch (error) {
+              markError = extractErrorMessage(error);
+            }
+          },
+        });
+        // A partly consolidated group leaves the queue once marked; unmarked, it stays, and its
+        // card starts over.
+        if (result.status === 'ok' && cardState?.key === group.key) cardState = null;
+        return { result, left, marked, markError, keep };
+      } finally {
         consolidating = false;
         publish();
-        throw error;
       }
-      let marked = false;
-      let markError: string | null = null;
-      if (result.status === 'ok') kept = await applyKeep(impact);
-      if (result.status === 'ok' && mark && marks) {
-        try {
-          await marks.mark(mark);
-          marked = true;
-        } catch (error) {
-          markError = extractErrorMessage(error);
-        }
-      }
-      consolidating = false;
-      // A partly consolidated group leaves the queue once marked; unmarked, it stays, and its
-      // card starts over.
-      if (result.status === 'ok' && cardState?.key === group.key) cardState = null;
-      publish();
-      return { result, left, marked, markError, keep: kept };
     },
   };
 }

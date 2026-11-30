@@ -243,10 +243,14 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
 
   // Enter or the card's button: one commit, and its outcome as one toast.
   const handleConsolidate = useCallback(async (): Promise<void> => {
-    const outcome = await workspace.consolidate();
-    if (!outcome) return;
-    const feedback = describeConsolidation(outcome.result, outcome.left, outcome);
-    toast[feedback.level](feedback.message);
+    try {
+      const outcome = await workspace.consolidate();
+      if (!outcome) return;
+      const feedback = describeConsolidation(outcome.result, outcome.left, outcome);
+      toast[feedback.level](feedback.message);
+    } catch (error) {
+      toast.error(`Could not consolidate: ${extractErrorMessage(error)}`);
+    }
   }, [workspace]);
 
   // Gather (the button or Cmd+Enter): one commit, and its outcome as one toast.

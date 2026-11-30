@@ -769,6 +769,20 @@ describe('the cross-dictionary workspace', () => {
     expect(commitEdit).not.toHaveBeenCalled();
   });
 
+  test('a consolidation whose commit throws says so in one toast', async () => {
+    const toast = (await import('../../../utils/toast')).default;
+    await openWorkspace();
+    vi.mocked(toast.error).mockClear();
+    commitEdit.mockRejectedValueOnce(new Error('disk gone'));
+
+    await press('Enter');
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Could not consolidate: disk gone')
+    );
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
   test('J and K move the card through the queue, S skips', async () => {
     await openWorkspace();
 
