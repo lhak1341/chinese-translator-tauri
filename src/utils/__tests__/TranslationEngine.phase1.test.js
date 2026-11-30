@@ -1,6 +1,7 @@
 /**
  * Phase 1 (structural patterns) against the real WASM binary — ADR-004: the pattern phase
- * runs first, so a pattern wins any span a later phase could also claim.
+ * runs first, so a pattern wins any span a later phase could also claim, except that it never
+ * splits a longer active proper noun (ADR-116).
  *
  * The suite setup mocks translation_wasm_core.js with an init that throws, so Phase 1 is a
  * silent no-op elsewhere (TranslationEngine.pipeline.test.js covers phases 2–5). This file
@@ -49,11 +50,13 @@ describe('TranslationEngine — phase 1 patterns win over later phases (ADR-004)
         phrases: {
           这些书籍: 'PHRASE_BOOKS',
           书籍: { translation: 'sách vở', allowAsPatternVariable: true },
+          牙医: { translation: 'nha sĩ', allowAsPatternVariable: true },
         },
         patterns: {
           这些X: 'những X này',
           '第#章': 'chương thứ #',
           '第#名': 'hạng #o',
+          X的秘密: 'bí mật của X',
           X等人: {
             translation: 'bọn người X',
             allowedVariableTypes: { X: ['character'] },
@@ -63,6 +66,7 @@ describe('TranslationEngine — phase 1 patterns win over later phases (ADR-004)
           这些朋友: 'PROPER_FRIENDS',
           朋友: 'bạn bè',
           墨子: 'Mặc Tử',
+          牙医的秘密生活: 'The Secret Lives of Dentists',
           '南希-丽诺': { translation: 'Nancy Reno', semanticType: 'character' },
         },
         conversion: {},
@@ -94,6 +98,22 @@ describe('TranslationEngine — phase 1 patterns win over later phases (ADR-004)
   test('a pattern beats a proper noun over the same span', async () => {
     const result = await engine.translateWithSegments('这些朋友');
     expect(result.translatedText).toBe('Những bạn bè này');
+  });
+
+  // ADR-116: X的秘密 (X = 牙医) took 牙医的秘密 out of the title, leaving 生活 to the characters.
+  test('a pattern does not split a longer proper noun', async () => {
+    const result = await engine.translateWithSegments('牙医的秘密生活');
+    expect(result.translatedText).toBe('The Secret Lives of Dentists');
+  });
+
+  test('a pattern still matches where no longer name overlaps it', async () => {
+    const result = await engine.translateWithSegments('牙医的秘密');
+    expect(result.translatedText).toBe('Bí mật của nha sĩ');
+  });
+
+  test('a pattern holding the whole name as its variable keeps its claim', async () => {
+    const result = await engine.translateWithSegments('牙医的秘密生活的秘密');
+    expect(result.translatedText).toBe('Bí mật của The Secret Lives of Dentists');
   });
 
   test('a pattern beats a phrase over the same span', async () => {

@@ -4,6 +4,7 @@ import { logger } from '../logger.js';
 import { PatternMatcherError } from './PatternMatcherError.js';
 import { getSemanticTokens } from '../TokenHelpers.js';
 import { buildPatternVariableCache } from './PatternVariableCache.js';
+import { dropNameSplittingResults } from './NameSplitGuard';
 
 /**
  * TwoPhasePatternProcessor - the JS side of Phase 1 pattern matching.
@@ -12,9 +13,10 @@ import { buildPatternVariableCache } from './PatternVariableCache.js';
  * choice of the best match all run in Rust (`wasm-core/src/pattern_processor/two_phase.rs`).
  * This class gates on WASM readiness, extracts the semantic tokens, builds the variable cache
  * the matcher reads, makes the one WASM call, and drops any result whose token indices fall
- * outside the token array. There is no JS fallback (ADR-007, ADR-101): it throws when WASM is
- * not ready. A matcher failure is thrown as `PatternMatcherError`; any other error is a JS bug
- * on this side and is rethrown as it is.
+ * outside the token array or that would split a longer active proper noun, leaving the name to
+ * Phase 2 (`NameSplitGuard.ts`, ADR-116). There is no JS fallback (ADR-007, ADR-101): it throws
+ * when WASM is not ready. A matcher failure is thrown as `PatternMatcherError`; any other error
+ * is a JS bug on this side and is rethrown as it is.
  */
 class TwoPhasePatternProcessor {
   /**
@@ -103,7 +105,16 @@ class TwoPhasePatternProcessor {
         return inBounds;
       });
 
-      return validResults;
+      // A result that cuts into a longer active proper noun gives way to Phase 2 (ADR-116). The
+      // lookup is Phase 2's own, over the same list, so the name found is the one it will claim.
+      const dictionaryManager = options.dictionaryManager;
+      const activeProperNouns = options.activeProperNouns || [];
+      return dropNameSplittingResults(
+        validResults,
+        tokens,
+        (pos) =>
+          dictionaryManager.findMatchesAtToken(tokens, pos, activeProperNouns)[0]?.tokenLength ?? 0
+      );
     } catch (error) {
       logger.error('❌ WASM pattern processing failed:', error);
       throw error;

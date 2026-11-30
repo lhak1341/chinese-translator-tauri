@@ -65,7 +65,11 @@ describe('TwoPhasePatternProcessor — processTokens() bounds filter', () => {
   ];
   const options = {
     activeProperNouns: [],
-    dictionaryManager: { translate: () => null, findAllMatches: () => [] },
+    dictionaryManager: {
+      translate: () => null,
+      findAllMatches: () => [],
+      findMatchesAtToken: () => [],
+    },
   };
   const inBounds = { startIndex: 0, endIndex: 1, translation: 'xin chào' };
   const pastEnd = { startIndex: 5, endIndex: 6, translation: 'ngoài' };

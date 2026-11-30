@@ -179,6 +179,7 @@ Every ADR is listed: the five foundational ones in full below, the rest in the t
 | [ADR-113](./ADR-113-skip-splitting-the-duplicate-view.md)                           | Skip splitting the duplicate view                            | Superseded (2026-11-29)           | One mode flag; a dictionary switch leaves the duplicate view.                                                                                        |
 | [ADR-114](./ADR-114-the-worklist-replaces-find-duplicates.md)                       | The Worklist replaces Find Duplicates                        | Decided                           | Consolidation is one plan on the card; the duplicate mode is deleted.                                                                                |
 | [ADR-115](./ADR-115-a-letter-variables-span-comes-from-the-cache.md)                | A letter variable's span comes from the cache                | Decided                           | Longest cache key, not a fixed 6; 245 keys reached, p95 0.39x.                                                                                       |
+| [ADR-116](./ADR-116-a-pattern-never-splits-a-longer-name.md)                        | A pattern never splits a longer name                         | Decided                           | A longer active proper noun a pattern would cut wins; 0 of 6,048 dropped.                                                                            |
 
 ## ADR Format
 
@@ -246,5 +247,5 @@ Write an ADR when making decisions about:
 - **2026-11-22**: ADR-112
 - **2026-11-26**: ADR-113
 - **2026-11-29**: ADR-114
-- **2026-12-01**: ADR-115
+- **2026-12-01**: ADR-115; ADR-116
 - **Future ADRs**: WASM memory configuration, new phase addition, `useTranslatorEngine` hook scope

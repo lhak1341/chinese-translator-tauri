@@ -442,6 +442,10 @@ async translateSinglePass(tokens) {
 - Failed Attempts: `be492346:docs/archive/refactoring-2026/` (phase extraction attempts)
 - Token Consumption: `src/utils/TokenHelpers.ts` (getSemanticTokens, token state management)
 
+## Addendum 2026-12-01: a pattern never splits a longer name
+
+The order stands, but phase order is no longer the only conflict rule between Phases 1 and 2: Phase 1 drops a result that an active proper noun overlaps and is longer than, so the name reaches Phase 2 whole (ADR-116). A pattern still wins a span of equal or greater length, and one that holds a whole name as its variable is unaffected.
+
 ## Related ADRs
 
 - ADR-002: Dual-Path Clickable Highlighting (position mapping depends on phase order)
