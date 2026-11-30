@@ -1,6 +1,6 @@
 # ADR-097: Number Variables Have Their Own Span
 
-**Status:** Decided
+**Status:** Decided; its letter-variable cap of 6 superseded by ADR-115 (2026-12-01)
 **Date:** 2026-10-11
 
 ## Context

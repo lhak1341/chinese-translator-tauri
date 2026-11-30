@@ -31,7 +31,7 @@ pub use matcher::{
     build_result,
     find_best_pattern_match, find_best_pattern_match_iter, PatternMatchResult, PatternMatcher, PhaseAPattern,
     PhaseAResult,
-    SemanticToken, VariableCacheEntry, DEFAULT_MAX_VARIABLE_SPAN, NUMBER_VARIABLE,
+    SemanticToken, VariableCacheEntry, DEFAULT_MAX_VARIABLE_SPAN, letter_variable_span, NUMBER_VARIABLE,
     NUMBER_VARIABLE_TYPE,
 };
 pub use parser::{parse_pattern, parse_patterns_dict};

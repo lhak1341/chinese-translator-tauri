@@ -1516,17 +1516,63 @@ fn test_number_variable_stops_at_eight_characters() {
     assert!(results.is_empty(), "got {:?}", results);
 }
 
+// A letter variable reaches the longest key in the cache (`letter_variable_span`), not a fixed
+// cap: a fixed 6 silently dropped every longer proper noun (245 in the production dictionaries in
+// 2026-12, the longest 13 tokens, 亚利桑德罗-冈萨雷斯-伊纳里多).
+
+const LONG_NAME: &str = "亚利桑德罗冈萨雷斯伊纳里多"; // 13 characters
+
 #[test]
-fn test_letter_variable_still_stops_at_six_characters() {
+fn test_letter_variable_binds_the_longest_cache_key() {
     let mut cache = HashMap::new();
-    cache.insert("甲乙丙丁戊己".to_string(), cache_entry("six", "location"));
-    cache.insert("甲乙丙丁戊己庚".to_string(), cache_entry("seven", "location"));
-    // Seven characters is out of reach for X, so the six-character entry cannot bind either:
-    // the literal 章 does not follow it.
-    let results = run_patterns(vec![("第X章", "chương X", None)], "第甲乙丙丁戊己庚章", &cache);
-    assert!(results.is_empty(), "got {:?}", results);
-    let results = run_patterns(vec![("第X章", "chương X", None)], "第甲乙丙丁戊己章", &cache);
-    assert_eq!(results, vec!["[0-7] chương six"]);
+    cache.insert("甲乙".to_string(), cache_entry("short", "location"));
+    cache.insert(LONG_NAME.to_string(), cache_entry("Iñárritu", "character"));
+    let results = run_patterns(vec![("第X章", "chương X", None)], &format!("第{LONG_NAME}章"), &cache);
+    assert_eq!(results, vec!["[0-14] chương Iñárritu"]);
+}
+
+#[test]
+fn test_leading_letter_variable_finds_its_literal_past_six_tokens() {
+    // `X的电影` starts with a variable, so it is reached through the first-literal index, whose
+    // window must reach the 的 thirteen tokens on.
+    let mut cache = HashMap::new();
+    cache.insert(LONG_NAME.to_string(), cache_entry("Iñárritu", "character"));
+    let results = run_patterns(vec![("X的电影", "phim của X", None)], &format!("{LONG_NAME}的电影"), &cache);
+    assert_eq!(results, vec!["[0-15] phim của Iñárritu"]);
+}
+
+#[test]
+fn test_phase_a_variable_binds_the_longest_cache_key() {
+    // Phase A has its own matcher call and candidate window: an allowAsPatternVariable pattern
+    // must reach the long name too, and its result must then compose in Phase B.
+    let inner = parse_pattern("X的电影".to_string(), "phim của X".to_string(), None, true, None);
+    let outer = parse_pattern("看X".to_string(), "xem X".to_string(), None, false, None);
+    let mut cache = HashMap::new();
+    cache.insert(LONG_NAME.to_string(), cache_entry("Iñárritu", "character"));
+    let processor = TwoPhasePatternProcessor::new(vec![inner, outer]);
+    let mut tokens: Vec<SemanticToken> = format!("看{LONG_NAME}的电影")
+        .chars()
+        .enumerate()
+        .map(|(i, c)| create_token(&c.to_string(), i))
+        .collect();
+    let results: Vec<String> = processor
+        .process_tokens(&mut tokens, &cache)
+        .into_iter()
+        .map(|r| format!("[{}-{}] {}", r.start_index, r.end_index, r.translation))
+        .collect();
+    assert_eq!(results, vec!["[0-16] xem phim của Iñárritu"]);
+}
+
+#[test]
+fn test_leading_number_variable_is_found_when_the_cache_holds_only_numbers() {
+    // With no letter-variable key the letter span is 0; a leading `#` must still be looked up in
+    // its own window, or `#章` never fires on a chunk whose only cache entry is the numeral.
+    let results = run_patterns(
+        vec![("#章", "chương #", None)],
+        "一千二百三十四章",
+        &numeral_cache("一千二百三十四"),
+    );
+    assert_eq!(results, vec!["[0-7] chương N"]);
 }
 
 #[test]

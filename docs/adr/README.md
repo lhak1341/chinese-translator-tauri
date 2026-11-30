@@ -160,7 +160,7 @@ Every ADR is listed: the five foundational ones in full below, the rest in the t
 | [ADR-094](./ADR-094-delete-write-only-unit-provenance-fields.md)                    | Delete the write-only unit provenance fields                 | Decided                           | No reader of `phase` or `dictionary`; `source` carries the category.                                                                                 |
 | [ADR-095](./ADR-095-highlight-state-is-one-lit-unit.md)                             | Highlight state is one lit unit                              | Decided                           | The Character-Only index is derived by `resolveHighlights`, not stored.                                                                              |
 | [ADR-096](./ADR-096-keep-the-wasm-pattern-processor-measured.md)                    | Keep the WASM pattern processor; measured                    | Decided                           | 0.07 vs 2.8 ms per call at p50; the JS fallback lacks composition.                                                                                   |
-| [ADR-097](./ADR-097-number-variables-have-their-own-span.md)                        | Number variables have their own span                         | Decided                           | `#` tries 8 tokens, letters 6; wide index bucket kept p50 within 5%.                                                                                 |
+| [ADR-097](./ADR-097-number-variables-have-their-own-span.md)                        | Number variables have their own span                         | Partly superseded (ADR-115)       | `#` tries 8 tokens, letters 6; wide index bucket kept p50 within 5%.                                                                                 |
 | [ADR-098](./ADR-098-pattern-result-indices-are-original-indices.md)                 | Pattern result indices are original indices                  | Decided                           | Convert to semantic positions before slicing; 164 of 248 windows panicked.                                                                           |
 | [ADR-099](./ADR-099-skip-the-chapter-outline-record-helper.md)                      | Skip a chapter-outline record helper                         | Decided                           | One caller per helper; the store holds fields, not a record.                                                                                         |
 | [ADR-100](./ADR-100-delete-the-progressive-metadata-pad.md)                         | Delete the progressive metadata pad                          | Decided                           | The builder keeps its arrays one length; 0 short of 9,560 snapshots.                                                                                 |
@@ -178,6 +178,7 @@ Every ADR is listed: the five foundational ones in full below, the rest in the t
 | [ADR-112](./ADR-112-keys-with-punctuation-span-it.md)                               | A proper-noun key with punctuation spans it                  | Decided                           | Chunker keeps the key whole; lookup and claim read through the mark.                                                                                 |
 | [ADR-113](./ADR-113-skip-splitting-the-duplicate-view.md)                           | Skip splitting the duplicate view                            | Superseded (2026-11-29)           | One mode flag; a dictionary switch leaves the duplicate view.                                                                                        |
 | [ADR-114](./ADR-114-the-worklist-replaces-find-duplicates.md)                       | The Worklist replaces Find Duplicates                        | Decided                           | Consolidation is one plan on the card; the duplicate mode is deleted.                                                                                |
+| [ADR-115](./ADR-115-a-letter-variables-span-comes-from-the-cache.md)                | A letter variable's span comes from the cache                | Decided                           | Longest cache key, not a fixed 6; 245 keys reached, p95 0.39x.                                                                                       |
 
 ## ADR Format
 
@@ -245,4 +246,5 @@ Write an ADR when making decisions about:
 - **2026-11-22**: ADR-112
 - **2026-11-26**: ADR-113
 - **2026-11-29**: ADR-114
+- **2026-12-01**: ADR-115
 - **Future ADRs**: WASM memory configuration, new phase addition, `useTranslatorEngine` hook scope

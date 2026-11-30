@@ -34,15 +34,17 @@ describe('buildPatternVariableCache — Stage 1 token boundaries', () => {
     expect(run(trie, [{ value: 'a' }, { value: 'bc' }])['abc']).toMatchObject({ translation: 'x' });
   });
 
-  test('looks at most 6 tokens ahead', () => {
+  test('takes a phrase of any length, past the 6 tokens it once stopped at', () => {
+    // The WASM matcher reaches the longest key in the cache, so this stage must not drop one.
+    const long = 'a'.repeat(13);
     const trie = makeTrie([
       ['aaaaaa', 'six', flag],
-      ['aaaaaaa', 'seven', flag],
+      [long, 'thirteen', flag],
     ]);
-    const tokens = Array.from({ length: 7 }, () => ({ value: 'a' }));
+    const tokens = Array.from({ length: 13 }, () => ({ value: 'a' }));
     const result = run(trie, tokens);
     expect(result['aaaaaa']).toMatchObject({ translation: 'six' });
-    expect(result['aaaaaaa']).toBeUndefined();
+    expect(result[long]).toMatchObject({ translation: 'thirteen' });
   });
 
   test('a phrase holding an astral character matches', () => {
@@ -150,16 +152,6 @@ describe('buildPatternVariableCache — Stage 1 trie walk', () => {
     const result = buildPatternVariableCache(tokens, { dictionaryManager: makeManager(null) });
 
     expect(Object.keys(result)).toHaveLength(0);
-  });
-
-  test('span capped at 6 tokens — 7-token entry not matched', () => {
-    const word7 = '一二三四五六七';
-    const trie = makeTrie([[word7, 'seven', { allowAsPatternVariable: true }]]);
-    const tokens = word7.split('').map((ch) => ({ value: ch }));
-
-    const result = buildPatternVariableCache(tokens, { dictionaryManager: makeManager(trie) });
-
-    expect(result[word7]).toBeUndefined();
   });
 
   test('6-token entry is matched', () => {

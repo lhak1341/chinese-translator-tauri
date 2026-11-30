@@ -9,9 +9,6 @@
 import { addNumberVariables, patternsUseNumberVariable } from './NumberVariable.js';
 import { isPunctuationChar } from '../text/TextTokenizer.js';
 
-/** Longest phrase, in tokens, that stage 1 will look for. */
-const MAX_PHRASE_TOKENS = 6;
-
 /**
  * Last stage: numeral spans for `#` patterns, when any pattern uses `#`. After the
  * dictionary stages, and never overwriting, so a dictionary entry for the same text wins.
@@ -61,7 +58,7 @@ function resolveType(source, metadata) {
  * Build the variable cache TwoPhasePatternProcessor hands to the WASM matcher.
  *
  * Three lookup stages run in order; each stage can overwrite earlier entries:
- *   1. Phrase entries with allowAsPatternVariable flag (single + multi-token up to 6)
+ *   1. Phrase entries with allowAsPatternVariable flag, of any length that ends on a token
  *   2. Proper noun single-token dictionary lookups
  *   3. Full-text scan for multi-character proper nouns
  *
@@ -83,7 +80,9 @@ export function buildPatternVariableCache(tokens, options) {
 
   // Stage 1: Phrase lookups with allowAsPatternVariable flag.
   // One trie walk per start position, through the trie's own findMatches. A match counts only
-  // if it ends where a token ends (the pipeline works in whole tokens) within MAX_PHRASE_TOKENS.
+  // if it ends where a token ends (the pipeline works in whole tokens). No length cap: the matcher
+  // reaches the longest key in the cache (wasm-core `letter_variable_span`), so a cap here would be
+  // the one place a long entry silently dropped out (it was 6 tokens until 2026-12).
   const fullText = tokens.map((t) => t.value).join('');
   const phrasesTrie = dictionaryManager.getDictionary?.('phrases');
   if (phrasesTrie) {
@@ -91,15 +90,12 @@ export function buildPatternVariableCache(tokens, options) {
     const tokenStarts = [0];
     for (const token of tokens)
       tokenStarts.push(tokenStarts[tokenStarts.length - 1] + token.value.length);
+    const tokenEnds = new Set(tokenStarts.slice(1));
 
     for (let i = 0; i < tokens.length; i++) {
-      const matchByEnd = new Map(
-        phrasesTrie.findMatches(fullText, tokenStarts[i]).map((match) => [match.endPos, match])
-      );
-      if (matchByEnd.size === 0) continue;
-      for (let len = 1; len <= Math.min(MAX_PHRASE_TOKENS, tokens.length - i); len++) {
-        const match = matchByEnd.get(tokenStarts[i + len]);
-        if (!match?.metadata?.allowAsPatternVariable) continue;
+      for (const match of phrasesTrie.findMatches(fullText, tokenStarts[i])) {
+        if (!tokenEnds.has(match.endPos)) continue;
+        if (!match.metadata?.allowAsPatternVariable) continue;
         const entryType = resolveType('phrases_pattern_variable', match.metadata);
         cache[match.word] = {
           translation: match.translation,

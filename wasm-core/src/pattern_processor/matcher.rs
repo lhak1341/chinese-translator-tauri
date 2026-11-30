@@ -241,10 +241,26 @@ impl PatternMatchResult {
     }
 }
 
-/// Default maximum token span for variable resolution.
-/// Based on dictionary analysis: longest static variable in patterns.json is 5 chars.
-/// Phase B overrides this when Phase A results (which can be longer) are in the cache.
+/// A fixed letter-variable span for callers that hold no cache to derive one from (tests and
+/// benches calling the matcher directly). The two-phase processor never uses it: it derives the
+/// span from the cache with [`letter_variable_span`], since a fixed guess here once dropped every
+/// proper noun longer than 6 tokens (245 in the production dictionaries, up to 13) silently.
 pub const DEFAULT_MAX_VARIABLE_SPAN: usize = 6;
+
+/// The longest span a letter variable can bind against `variable_cache`: the longest key that is
+/// not a number entry. A variable binds only an exact cache key, so a longer span can never hit
+/// and a shorter one drops the keys past it. Counted in chars, an upper bound on the key's tokens
+/// (every semantic token holds at least one char). Number entries fill only `#`, which keeps its
+/// own bound in [`span_cap`], so they are left out: one long numeral would otherwise widen every
+/// letter variable's search.
+pub fn letter_variable_span(variable_cache: &HashMap<String, VariableCacheEntry>) -> usize {
+    variable_cache
+        .iter()
+        .filter(|(_, entry)| entry.var_type.as_deref() != Some(NUMBER_VARIABLE_TYPE))
+        .map(|(key, _)| key.chars().count())
+        .max()
+        .unwrap_or(0)
+}
 
 /// The number variable: `#` in a pattern (e.g. "#大X之一") is filled only by
 /// variable-cache entries of type [`NUMBER_VARIABLE_TYPE`].
@@ -599,9 +615,9 @@ impl<'a> PatternMatcher<'a> {
         pattern: &SemanticPattern,
         pattern_index: usize,
     ) -> Option<(String, usize, String, Option<String>)> {
-        // self.max_var_span is DEFAULT_MAX_VARIABLE_SPAN (6) for Phase A, but Phase B
-        // overrides it to cover Phase A composite results injected into the enhanced cache
-        // (e.g. "菲利克斯的猜测" = 7 tokens would be missed by the 6-token cap).
+        // The two-phase processor sets self.max_var_span from the cache it matches against
+        // (`letter_variable_span`; Phase B also counts its Phase A results), so it reaches
+        // the longest key there is.
         let max_span = std::cmp::min(
             semantic_tokens.len() - current_position,
             span_cap(var_name, self.max_var_span),

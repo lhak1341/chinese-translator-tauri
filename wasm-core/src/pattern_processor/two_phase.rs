@@ -11,7 +11,7 @@
  */
 
 use super::index::PatternIndex;
-use super::matcher::{find_best_pattern_match_iter, is_variable_type_allowed, PatternMatchResult, SemanticToken, VariableCacheEntry, PhaseAResult, PhaseAPattern, span_cap, DEFAULT_MAX_VARIABLE_SPAN, NUMBER_VARIABLE};
+use super::matcher::{find_best_pattern_match_iter, is_variable_type_allowed, PatternMatchResult, SemanticToken, VariableCacheEntry, PhaseAResult, PhaseAPattern, span_cap, letter_variable_span, NUMBER_VARIABLE};
 use super::pattern::{SemanticPattern, TokenType};
 use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
@@ -209,7 +209,14 @@ impl VariableLiteralIndex {
         out.clear();
         out.extend_from_slice(&self.always);
 
-        if max_var_span > 0 && position + 1 < semantic_tokens.len() {
+        if position + 1 >= semantic_tokens.len() {
+            out.sort_unstable();
+            return;
+        }
+
+        // `max_var_span` is 0 when the cache holds no letter-variable key, but a number entry can
+        // still fill a leading `#`, so only the narrow window is skipped then.
+        if max_var_span > 0 {
             let window_end = position
                 .saturating_add(max_var_span)
                 .min(semantic_tokens.len() - 1);
@@ -227,8 +234,9 @@ impl VariableLiteralIndex {
                     out.extend_from_slice(bucket);
                 }
             }
+        }
 
-            if !self.by_first_literal_wide.is_empty() {
+        if !self.by_first_literal_wide.is_empty() {
                 let wide_end = position
                     .saturating_add(span_cap(NUMBER_VARIABLE, max_var_span))
                     .min(semantic_tokens.len() - 1);
@@ -245,7 +253,6 @@ impl VariableLiteralIndex {
                         out.extend_from_slice(bucket);
                     }
                 }
-            }
         }
 
         out.sort_unstable();
@@ -324,14 +331,17 @@ impl TwoPhasePatternProcessor {
             "semantic tokens must carry ascending original indices"
         );
 
+        // How far a letter variable can reach: the longest key it could bind (`letter_variable_span`).
+        let max_var_span = letter_variable_span(variable_cache);
+
         // Phase A: Variable patterns only
-        let phase_a_results = self.process_phase_a(semantic_tokens, variable_cache);
+        let phase_a_results = self.process_phase_a(semantic_tokens, variable_cache, max_var_span);
 
         // Mark Phase A tokens as protected
         Self::mark_tokens_as_protected(semantic_tokens, &phase_a_results);
 
         // Phase B: All patterns with enhanced variable resolution
-        let phase_b_results = self.process_phase_b(semantic_tokens, variable_cache, &phase_a_results);
+        let phase_b_results = self.process_phase_b(semantic_tokens, variable_cache, &phase_a_results, max_var_span);
 
         // Select optimal results (hierarchical composition detection + selection)
         self.select_optimal_results(phase_a_results, phase_b_results)
@@ -342,6 +352,7 @@ impl TwoPhasePatternProcessor {
         &self,
         semantic_tokens: &[SemanticToken],
         variable_cache: &HashMap<String, VariableCacheEntry>,
+        max_var_span: usize,
     ) -> Vec<PatternProcessingResult> {
         if self.variable_patterns.is_empty() {
             return Vec::new();
@@ -397,7 +408,7 @@ impl TwoPhasePatternProcessor {
             self.phase_a_variable_literals.collect_candidates(
                 semantic_tokens,
                 position,
-                DEFAULT_MAX_VARIABLE_SPAN,
+                max_var_span,
                 &mut seen_chars,
                 &mut candidate_idx,
             );
@@ -410,7 +421,7 @@ impl TwoPhasePatternProcessor {
                     semantic_tokens,
                     position,
                     variable_cache,
-                    DEFAULT_MAX_VARIABLE_SPAN,
+                    max_var_span,
                 ) {
                     if let Some(processing_result) =
                         PatternProcessingResult::from_match_result(match_result, "phaseA".to_string())
@@ -424,7 +435,7 @@ impl TwoPhasePatternProcessor {
         }
 
         // Pass 2: select non-overlapping candidates, composite-coverage score wins.
-        self.select_non_overlapping_phase_a(candidates, semantic_tokens, variable_cache)
+        self.select_non_overlapping_phase_a(candidates, semantic_tokens, variable_cache, max_var_span)
     }
 
     /// Select non-overlapping Phase A candidates by composite-coverage score.
@@ -444,6 +455,7 @@ impl TwoPhasePatternProcessor {
         candidates: Vec<PatternProcessingResult>,
         semantic_tokens: &[SemanticToken],
         variable_cache: &HashMap<String, VariableCacheEntry>,
+        max_var_span: usize,
     ) -> Vec<PatternProcessingResult> {
         if candidates.len() <= 1 {
             return candidates;
@@ -454,7 +466,7 @@ impl TwoPhasePatternProcessor {
             .into_iter()
             .map(|c| {
                 let own = c.original_text.chars().count();
-                let bonus = self.compute_composite_bonus(&c, semantic_tokens, variable_cache);
+                let bonus = self.compute_composite_bonus(&c, semantic_tokens, variable_cache, max_var_span);
                 (own + bonus, c)
             })
             .collect();
@@ -497,6 +509,7 @@ impl TwoPhasePatternProcessor {
         candidate: &PatternProcessingResult,
         semantic_tokens: &[SemanticToken],
         variable_cache: &HashMap<String, VariableCacheEntry>,
+        max_var_span: usize,
     ) -> usize {
         let candidate_type = candidate.semantic_type.as_deref();
         let mut max_bonus: usize = 0;
@@ -529,7 +542,7 @@ impl TwoPhasePatternProcessor {
                     .iter()
                     .any(|t| t.token_type == TokenType::Literal);
                 let trailing = self.estimate_trailing_bonus(
-                    pattern, var_idx, semantic_tokens, after_pos, variable_cache,
+                    pattern, var_idx, semantic_tokens, after_pos, variable_cache, max_var_span,
                 );
                 let trailing_ok = !trailing_required || trailing > 0;
 
@@ -574,6 +587,7 @@ impl TwoPhasePatternProcessor {
         semantic_tokens: &[SemanticToken],
         after_pos: usize,
         variable_cache: &HashMap<String, VariableCacheEntry>,
+        max_var_span: usize,
     ) -> usize {
         let mut lit_text = String::new();
         let mut next_var: Option<&str> = None;
@@ -599,7 +613,7 @@ impl TwoPhasePatternProcessor {
 
         let var_chars = next_var.map_or(0, |var_name| {
             let rest: Vec<char> = available.chars().skip(lit_chars).collect();
-            (1..=rest.len().min(span_cap(var_name, DEFAULT_MAX_VARIABLE_SPAN)))
+            (1..=rest.len().min(span_cap(var_name, max_var_span)))
                 .rev()
                 .find(|&span| {
                     let key: String = rest[..span].iter().collect();
@@ -674,6 +688,7 @@ impl TwoPhasePatternProcessor {
         semantic_tokens: &[SemanticToken],
         variable_cache: &HashMap<String, VariableCacheEntry>,
         phase_a_results: &[PatternProcessingResult],
+        max_var_span: usize,
     ) -> Vec<PatternProcessingResult> {
         // Create enhanced variable cache with Phase A results
         let mut enhanced_cache = variable_cache.clone();
@@ -701,15 +716,14 @@ impl TwoPhasePatternProcessor {
             );
         }
 
-        // Phase A results injected into enhanced_cache can have keys longer than
-        // DEFAULT_MAX_VARIABLE_SPAN (e.g. "菲利克斯的猜测" = 7 tokens). Compute the
-        // max once here so the resolver's span window covers them.
+        // Phase A results injected into enhanced_cache can have keys longer than any key of
+        // the original cache (e.g. "菲利克斯的猜测" = 7 tokens), so the span grows to cover them.
         let max_phase_a_key_chars = phase_a_results
             .iter()
             .map(|r| r.original_text.chars().count())
             .max()
             .unwrap_or(0);
-        let phase_b_max_var_span = std::cmp::max(DEFAULT_MAX_VARIABLE_SPAN, max_phase_a_key_chars);
+        let phase_b_max_var_span = std::cmp::max(max_var_span, max_phase_a_key_chars);
 
         // Pre-allocate result vector (estimate: at most 1 result per 2 tokens)
         let mut results = Vec::with_capacity(semantic_tokens.len() / 2);
@@ -985,7 +999,7 @@ impl TwoPhasePatternProcessor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pattern_processor::parse_pattern;
+    use crate::pattern_processor::{parse_pattern, DEFAULT_MAX_VARIABLE_SPAN};
 
     fn tok(value: &str, index: usize) -> SemanticToken {
         SemanticToken {
@@ -1179,8 +1193,8 @@ mod tests {
             let plain = vec![tok("甲", 0), tok("乙", 1), tok("丙", 2)];
             let gapped = vec![tok("甲", 3), tok("乙", 4), tok("丙", 5)];
 
-            let without_gap = processor.compute_composite_bonus(&candidate(1, 2), &plain, &cache);
-            let with_gap = processor.compute_composite_bonus(&candidate(4, 5), &gapped, &cache);
+            let without_gap = processor.compute_composite_bonus(&candidate(1, 2), &plain, &cache, DEFAULT_MAX_VARIABLE_SPAN);
+            let with_gap = processor.compute_composite_bonus(&candidate(4, 5), &gapped, &cache, DEFAULT_MAX_VARIABLE_SPAN);
             assert_eq!(without_gap, 1);
             assert_eq!(with_gap, without_gap);
         }
@@ -1195,10 +1209,35 @@ mod tests {
             let plain = vec![tok("乙", 0), tok("丙", 1), tok("丁", 2)];
             let gapped = vec![tok("乙", 4), tok("丙", 5), tok("丁", 6)];
 
-            let without_gap = processor.compute_composite_bonus(&candidate(0, 1), &plain, &cache);
-            let with_gap = processor.compute_composite_bonus(&candidate(4, 5), &gapped, &cache);
+            let without_gap = processor.compute_composite_bonus(&candidate(0, 1), &plain, &cache, DEFAULT_MAX_VARIABLE_SPAN);
+            let with_gap = processor.compute_composite_bonus(&candidate(4, 5), &gapped, &cache, DEFAULT_MAX_VARIABLE_SPAN);
             assert_eq!(without_gap, 1);
             assert_eq!(with_gap, without_gap);
+        }
+
+        #[test]
+        fn trailing_bonus_scores_a_following_letter_variable_as_long_as_the_cache_key() {
+            // "X的Y": after the candidate comes 的, then Y bound to a 9-character name. The
+            // estimator must read Y with the span the matcher uses, derived from the cache, or
+            // the candidate scores 1 where the composite is worth 10.
+            let pattern = parse_pattern("X的Y".to_string(), "Y của X".to_string(), None, false, None);
+            let processor = TwoPhasePatternProcessor::new(vec![pattern.clone()]);
+            let mut cache = HashMap::new();
+            cache.insert(
+                "皇家墨尔本理工大学".to_string(),
+                VariableCacheEntry {
+                    translation: "RMIT".to_string(),
+                    source: "test".to_string(),
+                    var_type: Some("organization".to_string()),
+                    ordinal: None,
+                },
+            );
+            let tokens: Vec<SemanticToken> =
+                "甲的皇家墨尔本理工大学".chars().enumerate().map(|(i, c)| tok(&c.to_string(), i)).collect();
+            let span = letter_variable_span(&cache);
+            assert_eq!(span, 9);
+            let bonus = processor.estimate_trailing_bonus(&pattern, 0, &tokens, 1, &cache, span);
+            assert_eq!(bonus, 10);
         }
 
         #[test]
@@ -1224,7 +1263,7 @@ mod tests {
                 .map(|(i, c)| tok(&c.to_string(), i))
                 .collect();
 
-            let bonus = processor.estimate_trailing_bonus(&pattern, 0, &tokens, 2, &cache);
+            let bonus = processor.estimate_trailing_bonus(&pattern, 0, &tokens, 2, &cache, DEFAULT_MAX_VARIABLE_SPAN);
             assert_eq!(bonus, 1 + 7, "the literal 第 plus the 7-character numeral");
         }
 
@@ -1245,6 +1284,7 @@ mod tests {
     /// which pattern wins, it changes translation output, and this fails.
     mod variable_literal_index_equivalence {
         use super::super::*;
+        use crate::pattern_processor::DEFAULT_MAX_VARIABLE_SPAN;
         use crate::pattern_processor::parse_patterns_dict;
         use serde_json::Value;
 

@@ -488,7 +488,7 @@
     "errors": {
       "TS2345: Argument of type '{ activeProperNouns: string[]; dictionaryManager: { findAllMatches: (_text: any, pos: any) => any; translate: () => { dictionary: string; metadata: any; } | null; getDictionary: (name: any) => any; }; }' is not assignable to parameter of type '{ activeProperNouns: string[]; dictionaryManager: any; patterns: any[]; }'.": 2,
       "TS2345: Argument of type '{ activeProperNouns: string[]; dictionaryManager: { translate: () => { dictionary: string; translation: string; metadata: any; }; getDictionary: (name: any) => any; findAllMatches: () => never[]; }; }' is not assignable to parameter of type '{ activeProperNouns: string[]; dictionaryManager: any; patterns: any[]; }'.": 2,
-      "TS2345: Argument of type '{ dictionaryManager: { getDictionary: (name: any) => any; translate: () => null; findAllMatches: () => never[]; }; }' is not assignable to parameter of type '{ activeProperNouns: string[]; dictionaryManager: any; patterns: any[]; }'.": 16,
+      "TS2345: Argument of type '{ dictionaryManager: { getDictionary: (name: any) => any; translate: () => null; findAllMatches: () => never[]; }; }' is not assignable to parameter of type '{ activeProperNouns: string[]; dictionaryManager: any; patterns: any[]; }'.": 15,
       "TS2345: Argument of type '{ patterns: any; dictionaryManager: { getDictionary: (name: any) => any; translate: () => null; findAllMatches: () => never[]; }; }' is not assignable to parameter of type '{ activeProperNouns: string[]; dictionaryManager: any; patterns: any[]; }'.": 1
     }
   },
