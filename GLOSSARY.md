@@ -1062,8 +1062,13 @@ _Avoid_: selection, cart, cross-dictionary search
 
 ## Survivor card
 
-The one resolver for a source held by several copies (`SurvivorCard.tsx`): each copy with an include tick and a survivor pick, over the survivor's fields (translation, VAR, semantic type, X/Y types), every one editable and marked "differs" where the ticked copies disagree (`differingFields`, the rule behind _Differs_). Fields show as the home dictionary's kind treats them (`entryCapabilities`): a proper-noun home hides VAR and always shows the type, and a proper noun kept in `phrases` starts with VAR on (`movedValue`). Pure: the workspace module holds the ticks, pick and edits. The Worklist card and the Basket's conflicts use it; on a conflict the target's own copy is a choice (locked, first), and choosing it keeps that entry and writes nothing to the target.
+The one resolver for a source held by several copies (`SurvivorCard.tsx`): each copy with an include tick and a survivor pick, over the survivor's fields (translation, VAR, semantic type, X/Y types), every one editable and marked "differs" where the ticked copies disagree (`differingFields`, the rule behind _Differs_). Fields show as the home dictionary's kind treats them (`entryCapabilities`): a proper-noun home hides VAR and always shows the type, and a proper noun kept in `phrases` starts with VAR on (`movedValue`). Pure: the workspace module stores each card's **Survivor choice**. The Worklist card and the Basket's conflicts use it; on a conflict the target's own copy is a choice (locked, first), and choosing it keeps that entry and writes nothing to the target.
 _Avoid_: merge dialog, conflict resolver
+
+## Survivor choice
+
+What the user did on one survivor card (include ticks, the survivor pick, field edits) and the survivor derived from it (`SurvivorChoice.ts`): one rule for the Worklist card and a Gather conflict. The copy in the target (the home's on the Worklist, the target's own on a conflict) is locked, always included, and the survivor when nothing is picked; otherwise the first ticked copy. A pick drops the edits. The workspace keeps each card's choice and its own extras: the home and the "keep them" tick on the Worklist, `decidedOver` on a conflict.
+_Avoid_: card state, conflict state
 
 ## Gloss
 

@@ -204,9 +204,9 @@ export default function GatherPane({
             targetId={targetId}
             fields={card.fields}
             differs={card.differs}
-            onToggleInclude={workspace.toggleConflictInclude}
-            onPickSurvivor={workspace.pickConflictSurvivor}
-            onEdit={workspace.editConflictSurvivor}
+            onToggleInclude={workspace.toggleInclude}
+            onPickSurvivor={workspace.pickSurvivor}
+            onEdit={workspace.editSurvivor}
             disabled={busy}
           />
           <div className={styles.cardActions}>

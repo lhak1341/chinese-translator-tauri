@@ -20,7 +20,7 @@ import {
 } from '../../constants/SemanticTypes';
 import { BadgeChip, MetadataBadge, SemanticTypeToggleCell } from './TableBuildingBlocks';
 import { extractPatternVariables } from '../../utils/dictionary/PatternEntryRules';
-import type { CardCopy } from './CrossDictionaryWorkspace';
+import type { CardCopy } from '../../utils/dictionary/SurvivorChoice';
 import styles from '../../styles/CrossDictionaryWorkspace.module.css';
 
 function semanticLabel(type: string): string {

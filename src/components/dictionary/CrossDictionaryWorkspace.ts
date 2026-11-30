@@ -44,7 +44,6 @@ import { getDictionaryLabel } from '../../utils/dictionary/DictionaryLabels';
 import {
   entryRefKey,
   isInvalidPlan,
-  movedValue,
   type EntryRef,
   type GatherResolution,
   planGather,
@@ -53,7 +52,6 @@ import {
 } from '../../utils/dictionary/DictionaryEdit';
 import { rememberMoveTarget } from '../../utils/dictionary/RecentMoveTargets';
 import {
-  applyEntryPatch,
   buildEntryMetadata,
   entryFields,
   type EntryFields,
@@ -62,6 +60,15 @@ import {
 import type { CommitResult } from './EditCommitter';
 import type { DictionaryCreateResult } from '../../types/ElectronTypes';
 import { isActiveDictionary } from '../../utils/dictionary/QuickAddTarget';
+import {
+  deriveSurvivor,
+  editChoice,
+  NO_CHOICE,
+  pickCopy,
+  toggleCopy,
+  type CardCopy,
+  type SurvivorChoice,
+} from '../../utils/dictionary/SurvivorChoice';
 import {
   buildDuplicateGroups,
   differingFields,
@@ -178,14 +185,7 @@ export interface WorkspaceMarks {
   unmark: (mark: IntentionalMark) => Promise<void>;
 }
 
-/** One copy on the card. */
-export interface CardCopy extends DuplicateCopy {
-  /** Ticked: consolidated into the survivor. An unticked copy stays where it is. */
-  included: boolean;
-  /** The home dictionary's own copy: always included (`toggleInclude` and `pickTarget` keep
-   * it ticked), since the survivor replaces it. */
-  locked: boolean;
-}
+export type { CardCopy } from '../../utils/dictionary/SurvivorChoice';
 
 /**
  * The card's consolidation, as the user has set it up. Every value is derived from what they
@@ -409,13 +409,6 @@ export interface CrossDictionaryWorkspace {
   setNotInTarget: (on: boolean) => void;
   /** Opens a conflict's survivor card, or closes it with `null`. */
   openConflict: (source: string | null) => void;
-  /** On the open card: ticks or unticks a basket copy. An unticked copy stays where it is. */
-  toggleConflictInclude: (dictionaryId: string) => void;
-  /** On the open card: starts the survivor from a ticked copy, dropping edits. Picking a
-   * copy decides the conflict; picking the target's own keeps it and writes nothing. */
-  pickConflictSurvivor: (dictionaryId: string) => void;
-  /** On the open card: edits the survivor's fields. */
-  editConflictSurvivor: (patch: EntryPatch) => void;
   /** Enter on the open card: decides it as shown, and opens the next open conflict. */
   acceptConflict: () => void;
   /**
@@ -454,11 +447,13 @@ export interface CrossDictionaryWorkspace {
   setActiveProperNouns: (activeProperNouns: readonly string[] | null) => void;
   /** The character-only gloss of `source`, cached until `characters` changes. */
   gloss: (source: string) => string;
-  /** Ticks or unticks a copy on the card. The home's own copy stays ticked. */
+  /** On the mode's survivor card (the Worklist card, or the Basket's open conflict): ticks or
+   * unticks a copy. The target's own copy stays ticked; an unticked copy stays where it is. */
   toggleInclude: (dictionaryId: string) => void;
-  /** Takes a ticked copy's translation and metadata as the survivor's; drops edits. */
+  /** On the mode's survivor card: starts the survivor from a ticked copy, dropping edits. On a
+   * conflict this decides it; picking the target's own keeps it and writes nothing. */
   pickSurvivor: (dictionaryId: string) => void;
-  /** Edits the survivor's fields. */
+  /** On the mode's survivor card: edits the survivor's fields. */
   editSurvivor: (patch: EntryPatch) => void;
   /** Picks the dictionary the survivor lives in. */
   pickTarget: (dictionaryId: string) => void;
@@ -472,34 +467,26 @@ export interface CrossDictionaryWorkspace {
 
 /** What the user did on one conflict's card. Kept per family and source; dropped when the
  * target changes and after a gather. */
-interface ConflictState {
-  excluded: ReadonlySet<string>;
-  survivorId: string | null;
-  edits: EntryPatch;
+interface ConflictState extends SurvivorChoice {
   /** The copies (`copySetKey`) the user decided over by picking a survivor or accepting the
    * card, or `null`. A copy added or gone since reopens the conflict: it was not decided. */
   decidedOver: string | null;
 }
 
-const FRESH_CONFLICT: ConflictState = {
-  excluded: new Set(),
-  survivorId: null,
-  edits: {},
-  decidedOver: null,
-};
+const FRESH_CONFLICT: ConflictState = { ...NO_CHOICE, decidedOver: null };
 
 /** The copies a conflict decision was made over, as one string. */
 function copySetKey(copies: readonly CardCopy[]): string {
   return copies.map((copy) => copy.dictionaryId).join('\t');
 }
 
-/** The card's own state: what the user did on it. Dropped when the card's group changes. */
-interface CardState {
+/** The card's own state: what the user did on it. Dropped when the card's group changes.
+ * Unlike a conflict it records no `decidedOver`: a conflict's decision lets Gather commit
+ * without the card showing, so a copy added since must reopen it, while Enter commits this
+ * card as shown, a copy added since included. */
+interface CardState extends SurvivorChoice {
   key: string;
-  excluded: ReadonlySet<string>;
-  survivorId: string | null;
   targetId: string | null;
-  edits: EntryPatch;
   /** The "keep them" tick. */
   keep: boolean;
 }
@@ -512,10 +499,6 @@ function suggestTarget(included: readonly DuplicateCopy[], fallback: string): st
     included[0]?.dictionaryId ??
     fallback
   );
-}
-
-function asValue(fields: EntryFields): DictionaryEntryValue {
-  return { translation: fields.translation, ...buildEntryMetadata(fields) };
 }
 
 const EMPTY_COUNTS: Record<WorklistFilter, number> = {
@@ -786,22 +769,13 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     const ticked = group.copies.filter((copy) => !state.excluded.has(copy.dictionaryId));
     const suggestedTargetId = suggestTarget(ticked, group.copies[0].dictionaryId);
     const targetId = state.targetId ?? suggestedTargetId;
-    const cardCopies: CardCopy[] = group.copies.map((copy) => {
-      const locked = copy.dictionaryId === targetId;
-      return { ...copy, locked, included: !state.excluded.has(copy.dictionaryId) };
-    });
+    const {
+      copies: cardCopies,
+      survivor,
+      fields,
+      differs,
+    } = deriveSurvivor(group.copies, state, targetId);
     const included = cardCopies.filter((copy) => copy.included);
-    const survivor =
-      included.find((copy) => copy.dictionaryId === state.survivorId) ??
-      included.find((copy) => copy.dictionaryId === targetId) ??
-      included[0] ??
-      null;
-    // The survivor as the home's kind will hold it (`movedValue`: a proper noun kept in
-    // `phrases` gets VAR on), then the user's edits.
-    const base = survivor
-      ? entryFields(movedValue(survivor.dictionaryId, targetId, asValue(survivor.fields)))
-      : group.copies[0].fields;
-    const fields = applyEntryPatch(base, state.edits);
 
     cardPlan =
       included.length === 0
@@ -845,7 +819,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
         Object.keys(dictionaries).filter((id) => getMoveFamily(id) === group.family)
       ),
       fields,
-      differs: differingFields(included),
+      differs,
       problem,
       impact: impactOf(moves, targetId, state.keep),
       canConsolidate: hasChanges && !consolidating && deps.commit !== undefined,
@@ -1025,37 +999,28 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
         continue;
       }
       const state = states.get(source) ?? FRESH_CONFLICT;
-      const own: CardCopy | null =
-        targetValue === undefined
-          ? null
-          : {
-              dictionaryId: targetId,
-              fields: entryFields(targetValue),
-              active: isActive(targetId),
-              included: true,
-              locked: true,
-            };
-      const copies: CardCopy[] = [
-        ...(own ? [own] : []),
-        ...items.map((item) => ({
-          dictionaryId: item.ref.dictionaryId,
-          fields: item.fields,
-          active: isActive(item.ref.dictionaryId),
-          included: !state.excluded.has(item.ref.dictionaryId),
-          locked: false,
-        })),
-      ];
-      const ticked = copies.filter((copy) => copy.included);
-      // The target's own copy leads `ticked` (always ticked), so it is the default survivor.
-      const survivor =
-        ticked.find((copy) => copy.dictionaryId === state.survivorId) ?? ticked[0] ?? null;
-      // The survivor as the target's kind will hold it (`movedValue`), then the user's edits.
-      const fields = survivor
-        ? applyEntryPatch(
-            entryFields(movedValue(survivor.dictionaryId, targetId, asValue(survivor.fields))),
-            state.edits
-          )
-        : copies[0].fields;
+      // The target's own copy first: locked, and the default survivor.
+      const { copies, survivor, fields, differs } = deriveSurvivor(
+        [
+          ...(targetValue === undefined
+            ? []
+            : [
+                {
+                  dictionaryId: targetId,
+                  fields: entryFields(targetValue),
+                  active: isActive(targetId),
+                },
+              ]),
+          ...items.map((item) => ({
+            dictionaryId: item.ref.dictionaryId,
+            fields: item.fields,
+            active: isActive(item.ref.dictionaryId),
+          })),
+        ],
+        state,
+        targetId
+      );
+      const own = copies.find((copy) => copy.locked) ?? null;
       const movedHere = items.filter((item) => !state.excluded.has(item.ref.dictionaryId));
       // Identical in every field, the target's copy included: nothing to decide. Nor with
       // every basket copy unticked: nothing moves.
@@ -1075,7 +1040,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
           copies,
           survivorId: survivor?.dictionaryId ?? null,
           fields,
-          differs: differingFields(ticked),
+          differs,
         };
       }
 
@@ -1467,29 +1432,6 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       publish();
     },
 
-    toggleConflictInclude(dictionaryId) {
-      updateConflict((state, card) => {
-        const copy = card.copies.find((c) => c.dictionaryId === dictionaryId);
-        if (!copy || copy.locked) return state;
-        const excluded = new Set(state.excluded);
-        if (excluded.has(dictionaryId)) excluded.delete(dictionaryId);
-        else excluded.add(dictionaryId);
-        return { ...state, excluded };
-      });
-    },
-
-    pickConflictSurvivor(dictionaryId) {
-      updateConflict((state, card) =>
-        card.copies.some((copy) => copy.dictionaryId === dictionaryId && copy.included)
-          ? { ...state, survivorId: dictionaryId, edits: {}, decidedOver: copySetKey(card.copies) }
-          : state
-      );
-    },
-
-    editConflictSurvivor(patch) {
-      updateConflict((state) => ({ ...state, edits: { ...state.edits, ...patch } }));
-    },
-
     acceptConflict() {
       const card = snapshot.basket.gather?.card;
       if (!card) return;
@@ -1649,25 +1591,23 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     },
 
     toggleInclude(dictionaryId) {
-      updateCard((state, card) => {
-        if (dictionaryId === card.targetId) return state;
-        const excluded = new Set(state.excluded);
-        if (excluded.has(dictionaryId)) excluded.delete(dictionaryId);
-        else excluded.add(dictionaryId);
-        return { ...state, excluded };
-      });
+      if (mode === 'basket') {
+        updateConflict((state, card) => toggleCopy(state, card.copies, dictionaryId));
+      } else updateCard((state, card) => toggleCopy(state, card.copies, dictionaryId));
     },
 
     pickSurvivor(dictionaryId) {
-      updateCard((state, card) =>
-        card.copies.some((copy) => copy.dictionaryId === dictionaryId && copy.included)
-          ? { ...state, survivorId: dictionaryId, edits: {} }
-          : state
-      );
+      if (mode === 'basket') {
+        updateConflict((state, card) => {
+          const picked = pickCopy(state, card.copies, dictionaryId);
+          return picked === state ? state : { ...picked, decidedOver: copySetKey(card.copies) };
+        });
+      } else updateCard((state, card) => pickCopy(state, card.copies, dictionaryId));
     },
 
     editSurvivor(patch) {
-      updateCard((state) => ({ ...state, edits: { ...state.edits, ...patch } }));
+      if (mode === 'basket') updateConflict((state) => editChoice(state, patch));
+      else updateCard((state) => editChoice(state, patch));
     },
 
     pickTarget(dictionaryId) {

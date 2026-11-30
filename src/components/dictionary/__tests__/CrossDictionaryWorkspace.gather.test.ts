@@ -127,7 +127,7 @@ describe('collisions', () => {
     // The first open conflict's card is open; picking a survivor decides it.
     expect(gatherView().card?.source).toBe('洛阳');
     expect([...(gatherView().card?.differs ?? [])]).toEqual(['semanticType']);
-    workspace.pickConflictSurvivor(NOVEL_B);
+    workspace.pickSurvivor(NOVEL_B);
     expect(gatherView().conflicts.map((c) => c.status)).toEqual(['resolved']);
     expect(gatherView().canGather).toBe(true);
     await workspace.gather();
@@ -155,7 +155,7 @@ describe('collisions', () => {
     ]);
     // The target's own entry is where the card starts.
     expect(gatherView().card?.survivorId).toBe(THEME);
-    workspace.pickConflictSurvivor(THEME);
+    workspace.pickSurvivor(THEME);
     const outcome = await workspace.gather();
     expect(outcome?.status).toBe('ok');
     expect(dicts()[THEME].张三).toEqual(legacy);
@@ -183,8 +183,8 @@ describe('collisions', () => {
       ['张三', 'open'],
       ['洛阳', 'open'],
     ]);
-    workspace.toggleConflictInclude(NOVEL_A);
-    workspace.editConflictSurvivor({ translation: 'Trương Tam Phong' });
+    workspace.toggleInclude(NOVEL_A);
+    workspace.editSurvivor({ translation: 'Trương Tam Phong' });
     workspace.acceptConflict();
     expect(gatherView().card?.source).toBe('洛阳');
     workspace.acceptConflict();
@@ -209,7 +209,7 @@ describe('collisions', () => {
     search('张三');
     workspace.addCurrentGroup();
     workspace.pickBasketTarget(TOPIC);
-    workspace.editConflictSurvivor({ translation: '   ' });
+    workspace.editSurvivor({ translation: '   ' });
     workspace.acceptConflict();
     expect(gatherView().canGather).toBe(false);
     expect(gatherView().problem).not.toBeNull();
@@ -219,7 +219,7 @@ describe('collisions', () => {
     search('张三');
     workspace.addCopy({ dictionaryId: ROOT, key: '张三' });
     workspace.pickBasketTarget(THEME);
-    workspace.pickConflictSurvivor(ROOT);
+    workspace.pickSurvivor(ROOT);
     expect(gatherView().conflicts.map((c) => c.status)).toEqual(['resolved']);
     workspace.addCopy({ dictionaryId: NOVEL_A, key: '张三' });
     expect(gatherView().conflicts.map((c) => c.status)).toEqual(['open']);
@@ -232,7 +232,7 @@ describe('collisions', () => {
     search('李四');
     workspace.addCurrentGroup();
     workspace.pickBasketTarget(THEME);
-    workspace.toggleConflictInclude(ROOT);
+    workspace.toggleInclude(ROOT);
     expect(gatherView().open).toBe(0);
     expect(gatherView().canGather).toBe(true);
   });
@@ -252,7 +252,7 @@ describe('collisions', () => {
     search('张三');
     workspace.addCurrentGroup();
     workspace.pickBasketTarget(TOPIC);
-    workspace.pickConflictSurvivor(ROOT);
+    workspace.pickSurvivor(ROOT);
     workspace.pickBasketTarget(NOVEL_B);
     expect(gatherView().conflicts.map((c) => c.status)).toEqual(['open']);
   });
