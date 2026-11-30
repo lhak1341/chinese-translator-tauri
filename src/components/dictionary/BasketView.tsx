@@ -5,11 +5,7 @@ import { useVirtualScrollRange } from '../../hooks/useVirtualScrollRange';
 import { useThrottledValue } from '../../hooks/useThrottledValue';
 import { getDictionaryLabel } from '../../utils/dictionary/DictionaryLabels';
 import { entryRefKey } from '../../utils/dictionary/DictionaryEdit';
-import {
-  FAMILY_FILTERS,
-  NO_BASKET_FILTERS,
-  type SearchGroup,
-} from '../../utils/dictionary/BasketSearch';
+import { FAMILY_FILTERS, type SearchGroup } from '../../utils/dictionary/BasketSearch';
 import type { FamilyCopy } from '../../utils/dictionary/FamilyIndex';
 import { toggled } from '../../utils/ui/toggled';
 import { SearchFilterHeader, FilterPanel, FilterDimensionRow } from '../SearchFilterHeader';
@@ -136,13 +132,7 @@ export default function BasketView({
   );
 
   const setFilters = workspace.setBasketFilters;
-  const hasActiveFilter =
-    basket.notInTarget ||
-    filters.dictionaries.size > 0 ||
-    filters.activity !== 'all' ||
-    filters.semanticTypes.size > 0 ||
-    filters.variable !== 'all' ||
-    filters.patternTypes.size > 0;
+  const { filtering, flagsOf } = basket;
   // A chip for every dictionary something matches in, and for any chip that is on.
   const chips = [...dictionaryCounts].filter(
     ([id, count]) => count > 0 || filters.dictionaries.has(id)
@@ -152,12 +142,7 @@ export default function BasketView({
     const on = row.groupIndex === cursor;
     if (row.kind === 'group') {
       const { group } = row;
-      const all = group.copies.every(
-        (copy) =>
-          copy.dictionaryId === targetId ||
-          workspace.isInBasket({ dictionaryId: copy.dictionaryId, key: group.source })
-      );
-      const inTarget = workspace.holdsInTarget(group.source);
+      const { allAdded: all, inTarget } = flagsOf(group);
       return (
         <RowShell index={index} isSelected={on} className={styles.resultGroup}>
           <span className={styles.queueText} onClick={() => workspace.selectResult(row.groupIndex)}>
@@ -188,9 +173,7 @@ export default function BasketView({
     const { group, copy } = row;
     const ref = { dictionaryId: copy.dictionaryId, key: group.source };
     const label = getDictionaryLabel(copy.dictionaryId);
-    const added = workspace.isInBasket(ref);
-    // A copy living in the target cannot be gathered onto itself.
-    const isTarget = copy.dictionaryId === targetId;
+    const { added, isTarget, addable } = flagsOf(group).copies[group.copies.indexOf(copy)];
     return (
       <RowShell index={index} isSelected={on} className={styles.resultCopy}>
         <button
@@ -200,13 +183,13 @@ export default function BasketView({
           aria-pressed={added}
           aria-label={`${added ? 'Remove' : 'Add'} ${group.source} from ${label}`}
           title={
-            isTarget && !added
+            !added && !addable
               ? 'This copy lives in the target'
               : added
                 ? 'In the basket: click to remove'
                 : 'Add this copy'
           }
-          disabled={isTarget && !added}
+          disabled={!added && !addable}
         >
           {added ? <Check size={14} /> : <Plus size={14} />}
         </button>
@@ -253,7 +236,7 @@ export default function BasketView({
           searchRef={searchRef}
           showFilterButton
           filterOpen={filterOpen}
-          filterActive={hasActiveFilter}
+          filterActive={filtering}
           onToggleFilter={() => setFilterOpen((open) => !open)}
           filterButtonLabel="Filter results"
         />
@@ -304,14 +287,7 @@ export default function BasketView({
             onToggleSemanticType={(type) =>
               setFilters({ semanticTypes: toggled(filters.semanticTypes, type) })
             }
-            onClear={
-              hasActiveFilter
-                ? () => {
-                    setFilters(NO_BASKET_FILTERS);
-                    workspace.setNotInTarget(false);
-                  }
-                : undefined
-            }
+            onClear={filtering ? workspace.clearBasketFilters : undefined}
           />
         </FilterPanel>
         <div className={styles.resultsMeta}>

@@ -10,6 +10,7 @@ import {
   type CrossDictionaryWorkspace,
 } from '../CrossDictionaryWorkspace';
 import { planUpdate, planDelete } from '../../../utils/dictionary/DictionaryEdit';
+import { NO_BASKET_FILTERS } from '../../../utils/dictionary/BasketSearch';
 import { fakeDictionaryDisk } from './fakeDictionaryDisk';
 
 const entry = (translation: string) => ({ translation, allowAsPatternVariable: false });
@@ -123,6 +124,150 @@ describe('searching', () => {
   });
 });
 
+describe('the result flags', () => {
+  beforeEach(() => workspace.toggleMode());
+
+  const ROOT = 'properNouns';
+  const THEME = 'properNouns-_Theme';
+  /** 张三's group (ROOT's copy, then THEME's) as the current snapshot flags it. */
+  const flags = () => {
+    const group = basket().results.find((g) => g.source === '张三');
+    if (!group) throw new Error('张三 is not in the results');
+    expect(group.copies.map((copy) => copy.dictionaryId)).toEqual([ROOT, THEME]);
+    return basket().flagsOf(group);
+  };
+  const copy = (added: boolean, isTarget: boolean, addable: boolean) => ({
+    added,
+    isTarget,
+    addable,
+  });
+
+  test.each([
+    {
+      name: 'no target, nothing added',
+      setup: () => {},
+      want: {
+        inTarget: false,
+        allAdded: false,
+        copies: [copy(false, false, true), copy(false, false, true)],
+      },
+    },
+    {
+      name: 'no target, one copy added',
+      setup: () => workspace.addCopy({ dictionaryId: ROOT, key: '张三' }),
+      want: {
+        inTarget: false,
+        allAdded: false,
+        copies: [copy(true, false, false), copy(false, false, true)],
+      },
+    },
+    {
+      name: 'no target, both added',
+      setup: () => workspace.addCurrentGroup(),
+      want: {
+        inTarget: false,
+        allAdded: true,
+        copies: [copy(true, false, false), copy(true, false, false)],
+      },
+    },
+    {
+      name: 'a target holding the source: its copy cannot be added',
+      setup: () => {
+        workspace.pickBasketTarget(THEME);
+        workspace.setNotInTarget(false);
+      },
+      want: {
+        inTarget: true,
+        allAdded: false,
+        copies: [copy(false, false, true), copy(false, true, false)],
+      },
+    },
+    {
+      name: 'a target holding the source, the other copy added: nothing left to add',
+      setup: () => {
+        workspace.pickBasketTarget(THEME);
+        workspace.setNotInTarget(false);
+        workspace.addCurrentGroup();
+      },
+      want: {
+        inTarget: true,
+        allAdded: true,
+        copies: [copy(true, false, false), copy(false, true, false)],
+      },
+    },
+    {
+      name: 'a pending target holds nothing and no copy lives in it',
+      setup: () => workspace.pickNewBasketTarget('properNouns-_Topic'),
+      want: {
+        inTarget: false,
+        allAdded: false,
+        copies: [copy(false, false, true), copy(false, false, true)],
+      },
+    },
+    {
+      name: 'a copy added, then its dictionary picked as the target: added, never addable',
+      setup: () => {
+        workspace.addCopy({ dictionaryId: THEME, key: '张三' });
+        workspace.pickBasketTarget(THEME);
+        workspace.setNotInTarget(false);
+      },
+      want: {
+        inTarget: true,
+        allAdded: false,
+        copies: [copy(false, false, true), copy(true, true, false)],
+      },
+    },
+  ])('$name', ({ setup, want }) => {
+    workspace.setSearchQuery('张三');
+    setup();
+    expect(flags()).toEqual(want);
+  });
+
+  test("a snapshot's flags are what was published with it, not the live basket", () => {
+    workspace.setSearchQuery('张三');
+    const before = basket();
+    const group = before.results.find((g) => g.source === '张三')!;
+    workspace.addCurrentGroup();
+    workspace.pickBasketTarget(THEME);
+    workspace.setNotInTarget(false);
+    expect(before.flagsOf(group)).toEqual({
+      inTarget: false,
+      allAdded: false,
+      copies: [copy(false, false, true), copy(false, false, true)],
+    });
+    expect(flags().allAdded).toBe(true);
+  });
+});
+
+describe('filtering', () => {
+  beforeEach(() => workspace.toggleMode());
+
+  test('"Not in target" alone counts as filtering', () => {
+    expect(basket().filtering).toBe(false);
+    workspace.setNotInTarget(true);
+    expect(basket().filtering).toBe(true);
+  });
+
+  test('Clear filters turns every filter off, "Not in target" included', () => {
+    workspace.pickBasketTarget('properNouns-_Theme');
+    workspace.setBasketFilters({ activity: 'active', semanticTypes: new Set(['character']) });
+    expect(basket().notInTarget).toBe(true);
+    expect(basket().filtering).toBe(true);
+    workspace.clearBasketFilters();
+    expect(basket().filters).toEqual(NO_BASKET_FILTERS);
+    expect(basket().notInTarget).toBe(false);
+    expect(basket().filtering).toBe(false);
+  });
+
+  test('clearing with nothing on notifies no one', () => {
+    const listener = vi.fn();
+    const stop = workspace.subscribe(listener);
+    workspace.clearBasketFilters();
+    stop();
+    expect(listener).not.toHaveBeenCalled();
+  });
+});
+
 describe('the basket', () => {
   beforeEach(() => workspace.toggleMode());
 
@@ -152,7 +297,6 @@ describe('the basket', () => {
       'properNouns-f_A:洛阳',
       'properNouns:张三',
     ]);
-    expect(workspace.isInBasket({ dictionaryId: 'properNouns', key: '张三' })).toBe(true);
   });
 
   test('adding only what is already there changes nothing and notifies no one', () => {

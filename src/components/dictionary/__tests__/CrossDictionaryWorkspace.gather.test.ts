@@ -366,7 +366,9 @@ describe('the target on the left', () => {
     workspace.pickBasketTarget(THEME);
     workspace.setNotInTarget(false);
     search('张三');
-    expect(workspace.holdsInTarget('张三')).toBe(true);
+    const { basket } = workspace.getSnapshot();
+    expect(basket.current?.source).toBe('张三');
+    expect(basket.flagsOf(basket.current!).inTarget).toBe(true);
     workspace.addCurrentGroup();
     expect(workspace.getSnapshot().basket.entries.map((e) => e.ref.dictionaryId)).toEqual([
       ROOT,

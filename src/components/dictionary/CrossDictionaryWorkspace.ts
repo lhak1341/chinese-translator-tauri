@@ -87,6 +87,7 @@ import { createGlossCache } from '../../utils/dictionary/CharacterGloss';
 import {
   buildSearchIndex,
   NO_BASKET_FILTERS,
+  isFiltering,
   searchBasket,
   type BasketFilters,
   type SearchGroup,
@@ -293,6 +294,27 @@ export interface GatherView {
   gathering: boolean;
 }
 
+/** One copy of a result group, as the snapshot it came with saw it. */
+export interface CopyFlags {
+  /** In the family's basket. */
+  added: boolean;
+  /** Lives in the target. */
+  isTarget: boolean;
+  /** A click adds it: neither in the basket nor in the target (a target's copy is never
+   * gathered onto itself). */
+  addable: boolean;
+}
+
+/** What a result group's rows show (GLOSSARY.md "Basket"). */
+export interface ResultFlags {
+  /** The target holds the group's source (the "in target" tag). */
+  inTarget: boolean;
+  /** Every copy is in the basket or lives in the target: the group's Add has nothing to add. */
+  allAdded: boolean;
+  /** Per copy, in the group's order. */
+  copies: readonly CopyFlags[];
+}
+
 /** The Basket mode: the search over the current family, and that family's basket. */
 export interface BasketSnapshot {
   /** The query the results are for (the search box's text, after its debounce). */
@@ -317,6 +339,11 @@ export interface BasketSnapshot {
   targets: readonly string[];
   /** The "Not in target" filter: results whose source the target holds are hidden. */
   notInTarget: boolean;
+  /** Any filter is on, "Not in target" included (the filter button's mark, Clear filters). */
+  filtering: boolean;
+  /** A result group's flags, read off this snapshot's basket and target, never the live
+   * module's: only the rows on screen ask, so an empty query over every source costs nothing. */
+  flagsOf: (group: SearchGroup) => ResultFlags;
   /** The target's end state; `null` with no target (or one no longer in memory). */
   gather: GatherView | null;
 }
@@ -377,6 +404,8 @@ export interface CrossDictionaryWorkspace {
   setSearchQuery: (query: string) => void;
   /** Changes the current family's Basket filters. */
   setBasketFilters: (patch: Partial<BasketFilters>) => void;
+  /** Clear filters: every filter of the current family off, "Not in target" included. */
+  clearBasketFilters: () => void;
   /** J (+1) and K (-1) in the Basket's results. */
   moveResultCursor: (delta: number) => void;
   selectResult: (index: number) => void;
@@ -389,8 +418,6 @@ export interface CrossDictionaryWorkspace {
   /** One copy. A copy already in the basket stays where it is. */
   addCopy: (ref: EntryRef) => void;
   removeFromBasket: (ref: EntryRef) => void;
-  /** Whether `ref` is in its family's basket. */
-  isInBasket: (ref: EntryRef) => boolean;
   /** T opens the target picker; picking or Escape closes it. */
   setChoosingTarget: (open: boolean) => void;
   /**
@@ -406,8 +433,6 @@ export interface CrossDictionaryWorkspace {
    * patterns half, and a custom name is refused. One that exists by now is picked as it is.
    */
   pickNewBasketTarget: (properNounsId: string) => void;
-  /** Whether the current target holds `source` (a result's "in target" tag). */
-  holdsInTarget: (source: string) => boolean;
   /** The "Not in target" filter, once a target is picked. */
   setNotInTarget: (on: boolean) => void;
   /** Opens a conflict's survivor card, or closes it with `null`. */
@@ -562,6 +587,25 @@ function quietly(write: () => Promise<void>, what: string): () => void {
         logger.error(`Could not ${what} an intentional mark:`, error);
       }
     })();
+  };
+}
+
+/** A result group's flags over a basket's keys (`entryRefKey`) and the target's entries. */
+function resultFlags(
+  group: SearchGroup,
+  added: ReadonlySet<string>,
+  targetId: string | null,
+  targetEntries: Dictionaries[string] | undefined
+): ResultFlags {
+  const copies = group.copies.map((copy): CopyFlags => {
+    const isAdded = added.has(entryRefKey({ dictionaryId: copy.dictionaryId, key: group.source }));
+    const isTarget = copy.dictionaryId === targetId;
+    return { added: isAdded, isTarget, addable: !isAdded && !isTarget };
+  });
+  return {
+    inTarget: targetEntries?.[group.source] !== undefined,
+    allAdded: copies.every((copy) => copy.added || copy.isTarget),
+    copies,
   };
 }
 
@@ -1140,6 +1184,11 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     resultIndex = Math.max(cursor, 0);
     resultKey = cursor === -1 ? null : results[cursor].key;
     const entries = basketEntries(family);
+    // A copy, so a snapshot's flags stay what was published with it.
+    const added: ReadonlySet<string> = new Set(baskets[family].keys());
+    const targetId = basketTargets[family];
+    const flagsOf = (group: SearchGroup): ResultFlags =>
+      resultFlags(group, added, targetId, target?.entries);
     const other: MoveFamily = family === 'lexical' ? 'patterns' : 'lexical';
     const counts = {
       [family]: entries.length,
@@ -1158,6 +1207,8 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
         choosingTarget,
         targets: currentFamilyIndex().dictionaryIds,
         notInTarget: notInTarget[family],
+        filtering: notInTarget[family] || isFiltering(basketFilters[family]),
+        flagsOf,
         gather: deriveGather(entries, searchedGroups),
       },
       counts,
@@ -1358,6 +1409,14 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       publish();
     },
 
+    clearBasketFilters() {
+      if (!notInTarget[family] && !isFiltering(basketFilters[family])) return;
+      basketFilters[family] = NO_BASKET_FILTERS;
+      notInTarget[family] = false;
+      restartResultCursor();
+      publish();
+    },
+
     moveResultCursor(delta) {
       if (snapshot.basket.cursor === -1) return;
       moveResultTo(snapshot.basket.cursor + delta);
@@ -1391,11 +1450,6 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       if (baskets[family].delete(entryRefKey(ref))) publish();
     },
 
-    isInBasket(ref) {
-      const of = getMoveFamily(ref.dictionaryId);
-      return of !== null && baskets[of].has(entryRefKey(ref));
-    },
-
     setChoosingTarget(open) {
       if (open === choosingTarget) return;
       choosingTarget = open;
@@ -1412,10 +1466,6 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       if (targetId === null) return;
       const exists = deps.dictionaries.getSnapshot().dictionaries[targetId] !== undefined;
       setTarget(targetId, exists ? null : properNounsId);
-    },
-
-    holdsInTarget(source) {
-      return currentTarget()?.entries[source] !== undefined;
     },
 
     setNotInTarget(on) {

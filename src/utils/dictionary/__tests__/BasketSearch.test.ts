@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   buildSearchIndex,
+  isFiltering,
   NO_BASKET_FILTERS,
   searchBasket,
   type BasketFilters,
@@ -175,5 +176,30 @@ describe('filters', () => {
       );
     expect(of(['x-only'])).toEqual(['X了']);
     expect(of(['x-y', 'no-variable'])).toEqual(['好的', 'X的Y']);
+  });
+});
+
+describe('isFiltering', () => {
+  /** Every filter on: one sample per field, so a field added to `BasketFilters` fails to
+   * compile here until it has one. */
+  const ON: BasketFilters = {
+    dictionaries: new Set(['properNouns']),
+    activity: 'inactive',
+    semanticTypes: new Set(['character']),
+    variable: 'allowed',
+    patternTypes: new Set(['x-only']),
+  };
+
+  test('covers every field of NO_BASKET_FILTERS', () => {
+    expect(Object.keys(ON).sort()).toEqual(Object.keys(NO_BASKET_FILTERS).sort());
+  });
+
+  test('is off with no filter on', () => {
+    expect(isFiltering(NO_BASKET_FILTERS)).toBe(false);
+    expect(isFiltering({ ...NO_BASKET_FILTERS, dictionaries: new Set() })).toBe(false);
+  });
+
+  test.each(Object.keys(ON) as (keyof BasketFilters)[])('is on with %s alone on', (key) => {
+    expect(isFiltering({ ...NO_BASKET_FILTERS, [key]: ON[key] })).toBe(true);
   });
 });

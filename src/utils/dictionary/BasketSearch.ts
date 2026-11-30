@@ -74,6 +74,15 @@ export const NO_BASKET_FILTERS: BasketFilters = {
   patternTypes: new Set(),
 };
 
+/** Whether any filter is on: a set with a member, or a value other than `NO_BASKET_FILTERS`'s.
+ * Read field by field off `NO_BASKET_FILTERS`, so a new filter needs no line here. */
+export function isFiltering(filters: BasketFilters): boolean {
+  return (Object.keys(NO_BASKET_FILTERS) as (keyof BasketFilters)[]).some((key) => {
+    const value = filters[key];
+    return value instanceof Set ? value.size > 0 : value !== NO_BASKET_FILTERS[key];
+  });
+}
+
 export interface SearchResult {
   groups: readonly SearchGroup[];
   /**
