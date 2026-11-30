@@ -294,6 +294,10 @@ export class TranslationEngine {
       this.dictionaryManager.dispose();
     }
 
+    // A call still running on this engine reads the disposed dictionaries in Phase 1; a retired
+    // store skips Phase 1 for it without counting a failure or toasting.
+    this.patternStore?.retire();
+
     // Clear proper noun translations map
     if (this.properNounTranslations) {
       this.properNounTranslations.clear();
@@ -740,8 +744,9 @@ export class TranslationEngine {
    * Consumed tokens are blocked from all subsequent phases.
    * Whether Phase 1 runs is the Pattern Store's decision: a matcher failure skips Phase 1 for
    * that call, and after PATTERN_FAILURE_DETECTION.MAX_FAILURES failures within the window the
-   * store switches it off until the dictionaries reload (ADR-101). An error while applying the
-   * results is not a matcher failure: it propagates to translateSinglePass's Phase 1 catch.
+   * store switches it off until the dictionaries reload (ADR-101). An error that is not the
+   * matcher's (building the variable cache, or applying the results) is not a matcher failure: it
+   * propagates to translateSinglePass's Phase 1 catch.
    *
    * @architectural
    * Cannot be extracted because pattern-consumed tokens affect all subsequent phases.

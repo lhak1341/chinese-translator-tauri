@@ -34,8 +34,11 @@ export interface EngineContextValue {
       forceConfigReload?: boolean;
     }
   ) => Promise<EngineInitOutcome>;
-  /** Frees the idle engine early; does nothing while an init runs (that init's engine is half-built). */
-  destroyEngine: () => void;
+  /**
+   * Frees the engine early, once the engine call in flight finishes (an `engineAccess.replace`
+   * turn); does nothing while an init runs (that init's engine is half-built).
+   */
+  destroyEngine: () => Promise<void>;
 }
 
 export declare function EngineProvider(props: { children: React.ReactNode }): React.JSX.Element;

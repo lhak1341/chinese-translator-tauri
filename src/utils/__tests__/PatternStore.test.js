@@ -29,6 +29,7 @@ vi.mock('../toast', () => ({
 }));
 
 import { PatternStore } from '../pattern/PatternStore.js';
+import { PatternMatcherError } from '../pattern/PatternMatcherError.js';
 import {
   reinitializeWasmPatternProcessor,
   isWasmPatternProcessorReady,
@@ -164,7 +165,8 @@ describe('matchTokens and WASM matcher failures', () => {
     await store.initializePatterns({ X的Y: 'Y của X' });
     return store;
   }
-  const fail = (message = 'boom') => processTokens.mockRejectedValue(new Error(message));
+  const fail = (message = 'boom') =>
+    processTokens.mockRejectedValue(new PatternMatcherError(message));
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -287,6 +289,21 @@ describe('matchTokens and WASM matcher failures', () => {
     expect(toast.warning.mock.calls.at(-1)[0]).toMatch(/attempt 1\/3/);
   });
 
+  test("an error that is not the matcher's escapes uncounted, and Phase 1 stays on", async () => {
+    const store = await readyStore();
+    const bug = new TypeError("Cannot read properties of null (reading 'get')");
+    processTokens.mockRejectedValue(bug);
+    const reportFailure = vi.spyOn(store.failureTracker, 'reportFailure');
+
+    for (let i = 0; i < 3; i++)
+      await expect(store.matchTokens(tokens(), context)).rejects.toBe(bug);
+
+    expect(reportFailure).not.toHaveBeenCalled();
+    expect(store.enabled).toBe(true);
+    expect(toast.warning).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   test('a success after failures logs the recovery', async () => {
     const store = await readyStore();
     fail();
@@ -297,4 +314,49 @@ describe('matchTokens and WASM matcher failures', () => {
 
     expect(logger.log).toHaveBeenCalledWith(expect.stringMatching(/recovered after 1 previous/));
   });
+});
+
+describe('retire: the engine holding the store was destroyed', () => {
+  async function readyStore() {
+    vi.mocked(reinitializeWasmPatternProcessor).mockResolvedValue(true);
+    const store = new PatternStore();
+    await store.initializePatterns({ X的Y: 'Y của X' });
+    return store;
+  }
+
+  test('a retired store skips Phase 1 without calling the processor, and toasts nothing', async () => {
+    const store = await readyStore();
+    store.retire();
+
+    expect(await store.matchTokens(tokens(), context)).toBeNull();
+
+    expect(processTokens).not.toHaveBeenCalled();
+    expect(toast.warning).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  // The calls a destroy lands under: past the `enabled` check, still awaiting the processor.
+  test.each([
+    ['a matcher failure', () => new PatternMatcherError('boom')],
+    ['any other error', () => new TypeError("Cannot read properties of null (reading 'get')")],
+  ])(
+    '%s from a call in flight when the store retires is silent and uncounted',
+    async (_, makeError) => {
+      const store = await readyStore();
+      const rejecters = [];
+      processTokens.mockImplementation(
+        () => new Promise((_resolve, reject) => rejecters.push(reject))
+      );
+      const reportFailure = vi.spyOn(store.failureTracker, 'reportFailure');
+      const calls = Array.from({ length: 3 }, () => store.matchTokens(tokens(), context));
+
+      store.retire();
+      rejecters.forEach((reject) => reject(makeError()));
+
+      expect(await Promise.all(calls)).toEqual([null, null, null]);
+      expect(reportFailure).not.toHaveBeenCalled();
+      expect(toast.warning).not.toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalled();
+    }
+  );
 });

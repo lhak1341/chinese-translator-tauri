@@ -331,8 +331,8 @@ describe('useTranslatorEngine — destroyEngine', () => {
     const { result } = renderHook(() => useTranslatorEngine(hookParams));
     await waitFor(() => expect(result.current.enginePhase).toBe('ready'));
 
-    act(() => {
-      result.current.destroyEngine();
+    await act(async () => {
+      await result.current.destroyEngine();
     });
 
     expect(engine.destroy).toHaveBeenCalledTimes(1);
@@ -347,7 +347,10 @@ describe('useTranslatorEngine — destroyEngine', () => {
     const { result } = renderHook(() => useTranslatorEngine(hookParams));
     await waitFor(() => expect(result.current.enginePhase).toBe('ready'));
 
-    expect(() => act(() => result.current.destroyEngine())).not.toThrow();
+    await act(async () => {
+      await expect(result.current.destroyEngine()).resolves.toBeUndefined();
+    });
+    expect(engine.destroy).toHaveBeenCalledTimes(1);
     expect(result.current.engineRef.current).toBe(engine);
   });
 
@@ -373,8 +376,8 @@ describe('useTranslatorEngine — destroyEngine', () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    act(() => {
-      result.current.destroyEngine();
+    await act(async () => {
+      await result.current.destroyEngine();
     });
 
     expect(building.destroy).not.toHaveBeenCalled();
@@ -390,6 +393,47 @@ describe('useTranslatorEngine — destroyEngine', () => {
 });
 
 describe('useTranslatorEngine — the swap waits for the engine call in flight', () => {
+  // Cmd+R's destroyEngine() ran under a Reader chunk, whose Phase 1 then read disposed
+  // dictionaries and toasted patterns off (2026-11-30).
+  test('destroyEngine destroys the engine only after a running call finishes on it', async () => {
+    const engine = mockEngine();
+    vi.mocked(createTranslationEngine).mockReturnValueOnce(/** @type {any} */ (engine));
+    const readerParams = { getVisibleTab: () => /** @type {const} */ ('reader') };
+    const { result } = renderHook(() => useTranslatorEngine(readerParams));
+    await waitFor(() => expect(result.current.enginePhase).toBe('ready'));
+
+    let finishCall;
+    const destroyedDuringCall = [];
+    const call = result.current.engineAccess.run('reader', async () => {
+      await new Promise((resolve) => {
+        finishCall = resolve;
+      });
+      destroyedDuringCall.push(engine.destroy.mock.calls.length);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    let destroying;
+    act(() => {
+      destroying = result.current.destroyEngine();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(engine.destroy).not.toHaveBeenCalled();
+    expect(result.current.engineRef.current).toBe(engine);
+
+    await act(async () => {
+      finishCall();
+      await call;
+      await destroying;
+    });
+    expect(destroyedDuringCall).toEqual([0]);
+    expect(engine.destroy).toHaveBeenCalledTimes(1);
+    expect(result.current.engineRef.current).toBeNull();
+  });
+
   test('a rebuild destroys the outgoing engine only after a running call finishes on it', async () => {
     const outgoing = mockEngine();
     const replacement = mockEngine();

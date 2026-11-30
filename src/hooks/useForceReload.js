@@ -80,7 +80,8 @@ export function useForceReload(
         // Step 2: Clear engine and caches
         logger.log('Step 2: Clearing engine and translation caches...');
         ctx.setStatus('🔄 Dictionary reload in progress...\n\nStep 2: Clearing caches...');
-        ctx.destroyEngine();
+        // Waits for the engine call in flight (a Reader chunk), which cancelTranslations leaves.
+        await ctx.destroyEngine();
 
         // Steps 3-4: Force reload all dictionaries from storage, through the store, so memory
         // and the new engine hold the same copy. Unread dictionaries are retried with the rest.

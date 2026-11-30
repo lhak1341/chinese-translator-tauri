@@ -12,6 +12,9 @@
  * switched off after `PATTERN_FAILURE_DETECTION.MAX_FAILURES` matcher failures within the window
  * (counted by `PatternFailureTracker`), or at once when a failure left the WASM processor retired.
  * Each way of being off tells the user once, by toast, and this module owns every Phase 1 toast.
+ * Only a `PatternMatcherError` is a matcher failure; any other error escapes to the engine's
+ * Phase 1 catch. A store `retire`d by its engine's `destroy()` is off silently, so a call still
+ * running on a destroyed engine neither counts nor toasts.
  * The engine asks `matchTokens` and applies what comes back.
  */
 
@@ -21,6 +24,7 @@ import { PATTERN_FAILURE_DETECTION } from '../../constants/TranslationConstants.
 import { PatternTemplateEngine } from './PatternTemplateEngine.js';
 import { PatternFailureTracker } from './PatternFailureTracker.js';
 import TwoPhasePatternProcessor from './TwoPhasePatternProcessor.js';
+import { PatternMatcherError } from './PatternMatcherError.js';
 import {
   reinitializeWasmPatternProcessor,
   isWasmPatternProcessorReady,
@@ -42,7 +46,10 @@ export class PatternStore {
      * @type {TwoPhasePatternProcessor | null}
      */
     this.processor = null;
-    /** False after repeated matcher failures; Phase 1 is then skipped for this store's lifetime. */
+    /**
+     * False after repeated matcher failures, a crash, or `retire()`; Phase 1 is then skipped for
+     * this store's lifetime.
+     */
     this.enabled = true;
     this.failureTracker = new PatternFailureTracker({
       failureWindowMs: PATTERN_FAILURE_DETECTION.FAILURE_WINDOW_MS,
@@ -100,8 +107,11 @@ export class PatternStore {
 
   /**
    * Run the WASM matcher over the tokens. Returns its results, or `null` when Phase 1 is skipped:
-   * nothing loaded, switched off, or this call failed. A failure never throws; it is counted, and
-   * enough of them within the window switch Phase 1 off for this store's lifetime.
+   * nothing loaded, switched off, or the matcher failed on this call. A matcher failure
+   * (`PatternMatcherError`) never throws; it is counted, and enough of them within the window
+   * switch Phase 1 off for this store's lifetime. Any other error is not the matcher's: it is
+   * rethrown uncounted, for `translateSinglePass`'s Phase 1 catch to record. Once the store is
+   * off, every error is swallowed silently.
    * @param {Array<Object>} tokens
    * @param {{ activeProperNouns: string[], dictionaryManager: Object }} context - the two keys the
    *   processor reads to build its variable cache
@@ -114,12 +124,16 @@ export class PatternStore {
     try {
       results = await this.processor.processTokens(tokens, context);
     } catch (error) {
+      // Chunks run concurrently, so several can be past the `enabled` check when the one that
+      // switches Phase 1 off fails; theirs would repeat the switch-off toast. A retired store's
+      // engine was destroyed under this call, so its result is discarded anyway.
+      if (!this.enabled) return null;
+      // A JS error on this side (a destroyed engine's dictionaries read mid-call, 2026-11-30)
+      // says nothing about the matcher: counting it switched a working matcher off.
+      if (!(error instanceof PatternMatcherError)) throw error;
       // Pattern processing failures must not crash translation — phases 2-5 continue
       logger.error('❌ Error in pattern processing phase:', error);
       logger.error('Pattern phase will be skipped - translation quality may be reduced');
-      // Chunks run concurrently, so several can be past the `enabled` check when the one that
-      // switches Phase 1 off fails; theirs would repeat the switch-off toast.
-      if (!this.enabled) return null;
       if (isWasmPatternProcessorReady()) {
         this.reportFailure();
       } else {
@@ -133,6 +147,14 @@ export class PatternStore {
       logger.log(`✅ Pattern processing recovered after ${previousCount} previous failure(s)`);
     }
     return results;
+  }
+
+  /**
+   * Switch Phase 1 off for good, without a toast: the engine holding this store was destroyed
+   * (`TranslationEngine.destroy`). A call still running on it skips Phase 1 and counts nothing.
+   */
+  retire() {
+    this.enabled = false;
   }
 
   /**

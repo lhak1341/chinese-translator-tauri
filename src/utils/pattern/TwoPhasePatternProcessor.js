@@ -1,6 +1,7 @@
 import { processTokensWasm, isWasmPatternProcessorReady } from '../wasm/WasmPatternProcessor.js';
 import { isPatternMatchInBounds } from '../wasm/WasmBoundaryValidation.js';
 import { logger } from '../logger.js';
+import { PatternMatcherError } from './PatternMatcherError.js';
 import { getSemanticTokens } from '../TokenHelpers.js';
 import { buildPatternVariableCache } from './PatternVariableCache.js';
 
@@ -12,7 +13,8 @@ import { buildPatternVariableCache } from './PatternVariableCache.js';
  * This class gates on WASM readiness, extracts the semantic tokens, builds the variable cache
  * the matcher reads, makes the one WASM call, and drops any result whose token indices fall
  * outside the token array. There is no JS fallback (ADR-007, ADR-101): it throws when WASM is
- * not ready.
+ * not ready. A matcher failure is thrown as `PatternMatcherError`; any other error is a JS bug
+ * on this side and is rethrown as it is.
  */
 class TwoPhasePatternProcessor {
   /**
@@ -42,7 +44,7 @@ class TwoPhasePatternProcessor {
   async processTokens(tokens, options) {
     // WASM-only implementation (JavaScript fallback removed after parity verification)
     if (!isWasmPatternProcessorReady()) {
-      throw new Error(
+      throw new PatternMatcherError(
         'WASM Pattern Processor not available. Two-phase pattern matching requires Rust WASM acceleration.'
       );
     }
@@ -77,7 +79,9 @@ class TwoPhasePatternProcessor {
       }
 
       if (!wasmResponse.success) {
-        throw new Error(`WASM pattern processing returned failure: ${wasmResponse.error}`);
+        throw new PatternMatcherError(
+          `WASM pattern processing returned failure: ${wasmResponse.error}`
+        );
       }
 
       const wasmResults = wasmResponse.results;

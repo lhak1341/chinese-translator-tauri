@@ -4,7 +4,7 @@ import type { EngineInitOutcome } from '../components/EngineContext';
 
 export interface ForceReloadContext {
   cancelTranslations: () => Promise<void>;
-  destroyEngine: () => void;
+  destroyEngine: () => Promise<void>;
   setStatus: (msg: string) => void;
   setReloadError: (msg: string) => void;
   setReloading: (active: boolean) => void;
@@ -19,7 +19,7 @@ export interface ForceReloadContext {
 }
 
 export interface UseForceReloadContextParams {
-  destroyEngine: () => void;
+  destroyEngine: () => Promise<void>;
   cancelAllTranslations: () => { count: number; cleanupComplete: Promise<void> };
   setIsTranslating: (v: boolean) => void;
   setStatusMessage: (msg: string) => void;

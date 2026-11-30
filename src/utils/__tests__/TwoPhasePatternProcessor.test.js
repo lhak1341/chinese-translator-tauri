@@ -13,6 +13,7 @@ vi.mock('../logger.js', () => ({
 }));
 
 import TwoPhasePatternProcessor from '../pattern/TwoPhasePatternProcessor.js';
+import { PatternMatcherError } from '../pattern/PatternMatcherError.js';
 import { isWasmPatternProcessorReady, processTokensWasm } from '../wasm/WasmPatternProcessor.js';
 
 beforeEach(() => {
@@ -41,9 +42,9 @@ describe('TwoPhasePatternProcessor — processTokens() WASM gate', () => {
   test('throws when WASM is not ready', async () => {
     vi.mocked(isWasmPatternProcessorReady).mockReturnValue(false);
     const proc = new TwoPhasePatternProcessor([VARIABLE_PATTERN]);
-    await expect(proc.processTokens([], {})).rejects.toThrow(
-      'WASM Pattern Processor not available'
-    );
+    const failure = proc.processTokens([], {});
+    await expect(failure).rejects.toThrow('WASM Pattern Processor not available');
+    await expect(failure).rejects.toBeInstanceOf(PatternMatcherError);
   });
 
   test('delegates to processTokensWasm when WASM is ready', async () => {
@@ -88,7 +89,29 @@ describe('TwoPhasePatternProcessor — processTokens() bounds filter', () => {
     vi.mocked(processTokensWasm).mockResolvedValue({ success: false, error: 'boom' });
 
     const proc = new TwoPhasePatternProcessor([VARIABLE_PATTERN]);
-    await expect(proc.processTokens(tokens, options)).rejects.toThrow('boom');
+    const failure = proc.processTokens(tokens, options);
+    await expect(failure).rejects.toThrow('boom');
+    await expect(failure).rejects.toBeInstanceOf(PatternMatcherError);
+  });
+
+  // A destroyed engine's dictionary manager has `dictionaries === null`, so the variable cache's
+  // first lookup throws a TypeError. That is not the matcher's failure, and is not dressed as one.
+  test('an error building the variable cache is rethrown as it is, not as a matcher failure', async () => {
+    vi.mocked(isWasmPatternProcessorReady).mockReturnValue(true);
+    const disposed = {
+      getDictionary: () => {
+        throw new TypeError("Cannot read properties of null (reading 'get')");
+      },
+    };
+
+    const proc = new TwoPhasePatternProcessor([VARIABLE_PATTERN]);
+    const failure = proc.processTokens(tokens, {
+      activeProperNouns: [],
+      dictionaryManager: disposed,
+    });
+    await expect(failure).rejects.toBeInstanceOf(TypeError);
+    await expect(failure).rejects.not.toBeInstanceOf(PatternMatcherError);
+    expect(processTokensWasm).not.toHaveBeenCalled();
   });
 });
 

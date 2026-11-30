@@ -7,11 +7,6 @@
   "src/__tests__/tauriAPI.test.ts": {
     "untypedMocks": 1
   },
-  "src/components/EngineContext.jsx": {
-    "errors": {
-      "TS2322: Type '{ enginePhase: string; engineRef: RefObject<null>; engineAccess: EngineAccess; engineVersion: number; initError: null; reinitializeEngine: (rawDictionaries: any, options?: {}) => Promise<...>; destroyEngine: () => void; }' is not assignable to type 'undefined'.": 1
-    }
-  },
   "src/components/Translator.jsx": {
     "errors": {
       "TS2322: Type '(options?: { retranslateInput?: boolean | undefined; } | undefined) => Promise<void>' is not assignable to type 'MouseEventHandler<HTMLButtonElement>'.": 1,

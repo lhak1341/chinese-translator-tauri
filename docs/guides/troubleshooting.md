@@ -187,6 +187,10 @@ Wired `semanticArrayValidator.validateAllPositions()` (checks `translatedStart`/
 
 `useCandidateFinder` built the pattern coverage test in a `useMemo` over the live `dictionaries`, and `rank` depended on it. The Dictionary Store hands out a new dictionaries object on every write, so each Add rebuilt the test and the panel re-ranked every survivor, about 3 s on the main thread (Bun, synthetic strings), while two comments said only a rule edit re-ranks. A memo dep on live `dictionaries` re-runs on every Add: read a run's dictionaries once, when it starts. Fixed by applying the test when the run lands (ADR-111 addendum 2026-10-26); `useCandidateFinder.rank.test.ts` pins `rank`'s identity.
 
+### Cmd+R in the Reader toasted patterns off, 2026-11-30
+
+The force reload's `destroyEngine()` destroyed the engine directly. The Reader chunk still running had its Phase 1 read the disposed dictionaries, and its concurrent sentence chunks were counted as three matcher failures within milliseconds: "attempt 1/3", then "turned off", from the dead engine's Pattern Store. It was the 2026-10-26 book-switch bug coming in through a second door, the one that ADR-085's addendum had left outside the queue. Reproduced against the real binary by destroying an engine one tick into `translateWithSegments`. Fixed three ways (ADR-085 and ADR-101 addenda 2026-11-30): the destroy takes an `EngineAccess` turn, `destroy()` retires the Pattern Store, and only a `PatternMatcherError` counts. Lesson: when a toast names a subsystem ("WASM pattern matching"), check which errors actually feed its counter before blaming the subsystem.
+
 ## Verifying Claims Before Acting
 
 Moved out of root `CLAUDE.md` 2026-08-17 (agent-config-hygiene restructure) — the discipline is genuinely global, but the dated instance log had grown into one unbounded paragraph. The rule: **verify any specific claim — from an Explore subagent, a saved architecture-review report, an ADR, a `.d.ts` file, or a `GLOSSARY.md`/`CLAUDE.md` entry — with a direct `Grep` or `Read` before acting on it, especially before deleting or refactoring based on "unused" or "nonexistent."**

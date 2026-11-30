@@ -24,7 +24,9 @@ import ErrorBoundary from './ErrorBoundary';
  * throwing — so each tab shows that itself (the Translator's error panel,
  * `ReaderEngineErrorBanner`).
  */
-const EngineContext = createContext(undefined);
+// Typed for consumers by EngineContext.d.ts; `createContext(undefined)` alone typed the value as
+// `undefined`, so the provider's `value` failed to type-check.
+const EngineContext = createContext(/** @type {any} */ (undefined));
 
 const TAB_FAILURE_DESCRIPTION =
   'A tab failed to display. Every tab shares this one error screen, so the whole ' +

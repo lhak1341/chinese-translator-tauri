@@ -41,8 +41,18 @@ One module, `src/utils/EngineAccess.ts`, owns who may call the engine for both t
 
 - `EngineAccess.replace(work)` runs the swap as one turn: it preempts every preemptible call of either tab, waits for the call in flight, and holds the chain until `work` settles. Calls queued behind it run on the ready replacement.
 - `useTranslatorEngine` builds the access (beside `engineRef`, which it reads) and runs `runEngineInit`'s destroy, construct and initialize inside `replace`. `EngineProvider` passes it `getVisibleTab` and exposes the hook's access unchanged.
-- `destroyEngine()` (the force reload's early free) stays outside the queue; its caller cancels its runs first, as before.
+- `destroyEngine()` (the force reload's early free) stays outside the queue; its caller cancels its runs first, as before. (Superseded by the 2026-11-30 addendum: it now takes a turn too.)
 - Never call `reinitializeEngine` from inside an `access.run` callback: the swap would wait on that call forever. No caller does.
 - Separately, `PatternStore.matchTokens` stops counting a failure once Phase 1 is already off, so concurrent failures show the switch-off toast once.
 
 Pinned by `EngineAccess.test.ts` ("replacing the engine takes a turn") and `useTranslatorEngine.test.js` ("the swap waits for the engine call in flight").
+
+## Addendum (2026-11-30): the force reload's early destroy takes a turn too
+
+The 2026-10-26 addendum left `destroyEngine()` outside the queue because its caller, the force reload, cancels its runs first. It cancels only the Translator's runs. The Reader's Cmd+R uses the same reload, so a Reader chunk still running when the key was pressed had its engine destroyed under it. As in the book-binding case, its Phase 1 read the disposed dictionaries and the dead engine's Pattern Store showed "attempt 1/3" and "turned off".
+
+- `destroyEngine()` returns a promise and runs the destroy as one `EngineAccess.replace` turn, reading `engineRef` inside the turn. It still does nothing while an init runs.
+- `useForceReload` awaits it before loading the dictionaries.
+- ADR-101's addendum of the same date adds two guards behind this one: `destroy()` retires the Pattern Store, and only a matcher failure counts.
+
+Pinned by `useTranslatorEngine.test.js` ("destroyEngine destroys the engine only after a running call finishes on it").

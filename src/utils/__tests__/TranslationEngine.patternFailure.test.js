@@ -25,6 +25,8 @@ vi.mock('../pattern/TwoPhasePatternProcessor.js', () => ({
 }));
 
 import { logger } from '../logger';
+import toast from '../toast';
+import { PatternMatcherError } from '../pattern/PatternMatcherError.js';
 import { TranslationEngine } from '../TranslationEngine.js';
 
 const tokens = () => [{ type: 'chinese_char', value: '说', translated: null }];
@@ -65,7 +67,7 @@ describe('applyPatterns', () => {
 
   test('a skip from the store leaves the tokens untouched', async () => {
     const engine = await readyEngine();
-    processTokens.mockRejectedValue(new Error('boom'));
+    processTokens.mockRejectedValue(new PatternMatcherError('boom'));
     const apply = vi.spyOn(engine, 'applyHierarchicalResults');
     const t = tokens();
 
@@ -86,5 +88,31 @@ describe('applyPatterns', () => {
 
     expect(reportFailure).not.toHaveBeenCalled();
     expect(engine.patternStore.enabled).toBe(true);
+  });
+});
+
+describe("a processor error that is not the matcher's, and a destroyed engine", () => {
+  test('an error building the variable cache escapes applyPatterns uncounted', async () => {
+    const engine = await readyEngine();
+    processTokens.mockRejectedValue(new TypeError('cache bug'));
+    const reportFailure = vi.spyOn(engine.patternStore.failureTracker, 'reportFailure');
+
+    await expect(engine.applyPatterns(tokens(), {})).rejects.toThrow('cache bug');
+
+    expect(reportFailure).not.toHaveBeenCalled();
+    expect(engine.patternStore.enabled).toBe(true);
+  });
+
+  test('destroy() retires the Pattern Store: Phase 1 is skipped after it, with no toast', async () => {
+    const engine = await readyEngine();
+    engine.dictionaryManager = /** @type {any} */ ({ dispose: vi.fn() });
+
+    engine.destroy();
+    await engine.applyPatterns(tokens(), {});
+
+    expect(engine.patternStore.enabled).toBe(false);
+    expect(processTokens).not.toHaveBeenCalled();
+    expect(toast.warning).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });

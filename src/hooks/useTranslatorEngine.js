@@ -18,7 +18,8 @@ import { logger } from '../utils/logger';
  *   engineAccess    — the one queue every translate call and every engine swap goes through
  *   engineVersion   — increments once per constructed engine; the cache-invalidation signal
  *   initError       — error message string when phase === 'error', else null
- *   destroyEngine   — () => void — frees the idle engine; a no-op while an init runs
+ *   destroyEngine   — () => Promise<void> — frees the engine once the call in flight finishes;
+ *                     a no-op while an init runs
  *   reinitialize    — async (rawDictionaries, options) => EngineInitOutcome — config reload +
  *                     filtering internal; never rejects
  *
@@ -183,22 +184,30 @@ export function useTranslatorEngine({ getVisibleTab }) {
 
   /**
    * Frees the live engine early — a reload calls this before it loads a second copy of
-   * every dictionary. Does nothing while an init runs: the engine in `engineRef` is then
+   * every dictionary. The destroy is one `engineAccess.replace` turn, like the swap in
+   * `runEngineInit`: it waits for the engine call in flight, so a Reader chunk still running
+   * when Cmd+R is pressed finishes on live dictionaries. Destroying it directly made that
+   * chunk's Phase 1 read disposed dictionaries, and its failures toasted patterns off
+   * (2026-11-30). Resolves once the engine is gone. Does nothing while an init runs: the engine in `engineRef` is then
    * half-built, and disposing it mid-`initialize` strands the init on a dead engine and
    * leaves `enginePhase` 'ready' over a null ref. Whatever requested that init, the reload
    * that called this has queued its own rebuild behind it, and `runEngineInit` destroys
    * the outgoing engine before constructing the replacement.
    */
-  const destroyEngine = useCallback(() => {
+  const destroyEngine = useCallback(async () => {
     if (isInitializingRef.current || !engineRef.current) return;
-    try {
-      engineRef.current.destroy();
-      engineRef.current = null;
-      logger.log('✅ Engine destroyed and cleared successfully');
-    } catch (engineError) {
-      logger.error('❌ Error clearing engine:', engineError);
-    }
-  }, []);
+    await engineAccess.replace(async () => {
+      // Read in the turn: what was live when the call was made may already be gone.
+      if (!engineRef.current) return;
+      try {
+        engineRef.current.destroy();
+        engineRef.current = null;
+        logger.log('✅ Engine destroyed and cleared successfully');
+      } catch (engineError) {
+        logger.error('❌ Error clearing engine:', engineError);
+      }
+    });
+  }, [engineAccess]);
 
   // Load config once on mount — replaces loadInitialConfig effect in Translator.jsx
   useEffect(() => {
