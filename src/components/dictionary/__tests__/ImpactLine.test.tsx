@@ -34,7 +34,13 @@ describe('ImpactLine', () => {
           lostEntries: 2,
           gainedEntries: 2,
           line: '2 books lose 2 entries · 1 gains 2',
-          keep: { dictionaryId: 'properNouns-_Topic', on: true, otherEntries: 230 },
+          // Fresh read the entries only in a root dictionary, so the tick does not cover it.
+          keep: {
+            dictionaryId: 'properNouns-_Topic',
+            on: true,
+            fingerprints: ['open'],
+            otherEntries: 230,
+          },
         })}
         targetId="properNouns-_Topic"
         onKeepChange={onKeepChange}
@@ -45,6 +51,7 @@ describe('ImpactLine', () => {
     expect(screen.getByText('loses 2 entries')).toBeInTheDocument();
     expect(screen.getByText('gains 2 entries')).toBeInTheDocument();
     expect(screen.getByText(/\+ 230 other entries/)).toBeInTheDocument();
+    expect(screen.getByText(/Keep them: 1 book read/)).toBeInTheDocument();
 
     const tick = screen.getByRole('checkbox');
     expect(tick).toBeChecked();

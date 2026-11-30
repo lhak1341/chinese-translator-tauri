@@ -98,7 +98,7 @@ beforeEach(async () => {
   fake = fakeDictionaryDisk({
     characters: {},
     phrases: {},
-    [ROOT]: { 张三: entry('Trương Tam') },
+    [ROOT]: { 张三: entry('Trương Tam'), 王五: entry('Vương Ngũ') },
     [NOVEL_A]: { 张三: entry('Trương Ba') },
     [NOVEL_B]: {},
     [TOPIC]: { 李四: entry('Lý Tứ') },
@@ -147,13 +147,20 @@ afterEach(() => {
 });
 
 describe('the impact line on the Worklist card', () => {
-  test('names the books that lose the entry, a never-opened one included, and offers "keep them"', () => {
+  test('names the books that lose the entry, a never-opened one included; "keep them" covers only the book that read it outside the root', () => {
     workspace.pickTarget(TOPIC);
 
     const { impact } = card();
     expect(losing(impact)).toEqual(['Closed:1', 'Fresh:1', 'Open:1']);
     expect(impact.line).toBe('3 books lose 1 entry');
-    expect(impact.keep).toEqual({ dictionaryId: TOPIC, on: true, otherEntries: 1 });
+    // Closed and Fresh read 张三 only in the root, which every book reads: keeping them would
+    // hand the target to the whole library. Open read it in novel A too.
+    expect(impact.keep).toEqual({
+      dictionaryId: TOPIC,
+      on: true,
+      fingerprints: ['open'],
+      otherEntries: 1,
+    });
   });
 
   test('a fiction target gets no tick, and its line says the other books lose the entry', () => {
@@ -194,6 +201,34 @@ describe('the impact line at Gather', () => {
   });
 });
 
+describe('a move out of a root dictionary', () => {
+  test('offers no tick when every losing book read the entries only in the root', () => {
+    workspace.setMode('basket');
+    workspace.setSearchQuery('王五');
+    workspace.addCopy({ dictionaryId: ROOT, key: '王五' });
+    workspace.pickBasketTarget(TOPIC);
+
+    const { impact } = gatherView();
+    expect(impact.line).toBe('3 books lose 1 entry');
+    expect(impact.keep).toBeNull();
+  });
+
+  test('gives no book the target when the gather lands', async () => {
+    workspace.setMode('basket');
+    workspace.setSearchQuery('王五');
+    workspace.addCopy({ dictionaryId: ROOT, key: '王五' });
+    workspace.pickBasketTarget(TOPIC);
+
+    const result = await workspace.gather();
+    await settle();
+
+    expect(result?.status).toBe('ok');
+    expect(result?.keep).toBeNull();
+    expect(setOf('closed')).toEqual([ROOT]);
+    expect(setOf('fresh')).toBeNull();
+  });
+});
+
 describe('"keep them", applied when the commit lands', () => {
   test('the open book activates the target (engine rebuilt) and saves its set; closed books get it in their records', async () => {
     binding.announceOpenBook(OPEN_BOOK, { fictionDictionary: NOVEL_A }, onlyRoot);
@@ -205,12 +240,12 @@ describe('"keep them", applied when the commit lands', () => {
     await settle();
 
     expect(outcome?.result.status).toBe('ok');
-    expect(outcome?.keep).toEqual({ dictionaryId: TOPIC, books: 3, error: null });
+    expect(outcome?.keep).toEqual({ dictionaryId: TOPIC, books: 1, error: null });
     expect(configDisk.disk.raw.activeProperNouns).toEqual([ROOT, TOPIC, NOVEL_A]);
     expect(reinitializeEngine).toHaveBeenCalledTimes(1);
     expect(setOf('open')).toEqual([ROOT, TOPIC]);
-    expect(setOf('closed')).toEqual([ROOT, TOPIC]);
-    expect(setOf('fresh')).toEqual([ROOT, TOPIC]);
+    expect(setOf('closed')).toEqual([ROOT]);
+    expect(setOf('fresh')).toBeNull();
   });
 
   test('with no book open the config list is left alone', async () => {
@@ -223,7 +258,7 @@ describe('"keep them", applied when the commit lands', () => {
     expect(configDisk.saveConfiguration).not.toHaveBeenCalled();
     expect(reinitializeEngine).not.toHaveBeenCalled();
     expect(setOf('open')).toEqual([ROOT, TOPIC]);
-    expect(setOf('fresh')).toEqual([ROOT, TOPIC]);
+    expect(setOf('fresh')).toBeNull();
   });
 
   test('unticked, no book is given the target', async () => {
@@ -259,9 +294,9 @@ describe('"keep them", applied when the commit lands', () => {
 
     expect(store.getSnapshot().dictionaries[ROOT]['张三']).toEqual(entry('Trương Tam'));
     expect(store.getSnapshot().dictionaries[TOPIC]['张三']).toBeUndefined();
-    expect(setOf('closed')).toEqual([ROOT, TOPIC]);
+    expect(setOf('open')).toEqual([ROOT, TOPIC]);
     expect(notify).toHaveBeenCalledTimes(1);
-    expect(notify.mock.calls[0][0]).toMatch(/^Consolidation undone: 3 books still read /);
+    expect(notify.mock.calls[0][0]).toMatch(/^Consolidation undone: 1 book still reads /);
   });
 
   test('a Gather applies it too, and its tick is back on for a new target', async () => {
@@ -283,11 +318,12 @@ describe('"keep them", applied when the commit lands', () => {
     await settle();
 
     expect(result?.status).toBe('ok');
-    expect(result?.keep).toEqual({ dictionaryId: TOPIC, books: 3, error: null });
-    expect(setOf('closed')).toEqual([ROOT, TOPIC]);
+    expect(result?.keep).toEqual({ dictionaryId: TOPIC, books: 1, error: null });
+    expect(setOf('open')).toEqual([ROOT, TOPIC]);
+    expect(setOf('closed')).toEqual([ROOT]);
 
     await undo();
-    expect(notify.mock.calls[0][0]).toMatch(/^Gather undone: 3 books still read /);
+    expect(notify.mock.calls[0][0]).toMatch(/^Gather undone: 1 book still reads /);
   });
 
   test('a failed write is reported with the commit, which stands', async () => {

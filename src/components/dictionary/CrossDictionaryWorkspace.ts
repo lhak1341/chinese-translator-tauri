@@ -33,6 +33,7 @@ import {
 import {
   bookSetIdOf,
   describeImpact,
+  keepingBooks,
   moveImpact,
   NO_IMPACT,
   type MovedSource,
@@ -150,13 +151,16 @@ export interface WorkspaceDeps {
 /**
  * The "keep them" tick: the losing books get `dictionaryId` (the target, or a patterns
  * target's proper-nouns half) in their dictionary sets. Offered only for a non-fiction target
- * that some book loses entries to.
+ * that some book loses entries to from outside a root dictionary.
  */
 export interface KeepOffer {
   /** The proper-nouns id the books' sets get. */
   dictionaryId: string;
   /** Ticked (the default). */
   on: boolean;
+  /** The books the tick gives the target: the losing ones that read a moved entry outside a
+   * root dictionary (`keepingBooks`). Never empty: with none, no tick is offered. */
+  fingerprints: readonly string[];
   /** The target's entries the move does not bring, which those books also start reading. */
   otherEntries: number;
 }
@@ -737,11 +741,16 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     const impact = records ? moveImpact(moves, records) : NO_IMPACT;
     const fictionTarget = tierOf(targetId) === 'fiction';
     const setId = bookSetIdOf(targetId);
+    const fingerprints =
+      records && !fictionTarget && setId !== null && impact.losing.length > 0
+        ? keepingBooks(moves, records)
+        : [];
     const keep =
-      !fictionTarget && setId !== null && impact.losing.length > 0 && deps.keepReading
+      setId !== null && fingerprints.length > 0 && deps.keepReading
         ? {
             dictionaryId: setId,
             on: keepOn,
+            fingerprints,
             otherEntries: otherEntries(setId, targetId, new Set(moves.map((move) => move.key))),
           }
         : null;
@@ -753,7 +762,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     const keep = impact.keep;
     const keepReading = deps.keepReading;
     if (!keep?.on || !keepReading) return null;
-    const fingerprints = impact.losing.map((book) => book.fingerprint);
+    const { fingerprints } = keep;
     try {
       await keepReading(keep.dictionaryId, fingerprints);
       return { dictionaryId: keep.dictionaryId, books: fingerprints.length, error: null };

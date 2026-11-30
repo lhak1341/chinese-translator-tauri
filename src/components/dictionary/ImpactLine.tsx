@@ -51,7 +51,7 @@ export default function ImpactLine({
             checked={keep.on}
             onChange={(e) => onKeepChange(e.target.checked)}
           />
-          Keep them: {books(impact.losing.length)} read {getDictionaryLabel(keep.dictionaryId)}
+          Keep them: {books(keep.fingerprints.length)} read {getDictionaryLabel(keep.dictionaryId)}
           {keep.otherEntries > 0 && (
             <span className={styles.meta}>
               {' '}

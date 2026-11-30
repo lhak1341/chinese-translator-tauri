@@ -27,11 +27,13 @@ const ROOT = 'properNouns';
 const NOVEL = 'properNouns-f_A';
 const TOPIC = 'properNouns-_Topic';
 
-/** One book reading the root, which loses 张三 to the target. */
+/** One book reading the root and novel A, which loses 张三 to the target: from the novel too,
+ * so "keep them" covers it (a loss from the root alone gets no tick). */
 const RECORDS: BookRecords = {
   reader: makeBookRecord({
     fingerprint: 'reader',
     title: 'Reader',
+    binding: { fictionDictionary: NOVEL },
     dictionarySet: { activeProperNouns: [ROOT], defaultQuickAddDictionary: null },
   }),
 };

@@ -138,6 +138,20 @@ export function moveImpact(moves: readonly MovedSource[], records: BookRecords):
   return { losing: listed(lost), gaining: listed(gained), lostEntries, gainedEntries };
 }
 
+/**
+ * The books "keep them" may give the target: those that lose an entry they read in a
+ * non-root dictionary. A root dictionary (`properNouns`, `patterns`, `phrases`) is read by
+ * nearly every book, so an entry moved out of one would hand the target to the whole library;
+ * a book that read the entry only there loses it, and the impact line still says so.
+ */
+export function keepingBooks(moves: readonly MovedSource[], records: BookRecords): string[] {
+  const outsideRoot = moves.map((move) => ({
+    ...move,
+    before: move.before.filter((id) => tierOf(id) !== 'root'),
+  }));
+  return moveImpact(outsideRoot, records).losing.map((book) => book.fingerprint);
+}
+
 const books = (n: number): string => `${n} ${n === 1 ? 'book' : 'books'}`;
 const entries = (n: number): string => `${n} ${n === 1 ? 'entry' : 'entries'}`;
 
