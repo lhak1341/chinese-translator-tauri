@@ -8,6 +8,25 @@ This guide provides systematic diagnosis frameworks for common translation issue
 
 **Systematic diagnosis framework:**
 
+### Step 0: Ask the Real Engine First
+
+```bash
+bun run explain "我们的珍珠港"                 # config.json's active dictionaries
+bun run explain "我们的珍珠港" --book 最佳导演  # a book's own dictionary set + fiction dictionary
+```
+
+It runs the real engine, the real WASM binary and the production dictionaries (read only) and prints the output, the phase and source that claimed each span, and for each Phase 1 pattern the source, type and dictionary of every variable, any longer candidate the variable refused and why, the results ADR-116 dropped, and the names Phase 2's lookup sees. About a minute a run (`scripts/explain-translation.mjs`; the harness is `scripts/explain/explain.harness.js`). `--app <dir>` reads a copy of app data instead, to try a dictionary edit without making it.
+
+**Run it before reading code, and never answer from a hand-built fixture first.** On 2026-12-01 a hand-copied `X的Y` without its `allowedVariableTypes` "explained" 我们的珍珠港 by an inactive dictionary, which was false; the real dictionaries reproduced it at once.
+
+**A pattern variable that comes out shorter than the name** (`X的Y` takes 珍珠 and leaves 港) has three usual causes, all visible in the report:
+
+- **The longer key's type is not in the variable's `allowedVariableTypes`**: the matcher falls back to the longest key that is allowed (珍珠港 `location` against `X的Y`'s Y list). Fix the entry's type or the pattern's list.
+- **The name's dictionary is not active** for the text: it is then not in the variable cache at all.
+- **ADR-116 lets the pattern keep its claim**: it gives way only to a name with more characters than the whole result.
+
+A proper noun's `allowAsPatternVariable` is never one of them: every active proper noun is a variable (`PatternVariableCache.js`), and the flag is stored `false` on almost all of them.
+
 ### Step 1: Rule Out Stale Dictionary/Config State
 
 ```bash
