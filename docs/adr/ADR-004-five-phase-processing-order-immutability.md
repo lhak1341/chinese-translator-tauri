@@ -438,13 +438,13 @@ async translateSinglePass(tokens) {
 
 - Implementation: `src/utils/TranslationEngine.js` — `translateSinglePass()` (~7445)
 - Documentation: CLAUDE.md "5-Phase Translation Pipeline (IMMUTABLE)" section
-- Tests: `src/utils/__tests__/TranslationSourcePriority.contract.test.ts` (priority per source string); `TranslationEngine.pipeline.test.js` ('phase order') asserts the run order (a spy on `phaseProfiler.profile`) and that proper noun beats number beats phrase beats character over a shared span. Phase 1 (patterns) does nothing in jsdom unless the test hands the lifecycle the real binary: `TranslationEngine.phase1.test.js` does that (three `vi.mock`s, its header explains them) and asserts a pattern beats a proper noun and a phrase over the same span. A pattern's variable binds only when it is a proper noun or a phrase flagged `allowAsPatternVariable`. The stale `TranslationEngine.integration.test.js` (22 tests, skipped since 2026-07-30, never WASM-bound) was deleted 2026-10-04
+- Tests: `src/utils/__tests__/TranslationSourcePriority.contract.test.ts` (priority per source string); `TranslationEngine.pipeline.test.js` ('phase order') asserts the run order (a spy on `phaseProfiler.profile`) and that proper noun beats number beats phrase beats character over a shared span. Phase 1 (patterns) does nothing in jsdom unless the test hands the lifecycle the real binary: `TranslationEngine.phase1.test.js` does that (three `vi.mock`s, its header explains them) and asserts a pattern beats a phrase over the same span, and a proper noun over it only when the pattern is literal (ADR-116 addendum 2026-12-05). A pattern's variable binds only when it is a proper noun or a phrase flagged `allowAsPatternVariable`. The stale `TranslationEngine.integration.test.js` (22 tests, skipped since 2026-07-30, never WASM-bound) was deleted 2026-10-04
 - Failed Attempts: `be492346:docs/archive/refactoring-2026/` (phase extraction attempts)
 - Token Consumption: `src/utils/TokenHelpers.ts` (getSemanticTokens, token state management)
 
 ## Addendum 2026-12-01: a pattern never splits a longer name
 
-The order stands, but phase order is no longer the only conflict rule between Phases 1 and 2: Phase 1 drops a result that an active proper noun overlaps and is longer than, so the name reaches Phase 2 whole (ADR-116). A pattern still wins a span of equal or greater length, and one that holds a whole name as its variable is unaffected.
+The order stands, but phase order is no longer the only conflict rule between Phases 1 and 2: Phase 1 drops a result that an active proper noun overlaps and is longer than, so the name reaches Phase 2 whole (ADR-116). A pattern still wins a span of equal or greater length, and one that holds a whole name as its variable is unaffected, except that a name covering exactly the span of a pattern with variables wins it (ADR-116 addendum 2026-12-05).
 
 ## Related ADRs
 

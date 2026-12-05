@@ -1,7 +1,8 @@
 /**
  * Phase 1 (structural patterns) against the real WASM binary — ADR-004: the pattern phase
  * runs first, so a pattern wins any span a later phase could also claim, except that it never
- * splits a longer active proper noun (ADR-116).
+ * splits a longer active proper noun, and a pattern with variables gives way to a proper noun
+ * over exactly its span (ADR-116 and its addendum).
  *
  * The suite setup mocks translation_wasm_core.js with an init that throws, so Phase 1 is a
  * silent no-op elsewhere (TranslationEngine.pipeline.test.js covers phases 2–5). This file
@@ -57,6 +58,7 @@ describe('TranslationEngine — phase 1 patterns win over later phases (ADR-004)
           '第#章': 'chương thứ #',
           '第#名': 'hạng #o',
           X的秘密: 'bí mật của X',
+          朋友们: 'LITERAL_FRIENDS',
           X等人: {
             translation: 'bọn người X',
             allowedVariableTypes: { X: ['character'] },
@@ -64,6 +66,7 @@ describe('TranslationEngine — phase 1 patterns win over later phases (ADR-004)
         },
         properNouns: {
           这些朋友: 'PROPER_FRIENDS',
+          朋友们: 'PROPER_FRIENDS_PLURAL',
           朋友: 'bạn bè',
           墨子: 'Mặc Tử',
           牙医的秘密生活: 'The Secret Lives of Dentists',
@@ -95,9 +98,16 @@ describe('TranslationEngine — phase 1 patterns win over later phases (ADR-004)
     expect(result.translatedText).not.toContain('Nancy Reno');
   });
 
-  test('a pattern beats a proper noun over the same span', async () => {
+  // ADR-116 addendum: 这些X (X = 朋友) read the whole name 这些朋友 as "những bạn bè này"
+  // (吸血鬼的祭品 under X的Y in the app, over the title "Vladimir's Offering").
+  test('a proper noun beats a pattern with variables over the same span', async () => {
     const result = await engine.translateWithSegments('这些朋友');
-    expect(result.translatedText).toBe('Những bạn bè này');
+    expect(result.translatedText).toBe('PROPER_FRIENDS');
+  });
+
+  test('a literal pattern still beats a proper noun over the same span', async () => {
+    const result = await engine.translateWithSegments('朋友们');
+    expect(result.translatedText).toBe('LITERAL_FRIENDS');
   });
 
   // ADR-116: X的秘密 (X = 牙医) took 牙医的秘密 out of the title, leaving 生活 to the characters.
@@ -122,7 +132,7 @@ describe('TranslationEngine — phase 1 patterns win over later phases (ADR-004)
   });
 
   test('a pattern match keeps the consumed-token contract across the WASM boundary', async () => {
-    const tokens = [...'这些朋友'].map((value, i) => ({
+    const tokens = [...'这些书籍'].map((value, i) => ({
       type: 'chinese_char',
       value,
       translated: null,
@@ -133,7 +143,7 @@ describe('TranslationEngine — phase 1 patterns win over later phases (ADR-004)
     await engine.translateSinglePass(tokens, {});
 
     const [leader, ...followers] = tokens;
-    expect(leader.translated).toBe('những bạn bè này');
+    expect(leader.translated).toBe('những sách vở này');
     expect(leader.translationSource).toBe('hierarchical_patterns');
     expect(followers).toHaveLength(3);
     for (const follower of followers) {

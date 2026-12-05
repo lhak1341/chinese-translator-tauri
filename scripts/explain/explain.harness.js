@@ -247,7 +247,7 @@ test('explain', async () => {
         dicts,
         patternIds,
         out,
-        'DROPPED (ADR-116: splits a longer name, or out of bounds) '
+        'DROPPED (ADR-116: splits a longer name, a name holds its exact span, or out of bounds) '
       );
     const names = [];
     call.tokens.forEach((t, pos) => {

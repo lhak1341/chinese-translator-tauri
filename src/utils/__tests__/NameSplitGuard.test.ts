@@ -27,6 +27,20 @@ describe('dropNameSplittingResults', () => {
     expect(dropNameSplittingResults(results, tokens, namesAt({ 0: 7 }))).toEqual(results);
   });
 
+  // ADR-116 addendum: X的Y read the title 吸血鬼的祭品 as "vật tế của ma cà rồng".
+  test('drops a pattern with variables that a name covers exactly', () => {
+    const results = [{ startIndex: 0, endIndex: 5, variables: { X: '吸血鬼', Y: '祭品' } }];
+    expect(dropNameSplittingResults(results, chars('吸血鬼的祭品'), namesAt({ 0: 6 }))).toEqual([]);
+  });
+
+  test('keeps a literal pattern that a name covers exactly', () => {
+    const tokens = chars('吸血鬼的祭品');
+    const literal = [{ startIndex: 0, endIndex: 5 }];
+    expect(dropNameSplittingResults(literal, tokens, namesAt({ 0: 6 }))).toEqual(literal);
+    const empty = [{ startIndex: 0, endIndex: 5, variables: {} }];
+    expect(dropNameSplittingResults(empty, tokens, namesAt({ 0: 6 }))).toEqual(empty);
+  });
+
   test('keeps a result an equally long name overlaps', () => {
     const results = [{ startIndex: 0, endIndex: 2 }];
     expect(dropNameSplittingResults(results, chars('甲乙丙丁'), namesAt({ 1: 3 }))).toEqual(
