@@ -8,6 +8,11 @@
  * scenario the driver serves at `/__profile/config`, and posts NDJSON events to
  * `/__profile/log`. Both endpoints exist only on the profile build's `vite preview`.
  *
+ * It also wraps each Reader panel's virtualizer (`reportVirtualizer`) to log every rebuild of
+ * its row positions (`getMeasurements` recomputing: the rows it walked, from the first changed
+ * row to the end of the book), and replaces `ResizeObserver` before the app starts so each
+ * delivery to a panel is timed, with the rebuilds that ran inside it.
+ *
  * "Translated text shown" is the first frame in which the Translation panel's visible rows
  * hold Vietnamese and none of them still holds Chinese (`lang="zh"` with text).
  */
@@ -49,14 +54,112 @@ async function flush(): Promise<void> {
   }
 }
 
+const round1 = (ms: number): number => Math.round(ms * 10) / 10;
+
+/**
+ * The parts of a `@tanstack/virtual-core` Virtualizer the probe reads. `getMeasurements` and
+ * `pendingMin` are private in its types; `getMeasurements` is a memo, so a result that is a
+ * new array is a rebuild, and `pendingMin` is the first row it rebuilds from.
+ */
+interface ProbedVirtualizer {
+  getMeasurements: () => unknown;
+  options: { count: number };
+  pendingMin?: number | null;
+  scrollElement: Element | null;
+}
+
+/** Every panel virtualizer seen, by panel name. A reopened book adds a new set. */
+const virtualizers = new Map<ProbedVirtualizer, string>();
+
+/** The rebuilds inside the ResizeObserver delivery running now, if one is. */
+let delivery: { rebuilds: number; rows: number; ms: number } | null = null;
+
+function instrumentVirtualizer(panel: string, instance: object): void {
+  const virtualizer = instance as ProbedVirtualizer;
+  if (virtualizers.has(virtualizer)) return;
+  virtualizers.set(virtualizer, panel);
+  const inner = virtualizer.getMeasurements;
+  let last: unknown;
+  // Its own callers reach it as `this.getMeasurements()`, so replacing the property sees them.
+  virtualizer.getMeasurements = () => {
+    const from = virtualizer.pendingMin ?? 0;
+    const count = virtualizer.options.count;
+    const started = performance.now();
+    const result = inner();
+    if (result === last) return result;
+    last = result;
+    const ms = performance.now() - started;
+    const rows = Math.max(0, count - from);
+    if (delivery) {
+      delivery.rebuilds++;
+      delivery.rows += rows;
+      delivery.ms += ms;
+    }
+    log('rebuild', { panel, rows, from, count, ms: round1(ms), inResize: delivery !== null });
+    return result;
+  };
+}
+
+/** The panel whose scroller holds `target`, or null outside the Reader's panels. */
+function panelOf(target: Element | undefined): string | null {
+  if (!target) return null;
+  for (const [virtualizer, panel] of virtualizers) {
+    if (virtualizer.scrollElement?.isConnected && virtualizer.scrollElement.contains(target)) {
+      return panel;
+    }
+  }
+  return null;
+}
+
+const NativeResizeObserver = globalThis.ResizeObserver;
+class TimedResizeObserver extends NativeResizeObserver {
+  constructor(callback: ResizeObserverCallback) {
+    super((entries, observer) => {
+      // Read before the callback, which can unmount rows, and from a row still mounted: a
+      // delivery also reports rows already removed, which no scroller contains.
+      const target = (entries.find((entry) => entry.target.isConnected) ?? entries[0])?.target;
+      const panel = panelOf(target);
+      const outer = delivery;
+      const mine = { rebuilds: 0, rows: 0, ms: 0 };
+      delivery = mine;
+      const started = performance.now();
+      try {
+        callback(entries, observer);
+      } finally {
+        const ms = performance.now() - started;
+        delivery = outer;
+        // Deliveries outside the panels are logged only when they cost something.
+        if (panel !== null || ms >= 2) {
+          log('resize', {
+            panel: panel ?? 'other',
+            // What an unattributed delivery observed, to tell which code owns it.
+            ...(panel === null && target
+              ? {
+                  target: `${target.tagName.toLowerCase()}.${String(target.className).slice(0, 60)}`,
+                }
+              : {}),
+            entries: entries.length,
+            ms: round1(ms),
+            rebuilds: mine.rebuilds,
+            rebuildRows: mine.rows,
+            rebuildMs: round1(mine.ms),
+          });
+        }
+      }
+    });
+  }
+}
+globalThis.ResizeObserver = TimedResizeObserver;
+
 const probe: ReaderProbe = {
   engineCall: (timing: EngineCallTiming) =>
     log(timing.kind, {
       chars: timing.chars,
       waitMs: Math.round(timing.waitMs),
-      runMs: Math.round(timing.runMs * 10) / 10,
+      runMs: round1(timing.runMs),
     }),
-  commit: (id, phase, actualMs) => log('commit', { id, phase, ms: Math.round(actualMs * 10) / 10 }),
+  commit: (id, phase, actualMs) => log('commit', { id, phase, ms: round1(actualMs) }),
+  virtualizer: instrumentVirtualizer,
 };
 (globalThis as { __readerProbe?: ReaderProbe }).__readerProbe = probe;
 

@@ -297,7 +297,12 @@ function summarize(events) {
     const framesBeforeShown = inStep
       .filter((event) => event.kind === 'longFrame' && event.t <= shown.t)
       .map((event) => event.ms);
-    const commits = inStep.filter((event) => event.kind === 'commit').map((event) => event.ms);
+    const commits = inStep
+      .filter((event) => event.kind === 'commit' && event.id === 'reader')
+      .map((event) => event.ms);
+    const chapterRenders = inStep
+      .filter((event) => event.kind === 'commit' && event.id === 'chapterPanel')
+      .map((event) => event.ms);
     const calls = (kind) => inStep.filter((event) => event.kind === kind);
     const sum = (values) => Math.round(values.reduce((total, value) => total + value, 0));
     const chunks = calls('chunk');
@@ -314,12 +319,63 @@ function summarize(events) {
       maxFrameMs: frames.length ? Math.max(...frames) : 0,
       commits: commits.length,
       maxCommitMs: commits.length ? Math.max(...commits) : 0,
+      chapterRenders: chapterRenders.length,
+      chapterRenderMs: sum(chapterRenders),
       chunks: chunks.length,
       chunkRunMs: sum(chunks.map((event) => event.runMs)),
       glossRunMs: sum(calls('gloss').map((event) => event.runMs)),
       outlineCalls: calls('outline').length,
       outlineRunMs: sum(calls('outline').map((event) => event.runMs)),
     });
+  }
+  return rows;
+}
+
+/** Which step each timed step's events belong to, as `summarize` reads them. */
+function stepLabels(events) {
+  return events
+    .filter((event) => event.kind === 'shown' || event.kind === 'scrolled')
+    .map((event) => (event.kind === 'shown' ? event.label : event.step));
+}
+
+/**
+ * One row per timed step and Reader panel: the virtualizer's row-position rebuilds (rows
+ * walked, from the first changed row to the end of the book) and the ResizeObserver
+ * deliveries to that panel, with the rebuilds that ran inside them.
+ */
+function summarizePanels(events) {
+  const rows = [];
+  const round = (value) => Math.round(value * 10) / 10;
+  for (const label of stepLabels(events)) {
+    const inStep = events.filter(
+      (event) => event.step === label || event.step === `${label}-after`
+    );
+    const panels = [
+      ...new Set(
+        inStep
+          .filter((event) => event.kind === 'rebuild' || event.kind === 'resize')
+          .map((event) => event.panel)
+      ),
+    ];
+    for (const panel of panels) {
+      const rebuilds = inStep.filter((event) => event.kind === 'rebuild' && event.panel === panel);
+      const resizes = inStep.filter((event) => event.kind === 'resize' && event.panel === panel);
+      const total = (list, field) => round(list.reduce((sum, event) => sum + event[field], 0));
+      const max = (list, field) => (list.length ? Math.max(...list.map((e) => e[field])) : 0);
+      rows.push({
+        step: label,
+        panel,
+        rebuilds: rebuilds.length,
+        rebuildsInResize: rebuilds.filter((event) => event.inResize).length,
+        rowsWalked: total(rebuilds, 'rows'),
+        rebuildMs: total(rebuilds, 'ms'),
+        maxRebuildMs: max(rebuilds, 'ms'),
+        resizes: resizes.length,
+        resizeMs: total(resizes, 'ms'),
+        maxResizeMs: max(resizes, 'ms'),
+        resizesOver50: resizes.filter((event) => event.ms > 50).length,
+      });
+    }
   }
   return rows;
 }
@@ -374,8 +430,10 @@ async function main() {
         console.warn(`probe ${event.kind}: ${event.message ?? event.reason}`);
       }
       const rows = summarize(events);
-      results.push({ run: runIndex, log: `${base}.ndjson`, rows });
+      const panels = summarizePanels(events);
+      results.push({ run: runIndex, log: `${base}.ndjson`, rows, panels });
       console.table(rows);
+      console.table(panels);
       console.log(`Events: ${base}.ndjson`);
     }
   } finally {

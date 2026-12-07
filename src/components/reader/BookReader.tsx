@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { Profiler, useCallback, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeft, ChevronLeft, ChevronRight, List, ScanSearch } from 'lucide-react';
 import type { BookRecord, EncodingReport, OpenBook } from '../../types/ReaderTypes';
 import HotkeyHandler from '../HotkeyHandler';
@@ -23,6 +23,7 @@ import CommandPalette from './CommandPalette';
 import OmissionsDialog from './OmissionsDialog';
 import LineJumpField from './LineJumpField';
 import type { ShelfNavigation } from '../../utils/reader/PaletteCommands';
+import { reportReaderCommit } from '../../profiling/ProfilingHooks';
 import {
   NO_SLIDE_OVER,
   nextSlideOver,
@@ -375,13 +376,16 @@ const BookReader: React.FC<BookReaderProps> = ({
         chapterOverride={chapters.override}
       />
 
-      <ChapterPanel
-        open={slideOver.kind === 'outline'}
-        chapters={chapters}
-        onJump={jumpToLine}
-        autoFocusSearch={slideOver.kind === 'outline' && slideOver.focusSearch}
-        onClose={() => requestSlideOver({ kind: 'close', panel: 'outline' })}
-      />
+      {/* Its renders reported apart from the Reader's to `bun run profile:reader`. */}
+      <Profiler id="chapterPanel" onRender={reportReaderCommit}>
+        <ChapterPanel
+          open={slideOver.kind === 'outline'}
+          chapters={chapters}
+          onJump={jumpToLine}
+          autoFocusSearch={slideOver.kind === 'outline' && slideOver.focusSearch}
+          onClose={() => requestSlideOver({ kind: 'close', panel: 'outline' })}
+        />
+      </Profiler>
 
       {slideOver.kind === 'finder' && (
         <CandidateFinderPanel

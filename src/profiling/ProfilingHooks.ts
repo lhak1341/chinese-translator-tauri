@@ -19,6 +19,8 @@ export interface EngineCallTiming {
 export interface ReaderProbe {
   engineCall(timing: EngineCallTiming): void;
   commit(id: string, phase: string, actualMs: number): void;
+  /** Hands over one Reader panel's virtualizer, so the probe can time its row-position rebuilds. */
+  virtualizer(panel: string, instance: object): void;
 }
 
 function probe(): ReaderProbe | undefined {
@@ -27,6 +29,14 @@ function probe(): ReaderProbe | undefined {
 
 export function reportEngineCall(timing: EngineCallTiming): void {
   probe()?.engineCall(timing);
+}
+
+/**
+ * Called on every render of a Reader panel; the probe wraps each virtualizer once, before
+ * its first row-position build.
+ */
+export function reportVirtualizer(panel: string, instance: object): void {
+  probe()?.virtualizer(panel, instance);
 }
 
 /** A `<Profiler onRender>` callback. React reports commits only from a profiling build. */

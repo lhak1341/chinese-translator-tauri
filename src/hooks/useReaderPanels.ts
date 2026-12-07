@@ -5,6 +5,7 @@ import { useReaderPanel } from './useReaderPanel';
 import { usePanelSync } from './usePanelSync';
 import { isBlankLine } from '../utils/reader/TranslationWindow';
 import { remeasureRows } from '../utils/reader/RowRemeasure';
+import { reportVirtualizer } from '../profiling/ProfilingHooks';
 
 /**
  * How wide one source Chinese character renders in each panel, in em.
@@ -123,6 +124,12 @@ export function useReaderPanels({
     charCountAt,
     isBlankAt,
   });
+
+  // A no-op outside `bun run profile:reader` (src/profiling/ProfilingHooks.ts). Called in
+  // render, before `getVirtualItems` below builds the row positions for the first time.
+  reportVirtualizer('translation', translation.virtualizer);
+  reportVirtualizer('original', original.virtualizer);
+  reportVirtualizer('characterOnly', characterOnly.virtualizer);
 
   const masterScrollRef = translation.scrollRef;
 
