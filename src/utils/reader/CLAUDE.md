@@ -90,3 +90,7 @@ Writes to `books.json` run later, queued; `loadBookRecords()` returns the cache 
 ## The book index's validity key is the record's `encodingLabel` — keep it the same field the open writes
 
 A sidecar is valid only for the encoding label it was built with. `index_open_book` stores the open book's `encoding.label`; the backfill compares against `BookRecord.encodingLabel`, which `ReaderTab.openBook` fills from that same `result.encoding.label`. Fill the record from any other source (a detected-vs-chosen label, a different casing) and every backfilled sidecar reads stale and rebuilds on every run, with no error. A book never opened has `encodingLabel: ''`, so `backgroundBooks` leaves it out of the background (inferred as acceptable, not decided with the user).
+
+## Timing a Reader change
+
+Time it with `bun run profile:reader`, never a throwaway probe: it drives the real app, restores the app data it touches, and a new measurement goes in its hooks (`src/profiling/ProfilingHooks.ts`) and probe (docs/guides/performance.md).

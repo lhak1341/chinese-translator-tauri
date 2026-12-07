@@ -1,5 +1,6 @@
 import type { TranslationEngine } from '../../types/TranslationEngineTypes';
 import type { EngineAccess } from '../EngineAccess';
+import { reportEngineCall, type EngineCallTiming } from '../../profiling/ProfilingHooks';
 import type { ChunkTranslationResult, GlossResult } from './WindowedTranslationFill';
 
 /**
@@ -47,12 +48,30 @@ export interface ReaderEngineCalls {
  * chunk long, so the Translator waits for it.
  */
 export function createReaderEngine(access: EngineAccess): ReaderEngineCalls {
-  const enqueue = <T>(work: (engine: TranslationEngine, text: string) => Promise<T>) =>
-    ((text: string): Promise<T> =>
-      access.run('reader', (engine) => work(engine, text))) as EngineCall<T>;
+  const enqueue = <T>(
+    kind: EngineCallTiming['kind'],
+    work: (engine: TranslationEngine, text: string) => Promise<T>
+  ) =>
+    ((text: string): Promise<T> => {
+      const calledAt = performance.now();
+      return access.run('reader', async (engine) => {
+        const startedAt = performance.now();
+        try {
+          return await work(engine, text);
+        } finally {
+          // A no-op outside `bun run profile:reader` (src/profiling/ProfilingHooks.ts).
+          reportEngineCall({
+            kind,
+            chars: text.length,
+            waitMs: startedAt - calledAt,
+            runMs: performance.now() - startedAt,
+          });
+        }
+      });
+    }) as EngineCall<T>;
 
   return {
-    translateChunk: enqueue(async (engine, text) => {
+    translateChunk: enqueue('chunk', async (engine, text) => {
       // No batch callback: a chunk is small enough to land whole.
       const result = await engine.translateWithSegments(text);
       return {
@@ -62,7 +81,7 @@ export function createReaderEngine(access: EngineAccess): ReaderEngineCalls {
       };
     }),
 
-    translateGloss: enqueue(async (engine, text) => {
+    translateGloss: enqueue('gloss', async (engine, text) => {
       const result = await engine.translateWithCharactersOnly(text);
       return {
         translatedText: result?.translatedText ?? '',
@@ -72,7 +91,7 @@ export function createReaderEngine(access: EngineAccess): ReaderEngineCalls {
       };
     }),
 
-    translateOutlineBatch: enqueue(async (engine, text) => {
+    translateOutlineBatch: enqueue('outline', async (engine, text) => {
       const result = await engine.translateWithSegments(text);
       return result?.translatedText ?? '';
     }),

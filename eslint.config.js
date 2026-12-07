@@ -18,6 +18,7 @@ export default tseslint.config(
 
       // Build artifacts
       'dist/',
+      'dist-profile/',
       'build/',
       'src-tauri/target/',
       'coverage/',

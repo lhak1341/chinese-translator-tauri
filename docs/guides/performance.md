@@ -40,6 +40,16 @@ window.performanceDashboard.getHealthReport();
 
 ---
 
+### Time the Reader in the real app
+
+`bun run profile:reader [open|boot|scroll]` (`scripts/profile-reader.mjs`) builds a profile bundle (release WASM, `vite build --mode profile` into `dist-profile`, React's profiling build), serves it with `vite preview` on 5174, launches it under `tauri dev --release`, keeps the window in front for the whole run (an occluded WKWebView throttles timers and pauses `requestAnimationFrame`), quits it when the scenario ends and prints a table per step: time to translated text, frames over 34 and 50 ms, React commits, and engine time per kind of call. Use it for before-and-after timings of any Reader change; compare a step only against itself on the same machine and load.
+
+- **Scenarios.** `boot` times the launch, with the app reopening `--book` (default 大唐双龙传). `open` also goes Back, opens `--via` (疯狂的多塔), then opens the book and reopens it. `scroll` scrolls the Translation panel at `--speed` px/s and counts the frames that still showed Chinese. `--runs n` repeats the whole launch, and `--skip-build` reuses `dist-profile`.
+- **Quit the deployed app first** (the script refuses while it runs): both share `books.json` and `config.json`. The script sets `lastBook` to the measured book, and opening and scrolling move reading positions, so it copies both files before each run and writes the copies back afterwards, Ctrl-C included. Run it outside the sandbox.
+- **"Translated text shown"** is the first frame in which every visible Translation-panel row with text holds Vietnamese (`translatedTextShown` in `src/profiling/readerProbe.ts`). `boot` counts from page load. Each step keeps recording for `--after-ms` (3000) after that, and the frame columns include that window, except `framesOver50BeforeShown`.
+- **The hooks in shipped code do nothing without the probe.** `ProfilingHooks.ts` reads `globalThis.__readerProbe`, which only the profile bundle installs (`main.jsx` imports the probe when `import.meta.env.MODE === 'profile'`, a branch every other build drops). `createReaderEngine` reports each call's queue wait and run time, and a `<Profiler>` around `BookReader` in `ReaderTab` reports commits, which React times only in a profiling build.
+- **Output** goes to `temp/profile-reader/`: the probe's NDJSON events, the app's console, and a summary JSON per invocation.
+
 ## Cache Management
 
 ### Cache Invalidation
@@ -92,7 +102,7 @@ console.timeEnd('pattern-matching');
 // - Which operation takes >50% of the time?
 ```
 
-**A measurement here is invalid unless you prove the thing you meant to measure actually ran.** Six confirmed ways it silently does not:
+**A measurement here is invalid unless you prove the thing you meant to measure actually ran.** Seven confirmed ways it silently does not:
 
 - **WASM does not run under vitest by default.** `src/test/setup.ts` mocks `translation_wasm_core.js` and Node `fetch` cannot load `file://`, so a profile shows the pattern phase as near-zero. The two `vi.mock`s at the top of `TranslationEngine.phase1.test.js` (the real module, `WasmSharedModule` reading `src/wasm/translation_wasm_core_bg.wasm`) load the real binary; with them, Pattern Matching was 251 of 268 ms (debug build, 2026-10-05).
 - **Dev builds are debug WASM.** See `wasm-core/CLAUDE.md`'s Build Profile: `bun run dev` / `bun run tauri:dev` overwrite a release binary with a debug one.
@@ -100,6 +110,7 @@ console.timeEnd('pattern-matching');
 - **A background tab throttles timers**, and the engine yields between batches, so wall-clock inflates without bound (a 304-char input measured 12 s hidden vs ~35 ms unthrottled) and looks exactly like an algorithmic cliff. Check `document.hidden` before believing any wall-clock number. The throttle-immune measure is the sum of _synchronous_ `WasmPatternProcessor.processTokens` durations.
 - **Monkey-patch instrumentation silently misses after a WASM rebuild:** vite then serves the app HMR-busted module URLs, so a console `import('/src/wasm/…')` returns a _different module instance_ than the engine uses — the patch lands on a copy nothing calls, and `isWasmPatternProcessorReady()` read from that copy reports `false` while WASM is fine. Always probe with a tiny translate and assert the hook fired before trusting a run.
 - **A UI latency (tab switch, click-to-paint) splits into React vs browser with a probe**: `performance.now()` in the event handler, a `useLayoutEffect` for the commit, two nested `requestAnimationFrame`s for the frames. A small commit with a large frame gap is browser work on DOM size, not React. In 2026-10, Rules showed commit 7 ms and frame1 237 ms with 22k nodes, fixed by virtualizing. The WebKit inspector's Timeline could not export a recording over that DOM, so the probe was the tool that worked.
+- **An exported WebKit Timeline's JavaScript samples cannot all be placed in time.** A recording's JSON keeps them in `recording.samples[0].stackTraces`, oldest first, but in the 2026-12-07 export the first 2,053 of 2,989 had `timestamp: 0`. A filter by time window silently drops them: the open window read as 0 samples. Group untimestamped samples by their bottom stack frame (the task they ran in), not by time. Their line numbers are those of the files vite serves, not the repo's, so match frames by function name; recording screenshots adds main-thread work of its own.
 
 Driving the engine outside the native app (needed for browser profiling): the app's own dictionary load goes through Tauri `invoke` and fails with "All 6 dictionaries failed to load" — expected, ignore it. Construct `TranslationEngine` directly and `fetch()` dictionary copies staged under `public/`. Verify output equality on `result.translatedText` only: hashing the whole result is not a valid check, because `semanticArrays` is ordered by chunk completion order and varies between runs.
 

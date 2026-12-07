@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Profiler, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { extractErrorMessage } from '../../utils/errorHelpers';
 import { logger } from '../../utils/logger';
 import { loadAppConfig, saveAppConfig } from '../../utils/appConfig';
@@ -24,6 +24,7 @@ import Bookshelf from './Bookshelf';
 import BookReader from './BookReader';
 import type { ShelfNavigation } from '../../utils/reader/PaletteCommands';
 import EncodingPrompt from './EncodingPrompt';
+import { reportReaderCommit } from '../../profiling/ProfilingHooks';
 import styles from '../../styles/Reader.module.css';
 
 interface ReaderTabProps {
@@ -379,17 +380,21 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
             the panels' measured row heights, the scroll offset, a cache keyed by line range
             — reaches the next one (ADR-050). A new encoding for the same file needs no key
             of its own: it goes through `EncodingPrompt`, which unmounts this first. */}
-        <BookReader
-          key={open.book.fingerprint}
-          book={open.book}
-          encoding={open.encoding}
-          record={open.record}
-          isActive={isActive}
-          engine={readerEngine}
-          shelf={shelf}
-          onBack={backToShelf}
-          onOmissionsChange={changeOmissions}
-        />
+        {/* Reports commit times to `bun run profile:reader`; React times commits only in a
+            profiling build, so elsewhere it reports nothing (src/profiling/ProfilingHooks.ts). */}
+        <Profiler id="reader" onRender={reportReaderCommit}>
+          <BookReader
+            key={open.book.fingerprint}
+            book={open.book}
+            encoding={open.encoding}
+            record={open.record}
+            isActive={isActive}
+            engine={readerEngine}
+            shelf={shelf}
+            onBack={backToShelf}
+            onOmissionsChange={changeOmissions}
+          />
+        </Profiler>
       </div>
     );
   }

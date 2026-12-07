@@ -14,6 +14,12 @@ import ErrorBoundary from './components/ErrorBoundary.jsx';
 import './tauriAPI';
 import { clearPanelLayoutStorage } from './utils/clearPanelLayoutStorage';
 
+// `bun run profile:reader` only: a `vite build --mode profile` bundle loads the probe that
+// times and drives the Reader. Every other build drops this branch at compile time.
+if (import.meta.env.MODE === 'profile') {
+  await import('./profiling/readerProbe');
+}
+
 // Clear persisted panel layout from localStorage once at startup so default
 // panel sizes are always respected on first load.
 clearPanelLayoutStorage();

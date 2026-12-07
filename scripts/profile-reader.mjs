@@ -1,0 +1,392 @@
+#!/usr/bin/env node
+/**
+ * `bun run profile:reader [open|boot|scroll] [options]`: times the Reader in the real app.
+ *
+ * Builds a profile bundle (release WASM, `vite build --mode profile`: React's profiling
+ * build plus the probe in `src/profiling/readerProbe.ts`), serves it with `vite preview` on
+ * the dev port, launches it under `tauri dev --release`, keeps the window in front (an
+ * occluded WKWebView throttles timers and pauses requestAnimationFrame), waits for the probe
+ * to finish its scenario, then quits the app and prints a table per step.
+ *
+ * Scenarios (each also times the book the app reopens at launch, as "boot", when it is the
+ * measured book):
+ *   open    Back, open --via from the shelf, then the measured book, then reopen it.
+ *   boot    Only the launch.
+ *   scroll  Scroll the Translation panel at --speed px/s for --scroll-ms, then time catching up.
+ *
+ * Options: --book <Chinese title> (大唐双龙传), --via <Chinese title> (疯狂的多塔),
+ *   --runs <n> (1), --speed <px/s> (6000), --scroll-ms <ms> (3000), --after-ms <ms> (3000),
+ *   --skip-build (reuse dist-profile and the WASM already built).
+ *
+ * The app shares its data with the deployed copy, so that copy must be quit first. Opening
+ * books and scrolling move saved reading positions and the last book, so `books.json` and
+ * `config.json` are copied before each run and put back after it. Runs outside the sandbox.
+ * Output: temp/profile-reader/<stamp>-<scenario>-<run>.ndjson and a summary .json beside it.
+ */
+import { spawn, execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PORT = 5174;
+const APP_DATA = path.join(os.homedir(), 'Library/Application Support/com.lhak.chinese-translator');
+const RESTORED_FILES = ['books.json', 'config.json'];
+const DEPLOYED_PATTERN = 'Chinese-Vietnamese Translator.app/Contents/MacOS/';
+// `tauri dev` runs the binary by a path relative to src-tauri, so match the tail.
+const DEV_BINARY = '(^|/)target/release/chinese-translator-tauri( |$)';
+const SCENARIOS = ['open', 'boot', 'scroll'];
+
+function parseArgs(argv) {
+  const options = {
+    scenario: 'open',
+    book: '大唐双龙传',
+    via: '疯狂的多塔',
+    runs: 1,
+    speed: 6000,
+    scrollMs: 3000,
+    afterMs: 3000,
+    skipBuild: false,
+  };
+  const numbers = {
+    '--runs': 'runs',
+    '--speed': 'speed',
+    '--scroll-ms': 'scrollMs',
+    '--after-ms': 'afterMs',
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (SCENARIOS.includes(arg)) options.scenario = arg;
+    else if (arg === '--skip-build') options.skipBuild = true;
+    else if (arg === '--book') options.book = argv[++i];
+    else if (arg === '--via') options.via = argv[++i];
+    else if (arg in numbers) options[numbers[arg]] = Number(argv[++i]);
+    else throw new Error(`Unknown argument ${arg}. Scenarios: ${SCENARIOS.join(', ')}`);
+  }
+  return options;
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** pgrep's matches, or [] (pgrep exits 1 when nothing matches). */
+function pids(pattern) {
+  try {
+    return execFileSync('pgrep', ['-f', pattern], { encoding: 'utf8' })
+      .split('\n')
+      .filter(Boolean)
+      .map(Number)
+      .filter((pid) => pid !== process.pid);
+  } catch {
+    return [];
+  }
+}
+
+function portListeners() {
+  try {
+    return execFileSync('lsof', ['-nP', '-t', `-iTCP:${PORT}`, '-sTCP:LISTEN'], {
+      encoding: 'utf8',
+    })
+      .split('\n')
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function run(command, args) {
+  console.log(`$ ${command} ${args.join(' ')}`);
+  execFileSync(command, args, { cwd: root, stdio: 'inherit' });
+}
+
+function bringToFront(pid) {
+  try {
+    execFileSync(
+      'osascript',
+      [
+        '-e',
+        `tell application "System Events" to set frontmost of (first process whose unix id is ${pid}) to true`,
+      ],
+      { stdio: 'ignore' }
+    );
+  } catch {
+    // The process may not have a window yet; the next tick tries again.
+  }
+}
+
+async function waitFor(test, timeoutMs, what) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    const value = await test();
+    if (value) return value;
+    await sleep(500);
+  }
+  throw new Error(`Timed out after ${Math.round(timeoutMs / 1000)} s waiting for ${what}`);
+}
+
+function readEvents(logPath) {
+  if (!fs.existsSync(logPath)) return [];
+  return fs
+    .readFileSync(logPath, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+}
+
+function snapshotAppData(dir) {
+  for (const name of RESTORED_FILES)
+    fs.copyFileSync(path.join(APP_DATA, name), path.join(dir, name));
+}
+
+function restoreAppData(dir) {
+  for (const name of RESTORED_FILES) {
+    const saved = path.join(dir, name);
+    if (fs.existsSync(saved)) fs.copyFileSync(saved, path.join(APP_DATA, name));
+  }
+}
+
+/** Every process this run started, so a signal can stop them all. */
+const children = new Set();
+
+/** Makes the launch reopen the measured book, so "boot" times it. Undone by the restore. */
+function launchOn(chineseTitle) {
+  const records = JSON.parse(fs.readFileSync(path.join(APP_DATA, 'books.json'), 'utf8'));
+  const match = Object.values(records).find(
+    (record) => record.title === chineseTitle || record.title.endsWith(` ${chineseTitle}`)
+  );
+  if (!match) throw new Error(`No book titled ${chineseTitle} in books.json`);
+  const configPath = path.join(APP_DATA, 'config.json');
+  const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  fs.writeFileSync(
+    configPath,
+    JSON.stringify({ ...config, lastBook: match.fingerprint, resumeOnLaunch: true }, null, 2)
+  );
+}
+
+function stopAll() {
+  for (const pid of pids(DEV_BINARY)) {
+    try {
+      process.kill(pid, 'SIGTERM');
+    } catch {
+      // Already gone.
+    }
+  }
+  for (const child of children) killTree(child);
+}
+
+function killTree(child) {
+  if (child && child.exitCode === null) {
+    try {
+      process.kill(-child.pid, 'SIGTERM');
+    } catch {
+      child.kill('SIGTERM');
+    }
+  }
+}
+
+async function runOnce(options, logPath, consolePath) {
+  fs.writeFileSync(logPath, '');
+  const config = {
+    scenario: options.scenario,
+    book: options.book,
+    via: options.via,
+    scrollSpeed: options.speed,
+    scrollMs: options.scrollMs,
+    afterMs: options.afterMs,
+    stepTimeoutMs: 30_000,
+  };
+  const consoleOut = fs.openSync(consolePath, 'a');
+  const env = {
+    ...process.env,
+    READER_PROFILE_LOG: logPath,
+    READER_PROFILE_CONFIG: JSON.stringify(config),
+  };
+  const spawnOptions = {
+    cwd: root,
+    env,
+    stdio: ['ignore', consoleOut, consoleOut],
+    detached: true,
+  };
+
+  const preview = spawn(
+    'bunx',
+    ['vite', 'preview', '--mode', 'profile', '--port', String(PORT), '--strictPort'],
+    spawnOptions
+  );
+  children.add(preview);
+  let app = null;
+  let fronting = null;
+  try {
+    await waitFor(
+      async () => {
+        try {
+          return (await fetch(`http://localhost:${PORT}/__profile/config`)).ok;
+        } catch {
+          return false;
+        }
+      },
+      30_000,
+      'vite preview'
+    );
+
+    app = spawn(
+      'bunx',
+      [
+        'tauri',
+        'dev',
+        '--release',
+        '--no-watch',
+        '--config',
+        JSON.stringify({ build: { beforeDevCommand: '' } }),
+      ],
+      spawnOptions
+    );
+    children.add(app);
+    console.log(
+      `Launching (a first release build of src-tauri takes minutes; output in ${consolePath})`
+    );
+    const [appPid] = await waitFor(
+      () => {
+        const found = pids(DEV_BINARY);
+        return found.length > 0 ? found : null;
+      },
+      20 * 60_000,
+      'the app to start'
+    );
+    bringToFront(appPid);
+    fronting = setInterval(() => bringToFront(appPid), 1000);
+
+    await waitFor(
+      () => readEvents(logPath).some((event) => event.kind === 'done'),
+      5 * 60_000,
+      'the probe to finish its scenario'
+    );
+    try {
+      process.kill(appPid, 'SIGTERM');
+    } catch {
+      // Already gone.
+    }
+  } finally {
+    if (fronting) clearInterval(fronting);
+    stopAll();
+    children.clear();
+    await waitFor(
+      () => pids(DEV_BINARY).length === 0 && portListeners().length === 0,
+      15_000,
+      'the app and preview to exit'
+    ).catch((error) => console.warn(error.message));
+    fs.closeSync(consoleOut);
+  }
+  return readEvents(logPath);
+}
+
+/**
+ * One row per timed step: its own events and those of its `-after` window. A `scroll` step
+ * has no "shown" time; its row counts the frames that still showed Chinese instead.
+ */
+function summarize(events) {
+  const rows = [];
+  for (const shown of events.filter(
+    (event) => event.kind === 'shown' || event.kind === 'scrolled'
+  )) {
+    const label = shown.kind === 'shown' ? shown.label : shown.step;
+    const inStep = events.filter(
+      (event) => event.step === label || event.step === `${label}-after`
+    );
+    const frames = inStep.filter((event) => event.kind === 'longFrame').map((event) => event.ms);
+    const framesBeforeShown = inStep
+      .filter((event) => event.kind === 'longFrame' && event.t <= shown.t)
+      .map((event) => event.ms);
+    const commits = inStep.filter((event) => event.kind === 'commit').map((event) => event.ms);
+    const calls = (kind) => inStep.filter((event) => event.kind === kind);
+    const sum = (values) => Math.round(values.reduce((total, value) => total + value, 0));
+    const chunks = calls('chunk');
+    rows.push({
+      step: label,
+      shownMs: shown.ms ?? null,
+      timedOut: shown.timedOut ?? false,
+      chineseFrames: shown.kind === 'scrolled' ? `${shown.pendingFrames}/${shown.frames}` : '',
+      mountedMs:
+        events.find((event) => event.kind === 'mounted' && event.step === label)?.ms ?? null,
+      framesOver34: frames.length,
+      framesOver50: frames.filter((ms) => ms > 50).length,
+      framesOver50BeforeShown: framesBeforeShown.filter((ms) => ms > 50).length,
+      maxFrameMs: frames.length ? Math.max(...frames) : 0,
+      commits: commits.length,
+      maxCommitMs: commits.length ? Math.max(...commits) : 0,
+      chunks: chunks.length,
+      chunkRunMs: sum(chunks.map((event) => event.runMs)),
+      glossRunMs: sum(calls('gloss').map((event) => event.runMs)),
+      outlineCalls: calls('outline').length,
+      outlineRunMs: sum(calls('outline').map((event) => event.runMs)),
+    });
+  }
+  return rows;
+}
+
+async function main() {
+  const options = parseArgs(process.argv.slice(2));
+  const deployed = pids(DEPLOYED_PATTERN);
+  if (deployed.length > 0) {
+    throw new Error(
+      `Quit the deployed app first (pid ${deployed.join(', ')}): it shares books.json and config.json.`
+    );
+  }
+  if (portListeners().length > 0) {
+    throw new Error(
+      `Port ${PORT} is in use (pid ${portListeners().join(', ')}). Stop the dev server first.`
+    );
+  }
+  for (const name of RESTORED_FILES) {
+    if (!fs.existsSync(path.join(APP_DATA, name))) throw new Error(`No ${name} in ${APP_DATA}`);
+  }
+
+  if (!options.skipBuild) {
+    run('bun', ['run', 'build-wasm']);
+    run('bunx', ['vite', 'build', '--mode', 'profile']);
+  } else if (!fs.existsSync(path.join(root, 'dist-profile/index.html'))) {
+    throw new Error('--skip-build, but dist-profile has no build yet');
+  }
+
+  const outDir = path.join(root, 'temp/profile-reader');
+  fs.mkdirSync(outDir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const backupDir = fs.mkdtempSync(path.join(os.tmpdir(), 'profile-reader-'));
+  snapshotAppData(backupDir);
+  const restore = () => restoreAppData(backupDir);
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.on(signal, () => {
+      stopAll();
+      restore();
+      process.exit(130);
+    });
+  }
+
+  const results = [];
+  try {
+    for (let runIndex = 1; runIndex <= options.runs; runIndex++) {
+      const base = path.join(outDir, `${stamp}-${options.scenario}-${runIndex}`);
+      console.log(`\nRun ${runIndex}/${options.runs}: ${options.scenario}, ${options.book}`);
+      launchOn(options.book);
+      const events = await runOnce(options, `${base}.ndjson`, `${base}.console.log`);
+      restore();
+      for (const event of events.filter((e) => e.kind === 'error' || e.kind === 'bootSkipped')) {
+        console.warn(`probe ${event.kind}: ${event.message ?? event.reason}`);
+      }
+      const rows = summarize(events);
+      results.push({ run: runIndex, log: `${base}.ndjson`, rows });
+      console.table(rows);
+      console.log(`Events: ${base}.ndjson`);
+    }
+  } finally {
+    restore();
+  }
+  const summaryPath = path.join(outDir, `${stamp}-${options.scenario}.summary.json`);
+  fs.writeFileSync(summaryPath, JSON.stringify({ options, results }, null, 2));
+  console.log(`Summary: ${summaryPath}`);
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+});
