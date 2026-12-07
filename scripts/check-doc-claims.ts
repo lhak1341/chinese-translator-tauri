@@ -90,6 +90,8 @@ const EXTERNAL = new Set([
   'requestIdleCallback',
   'ReferenceError',
   'getOffsetForIndex',
+  'canShiftFromPendingResizes',
+  'shouldAdjustScrollPositionOnItemSizeChange',
   // Illustrative names in a described pattern, not this repo's code
   'requestId',
   'isScrolling',
