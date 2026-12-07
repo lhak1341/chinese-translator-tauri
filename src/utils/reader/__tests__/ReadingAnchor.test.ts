@@ -423,16 +423,50 @@ describe('ReadingAnchor — restore on open', () => {
   });
 
   it("saves the reader's own scrolling once the restore has settled", () => {
-    const { persist, scrollTo, advance, runFrame } = setup({
+    const { anchor, persist, scrollTo, advance, runFrame } = setup({
       initialPosition: { line: 42, fraction: 0.25 },
     });
 
     runFrame();
     scrollTo(0); // the restore's own event, skipped
+    anchor.userInput({ type: 'wheel' }); // the reader takes over from the re-anchor
     scrollTo(400); // the reader
     advance(2000);
 
     expect(persist).toHaveBeenCalledWith('fp1', { line: 10, fraction: 0 });
+  });
+
+  // #72: the rows above a restored line are estimates, and once they render taller than
+  // estimated the same scrollTop falls on an earlier line. Saving that walked the position
+  // back a few lines on every open, with the reader never touching it.
+  it('keeps the saved position while the rows above it settle', () => {
+    const { anchor, master, persist, scrollTo, advance, runFrame } = setup({
+      initialPosition: { line: 42, fraction: 0.25 },
+    });
+
+    runFrame(); // the restore lands at 42 * 40 + 10
+    scrollTo(1690); // its own scroll event, skipped
+    master.rows = rowsBetween(0, 60, 44); // the rows render taller than estimated
+    scrollTo(1700); // the virtualizer's correction: line 38 now sits under the reader
+    advance(2000);
+    void anchor.flush();
+
+    expect(persist).not.toHaveBeenCalled();
+    expect(anchor.readLine()).toBe(42);
+  });
+
+  it('puts the reader back on the saved line while the rows above it settle', () => {
+    const { master, scrollEl, runFrame } = setup({
+      initialPosition: { line: 42, fraction: 0.25 },
+    });
+
+    runFrame(); // the restore
+    master.scrollToIndex.mockClear();
+    master.rows = rowsBetween(0, 60, 44);
+    scrollEl.scrollTop = 1690; // now inside line 38, not 42
+    runFrame();
+
+    expect(master.scrollToIndex).toHaveBeenCalledWith(42, { align: 'start' });
   });
 
   it('saves again if the restore never lands, so an unrestorable book is not frozen', () => {

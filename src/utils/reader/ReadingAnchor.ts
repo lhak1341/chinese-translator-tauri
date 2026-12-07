@@ -347,7 +347,11 @@ export class ReadingAnchor {
   onScroll(): void {
     // Until the restore on open has landed, the reader is wherever the first layout left them
     // (the top), not where they were: measuring that would queue it over the saved position.
-    const anchor = this.#measure(this.#restoreFrame === null);
+    // While a re-anchor holds the reader on the captured anchor, every scroll is either its own
+    // correction or the rows settling under it, so the anchor is the captured one, not what a
+    // half-measured layout reads; the reader's own input ends the re-anchor first.
+    const isHeld = this.#restoreFrame !== null || this.#reanchorFrame !== null;
+    const anchor = this.#measure(!isHeld);
     if (anchor) this.#queueWrite(anchor);
   }
 
@@ -480,7 +484,10 @@ export class ReadingAnchor {
           position
         );
         if (!done && attemptsLeft > 0) attempt(attemptsLeft - 1);
-        if (done && lineCount > 0) this.#adoptRestored(position, lineCount);
+        if (done && lineCount > 0) {
+          this.#adoptRestored(position, lineCount);
+          this.#startReanchor();
+        }
       });
     };
     attempt(RESTORE_RETRY_FRAMES);
@@ -491,6 +498,11 @@ export class ReadingAnchor {
    * same flaw: the line it lands on is only estimated, so measuring it reads some other line and
    * would queue that over the saved position. The saved position is already on disk, so adopt it
    * as the anchor without queueing a write, and discard the next measurement.
+   *
+   * One skip is not enough on open (#72): the rows above the restored line render and measure
+   * over the next frames, usually taller than estimated, so the same `scrollTop` falls lines
+   * earlier, and saving that walked the position back on every open. The caller therefore
+   * re-anchors on the restored position, as after a reload, until the first fill settles.
    */
   #adoptRestored(position: ReadingPosition, lineCount: number): void {
     const line = Math.max(0, Math.min(position.line, lineCount - 1));
