@@ -33,6 +33,16 @@ export interface WindowFillerSnapshot {
   version: number;
   /** True while a fill is in progress, for a quiet indicator rather than a blocking state. */
   isTranslating: boolean;
+  /**
+   * True once the lines on screen are fetched and translated and no chunk is queued or
+   * running, from any plan. Unlike `!isTranslating`, it stays false before the first plan,
+   * while disabled, while the lines on screen are still unfetched (a plan with nothing it
+   * can plan), and while an older plan's chunk is still on the engine — the gaps between
+   * plans that `isTranslating` reads as idle. Background work (outline titles) waits for it.
+   */
+  isSettled: boolean;
+  /** How many times `isSettled` has turned true, so each settle is a new value. */
+  settles: number;
 }
 
 /**
@@ -53,7 +63,9 @@ export interface WindowFillerSnapshot {
  * `isTranslating` is cleared in exactly three places, all here: when an update cannot plan
  * (disabled, or no geometry yet), when a plan finds nothing missing (a fill abandoned by a
  * newer plan never reaches its own end, so the newer plan must clear it), and when the fill
- * of the newest plan ends.
+ * of the newest plan ends. `isSettled` is the stricter signal background work waits for
+ * (GLOSSARY.md "Window Filler"): it also needs the lines on screen fetched and every fill,
+ * older ones included, ended.
  *
  * One book per instance: `BookReader` is keyed by fingerprint (ADR-050), so the cache never
  * holds another book's chunks. Nothing is written to disk.
@@ -66,10 +78,17 @@ export class WindowFiller {
     rows: EMPTY_PANEL_ROWS,
     version: 0,
     isTranslating: false,
+    isSettled: false,
+    settles: 0,
   };
   private generation = 0;
   private lifetime = 0;
   private disposed = false;
+  /** The newest plan's own work is done and the lines on screen were all fetched for it. */
+  private planDone = false;
+  /** Fills that have not reached their end, the newest plan's or older ones' (a stale fill
+   * still finishes the chunk it is on). */
+  private activeFills = 0;
 
   constructor(engine: FillEngineCalls) {
     this.engine = engine;
@@ -99,6 +118,7 @@ export class WindowFiller {
       // (the one in flight finishes, gloss included), so a hidden Reader stops calling the
       // engine the Translator tab now has. Until 2026-09-30 this returned before the bump, and
       // a fill kept going through its whole plan behind the other tab.
+      this.planDone = false;
       this.setTranslating(false);
       return;
     }
@@ -115,30 +135,51 @@ export class WindowFiller {
     const fetchRange = snapRangeToParagraphs(bands.fetch, getLine, lineCount);
     const plan = orderChunksByDistance(planChunks(fetchRange, getLine, lineCount), anchorLine);
     const missing = plan.filter((chunk) => !cache.isFresh(chunk.key));
+    // A paragraph with an unfetched line in it or on either side is skipped, not planned
+    // (`planChunks`), so "nothing missing" on such a screen means "not yet", not "done": the
+    // screen's paragraphs and the line beyond each end must all be fetched.
+    const screen = snapRangeToParagraphs(
+      { start: anchorLine, end: anchorLine + viewportLines },
+      getLine,
+      lineCount
+    );
+    const screenFetched = isRangeFetched(getLine, screen.start - 1, screen.end + 1, lineCount);
     if (missing.length === 0) {
+      this.planDone = screenFetched;
       this.setTranslating(false);
       return;
     }
 
+    this.planDone = false;
+    this.activeFills += 1;
     this.setTranslating(true);
     void (async () => {
-      for await (const event of fillPlan(
-        cache,
-        missing,
-        getLine,
-        this.engine,
-        isStale,
-        isAbandoned
-      )) {
-        if (event.type === 'skipped') {
-          // Isolated, not fatal: the chunk stays un-translated and retries the next time
-          // planning re-runs, without a banner and without blocking the rest of the window.
-          logger.error('Failed to translate a reader chunk:', event.cause);
-          continue;
+      try {
+        for await (const event of fillPlan(
+          cache,
+          missing,
+          getLine,
+          this.engine,
+          isStale,
+          isAbandoned
+        )) {
+          if (event.type === 'skipped') {
+            // Isolated, not fatal: the chunk stays un-translated and retries the next time
+            // planning re-runs, without a banner and without blocking the rest of the window.
+            logger.error('Failed to translate a reader chunk:', event.cause);
+            continue;
+          }
+          this.rebuild();
         }
-        this.rebuild();
+      } finally {
+        this.activeFills -= 1;
+        if (this.generation === generation) {
+          this.planDone = screenFetched;
+          this.setTranslating(false);
+        } else {
+          this.publishStatus();
+        }
       }
-      if (this.generation === generation) this.setTranslating(false);
     })();
   }
 
@@ -156,6 +197,8 @@ export class WindowFiller {
     this.disposed = true;
     this.generation += 1;
     this.lifetime += 1;
+    this.planDone = false;
+    this.publishStatus();
   }
 
   private rebuild(): void {
@@ -167,11 +210,33 @@ export class WindowFiller {
   }
 
   private setTranslating(isTranslating: boolean): void {
-    if (this.snapshot.isTranslating !== isTranslating) this.set({ isTranslating });
+    this.publishStatus(isTranslating);
+  }
+
+  /** Publishes `isTranslating` and `isSettled` together, notifying only on a change. */
+  private publishStatus(isTranslating = this.snapshot.isTranslating): void {
+    const isSettled = !this.disposed && this.planDone && this.activeFills === 0;
+    const { snapshot } = this;
+    if (snapshot.isTranslating === isTranslating && snapshot.isSettled === isSettled) return;
+    const settles = isSettled && !snapshot.isSettled ? snapshot.settles + 1 : snapshot.settles;
+    this.set({ isTranslating, isSettled, settles });
   }
 
   private set(next: Partial<WindowFillerSnapshot>): void {
     this.snapshot = { ...this.snapshot, ...next };
     for (const listener of this.listeners) listener();
   }
+}
+
+/** Whether every line in `[start, end)`, clamped to the book, has been fetched. */
+function isRangeFetched(
+  getLine: (index: number) => string | undefined,
+  start: number,
+  end: number,
+  lineCount: number
+): boolean {
+  for (let line = Math.max(0, start); line < Math.min(end, lineCount); line++) {
+    if (getLine(line) === undefined) return false;
+  }
+  return true;
 }

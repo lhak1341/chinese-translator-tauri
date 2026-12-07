@@ -1,4 +1,4 @@
-import React, { Profiler, useCallback, useRef, useState } from 'react';
+import React, { Profiler, useCallback, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeft, ChevronLeft, ChevronRight, List, ScanSearch } from 'lucide-react';
 import type { BookRecord, EncodingReport, OpenBook } from '../../types/ReaderTypes';
 import HotkeyHandler from '../HotkeyHandler';
@@ -154,7 +154,7 @@ const BookReader: React.FC<BookReaderProps> = ({
 
   const { translateChunk, translateGloss, translateOutlineBatch } = engine;
 
-  const { getRow, contentVersion, isTranslating } = useWindowedTranslation({
+  const { getRow, contentVersion, isTranslating, settle, isSettledNow } = useWindowedTranslation({
     lineCount: book.lineCount,
     anchorLine,
     viewportLines,
@@ -176,8 +176,14 @@ const BookReader: React.FC<BookReaderProps> = ({
   // Title translation runs in the background, not just while the panel is open — the
   // chapter-strip button shows the current title too, and waiting for the reader to open
   // the panel before starting would just move the wait rather than remove it.
-  // `!isTranslating` backs off while the viewport fill is busy, so a long book's title list
-  // never delays the text actually on screen.
+  // Titles wait for the Window Filler to settle, and each batch checks again at its turn on
+  // the engine queue, so a long book's title list never delays the text actually on screen.
+  // `!isTranslating` was not enough: it flips false between plans 2–4 times as a book opens,
+  // and each false edge let a batch out (#82).
+  const titleGate = useMemo(
+    () => ({ opening: canTranslate ? settle : null, isOpen: isSettledNow }),
+    [canTranslate, settle, isSettledNow]
+  );
   const chapters = useChapters({
     fingerprint: book.fingerprint,
     cachedOutline: record.chapterOutline,
@@ -185,7 +191,7 @@ const BookReader: React.FC<BookReaderProps> = ({
     anchor: { anchorLine, readLine, scrollToLine },
     translateBatch: translateOutlineBatch,
     dictionaryVersion: engineVersion,
-    isEnabled: canTranslate && !isTranslating,
+    titleGate,
   });
 
   // Clamped for the last line's rounding, not for anything the anchor itself can produce.

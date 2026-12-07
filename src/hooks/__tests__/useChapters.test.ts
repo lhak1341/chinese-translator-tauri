@@ -2,7 +2,12 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { useChapters, type UseChaptersOptions } from '../useChapters';
 import type { ChapterHeader, ChapterOutlineSummary } from '../../types/ReaderTypes';
-import type { EngineCall } from '../../utils/reader/ReaderEngine';
+import type { OutlineBatchCall } from '../../utils/reader/ReaderEngine';
+import type { OutlineGate } from '../useOutlineTranslations';
+
+type TitleCall = OutlineBatchCall;
+const OPEN: OutlineGate = { opening: 1, isOpen: () => true };
+const SHUT: OutlineGate = { opening: null, isOpen: () => false };
 
 const chapterHeadersForPattern = vi.fn();
 
@@ -22,7 +27,7 @@ const CACHED: ChapterOutlineSummary = {
   candidates: [{ pattern: 'chapter', hitCount: 3, medianGap: 95, regularity: 1 }],
 };
 
-// Titles of BATCH_TARGET_CHARS (500) each, so every chapter is its own engine call and
+// Titles over BATCH_TARGET_CHARS (200) each, so every chapter is its own engine call and
 // the order of calls shows the order of priority.
 const HEADERS: ChapterHeader[] = [
   { line: 0, title: '一'.repeat(500) },
@@ -37,7 +42,7 @@ function deferredEngine() {
       new Promise<string>((resolve) => {
         pending.push({ text, resolve });
       })
-  ) as unknown as EngineCall<string> & ReturnType<typeof vi.fn>;
+  ) as unknown as TitleCall & ReturnType<typeof vi.fn>;
   return { translateBatch, pending };
 }
 
@@ -47,9 +52,9 @@ function options(overrides: Partial<UseChaptersOptions> = {}): UseChaptersOption
     cachedOutline: CACHED,
     cachedManualPattern: null,
     anchor: { anchorLine: 0, readLine: () => 0, scrollToLine: vi.fn() },
-    translateBatch: vi.fn() as unknown as EngineCall<string>,
+    translateBatch: vi.fn() as unknown as TitleCall,
     dictionaryVersion: 0,
-    isEnabled: false,
+    titleGate: SHUT,
     ...overrides,
   };
 }
@@ -136,9 +141,9 @@ describe('useChapters', () => {
         .split('\n')
         .map((t) => (t === '第一章' ? 'Chương một' : t))
         .join('\n')
-    ) as unknown as EngineCall<string>;
+    ) as unknown as TitleCall;
 
-    const { result } = renderHook(() => useChapters(options({ translateBatch, isEnabled: true })));
+    const { result } = renderHook(() => useChapters(options({ translateBatch, titleGate: OPEN })));
     await waitFor(() => expect(result.current.displayTitle(headers[0])).toBe('Chương một'));
 
     expect(result.current.displayTitle(headers[1])).toBe('(untitled)');
@@ -150,29 +155,29 @@ describe('useChapters', () => {
     // Line 180 is in the chapter starting at 100, but nearer the header at 190. By anchor
     // line the third title would go first; by chapter, the second.
     renderHook(() =>
-      useChapters(options({ anchor: anchorAt(180), translateBatch, isEnabled: true }))
+      useChapters(options({ anchor: anchorAt(180), translateBatch, titleGate: OPEN }))
     );
 
     await waitFor(() => expect(translateBatch).toHaveBeenCalledTimes(1));
-    expect(translateBatch).toHaveBeenLastCalledWith(HEADERS[1].title);
+    expect(translateBatch).toHaveBeenLastCalledWith(HEADERS[1].title, expect.anything());
   });
 
   it('crossing into another chapter re-prioritizes without losing the batch in flight', async () => {
     const { translateBatch, pending } = deferredEngine();
     const { result, rerender } = renderHook((props: UseChaptersOptions) => useChapters(props), {
-      initialProps: options({ anchor: anchorAt(0), translateBatch, isEnabled: true }),
+      initialProps: options({ anchor: anchorAt(0), translateBatch, titleGate: OPEN }),
     });
 
     await waitFor(() => expect(translateBatch).toHaveBeenCalledTimes(1));
-    expect(translateBatch).toHaveBeenLastCalledWith(HEADERS[0].title);
+    expect(translateBatch).toHaveBeenLastCalledWith(HEADERS[0].title, expect.anything());
 
-    rerender(options({ anchor: anchorAt(195), translateBatch, isEnabled: true }));
+    rerender(options({ anchor: anchorAt(195), translateBatch, titleGate: OPEN }));
     pending[0].resolve('Chương một');
 
     await waitFor(() => expect(result.current.displayTitle(HEADERS[0])).toBe('Chương một'));
     await waitFor(() => expect(translateBatch).toHaveBeenCalledTimes(2));
     // The chapter now on screen jumps the queue ahead of the one between.
-    expect(translateBatch).toHaveBeenLastCalledWith(HEADERS[2].title);
+    expect(translateBatch).toHaveBeenLastCalledWith(HEADERS[2].title, expect.anything());
   });
 
   it('exposes the override slice for the binding dialog', async () => {

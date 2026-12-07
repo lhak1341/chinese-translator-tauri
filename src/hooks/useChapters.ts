@@ -5,10 +5,11 @@ import type {
   ChapterPatternCandidate,
   ChapterPatternId,
 } from '../types/ReaderTypes';
-import type { EngineCall } from '../utils/reader/ReaderEngine';
+import type { OutlineBatchCall } from '../utils/reader/ReaderEngine';
 import { currentChapterIndex, stepChapter } from '../utils/reader/ChapterNavigation';
 import { useChapterOutline } from './useChapterOutline';
 import { useOutlineTranslations } from './useOutlineTranslations';
+import type { OutlineGate } from './useOutlineTranslations';
 import type { UseReadingAnchorResult } from './useReadingAnchor';
 
 export interface UseChaptersOptions {
@@ -22,12 +23,12 @@ export interface UseChaptersOptions {
    * is how a step lands. */
   anchor: Pick<UseReadingAnchorResult, 'anchorLine' | 'readLine' | 'scrollToLine'>;
   /** The Reader queue's title-batch call — see `useOutlineTranslations`. */
-  translateBatch: EngineCall<string>;
+  translateBatch: OutlineBatchCall;
   /** Bumped on every engine reinitialization. */
   dictionaryVersion: number;
-  /** Whether title translation may run now. The caller composes it (tab visible, engine
-   * ready, the viewport fill idle) — this module does not know the viewport fill exists. */
-  isEnabled: boolean;
+  /** When title translation may run. The caller composes it (tab visible, engine ready, the
+   * Window Filler settled) — this module does not know the viewport fill exists. */
+  titleGate: OutlineGate;
 }
 
 /** The chapter-structure choice: every pattern's election stats and which one drives the
@@ -75,7 +76,7 @@ export function useChapters({
   anchor,
   translateBatch,
   dictionaryVersion,
-  isEnabled,
+  titleGate,
 }: UseChaptersOptions): Chapters {
   const { anchorLine, readLine, scrollToLine } = anchor;
   const outline = useChapterOutline({ fingerprint, cachedOutline, cachedManualPattern });
@@ -94,7 +95,7 @@ export function useChapters({
     priorityLine: current?.line ?? -1,
     translateBatch,
     dictionaryVersion,
-    isEnabled,
+    gate: titleGate,
   });
 
   const canStep = useCallback(

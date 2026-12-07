@@ -55,6 +55,11 @@ export interface WindowedTranslation {
   contentVersion: number;
   /** True while a fill is in progress, for a quiet indicator rather than a blocking state. */
   isTranslating: boolean;
+  /** The Window Filler's settle count while it is settled, `null` while it is not
+   * (`WindowFillerSnapshot.isSettled`): each settle is a new value. */
+  settle: number | null;
+  /** Whether the filler is settled right now, read live rather than as of the last render. */
+  isSettledNow: () => boolean;
 }
 
 /**
@@ -83,7 +88,11 @@ export function useWindowedTranslation({
   isEnabled,
 }: UseWindowedTranslationOptions): WindowedTranslation {
   const [filler] = useState(() => new WindowFiller({ translateChunk, translateGloss }));
-  const { version, isTranslating } = useSyncExternalStore(filler.subscribe, filler.getSnapshot);
+  const { version, isTranslating, isSettled, settles } = useSyncExternalStore(
+    filler.subscribe,
+    filler.getSnapshot
+  );
+  const isSettledNow = useCallback((): boolean => filler.getSnapshot().isSettled, [filler]);
 
   useEffect(() => {
     filler.open();
@@ -138,5 +147,11 @@ export function useWindowedTranslation({
   );
 
   // Both counters only ever increase, so their sum changes whenever either does.
-  return { getRow, contentVersion: linesVersion + version, isTranslating };
+  return {
+    getRow,
+    contentVersion: linesVersion + version,
+    isTranslating,
+    settle: isSettled ? settles : null,
+    isSettledNow,
+  };
 }

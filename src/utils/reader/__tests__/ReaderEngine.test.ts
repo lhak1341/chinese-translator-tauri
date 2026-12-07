@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createReaderEngine } from '../ReaderEngine';
+import { createReaderEngine, EngineTurnDeclinedError } from '../ReaderEngine';
 import { createEngineAccess } from '../../EngineAccess';
 import type { TranslationEngine } from '../../../types/TranslationEngineTypes';
 
@@ -38,6 +38,9 @@ function readerOn(getEngine: () => TranslationEngine | null) {
   return createReaderEngine(createEngineAccess({ getEngine, getVisibleTab: () => 'reader' }));
 }
 
+/** An outline batch that may always start. */
+const ALWAYS = { mayStart: () => true };
+
 /** Let every already-settled promise continuation run. */
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -71,7 +74,7 @@ describe('createReaderEngine — serialization (over EngineAccess)', () => {
     const calls = readerOn(() => engine);
 
     void calls.translateChunk('a');
-    const titles = calls.translateOutlineBatch('第一章');
+    const titles = calls.translateOutlineBatch('第一章', ALWAYS);
     await settle();
     expect(engine.translateWithSegments).toHaveBeenCalledTimes(1);
 
@@ -177,13 +180,46 @@ describe('createReaderEngine — result mapping', () => {
 
   it('gives the outline batch only the translated text', async () => {
     const calls = readerOn(() => fakeEngine());
-    expect(await calls.translateOutlineBatch('第一章\n第二章')).toBe('T(第一章\n第二章)');
+    expect(await calls.translateOutlineBatch('第一章\n第二章', ALWAYS)).toBe('T(第一章\n第二章)');
   });
 
   it('gives the outline batch an empty string for an empty result', async () => {
     const engine = fakeEngine();
     engine.translateWithSegments.mockResolvedValueOnce(undefined);
     const calls = readerOn(() => engine);
-    expect(await calls.translateOutlineBatch('第一章')).toBe('');
+    expect(await calls.translateOutlineBatch('第一章', ALWAYS)).toBe('');
+  });
+});
+
+describe('createReaderEngine — an outline batch is checked again at its turn', () => {
+  it('a batch queued while it may start does not run if, when its turn comes, it may not', async () => {
+    // The Window Filler settled, the outline queued a batch, and before the batch's turn the
+    // filler started a new plan: its chunks must not wait behind the titles.
+    const first = deferred<unknown>();
+    const engine = fakeEngine();
+    engine.translateWithSegments.mockImplementationOnce(() => first.promise);
+    const calls = readerOn(() => engine);
+    let settled = true;
+
+    void calls.translateChunk('a');
+    const titles = calls.translateOutlineBatch('第一章', { mayStart: () => settled });
+    await settle();
+    settled = false;
+    first.resolve({ translatedText: 'A', semanticArrays: null, prebuiltSegments: [] });
+
+    await expect(titles).rejects.toBeInstanceOf(EngineTurnDeclinedError);
+    expect(engine.translateWithSegments).toHaveBeenCalledTimes(1);
+    expect(engine.translateWithSegments).not.toHaveBeenCalledWith('第一章');
+  });
+
+  it('a declined batch does not block the call queued behind it', async () => {
+    const engine = fakeEngine();
+    const calls = readerOn(() => engine);
+
+    const titles = calls.translateOutlineBatch('第一章', { mayStart: () => false });
+    const chunk = calls.translateChunk('b');
+
+    await expect(titles).rejects.toBeInstanceOf(EngineTurnDeclinedError);
+    await expect(chunk).resolves.toMatchObject({ translatedText: 'T(b)' });
   });
 });

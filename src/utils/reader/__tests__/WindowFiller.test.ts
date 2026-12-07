@@ -340,3 +340,98 @@ describe('WindowFiller — isTranslating', () => {
     expect(translated(filler, 40)).toBe('Goodbye');
   });
 });
+
+describe('WindowFiller — settled', () => {
+  const isSettled = (filler: WindowFiller): boolean => filler.getSnapshot().isSettled;
+
+  it('is not settled before its first plan, settles once the fill ends, and counts each settle', async () => {
+    lines = ['你好', '', '再见'];
+    const filler = makeFiller();
+    expect(isSettled(filler)).toBe(false);
+
+    filler.update(inputs());
+    expect(isSettled(filler)).toBe(false);
+    await vi.waitFor(() => expect(isSettled(filler)).toBe(true));
+    const firstSettle = filler.getSnapshot().settles;
+
+    lines[0] = '你好啊';
+    filler.update(inputs({ dictionaryVersion: 1 }));
+    expect(isSettled(filler)).toBe(false);
+    await vi.waitFor(() => expect(isSettled(filler)).toBe(true));
+    expect(filler.getSnapshot().settles).toBe(firstSettle + 1);
+  });
+
+  it('is not settled while the lines on screen are still unfetched, though nothing is missing', async () => {
+    // The open's first plans: no page has landed, so nothing can be planned, and
+    // isTranslating is false — the flicker that let outline batches out.
+    lines = [undefined, undefined, undefined];
+    const filler = makeFiller();
+
+    filler.update(inputs());
+    await flush();
+    expect(filler.getSnapshot().isTranslating).toBe(false);
+    expect(isSettled(filler)).toBe(false);
+
+    lines = ['你好', '', '再见'];
+    filler.update(inputs());
+    await vi.waitFor(() => expect(isSettled(filler)).toBe(true));
+    expect(translated(filler, 2)).toBe('T(再见)');
+  });
+
+  it('is not settled while a paragraph on screen runs on into a line not yet fetched', async () => {
+    // One paragraph over lines 0–1 (neither ends a sentence or is indented), and line 2 not
+    // fetched: the paragraph is skipped, not planned, so the screen is still Chinese.
+    lines = ['你好', '再见', undefined];
+    const filler = makeFiller();
+
+    filler.update(inputs({ viewportLines: 1 }));
+    await flush();
+    expect(translateChunk).not.toHaveBeenCalled();
+    expect(isSettled(filler)).toBe(false);
+
+    lines[2] = '';
+    filler.update(inputs({ viewportLines: 1 }));
+    await vi.waitFor(() => expect(isSettled(filler)).toBe(true));
+    expect(translated(filler, 0)).toBeDefined();
+  });
+
+  it('is not settled while disabled, or before geometry', async () => {
+    lines = ['你好'];
+    const filler = makeFiller();
+    filler.update(inputs());
+    await vi.waitFor(() => expect(isSettled(filler)).toBe(true));
+
+    filler.update(inputs({ isEnabled: false }));
+    expect(isSettled(filler)).toBe(false);
+    filler.update(inputs({ viewportLines: 0 }));
+    expect(isSettled(filler)).toBe(false);
+  });
+
+  it('a newer plan that finds nothing missing does not settle while an older fill still has a chunk running', async () => {
+    const book: (string | undefined)[] = Array.from({ length: 41 }, () => '');
+    book[0] = '你好';
+    lines = book;
+    const chunkCall = deferred<ChunkTranslationResult>();
+    translateChunk.mockImplementationOnce(() => chunkCall.promise);
+    const filler = makeFiller();
+
+    filler.update(inputs({ viewportLines: 1, anchorLine: 0 }));
+    await vi.waitFor(() => expect(translateChunk).toHaveBeenCalledTimes(1));
+    // Scrolled into blank lines: this plan has nothing to do, but the chunk is still on the engine.
+    filler.update(inputs({ viewportLines: 1, anchorLine: 20 }));
+    expect(filler.getSnapshot().isTranslating).toBe(false);
+    expect(isSettled(filler)).toBe(false);
+
+    chunkCall.resolve(chunkResult('Hello'));
+    await vi.waitFor(() => expect(isSettled(filler)).toBe(true));
+  });
+
+  it('is not settled after dispose', async () => {
+    lines = ['你好'];
+    const filler = makeFiller();
+    filler.update(inputs());
+    await vi.waitFor(() => expect(isSettled(filler)).toBe(true));
+    filler.dispose();
+    expect(isSettled(filler)).toBe(false);
+  });
+});

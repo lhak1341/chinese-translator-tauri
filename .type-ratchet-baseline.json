@@ -262,12 +262,6 @@
   "src/hooks/__tests__/useMoveTargetDictionaries.test.ts": {
     "untypedMocks": 1
   },
-  "src/hooks/__tests__/useOutlineTranslations.test.ts": {
-    "errors": {
-      "TS2322: Type 'Mock<(text: string) => Promise<string>>' is not assignable to type 'EngineCall<string>'.": 5,
-      "TS2322: Type 'Mock<Procedure>' is not assignable to type 'EngineCall<string>'.": 2
-    }
-  },
   "src/hooks/__tests__/useReaderCommands.quickAdd.test.ts": {
     "untypedMocks": 6
   },

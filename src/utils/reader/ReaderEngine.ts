@@ -21,9 +21,34 @@ declare const ENGINE_CALL_BRAND: unique symbol;
  * (`WindowedTranslationFill.ts`) deliberately does NOT require it on `FillEngineCalls` — it
  * never knows the queue exists, so a fake engine in its tests stays a plain function.
  */
-export type EngineCall<T> = ((text: string) => Promise<T>) & {
+export type EngineCall<T, Args extends unknown[] = []> = ((
+  text: string,
+  ...args: Args
+) => Promise<T>) & {
   readonly [ENGINE_CALL_BRAND]: true;
 };
+
+/** An outline batch's say on whether it still runs once its turn on the queue comes. */
+export interface OutlineBatchOptions {
+  /**
+   * Read when the batch's turn comes in `EngineAccess`, not when it is queued: a batch
+   * queued while the Window Filler was settled must not run ahead of the chunks of a plan
+   * the filler started since. `false` declines the turn with `EngineTurnDeclinedError`.
+   */
+  mayStart: () => boolean;
+}
+
+/** The outline's title-batch call. */
+export type OutlineBatchCall = EngineCall<string, [options: OutlineBatchOptions]>;
+
+/** A call that, when its turn came, was told it may not start. The engine was not touched,
+ * and nothing was reported to the profiler. Not a failure: the caller tries again later. */
+export class EngineTurnDeclinedError extends Error {
+  constructor() {
+    super('Engine call declined at its turn');
+    this.name = 'EngineTurnDeclinedError';
+  }
+}
 
 /** Every engine call the Reader makes. */
 export interface ReaderEngineCalls {
@@ -31,8 +56,9 @@ export interface ReaderEngineCalls {
   translateChunk: EngineCall<ChunkTranslationResult>;
   /** The same text through the character-only pass, for the reference panel. */
   translateGloss: EngineCall<GlossResult>;
-  /** A batch of chapter titles joined by `\n`; only the text comes back. */
-  translateOutlineBatch: EngineCall<string>;
+  /** A batch of chapter titles joined by `\n`; only the text comes back. Checks
+   * `mayStart` at its turn (`OutlineBatchOptions`). */
+  translateOutlineBatch: OutlineBatchCall;
 }
 
 /**
@@ -48,13 +74,17 @@ export interface ReaderEngineCalls {
  * chunk long, so the Translator waits for it.
  */
 export function createReaderEngine(access: EngineAccess): ReaderEngineCalls {
-  const enqueue = <T>(
+  const enqueue = <T, Args extends unknown[] = []>(
     kind: EngineCallTiming['kind'],
-    work: (engine: TranslationEngine, text: string) => Promise<T>
+    work: (engine: TranslationEngine, text: string) => Promise<T>,
+    mayStart?: (...args: Args) => boolean
   ) =>
-    ((text: string): Promise<T> => {
+    ((text: string, ...args: Args): Promise<T> => {
       const calledAt = performance.now();
       return access.run('reader', async (engine) => {
+        // At the turn, inside the queue, not as a priority class in EngineAccess: that would widen
+        // the queue the Translator shares (ADR-085), and was declined in #76.
+        if (mayStart && !mayStart(...args)) throw new EngineTurnDeclinedError();
         const startedAt = performance.now();
         try {
           return await work(engine, text);
@@ -68,7 +98,7 @@ export function createReaderEngine(access: EngineAccess): ReaderEngineCalls {
           });
         }
       });
-    }) as EngineCall<T>;
+    }) as EngineCall<T, Args>;
 
   return {
     translateChunk: enqueue('chunk', async (engine, text) => {
@@ -91,9 +121,13 @@ export function createReaderEngine(access: EngineAccess): ReaderEngineCalls {
       };
     }),
 
-    translateOutlineBatch: enqueue('outline', async (engine, text) => {
-      const result = await engine.translateWithSegments(text);
-      return result?.translatedText ?? '';
-    }),
+    translateOutlineBatch: enqueue<string, [OutlineBatchOptions]>(
+      'outline',
+      async (engine, text) => {
+        const result = await engine.translateWithSegments(text);
+        return result?.translatedText ?? '';
+      },
+      (options) => options.mayStart()
+    ),
   };
 }

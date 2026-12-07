@@ -1,11 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChapterHeader } from '../types/ReaderTypes';
-import type { EngineCall } from '../utils/reader/ReaderEngine';
+import { EngineTurnDeclinedError } from '../utils/reader/ReaderEngine';
+import type { OutlineBatchCall } from '../utils/reader/ReaderEngine';
 import { logger } from '../utils/logger';
 
-/** Characters aimed at per batch — titles are short, so this covers dozens of them per
- * engine call instead of spending one whole round trip on each. */
-const BATCH_TARGET_CHARS = 500;
+/** Characters aimed at per batch — titles are short, so this still covers a dozen or more of
+ * them per engine call, while a warm batch stays inside one 50 ms frame (500 took 57–116 ms
+ * on 大唐双龙传, #82). A single header longer than this is its own batch and is not split:
+ * that book's one 199-character header runs 47–52 ms at any target. */
+const BATCH_TARGET_CHARS = 200;
+
+/**
+ * When title translation may run. The caller composes it (`BookReader`: the engine ready,
+ * the Reader on screen, the Window Filler settled); this hook does not know the filler exists.
+ */
+export interface OutlineGate {
+  /** `null` while titles must wait. Otherwise a value that changes each time the gate opens
+   * again, so a batch declined at its turn is asked for again at the next opening even when
+   * no render saw the gate shut in between. */
+  opening: number | null;
+  /** Read when a batch's turn comes on the engine queue: a batch whose turn comes while
+   * this is false does not run (`OutlineBatchOptions.mayStart`). */
+  isOpen: () => boolean;
+}
 
 export interface UseOutlineTranslationsOptions {
   headers: ChapterHeader[];
@@ -18,15 +35,14 @@ export interface UseOutlineTranslationsOptions {
    * referentially stable, and come from `createReaderEngine` (`src/utils/reader/ReaderEngine.ts`)
    * — this hook makes no serialization guarantee of its own, and relies on the `EngineCall`
    * brand to make wiring a callback that bypasses the Reader's engine queue a compile error. */
-  translateBatch: EngineCall<string>;
+  translateBatch: OutlineBatchCall;
   /** Bumped on every engine reinitialization; a change makes every cached title stale,
    * since each was translated against dictionaries that no longer apply. Stale titles keep
    * showing until their replacement lands — see the cache note in the hook body. */
   dictionaryVersion: number;
-  /** Only translate while this is true — the engine must be ready, and it's worth backing
-   * off while the reader's own viewport fill is busy so the outline never delays the text
-   * actually on screen. */
-  isEnabled: boolean;
+  /** Only translate while this is open, checked when a pass starts and again at each
+   * batch's turn — so the outline never delays the text actually on screen. */
+  gate: OutlineGate;
 }
 
 export interface OutlineTranslations {
@@ -91,7 +107,7 @@ function assembleBatch(batch: ChapterHeader[], translatedText: string): Map<numb
  * ADR-043.
  *
  * It does share `fillPlan`'s two staleness signals, for the same reason. **Stale** — any
- * re-run of the effect: a new priority, a page of headers, `isEnabled` turning false —
+ * re-run of the effect: a new priority, a page of headers, the gate shutting —
  * stops the loop before its *next* batch, but a batch already sent still lands. Only
  * **abandoned** — a different dictionary version since the batch was sent — discards a
  * result, because only then is it wrong rather than merely unprioritized.
@@ -106,8 +122,12 @@ export function useOutlineTranslations({
   priorityLine,
   translateBatch,
   dictionaryVersion,
-  isEnabled,
+  gate,
 }: UseOutlineTranslationsOptions): OutlineTranslations {
+  const { opening } = gate;
+  /** Read at a batch's turn, so the latest render's check, not the effect's. */
+  const isGateOpenRef = useRef(gate.isOpen);
+  isGateOpenRef.current = gate.isOpen;
   /**
    * Line → its translated title, stamped with the dictionary version that produced it.
    *
@@ -140,9 +160,9 @@ export function useOutlineTranslations({
   }, []);
 
   useEffect(() => {
-    // Before the early returns: `isEnabled` turning false must stop a running loop too.
+    // Before the early returns: the gate shutting must stop a running loop too.
     const generation = (generationRef.current += 1);
-    if (!isEnabled || headers.length === 0) return;
+    if (opening === null || headers.length === 0) return;
     const inFlight = inFlightRef.current;
     const missing = headers.filter(
       (header) =>
@@ -176,13 +196,18 @@ export function useOutlineTranslations({
         }
         batch.forEach((header) => inFlight.set(header.line, dictionaryVersion));
         try {
-          const translated = await translateBatch(text);
+          const translated = await translateBatch(text, {
+            mayStart: () => isGateOpenRef.current(),
+          });
           if (isAbandoned()) break;
           for (const [line, title] of assembleBatch(batch, translated)) {
             cacheRef.current.set(line, { title, version: dictionaryVersion });
           }
           forceRender((n) => n + 1);
         } catch (cause) {
+          // The Window Filler went busy before this batch's turn. Not a failure: stop, and
+          // the next opening asks again, nearest first.
+          if (cause instanceof EngineTurnDeclinedError) break;
           // Isolated, not fatal: one bad batch does not block translating the rest of the
           // outline. Its headers stay un-translated and retry the next time this effect
           // reruns for any reason — no separate give-up-after-N tracking, matching
@@ -201,7 +226,7 @@ export function useOutlineTranslations({
         setIsTranslating(false);
       }
     })();
-  }, [dictionaryVersion, headers, priorityLine, isEnabled, translateBatch]);
+  }, [dictionaryVersion, headers, priorityLine, opening, translateBatch]);
 
   const getTranslatedTitle = useCallback(
     // Stale or current, a title is shown: the alternative on a reload is Chinese.
