@@ -59,12 +59,18 @@ function parseArgs(argv) {
     skipBuild: false,
     timeline: false,
     forcedReads: false,
+    warm: [],
+    warmKeep: false,
+    warmRows: 1,
+    watch: ['sheets', 'fonts', 'events', 'state'],
+    holdWheel: false,
   };
   const numbers = {
     '--runs': 'runs',
     '--speed': 'speed',
     '--scroll-ms': 'scrollMs',
     '--after-ms': 'afterMs',
+    '--warm-rows': 'warmRows',
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -72,6 +78,10 @@ function parseArgs(argv) {
     else if (arg === '--skip-build') options.skipBuild = true;
     else if (arg === '--timeline') options.timeline = true;
     else if (arg === '--forced-reads') options.forcedReads = true;
+    else if (arg === '--warm') options.warm = argv[++i].split(',').filter(Boolean);
+    else if (arg === '--warm-keep') options.warmKeep = true;
+    else if (arg === '--hold-wheel') options.holdWheel = true;
+    else if (arg === '--watch') options.watch = argv[++i].split(',').filter(Boolean);
     else if (arg === '--book') options.book = argv[++i];
     else if (arg === '--via') options.via = argv[++i];
     else if (arg in numbers) options[numbers[arg]] = Number(argv[++i]);
@@ -209,6 +219,11 @@ async function runOnce(options, logPath, consolePath) {
     stepTimeoutMs: 30_000,
     timeline: options.timeline,
     forcedReads: options.forcedReads,
+    warm: options.warm,
+    warmKeep: options.warmKeep,
+    warmRows: options.warmRows,
+    watch: options.watch,
+    holdWheel: options.holdWheel,
   };
   const consoleOut = fs.openSync(consolePath, 'a');
   const env = {
