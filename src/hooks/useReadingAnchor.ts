@@ -24,6 +24,8 @@ export interface UseReadingAnchorResult extends ReadingAnchorSnapshot {
   readLine: () => number;
   /** The master panel's scroll handler. */
   onScroll: () => void;
+  /** The reading surface's wheel handler: a wheel ends a running re-anchor. */
+  onWheel: () => void;
   /** Every programmatic jump — see `ReadingAnchor.scrollToLine`. */
   scrollToLine: (line: number) => void;
 }
@@ -31,7 +33,8 @@ export interface UseReadingAnchorResult extends ReadingAnchorSnapshot {
 /**
  * The Reader's `ReadingAnchor`, adapted to React: re-renders when the anchor line or the
  * viewport line count changes, and turns the book, tab, reload and Appearance signals —
- * plus the reader's own wheel, pointer and keys — into calls on it.
+ * plus the reader's own pointer and keys, heard on `window`, and the wheel, heard on the
+ * reading surface only (`onWheel`) — into calls on it.
  */
 export function useReadingAnchor({
   fingerprint,
@@ -84,15 +87,15 @@ export function useReadingAnchor({
     anchor.onRangeChange();
   }, [anchor, firstIndex, lastIndex]);
 
+  // No `wheel` listener here: adding the first one to `window` restyles the whole document
+  // in WebKit on every open (#90). The wheel arrives through `onWheel` instead.
   useEffect(() => {
     const handleInput = (event: Event): void => {
       anchor.userInput({ type: event.type, key: (event as KeyboardEvent).key });
     };
-    window.addEventListener('wheel', handleInput, { passive: true });
     window.addEventListener('keydown', handleInput);
     window.addEventListener('pointerdown', handleInput);
     return () => {
-      window.removeEventListener('wheel', handleInput);
       window.removeEventListener('keydown', handleInput);
       window.removeEventListener('pointerdown', handleInput);
     };
@@ -109,6 +112,7 @@ export function useReadingAnchor({
     () => ({
       readLine: () => anchor.readLine(),
       onScroll: () => anchor.onScroll(),
+      onWheel: () => anchor.userInput({ type: 'wheel' }),
       scrollToLine: (line: number) => anchor.scrollToLine(line),
     }),
     [anchor]

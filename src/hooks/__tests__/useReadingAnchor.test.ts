@@ -106,11 +106,24 @@ describe('useReadingAnchor', () => {
       view.rerender({ ...base, isRefilling: () => true, engineVersion: 2 });
       virtualizer.scrollToIndex.mockClear();
 
-      window.dispatchEvent(new Event('wheel'));
+      view.result.current.onWheel();
 
       expect(frames).toHaveLength(0);
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+
+  // A `wheel` listener on `window` costs every open a document-wide restyle in WebKit
+  // (#90, `src/utils/reader/CLAUDE.md`): the wheel is heard on the reading surface instead.
+  it('adds no wheel listener to window', () => {
+    const added = vi.spyOn(window, 'addEventListener');
+    try {
+      setup();
+
+      expect(added.mock.calls.map(([type]) => type)).not.toContain('wheel');
+    } finally {
+      added.mockRestore();
     }
   });
 

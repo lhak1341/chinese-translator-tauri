@@ -823,7 +823,7 @@ Two rules belong to the term itself:
 
 _Avoid_: scroll position (that means pixels, and a pixel offset is never persisted), current line (only half the anchor).
 
-**`src/utils/reader/ReadingAnchor.ts`** holds all of it, with no React. Time, animation frames and storage are passed in, so its tests drive the clock by hand. **`useReadingAnchor`** (`src/hooks/`) adapts it to React: it forwards the book, tab, engine-version and Appearance signals, plus the reader's wheel, pointer and keys (these hand a re-anchor back). Its interface is `{ anchorLine, viewportLines, readLine(), onScroll, scrollToLine }`.
+**`src/utils/reader/ReadingAnchor.ts`** holds all of it, with no React. Time, animation frames and storage are passed in, so its tests drive the clock by hand. **`useReadingAnchor`** (`src/hooks/`) adapts it to React: it forwards the book, tab, engine-version and Appearance signals, plus the reader's pointer and keys on `window` and a wheel over the panels (`onWheel`, on `BookReader`'s `readerBody`); these hand a re-anchor back. Its interface is `{ anchorLine, viewportLines, readLine(), onScroll, onWheel, scrollToLine }`.
 
 The anchor is measured in the master panel's scroll handler (`onScroll`), from the virtualizer's own measurements. There is no IntersectionObserver, although the Reader spec (#21) proposed one: the handler already runs on every scroll and reads the same geometry. Restoring is `ReadingAnchor`'s own frame loop, not `ScrollPositionRecovery`, because that helper writes pixel `scrollTop` values and the anchor is a line plus a fraction that only the virtualizer can turn into pixels.
 

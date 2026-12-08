@@ -137,6 +137,7 @@ const BookReader: React.FC<BookReaderProps> = ({
     viewportLines,
     readLine,
     onScroll: onAnchorScroll,
+    onWheel: onAnchorWheel,
     scrollToLine,
   } = useReadingAnchor({
     fingerprint: book.fingerprint,
@@ -337,7 +338,9 @@ const BookReader: React.FC<BookReaderProps> = ({
         </div>
       )}
 
-      <div className={styles.readerBody}>
+      {/* A wheel over any panel ends a re-anchor; the followers' own forward bubbles here.
+          A React prop, never a native listener on `window` (#90, `src/utils/reader/CLAUDE.md`). */}
+      <div className={styles.readerBody} onWheel={onAnchorWheel}>
         <div className={styles.readerReference}>
           <ReaderPanel
             title="Original"
