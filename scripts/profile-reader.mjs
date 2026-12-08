@@ -19,6 +19,9 @@
  *   the front (so the inspector can be used; keep it undocked and beside the window, never over
  *   it), waits for a click on the probe's banner before the measured open, and leaves the app
  *   running at the end until it is quit, so the recording can be exported first.
+ * --forced-reads: time every DOM read that can force style or layout, and print each one over
+ *   1 ms with the source of its caller (mapped through dist-profile's source maps), marking
+ *   those between a step's click and its mount. The wrappers add their own small cost.
  * Options: --book <Chinese title> (大唐双龙传), --via <Chinese title> (疯狂的多塔),
  *   --runs <n> (1), --speed <px/s> (6000), --scroll-ms <ms> (3000), --after-ms <ms> (3000),
  *   --skip-build (reuse dist-profile and the WASM already built).
@@ -33,6 +36,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 5174;
@@ -54,6 +58,7 @@ function parseArgs(argv) {
     afterMs: 3000,
     skipBuild: false,
     timeline: false,
+    forcedReads: false,
   };
   const numbers = {
     '--runs': 'runs',
@@ -66,6 +71,7 @@ function parseArgs(argv) {
     if (SCENARIOS.includes(arg)) options.scenario = arg;
     else if (arg === '--skip-build') options.skipBuild = true;
     else if (arg === '--timeline') options.timeline = true;
+    else if (arg === '--forced-reads') options.forcedReads = true;
     else if (arg === '--book') options.book = argv[++i];
     else if (arg === '--via') options.via = argv[++i];
     else if (arg in numbers) options[numbers[arg]] = Number(argv[++i]);
@@ -202,6 +208,7 @@ async function runOnce(options, logPath, consolePath) {
     afterMs: options.afterMs,
     stepTimeoutMs: 30_000,
     timeline: options.timeline,
+    forcedReads: options.forcedReads,
   };
   const consoleOut = fs.openSync(consolePath, 'a');
   const env = {
@@ -394,6 +401,63 @@ function summarizePanels(events) {
   return rows;
 }
 
+const traceMaps = new Map();
+
+/** A JavaScriptCore stack frame (`name@url:line:column`) as `source:line name`, through the bundle's map. */
+function mapFrame(frame) {
+  const match = /^(?:(.*?)@)?(https?:\/\/\S+?):(\d+):(\d+)$/.exec(frame);
+  if (!match) return frame;
+  const [, name, url, line, column] = match;
+  const file = path.join(root, 'dist-profile', new URL(url).pathname);
+  if (!traceMaps.has(file)) {
+    traceMaps.set(
+      file,
+      fs.existsSync(`${file}.map`) ? new TraceMap(fs.readFileSync(`${file}.map`, 'utf8')) : null
+    );
+  }
+  const map = traceMaps.get(file);
+  if (!map) return frame;
+  const position = originalPositionFor(map, { line: Number(line), column: Number(column) - 1 });
+  if (!position.source) return frame;
+  const source = position.source.replace(/^(\.\.\/)+/, '');
+  return `${source}:${position.line} ${position.name ?? name ?? ''}`.trim();
+}
+
+/**
+ * One row per forced read of 1 ms or more in a timed step: when (from the step's click), how
+ * long, whether it fell between the click and the mount, and its caller in `src/` (the first
+ * frame outside node_modules and the probe) beside the frame that made the read.
+ */
+function summarizeForcedReads(events) {
+  const rows = [];
+  for (const label of stepLabels(events)) {
+    const click = events.find((event) => event.kind === 'click' && event.step === label);
+    const mounted = events.find((event) => event.kind === 'mounted' && event.step === label);
+    for (const event of events.filter(
+      (e) => e.kind === 'forcedRead' && (e.step === label || e.step === `${label}-after`)
+    )) {
+      const frames = event.stack.map(mapFrame);
+      event.mappedStack = frames;
+      const own = frames.find(
+        (frame) => frame.startsWith('src/') && !frame.startsWith('src/profiling/')
+      );
+      rows.push({
+        step: label,
+        atMs: click ? event.t - click.t : event.t,
+        inMount: Boolean(click && mounted && event.t <= click.t + mounted.ms),
+        api: event.api,
+        ms: event.ms,
+        caller: own ?? '',
+        reader: frames[0] ?? '',
+        target: event.target ?? '',
+        panel: event.panel ?? '',
+        nodes: event.nodes,
+      });
+    }
+  }
+  return rows;
+}
+
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   const deployed = pids(DEPLOYED_PATTERN);
@@ -445,9 +509,21 @@ async function main() {
       }
       const rows = summarize(events);
       const panels = summarizePanels(events);
-      results.push({ run: runIndex, log: `${base}.ndjson`, rows, panels });
+      const forcedReads = options.forcedReads ? summarizeForcedReads(events) : [];
+      results.push({ run: runIndex, log: `${base}.ndjson`, rows, panels, forcedReads });
       console.table(rows);
       console.table(panels);
+      if (options.forcedReads) {
+        console.table(forcedReads.filter((row) => row.ms >= 2));
+        fs.writeFileSync(
+          `${base}.forced-reads.json`,
+          JSON.stringify(
+            events.filter((event) => event.kind === 'forcedRead'),
+            null,
+            1
+          )
+        );
+      }
       console.log(`Events: ${base}.ndjson`);
     }
   } finally {

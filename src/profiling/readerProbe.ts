@@ -36,6 +36,11 @@ export interface ProfileConfig {
    * a person can start a Web Inspector Timeline recording first; show when the run is done.
    */
   timeline: boolean;
+  /**
+   * `--forced-reads`: time every DOM read that can force style or layout (`instrumentForcedReads`)
+   * and log each one that takes `FORCED_READ_MS` or more, with its stack.
+   */
+  forcedReads: boolean;
 }
 
 type ProbeEvent = Record<string, unknown>;
@@ -121,6 +126,205 @@ function panelOf(target: Element | undefined): string | null {
   return null;
 }
 
+/** A forced read this long is logged with its stack: a clean read takes microseconds. */
+const FORCED_READ_MS = 1;
+/** Set while the probe's own frame tests read layout, so those reads are not logged. */
+let probeReading = false;
+/** Every timed read per step and API, logged or not: `[count, ms]`. */
+const forcedReadTotals = new Map<string, [number, number]>();
+/** DOM writes since the last timed read, taken at each read so a slow one names what dirtied it. */
+let mutations: MutationObserver | null = null;
+
+function describe(node: Node): string {
+  if (!(node instanceof Element)) return node.nodeName.toLowerCase();
+  const index = node.getAttribute('data-index');
+  return `${node.tagName.toLowerCase()}.${String(node.className).slice(0, 40)}${index === null ? '' : `[${index}]`}`;
+}
+
+/** The writes a slow read paid for, grouped: attribute changes with old and new values, node insertions by parent. */
+function summarizeMutations(records: MutationRecord[]): ProbeEvent {
+  const attributes = new Map<string, { count: number; example: string }>();
+  const inserted = new Map<string, { records: number; nodes: number }>();
+  let removed = 0;
+  let text = 0;
+  for (const record of records) {
+    if (record.type === 'attributes') {
+      const key = `${describe(record.target)} @${record.attributeName}`;
+      const entry = attributes.get(key) ?? { count: 0, example: '' };
+      entry.count++;
+      const now = (record.target as Element).getAttribute(record.attributeName ?? '') ?? '';
+      entry.example = `${String(record.oldValue).slice(0, 80)} -> ${now.slice(0, 80)}`;
+      attributes.set(key, entry);
+    } else if (record.type === 'childList') {
+      removed += record.removedNodes.length;
+      if (record.addedNodes.length > 0) {
+        const key = `${describe(record.target)} ${panelOf(record.target as Element) ?? ''}`.trim();
+        const entry = inserted.get(key) ?? { records: 0, nodes: 0 };
+        entry.records++;
+        for (const node of Array.from(record.addedNodes)) {
+          entry.nodes += 1 + (node instanceof Element ? node.getElementsByTagName('*').length : 0);
+        }
+        inserted.set(key, entry);
+      }
+    } else {
+      text++;
+    }
+  }
+  const top = <T>(map: Map<string, T>, by: (value: T) => number) =>
+    Object.fromEntries([...map].sort((a, b) => by(b[1]) - by(a[1])).slice(0, 12));
+  return {
+    records: records.length,
+    attributes: top(attributes, (value) => value.count),
+    inserted: top(inserted, (value) => value.nodes),
+    removed,
+    text,
+  };
+}
+
+/** The unwrapped `getComputedStyle`, so a read can resolve style alone before it lays out. */
+let styleOf: ((element: Element) => CSSStyleDeclaration) | null = null;
+
+function timedRead<T>(api: string, read: () => T, target?: unknown): T {
+  if (probeReading) return read();
+  const writes = mutations?.takeRecords() ?? [];
+  const started = performance.now();
+  // Resolve pending style first, so what is left of the read is layout.
+  if (styleOf && target instanceof Element && target.isConnected && api !== 'getComputedStyle') {
+    styleOf(target).getPropertyValue('display');
+  }
+  const styled = performance.now();
+  try {
+    return read();
+  } finally {
+    const ms = performance.now() - started;
+    const styleMs = styled - started;
+    const key = `${step} ${api}`;
+    const total = forcedReadTotals.get(key) ?? [0, 0];
+    total[0]++;
+    total[1] += ms;
+    forcedReadTotals.set(key, total);
+    if (ms >= FORCED_READ_MS) {
+      // JavaScriptCore frames are `name@url:line:column`; the driver maps them to sources.
+      const stack = (new Error().stack ?? '').split('\n').slice(2);
+      const element = target instanceof Element ? target : undefined;
+      log('forcedRead', {
+        api,
+        ms: round1(ms),
+        styleMs: round1(styleMs),
+        layoutMs: round1(ms - styleMs),
+        // What was read, and how much DOM the recalculation may have covered.
+        target: element
+          ? `${element.tagName.toLowerCase()}.${String(element.className).slice(0, 40)}${element.getAttribute('data-index') === null ? '' : `[${element.getAttribute('data-index')}]`}`
+          : undefined,
+        panel: element ? panelOf(element) : undefined,
+        nodes: document.getElementsByTagName('*').length,
+        writes: summarizeMutations(writes),
+        stack,
+      });
+    }
+  }
+}
+
+/**
+ * Wraps the DOM reads that can force a style recalculation or layout, so the one that pays
+ * for a pending recalculation shows up as a slow call with its caller's stack. A read with
+ * nothing pending is microseconds. `getComputedStyle` resolves nothing until a property is
+ * read, so its wrapper reads `display` at once: a caller reads it right after anyway, and
+ * this charges the recalculation to the call that asked for the style.
+ */
+function instrumentForcedReads(): void {
+  mutations = new MutationObserver(() => {
+    // Records are taken at each read; anything left between reads is dropped here.
+  });
+  mutations.observe(document, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeOldValue: true,
+    characterData: true,
+  });
+  const getters: [object, string[]][] = [
+    [
+      HTMLElement.prototype,
+      ['offsetHeight', 'offsetWidth', 'offsetTop', 'offsetLeft', 'offsetParent', 'innerText'],
+    ],
+    [
+      Element.prototype,
+      [
+        'scrollHeight',
+        'scrollWidth',
+        'scrollTop',
+        'scrollLeft',
+        'clientHeight',
+        'clientWidth',
+        'clientTop',
+        'clientLeft',
+      ],
+    ],
+  ];
+  for (const [proto, names] of getters) {
+    for (const name of names) {
+      const descriptor = Object.getOwnPropertyDescriptor(proto, name);
+      if (!descriptor?.get) continue;
+      const { get, set } = descriptor;
+      Object.defineProperty(proto, name, {
+        ...descriptor,
+        get(this: Element) {
+          return timedRead(name, () => get.call(this), this);
+        },
+        ...(set
+          ? {
+              set(this: Element, value: unknown) {
+                timedRead(`set ${name}`, () => set.call(this, value), this);
+              },
+            }
+          : {}),
+      });
+    }
+  }
+  const methods: [object, string[]][] = [
+    [
+      Element.prototype,
+      [
+        'getBoundingClientRect',
+        'getClientRects',
+        'scrollTo',
+        'scroll',
+        'scrollBy',
+        'scrollIntoView',
+      ],
+    ],
+    [HTMLElement.prototype, ['focus']],
+    [Window.prototype, ['scrollTo', 'scrollBy']],
+  ];
+  for (const [proto, names] of methods) {
+    const target = proto as Record<string, unknown>;
+    for (const name of names) {
+      const native = target[name];
+      if (typeof native !== 'function') continue;
+      target[name] = function (this: unknown, ...args: unknown[]) {
+        return timedRead(
+          name,
+          () => (native as (...a: unknown[]) => unknown).apply(this, args),
+          this
+        );
+      };
+    }
+  }
+  const nativeGetComputedStyle = window.getComputedStyle.bind(window);
+  styleOf = (element) => nativeGetComputedStyle(element);
+  window.getComputedStyle = (element: Element, pseudo?: string | null) =>
+    timedRead(
+      'getComputedStyle',
+      () => {
+        const style = nativeGetComputedStyle(element, pseudo);
+        style.getPropertyValue('display');
+        return style;
+      },
+      element
+    );
+}
+
 const NativeResizeObserver = globalThis.ResizeObserver;
 class TimedResizeObserver extends NativeResizeObserver {
   constructor(callback: ResizeObserverCallback) {
@@ -190,7 +394,14 @@ function untilFrame(test: () => boolean, timeoutMs: number): Promise<number | nu
   const started = performance.now();
   return new Promise((resolve) => {
     const listener = (now: number): void => {
-      if (test()) {
+      probeReading = true;
+      let held: boolean;
+      try {
+        held = test();
+      } finally {
+        probeReading = false;
+      }
+      if (held) {
         frameListeners.delete(listener);
         resolve(now);
       } else if (now - started > timeoutMs) {
@@ -345,6 +556,16 @@ async function scrollMaster(label: string, config: ProfileConfig): Promise<void>
 
 async function run(config: ProfileConfig): Promise<void> {
   log('config', { ...config });
+  if (config.forcedReads) {
+    instrumentForcedReads();
+    setInterval(() => {
+      for (const [key, [count, ms]] of forcedReadTotals) {
+        const [label, api] = key.split(' ');
+        log('forcedReadTotal', { label, api, count, ms: round1(ms) });
+      }
+      forcedReadTotals.clear();
+    }, 1000);
+  }
   // Boot: the book the app reopened at launch, timed from page load.
   // The shelf renders first and the resume opens the book after it, so wait for a book.
   const opened = await untilFrame(() => openFileName() !== null, 20_000);
