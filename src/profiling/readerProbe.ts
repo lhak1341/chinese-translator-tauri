@@ -31,6 +31,11 @@ export interface ProfileConfig {
   afterMs: number;
   /** Longest a step may wait for its text before it is recorded as timed out. */
   stepTimeoutMs: number;
+  /**
+   * `--timeline`: before the measured open, wait for a click on a button the probe shows, so
+   * a person can start a Web Inspector Timeline recording first; show when the run is done.
+   */
+  timeline: boolean;
 }
 
 type ProbeEvent = Record<string, unknown>;
@@ -40,7 +45,12 @@ const LONG_FRAME_MS = 34;
 let step = 'boot';
 const pending: string[] = [];
 
+/** Kinds also marked on a Web Inspector Timeline, to line a recording up with the NDJSON. */
+const MARKED_KINDS = new Set(['click', 'mounted', 'longFrame', 'shown']);
+
 function log(kind: string, data: ProbeEvent = {}): void {
+  // A no-op unless a Timeline is recording.
+  if (MARKED_KINDS.has(kind)) console.timeStamp(`${step}:${kind}`);
   pending.push(JSON.stringify({ t: Math.round(performance.now()), step, kind, ...data }));
 }
 
@@ -266,8 +276,39 @@ async function back(label: string): Promise<void> {
   await sleep(1_500);
 }
 
+/** A fixed banner; with `onClick`, resolves when it is clicked and removes itself. */
+function banner(text: string, onClick?: () => void): HTMLElement {
+  const element = document.createElement(onClick ? 'button' : 'div');
+  element.textContent = text;
+  element.setAttribute(
+    'style',
+    'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:99999;' +
+      'padding:10px 16px;font:600 14px system-ui;background:#c2410c;color:#fff;' +
+      'border:0;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.3)'
+  );
+  if (onClick) element.addEventListener('click', onClick, { once: true });
+  document.body.append(element);
+  return element;
+}
+
+/** Waits for a click on the banner, then lets that click's own frames pass. */
+async function waitForRecording(chineseTitle: string): Promise<void> {
+  step = 'waitForRecording';
+  await new Promise<void>((resolve) => {
+    const element = banner(
+      `Start the Timeline recording, then click here to open ${chineseTitle}`,
+      () => {
+        element.remove();
+        resolve();
+      }
+    );
+  });
+  await sleep(1_500);
+}
+
 async function openFromShelf(label: string, chineseTitle: string, config: ProfileConfig) {
   if (backButton()) await back(label);
+  if (config.timeline && label === 'open') await waitForRecording(chineseTitle);
   const button = shelfButton(chineseTitle);
   if (!button) throw new Error(`No shelf entry titled ${chineseTitle}`);
   step = label;
@@ -324,6 +365,7 @@ async function run(config: ProfileConfig): Promise<void> {
   step = 'end';
   log('done');
   await flush();
+  if (config.timeline) banner('Done: stop the recording, export it, then quit the app (Cmd-Q)');
 }
 
 void (async () => {

@@ -53,6 +53,9 @@ const EXTERNAL = new Set([
   'old_string',
   'dangerouslyDisableSandbox',
   'run_in_background',
+  // WebKit Timeline export fields and a source-map library's API (docs/guides/performance.md)
+  'expressionLocation',
+  'originalPositionFor',
   // Bun config keys
   'minimumReleaseAge',
   'minimumReleaseAgeExcludes',
@@ -118,6 +121,8 @@ const EXTERNAL_PATHS = new Set([
   'intentional-duplicates.json',
   // A config file the docs tell you to create
   'bunfig.toml',
+  // A source-map library in node_modules (docs/guides/performance.md)
+  '@jridgewell/trace-mapping',
   // Rust std sources as they appear in panic backtraces
   'alloc/src/rc.rs',
   'alloc/rc.rs',

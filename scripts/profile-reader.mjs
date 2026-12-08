@@ -14,6 +14,11 @@
  *   boot    Only the launch.
  *   scroll  Scroll the Translation panel at --speed px/s for --scroll-ms, then time catching up.
  *
+ * --timeline: for a Web Inspector Timeline of the measured open. Builds the app with
+ *   `tauri/devtools` (release builds have no inspector otherwise), stops bringing the window to
+ *   the front (so the inspector can be used; keep it undocked and beside the window, never over
+ *   it), waits for a click on the probe's banner before the measured open, and leaves the app
+ *   running at the end until it is quit, so the recording can be exported first.
  * Options: --book <Chinese title> (大唐双龙传), --via <Chinese title> (疯狂的多塔),
  *   --runs <n> (1), --speed <px/s> (6000), --scroll-ms <ms> (3000), --after-ms <ms> (3000),
  *   --skip-build (reuse dist-profile and the WASM already built).
@@ -48,6 +53,7 @@ function parseArgs(argv) {
     scrollMs: 3000,
     afterMs: 3000,
     skipBuild: false,
+    timeline: false,
   };
   const numbers = {
     '--runs': 'runs',
@@ -59,6 +65,7 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (SCENARIOS.includes(arg)) options.scenario = arg;
     else if (arg === '--skip-build') options.skipBuild = true;
+    else if (arg === '--timeline') options.timeline = true;
     else if (arg === '--book') options.book = argv[++i];
     else if (arg === '--via') options.via = argv[++i];
     else if (arg in numbers) options[numbers[arg]] = Number(argv[++i]);
@@ -194,6 +201,7 @@ async function runOnce(options, logPath, consolePath) {
     scrollMs: options.scrollMs,
     afterMs: options.afterMs,
     stepTimeoutMs: 30_000,
+    timeline: options.timeline,
   };
   const consoleOut = fs.openSync(consolePath, 'a');
   const env = {
@@ -238,6 +246,7 @@ async function runOnce(options, logPath, consolePath) {
         '--no-watch',
         '--config',
         JSON.stringify({ build: { beforeDevCommand: '' } }),
+        ...(options.timeline ? ['--features', 'tauri/devtools'] : []),
       ],
       spawnOptions
     );
@@ -254,13 +263,18 @@ async function runOnce(options, logPath, consolePath) {
       'the app to start'
     );
     bringToFront(appPid);
-    fronting = setInterval(() => bringToFront(appPid), 1000);
+    if (!options.timeline) fronting = setInterval(() => bringToFront(appPid), 1000);
 
     await waitFor(
       () => readEvents(logPath).some((event) => event.kind === 'done'),
-      5 * 60_000,
+      // A timeline run waits for a person to start recording.
+      options.timeline ? 30 * 60_000 : 5 * 60_000,
       'the probe to finish its scenario'
     );
+    if (options.timeline) {
+      console.log('Done: stop the recording, export it, then quit the app (Cmd-Q).');
+      await waitFor(() => pids(DEV_BINARY).length === 0, 30 * 60_000, 'the app to be quit');
+    }
     try {
       process.kill(appPid, 'SIGTERM');
     } catch {
