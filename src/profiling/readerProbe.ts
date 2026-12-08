@@ -18,6 +18,7 @@
  */
 import type { EngineCallTiming, ReaderProbe } from './ProfilingHooks';
 import readerStyles from '../styles/Reader.module.css';
+import { textOnFill } from '../utils/ui/textOnFill';
 
 export interface ProfileConfig {
   scenario: 'boot' | 'open' | 'scroll';
@@ -815,11 +816,12 @@ async function back(label: string): Promise<void> {
 function banner(text: string, onClick?: () => void): HTMLElement {
   const element = document.createElement(onClick ? 'button' : 'div');
   element.textContent = text;
+  const fill = 'var(--lk-warning)';
   element.setAttribute(
     'style',
     'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:99999;' +
-      'padding:10px 16px;font:600 14px system-ui;background:#c2410c;color:#fff;' +
-      'border:0;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.3)'
+      `padding:10px 16px;font:600 14px system-ui;background:${fill};color:${textOnFill(fill)};` +
+      'border:0;border-radius:8px;box-shadow:var(--lk-shadow-l)'
   );
   if (onClick) element.addEventListener('click', onClick, { once: true });
   document.body.append(element);
