@@ -197,7 +197,11 @@ const ReaderPanelInner: React.FC<ReaderPanelProps> = ({
               <div
                 key={row.key}
                 data-index={row.index}
-                ref={virtualizer.measureElement}
+                // Measured only once its line is loaded: an unloaded row's one-line height
+                // is thrown away when its page lands, and measuring it cost a walk over every
+                // row position in the mount frame (#99). Until then it keeps its estimate;
+                // when the line arrives the ref changes, and React measures the row then.
+                ref={text === undefined ? undefined : virtualizer.measureElement}
                 className={styles.readerRowPositioner}
                 style={{ transform: `translateY(${row.start}px)` }}
               >
