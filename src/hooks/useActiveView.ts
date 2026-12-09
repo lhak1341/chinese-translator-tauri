@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useAppConfig } from './useAppConfig';
-import { useBookBinding } from '../components/BookBindingContext';
+import { useBookBindingSelector } from '../components/BookBindingContext';
+import { selectBoundFictionDictionary, selectIsBookOpen } from '../components/BookBindingStore';
 import { quickAddViewForBinding } from '../utils/reader/BindingActivation';
 import type { QuickAddView } from '../utils/dictionary/QuickAddTarget';
 
@@ -11,7 +12,8 @@ import type { QuickAddView } from '../utils/dictionary/QuickAddTarget';
  * `null` until config has first loaded.
  */
 export function useActiveView(): QuickAddView | null {
-  const { isBookOpen, boundFictionDictionary } = useBookBinding();
+  const isBookOpen = useBookBindingSelector(selectIsBookOpen);
+  const boundFictionDictionary = useBookBindingSelector(selectBoundFictionDictionary);
   const { config, isLoading } = useAppConfig();
   const activeProperNouns = config.engine.activeProperNouns;
   const defaultQuickAddDictionary = config.ui.defaultQuickAddDictionary;

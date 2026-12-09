@@ -19,6 +19,7 @@ import { userEvent } from '@testing-library/user-event';
 import { render, screen, fireEvent, within, act, waitFor } from '@testing-library/react';
 import React from 'react';
 import DictionaryManager from '../DictionaryManager';
+import type { BookBindingSnapshot } from '../../BookBindingStore';
 import { VisibleTabProvider } from '../../VisibleTabContext';
 import { installFakeConfigDisk } from '../../../test/fakeConfigDisk';
 import { loadAppConfig, saveAppConfig } from '../../../utils/appConfig';
@@ -44,10 +45,20 @@ vi.mock('../../BookBindingContext', async () => {
     return () => contextVersion.listeners.delete(listener);
   };
   return {
-    useBookBinding: () => {
+    useBookBindingSelector: (select: (snapshot: BookBindingSnapshot) => unknown) => {
       useSyncExternalStore(subscribe, () => contextVersion.value);
-      return { ...binding, loadQuickAddView: async () => binding.quickAddView };
+      return select({
+        openBook: binding.isBookOpen
+          ? { fingerprint: 'fp', fileName: 'novel.txt', title: 'Novel' }
+          : null,
+        binding: { fictionDictionary: binding.boundFictionDictionary },
+        missingFictionDictionary: null,
+        isApplying: false,
+        error: null,
+        applyError: null,
+      });
     },
+    useBookBindingActions: () => ({ loadQuickAddView: async () => binding.quickAddView }),
   };
 });
 

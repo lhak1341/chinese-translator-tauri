@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useBookBinding } from '../components/BookBindingContext';
+import { useBookBindingSelector, useBookBindingUi } from '../components/BookBindingContext';
 import {
   bindingLabel,
   fictionDisplayName,
@@ -41,8 +41,12 @@ export interface BindingOffer {
  * the three pieces of binding UI (`ReaderBinding.tsx`) each call it.
  */
 export function useBindingOffer({ fileName }: UseBindingOfferOptions): BindingOffer {
-  const { binding, missingFictionDictionary, fictionDictionaries, applyError, isDialogOpen } =
-    useBookBinding();
+  const binding = useBookBindingSelector((snapshot) => snapshot.binding);
+  const missingFictionDictionary = useBookBindingSelector(
+    (snapshot) => snapshot.missingFictionDictionary
+  );
+  const applyError = useBookBindingSelector((snapshot) => snapshot.applyError);
+  const { fictionDictionaries, isDialogOpen } = useBookBindingUi();
   const suggestion = useMemo(
     () => suggestFictionDictionary(fileName, fictionDictionaries),
     [fileName, fictionDictionaries]

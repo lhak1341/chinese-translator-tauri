@@ -32,25 +32,22 @@ const appConfig = vi.hoisted(() => ({
   saveAppConfig: vi.fn(),
 }));
 vi.mock('../../../utils/appConfig', () => appConfig);
-/** A store standing in for the app's config and the binding: `publish` plays a config
- * write or a binding publish, re-rendering every subscriber as the real ones do. */
+/** A store standing in for the app's config: `publish` plays a config write, re-rendering
+ * every subscriber as the real cache does. */
 const publisher = vi.hoisted(() => {
   const listeners = new Set<() => void>();
-  let version = 0;
   let config: object = {};
   return {
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    getVersion: () => version,
     getConfig: () => config,
     /** The config the first snapshot copies. */
     setConfig: (next: object) => {
       config = next;
     },
     publish: () => {
-      version += 1;
       config = { ...config };
       listeners.forEach((listener) => listener());
     },
@@ -120,15 +117,10 @@ const { announceOpenBook, announceClosedBook, openDialog } = vi.hoisted(() => ({
   announceClosedBook: vi.fn(),
   openDialog: vi.fn(),
 }));
-vi.mock('../../BookBindingContext', async () => {
-  const { useSyncExternalStore } = await import('react');
-  return {
-    useBookBinding: () => {
-      useSyncExternalStore(publisher.subscribe, publisher.getVersion);
-      return { announceOpenBook, announceClosedBook, openDialog };
-    },
-  };
-});
+// Actions only: a binding publish re-renders no ReaderTab (#117).
+vi.mock('../../BookBindingContext', () => ({
+  useBookBindingActions: () => ({ announceOpenBook, announceClosedBook, openDialog }),
+}));
 
 // The real hook needs `EngineProvider`; the queue itself is `createReaderEngine`'s to test.
 const readerEngine = vi.hoisted(() => ({
@@ -946,9 +938,9 @@ describe('ReaderTab fetches the first pages before the Reader mounts', () => {
 });
 
 describe('ReaderTab keeps BookReader memoizable', () => {
-  // `BookReader` is memoized (#108, #116); that only helps if a config write or a binding
-  // publish, which re-render `ReaderTab`, hand it every prop with the identity it had.
-  it('a config write and a binding publish re-render ReaderTab, and every prop BookReader gets keeps its identity', async () => {
+  // `BookReader` is memoized (#108, #116); that only helps if a config write, which
+  // re-renders `ReaderTab`, hands it every prop with the identity it had.
+  it('a config write re-renders ReaderTab, and every prop BookReader gets keeps its identity', async () => {
     tauriAPI.openBook.mockResolvedValue({ status: 'opened', encoding, book: openedBook });
     bookRecordsBackend.recordBookOpened.mockResolvedValue({
       position: null,

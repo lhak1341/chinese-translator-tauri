@@ -9,7 +9,11 @@
  */
 import React, { useState } from 'react';
 import { AlertCircle, BookMarked } from 'lucide-react';
-import { useBookBinding } from '../BookBindingContext';
+import {
+  useBookBindingActions,
+  useBookBindingSelector,
+  useBookBindingUi,
+} from '../BookBindingContext';
 import { useBindingOffer } from '../../hooks/useBindingOffer';
 import type { ChapterOverride } from '../../hooks/useChapters';
 import BindingBanner from './BindingBanner';
@@ -23,7 +27,7 @@ interface BookFile {
 
 /** The header button: names the book's binding, and opens the dialog. */
 export const BindingButton: React.FC<BookFile> = ({ fileName }) => {
-  const { openDialog } = useBookBinding();
+  const { openDialog } = useBookBindingActions();
   const offer = useBindingOffer({ fileName });
   return (
     <button
@@ -44,7 +48,7 @@ export const BindingButton: React.FC<BookFile> = ({ fileName }) => {
  * for the next.
  */
 export const BindingNotices: React.FC<BookFile> = ({ fileName }) => {
-  const { openDialog } = useBookBinding();
+  const { openDialog } = useBookBindingActions();
   const offer = useBindingOffer({ fileName });
   const [isDismissed, setIsDismissed] = useState(false);
   return (
@@ -83,16 +87,12 @@ export const BookBindingDialog: React.FC<BookBindingDialogProps> = ({
   fileName,
   chapterOverride,
 }) => {
-  const {
-    binding,
-    fictionDictionaries,
-    isDialogOpen,
-    isApplying,
-    error,
-    closeDialog,
-    bind,
-    createAndBind,
-  } = useBookBinding();
+  const binding = useBookBindingSelector((snapshot) => snapshot.binding);
+  // The one consumer of `isApplying`: a busy flag going on or off re-renders nothing else.
+  const isApplying = useBookBindingSelector((snapshot) => snapshot.isApplying);
+  const error = useBookBindingSelector((snapshot) => snapshot.error);
+  const { fictionDictionaries, isDialogOpen } = useBookBindingUi();
+  const { closeDialog, bind, createAndBind } = useBookBindingActions();
   const offer = useBindingOffer({ fileName });
   if (!isDialogOpen) return null;
   return (

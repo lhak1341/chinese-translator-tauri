@@ -44,7 +44,7 @@ async function mount(ids: string[], config: Record<string, unknown> = { activePr
   await h.load();
   render(
     <h.Wrapper>
-      <ConfigurationManager />
+      <ConfigurationManager isActive />
     </h.Wrapper>
   );
 }

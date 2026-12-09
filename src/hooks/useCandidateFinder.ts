@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { useAppFile } from './useAppFile';
 import type { AppFileState } from '../utils/appFile';
 import { useDictionary } from '../components/dictionary/DictionaryContext';
-import { useBookBinding } from '../components/BookBindingContext';
+import { useBookBindingActions } from '../components/BookBindingContext';
 import { useTransformRules } from './useTransformRules';
 import type { Candidate } from '../types/ReaderTypes';
 import {
@@ -63,7 +63,7 @@ const selectReason = (state: AppFileState<BookRecords>) => state.reason;
 export function useCandidateFinder(fingerprint: string): CandidateFinder {
   const { dictionaries, getDictionarySnapshot, addEntry, addEntries } = useDictionary();
   const { rules } = useTransformRules();
-  const { loadQuickAddView } = useBookBinding();
+  const { loadQuickAddView } = useBookBindingActions();
 
   // Both sources are stable (the Dictionary Store's and the binding store's own methods).
   const [store] = useState(

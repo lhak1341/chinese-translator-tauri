@@ -17,7 +17,7 @@ import {
 } from '../../utils/reader/BookRecordsBackend';
 import { emptyBookRecord } from '../../utils/reader/BookRecord';
 import { BookLinesStore, openingPages } from '../../utils/reader/BookLinesStore';
-import { useBookBinding } from '../BookBindingContext';
+import { useBookBindingActions } from '../BookBindingContext';
 import type { OpenBookIdentity } from '../BookBindingContext';
 import { useReaderEngine } from '../../hooks/useReaderEngine';
 import { useLibrary } from '../../hooks/useLibrary';
@@ -119,7 +119,7 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
   // config load was still in flight.
   const isReadingRef = useRef(false);
   isReadingRef.current = isReading;
-  const { announceOpenBook, announceClosedBook, openDialog } = useBookBinding();
+  const { announceOpenBook, announceClosedBook, openDialog } = useBookBindingActions();
   // The Reader's engine calls are built here, above every `BookReader` instance — see
   // `useReaderEngine`.
   const readerEngine = useReaderEngine();

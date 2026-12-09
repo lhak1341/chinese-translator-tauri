@@ -19,7 +19,8 @@ import {
 import { categorizeDictionaries } from '../../utils/dictionary/DictionaryListOrganizer';
 import { useAppConfig } from '../../hooks/useAppConfig';
 import { useDictionary } from '../dictionary/DictionaryContext';
-import { useBookBinding } from '../BookBindingContext';
+import { useBookBindingActions, useBookBindingSelector } from '../BookBindingContext';
+import { selectBoundFictionDictionary, selectIsBookOpen } from '../BookBindingStore';
 import {
   activeProperNounsAfterToggle,
   activeProperNounsForBinding,
@@ -34,19 +35,19 @@ export type PresetDialog = { mode: 'save' } | { mode: 'rename'; name: string };
  * Configuration screen's proper-noun dictionary list. ConfigurationManager.tsx
  * keeps rendering only.
  */
-export function useDictionaryConfigManagement() {
+export function useDictionaryConfigManagement(isActive: boolean) {
   const { loadDictionary, dictionaryTypes, isLoading: dictionariesLoading } = useDictionary();
   // While a book is open it owns the fiction slice — see `BindingActivation` — and every
   // other row's change is saved into that book (GLOSSARY.md "Book dictionary set"). Generic
   // and theme dictionaries stay fully editable here either way.
-  const {
-    isBookOpen,
-    boundFictionDictionary,
-    openBook,
-    createDictionary,
-    renameDictionary,
-    moveDictionaryTier,
-  } = useBookBinding();
+  // Hidden, the tab keeps the binding it last showed, so a publish (every reopen makes two) does
+  // not re-render it out of sight; it reads the live one on its first render once shown (#111).
+  // Nothing can act on its rows while hidden.
+  const frozen = !isActive;
+  const isBookOpen = useBookBindingSelector(selectIsBookOpen, { frozen });
+  const boundFictionDictionary = useBookBindingSelector(selectBoundFictionDictionary, { frozen });
+  const openBook = useBookBindingSelector((snapshot) => snapshot.openBook, { frozen });
+  const { createDictionary, renameDictionary, moveDictionaryTier } = useBookBindingActions();
   const { config, isLoading: configLoading } = useAppConfig();
   const activeDictionaries = config.engine.activeProperNouns;
   const savedDefaultQuickAddDictionary = config.ui.defaultQuickAddDictionary;

@@ -8,6 +8,7 @@ import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import React from 'react';
 import DictionaryPicker from '../DictionaryPicker';
+import type { BookBindingSnapshot } from '../../BookBindingStore';
 import type { MoveFamily } from '../../../utils/dictionary/DictionaryIdClassifier';
 
 const dictionaries = {
@@ -26,10 +27,16 @@ vi.mock(import('../DictionaryContext'), () => ({
     >,
 }));
 vi.mock(import('../../BookBindingContext'), () => ({
-  useBookBinding: () =>
-    ({ boundFictionDictionary: null }) as unknown as ReturnType<
-      typeof import('../../BookBindingContext').useBookBinding
-    >,
+  // No book open.
+  useBookBindingSelector: ((select: (snapshot: BookBindingSnapshot) => unknown) =>
+    select({
+      openBook: null,
+      binding: null,
+      missingFictionDictionary: null,
+      isApplying: false,
+      error: null,
+      applyError: null,
+    })) as never,
 }));
 vi.mock(import('../../../hooks/useActiveView'), () => ({ useActiveView: () => null }));
 

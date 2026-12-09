@@ -149,9 +149,11 @@ const PresetNameDialog: React.FC<PresetNameDialogProps> = ({
  * - Active proper nouns dictionaries
  * - Creating new custom dictionaries
  *
+ * @param isActive - whether its tab is showing (`TabbedInterface`). Hidden, it keeps the open
+ * book's binding as it last showed it, and catches up on the first render once shown.
  * @returns Configuration management interface
  */
-const ConfigurationManager: React.FC = () => {
+const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => {
   const {
     activeDictionaries,
     isLoading,
@@ -189,7 +191,7 @@ const ConfigurationManager: React.FC = () => {
     updatePresetName,
     handleSubmitPreset,
     handleDeletePreset,
-  } = useDictionaryConfigManagement();
+  } = useDictionaryConfigManagement(isActive);
 
   // Render a single dictionary row (minimal style, no card borders)
   const renderDictionaryRow = (dictionaryId: string) => {

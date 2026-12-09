@@ -2,7 +2,7 @@ import React, { useState, useCallback, useMemo, useRef } from 'react';
 import DictionaryEntry from '../components/dictionary/DictionaryEntry';
 import ModalErrorBoundary from '../components/ModalErrorBoundary';
 import { useDictionary } from '../components/dictionary/DictionaryContext';
-import { useBookBinding } from '../components/BookBindingContext';
+import { useBookBindingActions } from '../components/BookBindingContext';
 import {
   quickAddTarget,
   quickAddMissMessage,
@@ -96,7 +96,7 @@ export function useDictionaryModals({
     () => translatePreviewOn(engineAccess, owner),
     [engineAccess, owner]
   );
-  const { loadQuickAddView: loadView } = useBookBinding();
+  const { loadQuickAddView: loadView } = useBookBindingActions();
   const [modalState, setModalState] = useState<QuickAddModalState>(CLOSED);
   // The open modal's shortlist, read by the change handler to decide what to remember.
   const shortlistRef = useRef<QuickAddShortlist | null>(null);

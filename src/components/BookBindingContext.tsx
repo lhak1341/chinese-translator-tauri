@@ -11,7 +11,6 @@ import type { BookBinding, BookDictionarySet } from '../types/ReaderTypes';
 import { createDictionary, renameDictionary } from '../utils/dictionary/DictionaryPairs';
 import { listProperNounsDictionaryIds } from '../utils/dictionary/DictionaryBackend';
 import { inDisplayOrder, isFictionProperNounsId } from '../utils/dictionary/DictionaryIdClassifier';
-import { dictionaryInUse } from '../utils/reader/BindingActivation';
 import type { QuickAddView } from '../utils/dictionary/QuickAddTarget';
 import {
   addToDictionarySets,
@@ -24,6 +23,8 @@ import {
 import { renameMarkedDictionary } from '../utils/dictionary/IntentionalMarksBackend';
 import {
   createBookBindingStore,
+  type BookBindingSnapshot,
+  type BookBindingStore,
   type DictionaryCreateOutcome,
   type DictionaryRenameResult,
   type OpenBookIdentity,
@@ -32,38 +33,18 @@ import {
 import { useDictionary } from './dictionary/DictionaryContext';
 import { useEngine } from './EngineContext';
 
-export type { DictionaryRenameResult, OpenBookIdentity, TierMoveResult };
+export type { BookBindingSnapshot, DictionaryRenameResult, OpenBookIdentity, TierMoveResult };
 
-export interface BookBindingContextValue {
-  openBook: OpenBookIdentity | null;
-  /** The open book's answer to the binding question. `null` means never answered — which
-   * is what puts the offer on screen. See `BookBinding`. */
-  binding: BookBinding | null;
-  /** The fiction dictionary in use for the open book; `null` when it is bound to none,
-   * unanswered, bound to one that no longer exists, or no book is open. What anything
-   * filing or reading "this book's names" should read — not `binding`, which is the
-   * recorded answer. */
-  boundFictionDictionary: string | null;
-  /** The dictionary the open book's record names but that no longer exists on disk
-   * (renamed outside the app, or lost to a reset or import). The book reads with no
-   * fiction dictionary until the reader answers again; the record is left as it is. */
-  missingFictionDictionary: string | null;
+/** What the provider owns itself, as React state: not store fields, so no selector reads them. */
+export interface BookBindingUi {
+  isDialogOpen: boolean;
   /** Every `properNouns-f_*` dictionary that exists, sorted — the Dictionary Store's list,
    * filtered. */
   fictionDictionaries: string[];
-  /** True once the Reader has a book open. While it is, the open book owns the fiction
-   * slice of `activeProperNouns` and the Configuration tab only reflects it. */
-  isBookOpen: boolean;
-  isDialogOpen: boolean;
-  isApplying: boolean;
-  /** The last binding operation's failure, for the dialog: a refused name, a failed save,
-   * or a failed apply. */
-  error: string | null;
-  /** Set only when *applying* an answer failed — the config write or the engine rebuild —
-   * so the engine may still hold another book's fiction dictionary. Cleared by the next
-   * successful apply. Narrower than `error` on purpose: this one is safe to show outside
-   * the dialog, because whenever it is set the dictionaries really did not switch. */
-  applyError: string | null;
+}
+
+/** Every binding operation. One object, made once: reading it re-renders nothing. */
+export interface BookBindingActions {
   openDialog: () => void;
   closeDialog: () => void;
   /** Called by the Reader once a book is open and its record has been read. Applies the
@@ -122,7 +103,13 @@ export interface BookBindingContextValue {
   keepReading: (dictionaryId: string, fingerprints: readonly string[]) => Promise<void>;
 }
 
-const BookBindingContext = createContext<BookBindingContextValue | undefined>(undefined);
+/** Both stable for the provider's life: the store a selector subscribes to, and the actions. */
+interface BookBindingHandle {
+  store: BookBindingStore;
+  actions: BookBindingActions;
+}
+const BookBindingHandleContext = createContext<BookBindingHandle | undefined>(undefined);
+const BookBindingUiContext = createContext<BookBindingUi | undefined>(undefined);
 
 /**
  * Hands the open book's dictionary binding to the whole app. The binding itself — the queue,
@@ -135,6 +122,11 @@ const BookBindingContext = createContext<BookBindingContextValue | undefined>(un
  * of `activeProperNouns`**, which the Configuration tab renders and the engine initializes
  * from. Putting it here is what lets Configuration reflect the binding read-only without the
  * two tabs writing the same config key from opposite directions.
+ *
+ * Consumers read it through three hooks, never a whole snapshot: `useBookBindingSelector` for
+ * the store fields they show, `useBookBindingActions` for the operations, and
+ * `useBookBindingUi` for the dialog flag and the fiction list. A publish then re-renders only
+ * the consumers of the fields it changed (#111).
  */
 export function BookBindingProvider({
   children,
@@ -171,7 +163,7 @@ export function BookBindingProvider({
       getDictionaries: () => latest.current.getDictionaries(),
     });
   });
-  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  // The provider reads no field of the store: each consumer subscribes to its own.
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
@@ -222,18 +214,8 @@ export function BookBindingProvider({
   }, [store]);
   const closeDialog = useCallback((): void => setIsDialogOpen(false), []);
 
-  const value = useMemo<BookBindingContextValue>(
+  const actions = useMemo<BookBindingActions>(
     () => ({
-      openBook: snapshot.openBook,
-      binding: snapshot.binding,
-      boundFictionDictionary: dictionaryInUse(snapshot.binding, snapshot.missingFictionDictionary),
-      missingFictionDictionary: snapshot.missingFictionDictionary,
-      fictionDictionaries,
-      isBookOpen: snapshot.openBook !== null,
-      isDialogOpen,
-      isApplying: snapshot.isApplying,
-      error: snapshot.error,
-      applyError: snapshot.applyError,
       openDialog,
       closeDialog,
       announceOpenBook,
@@ -246,28 +228,64 @@ export function BookBindingProvider({
       keepReading: store.keepReading,
       loadQuickAddView: store.loadQuickAddView,
     }),
-    [
-      snapshot,
-      fictionDictionaries,
-      isDialogOpen,
-      openDialog,
-      closeDialog,
-      announceOpenBook,
-      announceClosedBook,
-      bind,
-      createAndBind,
-      store,
-    ]
+    [openDialog, closeDialog, announceOpenBook, announceClosedBook, bind, createAndBind, store]
+  );
+  const handle = useMemo(() => ({ store, actions }), [store, actions]);
+  const ui = useMemo(
+    () => ({ isDialogOpen, fictionDictionaries }),
+    [isDialogOpen, fictionDictionaries]
   );
 
-  return <BookBindingContext.Provider value={value}>{children}</BookBindingContext.Provider>;
+  return (
+    <BookBindingHandleContext.Provider value={handle}>
+      <BookBindingUiContext.Provider value={ui}>{children}</BookBindingUiContext.Provider>
+    </BookBindingHandleContext.Provider>
+  );
 }
 
-/** @throws when used outside a `BookBindingProvider`. */
-export function useBookBinding(): BookBindingContextValue {
-  const context = useContext(BookBindingContext);
-  if (!context) {
-    throw new Error('useBookBinding must be used within a BookBindingProvider');
-  }
-  return context;
+function useHandle(hook: string): BookBindingHandle {
+  const handle = useContext(BookBindingHandleContext);
+  if (!handle) throw new Error(`${hook} must be used within a BookBindingProvider`);
+  return handle;
+}
+
+/**
+ * The fields of the binding this consumer reads, re-rendering only when `select`'s answer
+ * changes (`Object.is`). Select a field or a value derived from fields, never the whole
+ * snapshot: every publish replaces it, so a whole-snapshot consumer re-renders on each, hidden
+ * tabs included (#111). `select` may be an inline arrow; it must return the same value for the
+ * same snapshot.
+ *
+ * `frozen` keeps answering what this consumer last showed, so a publish does not re-render it;
+ * the first render with `frozen` false reads the live value again. For a hidden tab
+ * (`frozen: !isActive`): this delays a value, it drops nothing, since the binding is state, not
+ * an event (`src/components/CLAUDE.md`, "Gating a reaction…").
+ *
+ * @throws when used outside a `BookBindingProvider`.
+ */
+export function useBookBindingSelector<T>(
+  select: (snapshot: BookBindingSnapshot) => T,
+  { frozen = false }: { frozen?: boolean } = {}
+): T {
+  const { store } = useHandle('useBookBindingSelector');
+  const shown = useRef<{ value: T } | null>(null);
+  const getSelection = (): T => {
+    if (frozen && shown.current) return shown.current.value;
+    const value = select(store.getSnapshot());
+    shown.current = { value };
+    return value;
+  };
+  return useSyncExternalStore(store.subscribe, getSelection);
+}
+
+/** Every binding operation, one stable object. @throws outside a `BookBindingProvider`. */
+export function useBookBindingActions(): BookBindingActions {
+  return useHandle('useBookBindingActions').actions;
+}
+
+/** The dialog flag and the fiction dictionary list. @throws outside a `BookBindingProvider`. */
+export function useBookBindingUi(): BookBindingUi {
+  const ui = useContext(BookBindingUiContext);
+  if (!ui) throw new Error('useBookBindingUi must be used within a BookBindingProvider');
+  return ui;
 }

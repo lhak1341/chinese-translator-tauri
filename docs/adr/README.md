@@ -127,7 +127,7 @@ Every ADR is listed: the five foundational ones in full below, the rest in the t
 | [ADR-061](./ADR-061-skip-shelf-row-module.md)                                       | Skip a shelf row module                                      | Decided                           | The formatters are single-use and tested through the component; the repeated unknown-identity rule became one local `rowLabels`.                     |
 | [ADR-062](./ADR-062-pair-operations-share-the-binding-queue-and-the-stores-list.md) | Pair operations share the binding queue and the store's list | Decided                           | One queue for every create, rename and move; the Configuration tab and the fiction list read the Dictionary Store's list, with no copy of their own. |
 | [ADR-063](./ADR-063-skip-hotkey-chord-module.md)                                    | Skip a hotkey chord module                                   | Decided                           | Palette hints and `RELOAD_HINT` are already parsed back through `matchHotkey` by tests, and the bindings are literal-pinned on purpose.              |
-| [ADR-064](./ADR-064-skip-splitting-the-binding-context.md)                          | Skip splitting the binding context                           | Decided                           | The snapshot changes about four times per book open, and an actions-only hook would be a pass-through slice of the same provider.                    |
+| [ADR-064](./ADR-064-skip-splitting-the-binding-context.md)                          | Skip splitting the binding context                           | Superseded by ADR-117             | The snapshot changes about four times per book open, and an actions-only hook would be a pass-through slice of the same provider.                    |
 | [ADR-065](./ADR-065-keep-dictionary-reload-owned-by-the-translator.md)              | Keep dictionary reload owned by the Translator               | Decided                           | Eight of the reload protocol's ten inputs are the Translator tab's own state, so an engine-owned reload would need a two-phase protocol.             |
 | [ADR-066](./ADR-066-skip-active-dictionary-snapshot.md)                             | Skip an active-dictionary snapshot module                    | Decided                           | The engine's list is what it was built with and the Configuration tab's is saved intent; they differ until a reload on purpose.                      |
 | [ADR-067](./ADR-067-keep-pair-operations-in-the-binding-store.md)                   | Keep pair operations in the binding store                    | Decided                           | Create, rename and move each read or write the binding, so a pair module would take that state through getters, with one adapter.                    |
@@ -180,6 +180,7 @@ Every ADR is listed: the five foundational ones in full below, the rest in the t
 | [ADR-114](./ADR-114-the-worklist-replaces-find-duplicates.md)                       | The Worklist replaces Find Duplicates                        | Decided                           | Consolidation is one plan on the card; the duplicate mode is deleted.                                                                                |
 | [ADR-115](./ADR-115-a-letter-variables-span-comes-from-the-cache.md)                | A letter variable's span comes from the cache                | Decided                           | Longest cache key, not a fixed 6; 245 keys reached, p95 0.39x.                                                                                       |
 | [ADR-116](./ADR-116-a-pattern-never-splits-a-longer-name.md)                        | A pattern never splits a longer name                         | Decided                           | A name a pattern would cut, or one over its exact span, wins.                                                                                        |
+| [ADR-117](./ADR-117-binding-consumers-select-their-fields.md)                       | Binding consumers select their fields                        | Decided                           | A publish re-renders only its changed fields' consumers; hidden Configuration is frozen.                                                             |
 
 ## ADR Format
 
@@ -248,4 +249,5 @@ Write an ADR when making decisions about:
 - **2026-11-26**: ADR-113
 - **2026-11-29**: ADR-114
 - **2026-12-01**: ADR-115; ADR-116
+- **2026-12-09**: ADR-117
 - **Future ADRs**: WASM memory configuration, new phase addition, `useTranslatorEngine` hook scope

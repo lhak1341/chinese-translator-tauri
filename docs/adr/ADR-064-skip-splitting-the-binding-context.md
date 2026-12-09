@@ -1,6 +1,6 @@
 # ADR-064: Skip Splitting the Binding Context
 
-**Status:** Decided
+**Status:** Superseded by ADR-117 (2026-12-09)
 **Date:** 2026-10-02
 
 ## Context

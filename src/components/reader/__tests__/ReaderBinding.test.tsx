@@ -22,7 +22,12 @@ const provider = vi.hoisted(() => ({
   bind: vi.fn(),
   createAndBind: vi.fn(),
 }));
-vi.mock('../../BookBindingContext', () => ({ useBookBinding: () => provider }));
+// The snapshot fields, the provider's UI state and the actions, all read off the one object.
+vi.mock('../../BookBindingContext', () => ({
+  useBookBindingSelector: (select: (snapshot: typeof provider) => unknown) => select(provider),
+  useBookBindingUi: () => provider,
+  useBookBindingActions: () => provider,
+}));
 
 // Stands in for the real dialog, which pulls in the chapter-structure select: exposes the
 // three callbacks this file is responsible for wiring.

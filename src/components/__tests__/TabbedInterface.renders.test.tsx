@@ -24,7 +24,7 @@ vi.mock('../dictionary/DictionaryContext', () => ({
   }),
 }));
 vi.mock('../BookBindingContext', () => ({
-  useBookBinding: () => ({ loadQuickAddView: () => {} }),
+  useBookBindingActions: () => ({ loadQuickAddView: () => {} }),
 }));
 
 // Each stub is memoized like the real tab and logs every render it does.

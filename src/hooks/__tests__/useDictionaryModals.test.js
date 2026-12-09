@@ -35,7 +35,7 @@ vi.mock('../../components/dictionary/DictionaryContext', () => ({
   useDictionary: () => ({ dictionaries: providers.dictionaries, unreadDictionaryIds: [] }),
 }));
 vi.mock('../../components/BookBindingContext', () => ({
-  useBookBinding: () => ({ loadQuickAddView: providers.loadView }),
+  useBookBindingActions: () => ({ loadQuickAddView: providers.loadView }),
 }));
 // One access for the session, as `useTranslatorEngine` builds it; `run` records the owner.
 const engine = vi.hoisted(() => ({

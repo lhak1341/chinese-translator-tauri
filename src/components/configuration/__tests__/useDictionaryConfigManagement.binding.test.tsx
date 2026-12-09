@@ -12,11 +12,16 @@
 
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { act, render, renderHook, screen, fireEvent, waitFor } from '@testing-library/react';
-import React, { useEffect } from 'react';
+import React, { Profiler, useEffect } from 'react';
 import ConfigurationManager from '../ConfigurationManager';
 import { useDictionaryConfigManagement } from '../useDictionaryConfigManagement';
-import { useBookBinding } from '../../BookBindingContext';
-import { loadAppConfig, saveAppConfig } from '../../../utils/appConfig';
+import {
+  useBookBindingActions,
+  useBookBindingSelector,
+  useBookBindingUi,
+  type BookBindingActions,
+} from '../../BookBindingContext';
+import { invalidateAppConfig, loadAppConfig, saveAppConfig } from '../../../utils/appConfig';
 import { installRealStores, withPatterns, type StoresHarness } from './realStores';
 
 // The engine module is 300+ KB and only its debug-level enum is needed here.
@@ -73,7 +78,7 @@ beforeEach(async () => {
 
 /** Announces the book once, as the Reader does when it has opened one. */
 function OpenBook(): null {
-  const { announceOpenBook } = useBookBinding();
+  const { announceOpenBook } = useBookBindingActions();
   useEffect(() => announceOpenBook(BOOK, BOUND, null), [announceOpenBook]);
   return null;
 }
@@ -94,7 +99,10 @@ function checkboxFor(label: string): HTMLInputElement {
 /** The hook beside the binding, with the book already open when `book` is set. */
 async function renderTab(book = false) {
   const view = renderHook(
-    () => ({ tab: useDictionaryConfigManagement(), binding: useBookBinding() }),
+    () => ({
+      tab: useDictionaryConfigManagement(true),
+      binding: { ...useBookBindingActions(), ...useBookBindingUi() },
+    }),
     { wrapper: h.Wrapper }
   );
   await waitFor(() => expect(view.result.current.tab.isLoading).toBe(false));
@@ -110,7 +118,7 @@ describe('Configuration while a book is open', () => {
     render(
       <h.Wrapper>
         <OpenBook />
-        <ConfigurationManager />
+        <ConfigurationManager isActive />
       </h.Wrapper>
     );
 
@@ -191,7 +199,7 @@ describe('Configuration with no book open', () => {
   test('fiction rows go back to being editable', async () => {
     render(
       <h.Wrapper>
-        <ConfigurationManager />
+        <ConfigurationManager isActive />
       </h.Wrapper>
     );
     await waitFor(() => expect(rowLabel('f_TruTien')).toBeInTheDocument());
@@ -256,7 +264,7 @@ describe('the default Cmd-5 dictionary while a book bound to fiction is open', (
     render(
       <h.Wrapper>
         <OpenBook />
-        <ConfigurationManager />
+        <ConfigurationManager isActive />
       </h.Wrapper>
     );
     await waitFor(() => expect(rowLabel('f_TapDo')).toBeInTheDocument());
@@ -467,7 +475,7 @@ describe('presets and the open book', () => {
     render(
       <h.Wrapper>
         {withBook && <OpenBook />}
-        <ConfigurationManager />
+        <ConfigurationManager isActive />
       </h.Wrapper>
     );
 
@@ -543,5 +551,54 @@ describe('presets and the open book', () => {
         defaultQuickAddDictionary: null,
       })
     );
+  });
+});
+
+describe('Configuration while its tab is hidden', () => {
+  // Every tab is mounted at once; a binding publish must not re-render this one out of sight
+  // (#111). It keeps the binding it last showed, and reads the live one when it shows again.
+  let actions: BookBindingActions;
+  let isApplying = false;
+  function Binding(): null {
+    actions = useBookBindingActions();
+    isApplying = useBookBindingSelector((snapshot) => snapshot.isApplying);
+    return null;
+  }
+
+  test('a binding change made while hidden shows on its first render after the tab shows, and none before', async () => {
+    // Bound to the dictionary config already lists and files into, so the open writes no
+    // config: what reaches the tab is the binding alone.
+    h.disk.disk.raw.defaultQuickAddDictionary = 'properNouns-f_TruTien';
+    invalidateAppConfig();
+    let renders = 0;
+    const screenWith = (isActive: boolean) => (
+      <h.Wrapper>
+        <Binding />
+        <Profiler id="configuration" onRender={() => (renders += 1)}>
+          <ConfigurationManager isActive={isActive} />
+        </Profiler>
+      </h.Wrapper>
+    );
+    const { rerender } = render(screenWith(false));
+    await waitFor(() => expect(rowLabel('f_TruTien')).toBeInTheDocument());
+    h.disk.saveConfiguration.mockClear();
+    renders = 0;
+
+    act(() =>
+      actions.announceOpenBook(
+        BOOK,
+        { fictionDictionary: 'properNouns-f_TruTien' },
+        { activeProperNouns: ['properNouns'], defaultQuickAddDictionary: null }
+      )
+    );
+    await waitFor(() => expect(isApplying).toBe(false));
+    expect(h.disk.saveConfiguration).not.toHaveBeenCalled();
+
+    expect(renders).toBe(0);
+    expect(screen.queryByText(/set by Tạp đồ/)).toBeNull();
+
+    rerender(screenWith(true));
+    expect(screen.getByText(/set by Tạp đồ/)).toBeInTheDocument();
+    expect(renders).toBe(1);
   });
 });

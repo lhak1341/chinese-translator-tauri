@@ -29,9 +29,9 @@ vi.mock(import('../../components/dictionary/DictionaryContext'), () => ({
 }));
 const loadQuickAddView = vi.hoisted(() => vi.fn());
 vi.mock(import('../../components/BookBindingContext'), () => ({
-  useBookBinding: () =>
+  useBookBindingActions: () =>
     ({ loadQuickAddView }) as unknown as ReturnType<
-      typeof import('../../components/BookBindingContext').useBookBinding
+      typeof import('../../components/BookBindingContext').useBookBindingActions
     >,
 }));
 vi.mock(import('../useTransformRules'), () => ({

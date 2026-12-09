@@ -10,8 +10,11 @@ const bindingState = vi.hoisted(() => ({
   applyError: null as string | null,
   isDialogOpen: false,
 }));
+// The snapshot fields and the provider's UI state, both read off the one object.
 vi.mock('../../components/BookBindingContext', () => ({
-  useBookBinding: () => bindingState,
+  useBookBindingSelector: (select: (snapshot: typeof bindingState) => unknown) =>
+    select(bindingState),
+  useBookBindingUi: () => bindingState,
 }));
 
 const BOOK: UseBindingOfferOptions = {

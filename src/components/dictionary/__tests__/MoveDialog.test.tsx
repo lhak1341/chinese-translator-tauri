@@ -11,6 +11,7 @@ import { render, screen, fireEvent, waitFor, act, within } from '@testing-librar
 import { userEvent } from '@testing-library/user-event';
 import React from 'react';
 import MoveDialog from '../MoveDialog';
+import type { BookBindingSnapshot } from '../../BookBindingStore';
 import { forgetRecentMoveTargets } from '../../../utils/dictionary/RecentMoveTargets';
 
 const mockUseDictionary = vi.fn();
@@ -72,10 +73,16 @@ vi.mock(import('../../../hooks/useAppConfig'), async () => {
   return { useAppConfig: () => ({ config, isLoading: false }) };
 });
 vi.mock(import('../../BookBindingContext'), () => ({
-  useBookBinding: () =>
-    ({ isBookOpen: false, boundFictionDictionary: null }) as unknown as ReturnType<
-      typeof import('../../BookBindingContext').useBookBinding
-    >,
+  // No book open.
+  useBookBindingSelector: ((select: (snapshot: BookBindingSnapshot) => unknown) =>
+    select({
+      openBook: null,
+      binding: null,
+      missingFictionDictionary: null,
+      isApplying: false,
+      error: null,
+      applyError: null,
+    })) as never,
 }));
 
 describe('MoveDialog', () => {

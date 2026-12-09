@@ -1,7 +1,8 @@
 import React, { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { BookOpen, Check, Plus, Search } from 'lucide-react';
 import { useDictionary } from './DictionaryContext';
-import { useBookBinding } from '../BookBindingContext';
+import { useBookBindingSelector } from '../BookBindingContext';
+import { selectBoundFictionDictionary } from '../BookBindingStore';
 import { useActiveView } from '../../hooks/useActiveView';
 import type { EntryRef } from '../../utils/dictionary/DictionaryEdit';
 import type { MoveFamily } from '../../utils/dictionary/DictionaryIdClassifier';
@@ -87,7 +88,7 @@ export default function DictionaryPicker({
   disabled,
 }: DictionaryPickerProps): React.ReactElement {
   const { dictionaries, dictionaryTypes } = useDictionary();
-  const { boundFictionDictionary } = useBookBinding();
+  const boundFictionDictionary = useBookBindingSelector(selectBoundFictionDictionary);
   const activeView = useActiveView();
   const recent = useSyncExternalStore(subscribeRecentMoveTargets, getRecentMoveTargets);
   const [query, setQuery] = useState('');

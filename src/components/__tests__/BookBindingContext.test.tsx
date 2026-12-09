@@ -9,7 +9,13 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import React from 'react';
-import { BookBindingProvider, useBookBinding } from '../BookBindingContext';
+import {
+  BookBindingProvider,
+  useBookBindingActions,
+  useBookBindingSelector,
+  useBookBindingUi,
+} from '../BookBindingContext';
+import { selectBoundFictionDictionary, selectIsBookOpen } from '../BookBindingStore';
 import { installFakeConfigDisk } from '../../test/fakeConfigDisk';
 
 // The engine module is 300+ KB and only its debug-level enum is needed here.
@@ -54,8 +60,20 @@ vi.mock('../dictionary/DictionaryContext', () => ({
 
 const BOOK = { fingerprint: 'fp1', fileName: 'Tạp đồ 卡徒.txt', title: 'Tạp đồ 卡徒' };
 
+/** Everything a consumer can read, through the three hooks consumers use. The whole snapshot
+ * is selected here only to assert on it; a production consumer selects the fields it shows. */
+function useEverything() {
+  return {
+    ...useBookBindingSelector((snapshot) => snapshot),
+    isBookOpen: useBookBindingSelector(selectIsBookOpen),
+    boundFictionDictionary: useBookBindingSelector(selectBoundFictionDictionary),
+    ...useBookBindingUi(),
+    ...useBookBindingActions(),
+  };
+}
+
 function setup() {
-  return renderHook(() => useBookBinding(), {
+  return renderHook(() => useEverything(), {
     wrapper: ({ children }) => <BookBindingProvider>{children}</BookBindingProvider>,
   });
 }

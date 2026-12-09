@@ -29,7 +29,7 @@ import { useActiveView } from '../../hooks/useActiveView';
 import { bookRecordsFile } from '../../utils/reader/BookRecordsBackend';
 import toast from '../../utils/toast';
 import type { SelectionState } from '../../hooks/useEntrySelection';
-import { useBookBinding } from '../BookBindingContext';
+import { useBookBindingActions } from '../BookBindingContext';
 import { dictionaryTabNavigation } from '../../utils/dictionary/DictionaryTabNavigation';
 import { createCrossDictionaryWorkspace } from './CrossDictionaryWorkspace';
 import WorkspaceView from './WorkspaceView';
@@ -85,7 +85,7 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     subscribeDictionaries,
     commitEdit,
   } = useDictionary();
-  const { loadQuickAddView, createDictionary, keepReading } = useBookBinding();
+  const { loadQuickAddView, createDictionary, keepReading } = useBookBindingActions();
   // The workspace is made once; the create and the "keep them" it calls are read at call time.
   const createDictionaryRef = useRef(createDictionary);
   createDictionaryRef.current = createDictionary;

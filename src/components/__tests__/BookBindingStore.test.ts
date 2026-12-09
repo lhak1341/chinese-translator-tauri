@@ -9,7 +9,11 @@
  */
 
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
-import { createBookBindingStore, type BookBindingStore } from '../BookBindingStore';
+import {
+  createBookBindingStore,
+  type BookBindingSnapshot,
+  type BookBindingStore,
+} from '../BookBindingStore';
 import { createDictionary, renameDictionary } from '../../utils/dictionary/DictionaryPairs';
 import { dictionaryInUse } from '../../utils/reader/BindingActivation';
 import { quickAddTarget } from '../../utils/dictionary/QuickAddTarget';
@@ -1253,5 +1257,35 @@ describe('keeping books reading a dictionary (a move\'s "keep them")', () => {
     addToDictionarySets.mockRejectedValueOnce(new Error('disk full'));
 
     await expect(store.keepReading('properNouns-_Topic', ['fp2'])).rejects.toThrow('disk full');
+  });
+});
+
+describe('what an open publishes', () => {
+  // Every publish re-renders each binding consumer whose field changed, and a reopen's first
+  // ones land in its click frame (#111): the open and its busy flag go out as one.
+  test('one publish carries the book, its binding and isApplying: true together', () => {
+    const store = setup();
+    const published: BookBindingSnapshot[] = [];
+    store.subscribe(() => published.push(store.getSnapshot()));
+
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
+
+    expect(published).toHaveLength(1);
+    expect(published[0]).toMatchObject({
+      openBook: BOOK,
+      binding: { fictionDictionary: 'properNouns-f_TapDo' },
+      isApplying: true,
+    });
+  });
+
+  test('and one more once the apply has ended', async () => {
+    const store = setup();
+    const published: BookBindingSnapshot[] = [];
+    store.subscribe(() => published.push(store.getSnapshot()));
+
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
+    await settle();
+
+    expect(published.map((snapshot) => snapshot.isApplying)).toEqual([true, false]);
   });
 });

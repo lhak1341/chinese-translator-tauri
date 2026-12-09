@@ -14,7 +14,7 @@ vi.mock('../../components/dictionary/DictionaryContext', () => ({
   }),
 }));
 vi.mock('../../components/BookBindingContext', () => ({
-  useBookBinding: () => ({ loadQuickAddView: vi.fn().mockResolvedValue(null) }),
+  useBookBindingActions: () => ({ loadQuickAddView: vi.fn().mockResolvedValue(null) }),
 }));
 vi.mock('../useTransformRules', () => ({ useTransformRules: () => ({ rules: [] }) }));
 

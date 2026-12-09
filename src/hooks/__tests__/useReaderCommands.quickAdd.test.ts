@@ -51,7 +51,7 @@ vi.mock('../../components/BookBindingContext', async () => {
     typeof import('../../utils/reader/BindingActivation')
   >('../../utils/reader/BindingActivation');
   const loadQuickAddView = async () => quickAddViewForBinding(await loadQuickAddConfig(), openBook);
-  return { useBookBinding: () => ({ loadQuickAddView }) };
+  return { useBookBindingActions: () => ({ loadQuickAddView }) };
 });
 
 // The Add form's Full line reads the engine; these tests never ask it.

@@ -72,6 +72,19 @@ export interface BookBindingSnapshot {
   applyError: string | null;
 }
 
+/**
+ * The dictionary in use for the open book; `null` when it is bound to none, unanswered, bound to
+ * one that no longer exists, or no book is open. What anything filing or reading "this book's
+ * names" should select — not `binding`, which is the recorded answer.
+ */
+export const selectBoundFictionDictionary = (snapshot: BookBindingSnapshot): string | null =>
+  dictionaryInUse(snapshot.binding, snapshot.missingFictionDictionary);
+
+/** True once the Reader has a book open. While it is, the open book owns the fiction slice of
+ * `activeProperNouns` and the Configuration tab only reflects it. */
+export const selectIsBookOpen = (snapshot: BookBindingSnapshot): boolean =>
+  snapshot.openBook !== null;
+
 /** Everything the store reaches outside itself except config, which it reads and writes
  * through `appConfig` (tests fake its IPC with `installFakeConfigDisk`). */
 export interface BookBindingDeps {
@@ -407,8 +420,17 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
       // answers are applied: config still holds the previous book's set.
       stopSavingSet();
       openSet = nextSet ?? DEFAULT_DICTIONARY_SET;
-      set({ openBook: book, binding: nextBinding, missingFictionDictionary: null });
+      // Busy from the announce on, in the same publish: every publish re-renders the binding's
+      // consumers, and a reopen's first ones land in its click frame (#111). The apply is
+      // queued from here, so "applying" already holds, behind any operation still ahead of it.
+      set({
+        openBook: book,
+        binding: nextBinding,
+        missingFictionDictionary: null,
+        isApplying: true,
+      });
       void enqueue(async () => {
+        // Again at its turn: an operation queued ahead of it clears the flag when it ends.
         set({ isApplying: true });
         try {
           // An unanswered book applies `null` without persisting one: it reads right now

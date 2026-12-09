@@ -82,7 +82,7 @@ vi.mock(import('../../EngineContext'), () => ({
 }));
 // A binding whose every publish re-renders its subscribers, as the real store does.
 vi.mock(import('../../BookBindingContext'), () => ({
-  useBookBinding: () => {
+  useBookBindingActions: () => {
     useSyncExternalStore(fixture.binding.subscribe, fixture.binding.getSnapshot);
     return { openDialog: () => {} } as never;
   },

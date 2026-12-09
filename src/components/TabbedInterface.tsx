@@ -123,7 +123,7 @@ const TabbedInterface: React.FC = () => {
           <RulesManager ref={rulesManagerRef} />
         </TabPanel>
         <TabPanel id="configuration">
-          <ConfigurationManager />
+          <ConfigurationManager isActive={activeTab === 'configuration'} />
         </TabPanel>
         <TabPanel id="appearance" scroll>
           <AppearanceManager />
