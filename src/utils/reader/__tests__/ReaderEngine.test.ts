@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import {
   createReaderEngine,
   EngineTurnDeclinedError,
@@ -339,5 +339,56 @@ describe('createReaderEngine — the Window Filler holds a frame budget at its t
       calls.translateOutlineBatch('第一章', { mayStart: () => false })
     ).rejects.toBeInstanceOf(EngineTurnDeclinedError);
     expect(pacing.yieldFrame).not.toHaveBeenCalled();
+  });
+});
+
+describe('createReaderEngine — the real frame clock', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('pins the budget the #131 probe timed', () => {
+    expect(FRAME_BUDGET_MS).toBe(20);
+  });
+
+  it('measures a paced turn from the last requestAnimationFrame callback', async () => {
+    let now = 1000;
+    let waiting: FrameRequestCallback[] = [];
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+      waiting.push(callback)
+    );
+    const frameAt = (time: number) => {
+      now = time;
+      const due = waiting;
+      waiting = [];
+      for (const callback of due) callback(time);
+    };
+    // The clock is the module's own, started once: a fresh copy starts it on this test's frames.
+    vi.resetModules();
+    const fresh = await import('../ReaderEngine');
+    const engine = fakeEngine();
+    const calls = fresh.createReaderEngine(
+      createEngineAccess({ getEngine: () => engine, getVisibleTab: () => 'reader' })
+    );
+
+    // 10 ms into a frame that began 100 ms after the clock started: within the budget.
+    frameAt(1100);
+    now = 1110;
+    void calls.translateChunk('a', fresh.PACED);
+    await settle();
+    expect(engine.translateWithSegments).toHaveBeenCalledWith('a');
+
+    // 25 ms into the next frame: held until the one after it.
+    frameAt(1200);
+    now = 1225;
+    const held = calls.translateChunk('b', fresh.PACED);
+    await settle();
+    expect(engine.translateWithSegments).not.toHaveBeenCalledWith('b');
+
+    frameAt(1230);
+    await held;
+    expect(engine.translateWithSegments).toHaveBeenCalledWith('b');
   });
 });

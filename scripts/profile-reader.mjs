@@ -22,8 +22,13 @@
  * --forced-reads: time every DOM read that can force style or layout, and print each one over
  *   1 ms with the source of its caller (mapped through dist-profile's source maps), marking
  *   those between a step's click and its mount. The wrappers add their own small cost.
+ * --gate: judge the open against its target (`scripts/profile-gate.mjs`) and exit 1 on a
+ *   failure. `open` scenario only. 12 runs by default, the screen: every `open` and `reopen`
+ *   shows text in under 1 s with no frame over 50 ms before it. `--runs 24` is the full gate:
+ *   one run of each may have a frame of up to 60 ms. `openVia` and the frames after text are
+ *   printed, not judged. Refuses the flags that change what is timed.
  * Options: --book <Chinese title> (大唐双龙传), --via <Chinese title> (疯狂的多塔),
- *   --runs <n> (1), --speed <px/s> (6000), --scroll-ms <ms> (3000), --after-ms <ms> (3000),
+ *   --runs <n> (1; 12 with --gate), --speed <px/s> (6000), --scroll-ms <ms> (3000), --after-ms <ms> (3000),
  *   --skip-build (reuse dist-profile and the WASM already built).
  *
  * The app shares its data with the deployed copy, so that copy must be quit first. Opening
@@ -37,6 +42,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
+import {
+  AFTER_MS,
+  MEASURED_BOOK,
+  SCREEN_RUNS,
+  VIA_BOOK,
+  formatVerdict,
+  gateRefusal,
+  judgeOpens,
+} from './profile-gate.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 5174;
@@ -50,12 +64,13 @@ const SCENARIOS = ['open', 'boot', 'scroll'];
 function parseArgs(argv) {
   const options = {
     scenario: 'open',
-    book: '大唐双龙传',
-    via: '疯狂的多塔',
-    runs: 1,
+    book: MEASURED_BOOK,
+    via: VIA_BOOK,
+    runs: null,
     speed: 6000,
     scrollMs: 3000,
-    afterMs: 3000,
+    afterMs: AFTER_MS,
+    gate: false,
     skipBuild: false,
     timeline: false,
     forcedReads: false,
@@ -76,6 +91,7 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (SCENARIOS.includes(arg)) options.scenario = arg;
     else if (arg === '--skip-build') options.skipBuild = true;
+    else if (arg === '--gate') options.gate = true;
     else if (arg === '--timeline') options.timeline = true;
     else if (arg === '--forced-reads') options.forcedReads = true;
     else if (arg === '--warm') options.warm = argv[++i].split(',').filter(Boolean);
@@ -87,6 +103,9 @@ function parseArgs(argv) {
     else if (arg in numbers) options[numbers[arg]] = Number(argv[++i]);
     else throw new Error(`Unknown argument ${arg}. Scenarios: ${SCENARIOS.join(', ')}`);
   }
+  options.runs ??= options.gate ? SCREEN_RUNS : 1;
+  const refusal = options.gate ? gateRefusal(options) : null;
+  if (refusal) throw new Error(refusal);
   return options;
 }
 
@@ -352,6 +371,7 @@ function summarize(events) {
       framesOver34: frames.length,
       framesOver50: frames.filter((ms) => ms > 50).length,
       framesOver50BeforeShown: framesBeforeShown.filter((ms) => ms > 50).length,
+      maxFrameBeforeShownMs: framesBeforeShown.length ? Math.max(...framesBeforeShown) : 0,
       maxFrameMs: frames.length ? Math.max(...frames) : 0,
       commits: commits.length,
       maxCommitMs: commits.length ? Math.max(...commits) : 0,
@@ -547,6 +567,11 @@ async function main() {
   const summaryPath = path.join(outDir, `${stamp}-${options.scenario}.summary.json`);
   fs.writeFileSync(summaryPath, JSON.stringify({ options, results }, null, 2));
   console.log(`Summary: ${summaryPath}`);
+  if (options.gate) {
+    const verdict = judgeOpens(results);
+    console.log(`\n${formatVerdict(verdict)}`);
+    if (!verdict.passed) process.exitCode = 1;
+  }
 }
 
 main().catch((error) => {

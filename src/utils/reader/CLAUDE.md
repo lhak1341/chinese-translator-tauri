@@ -116,3 +116,10 @@ A sidecar is valid only for the encoding label it was built with. `index_open_bo
 ## Timing or reproducing a Reader change
 
 Time it with `bun run profile:reader`, never a throwaway probe: it drives the real app, restores the app data it touches, and a new measurement goes in its hooks (`src/profiling/ProfilingHooks.ts`) and probe (docs/guides/performance.md). It is also the reproduction loop for a Reader behaviour bug, and a deterministic one because each run starts from the same restored files. But it puts `books.json` back after every run, so a bug in what the app _writes_ shows only if you read the file between the app quitting and the restore (#72 used a scratch copy of the script that printed the book's `position` there), and in-app state is logged through a temporary method on `__readerProbe`, tagged for removal.
+
+**Run the open's gate before committing a change to what runs between the click and the text (#133):** `ReaderTab`'s open and reopen, the Window Filler, `ReaderEngine`, `EngineAccess`, the warm-up, the panels' row measuring, the book binding's apply, or the engine's `initialize` or per-call path. Also after upgrading React, react-virtual or Tauri. `bun run profile:reader open --gate` is the 12-run screen: every open and reopen of 大唐双龙传 shows text in under 1 s with no frame over 50 ms before it, exit 1 if not.
+
+- **If the screen fails**, run the full gate (`--gate --runs 24`), plus 6 runs on the old code in the same session (`--runs 6`, no `--gate`), to tell the change from the machine.
+- **A pass goes in the commit message as one line**: runs, median text time, worst frame before text.
+- **A failure not fixed in the same change becomes a GitHub issue** with the step table and what filled the long frames.
+- **Commit no results file**: numbers from different sessions are not comparable.
