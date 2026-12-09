@@ -70,6 +70,10 @@ export type FillEvent =
  * of the visible window (changed 2026-09-19; previously the whole plan aborted on the
  * first error). The plan lifecycle around this loop is `WindowFiller`'s; its tests pin
  * the isolation from the caller's side.
+ *
+ * `inFlight`, when given, holds each chunk's key while its `translateChunk` call is on the
+ * engine, whatever the call's outcome: the Window Filler leaves those chunks out of a newer
+ * plan rather than queueing them a second time.
  */
 export async function* fillPlan(
   cache: TranslationChunkCache,
@@ -77,7 +81,8 @@ export async function* fillPlan(
   getLine: (index: number) => string | undefined,
   engine: FillEngineCalls,
   isStale: () => boolean,
-  isAbandoned: () => boolean
+  isAbandoned: () => boolean,
+  inFlight?: Set<string>
 ): AsyncGenerator<FillEvent> {
   for (const chunk of plan) {
     if (isStale()) return;
@@ -85,7 +90,13 @@ export async function* fillPlan(
     if (text.trim().length === 0) continue;
 
     try {
-      const result = await engine.translateChunk(text);
+      let result: ChunkTranslationResult;
+      inFlight?.add(chunk.key);
+      try {
+        result = await engine.translateChunk(text);
+      } finally {
+        inFlight?.delete(chunk.key);
+      }
       if (isAbandoned()) return;
 
       // Whatever this chunk held before — the stale translation being replaced right now

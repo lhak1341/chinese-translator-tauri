@@ -5,6 +5,16 @@ import { createTranslationEngine } from '../utils/TranslationEngine.js';
 import { createEngineAccess } from '../utils/EngineAccess';
 import { extractErrorMessage } from '../utils/errorHelpers';
 import { logger } from '../utils/logger';
+import { yieldFrame } from '../utils/frameYield';
+
+/**
+ * One serialized init request: what to build from, how, and who waits for its outcome.
+ * @typedef {{
+ *   rawDictionaries: Object,
+ *   options: { forceConfigReload?: boolean, activeProperNouns?: string[] },
+ *   waiters: ((outcome: unknown) => void)[]
+ * }} InitRequest
+ */
 
 /**
  * Manages the translation engine lifecycle: config load → dict wait → init → ready.
@@ -26,7 +36,8 @@ import { logger } from '../utils/logger';
  * EngineInitOutcome is `{ ok: true } | { ok: false, error: string }`. Every init — the mount
  * one and each reinitialize — goes through one serializer: a request that arrives while an
  * init runs waits behind it, and requests that pile up collapse into one run with the
- * latest arguments (`forceConfigReload` is OR-ed). All their callers get that run's outcome.
+ * latest arguments (`forceConfigReload` is OR-ed, and an `activeProperNouns` handed over survives a
+ * later request without one). All their callers get that run's outcome.
  *
  * @param {{ getVisibleTab: () => import('../types/ComponentTypes').TabId }} params - read when a
  *   translate call is made, for `engineAccess`'s ownership rule
@@ -51,6 +62,7 @@ export function useTranslatorEngine({ getVisibleTab }) {
   // True from a request's claim until the queue is drained; the gate effect reads it too.
   const isInitializingRef = useRef(false);
   // The request waiting behind the running init: { rawDictionaries, options, waiters }.
+  /** @type {import('react').MutableRefObject<InitRequest | null>} */
   const queuedRequestRef = useRef(null);
   // Mirror of activeProperNounsFromConfig (the init gate's state), so a queued run never reads a
   // stale closure. Not exposed: it is the list the engine is built with, and the saved config
@@ -76,6 +88,9 @@ export function useTranslatorEngine({ getVisibleTab }) {
    * finished, and calls queued behind it run on the ready replacement. Destroying the engine
    * under a running call made that call's Phase 1 read disposed dictionaries, and the failures
    * switched patterns off with three toasts on most Reader book opens (2026-10-26).
+   *
+   * `initialize` gets `yieldFrame` too: it yields a frame between building the tries and the
+   * WASM pattern processor, so the two halves of the build land in frames of their own (#128).
    */
   const runEngineInit = useCallback(
     (dictionaries, activeProperNouns) =>
@@ -89,7 +104,7 @@ export function useTranslatorEngine({ getVisibleTab }) {
             }
           }
           engineRef.current = createTranslationEngine();
-          await engineRef.current.initialize(dictionaries, { activeProperNouns });
+          await engineRef.current.initialize(dictionaries, { activeProperNouns, yieldFrame });
           setInitError(null);
           setEngineVersion((version) => version + 1);
           setEnginePhase('ready');
@@ -107,16 +122,26 @@ export function useTranslatorEngine({ getVisibleTab }) {
     [engineAccess]
   );
 
-  /** One queued request: the optional config reload, then the init. Never rejects. */
+  /**
+   * One queued request: the list to build with (re-read from disk on `forceConfigReload`, or
+   * the one the caller handed over), a frame, then the init. Never rejects.
+   *
+   * The frame comes after `enginePhase: 'loading'` is published and before the
+   * `engineAccess.replace` turn, on every rebuild: the publish's renders and the config work
+   * then never share a frame with the swap (#128).
+   */
   const runRequest = useCallback(
     async ({ rawDictionaries, options }) => {
-      const { forceConfigReload = false } = options;
+      const { forceConfigReload = false, activeProperNouns } = options;
       try {
         if (forceConfigReload) {
           invalidateAppConfig();
           const freshConfig = await loadAppConfig();
           adoptActiveProperNouns(freshConfig.engine.activeProperNouns);
+        } else if (activeProperNouns) {
+          adoptActiveProperNouns(activeProperNouns);
         }
+        await yieldFrame();
         return await runEngineInit(
           rawDictionaries,
           activeProperNounsRef.current ?? ['properNouns']
@@ -147,6 +172,8 @@ export function useTranslatorEngine({ getVisibleTab }) {
    * @param {Object} rawDictionaries
    * @param {Object} [options]
    * @param {boolean} [options.forceConfigReload=false] - Re-read config from disk; updates activeProperNounsFromConfig state
+   * @param {string[]} [options.activeProperNouns] - The list the caller just wrote to config, adopted
+   *   without re-reading it (`BookBindingStore`'s rebuild); `forceConfigReload` wins over it
    * @returns {Promise<{ok: true} | {ok: false, error: string}>}
    */
   const reinitialize = useCallback(
@@ -160,6 +187,8 @@ export function useTranslatorEngine({ getVisibleTab }) {
               ...options,
               forceConfigReload:
                 Boolean(options.forceConfigReload) || Boolean(queued?.options.forceConfigReload),
+              // A later request without a list must not drop the one an earlier caller wrote.
+              activeProperNouns: options.activeProperNouns ?? queued?.options.activeProperNouns,
             },
             waiters: [...(queued?.waiters ?? []), resolve],
           };
@@ -168,6 +197,7 @@ export function useTranslatorEngine({ getVisibleTab }) {
         // Claimed synchronously, so two calls in one tick cannot both start a run.
         isInitializingRef.current = true;
         (async () => {
+          /** @type {InitRequest | null} */
           let request = { rawDictionaries, options, waiters: [resolve] };
           while (request) {
             setEnginePhase('loading');

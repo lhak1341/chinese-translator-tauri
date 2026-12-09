@@ -49,12 +49,14 @@ export interface BookBindingActions {
   closeDialog: () => void;
   /** Called by the Reader once a book is open and its record has been read. Applies the
    * book's answers: its binding (none yet: no fiction dictionary) and its dictionary set
-   * (none yet: `properNouns` only), which is then saved into the book as it changes. */
+   * (none yet: `properNouns` only), which is then saved into the book as it changes. Resolves
+   * once the apply has run and never rejects (a failure lands in `error`/`applyError`): the
+   * fresh open waits for it before mounting, every other caller ignores it. */
   announceOpenBook: (
     book: OpenBookIdentity,
     binding: BookBinding | null,
     dictionarySet: BookDictionarySet | null
-  ) => void;
+  ) => Promise<void>;
   /** Called by the Reader whenever it stops showing a book (Back to the shelf, or a new
    * book waiting on an encoding choice). The book gives up authority over the fiction
    * slice and stops saving its dictionary set: `isBookOpen` goes false and the Configuration
@@ -179,9 +181,9 @@ export function BookBindingProvider({
       book: OpenBookIdentity,
       nextBinding: BookBinding | null,
       nextSet: BookDictionarySet | null
-    ): void => {
+    ): Promise<void> => {
       setIsDialogOpen(false);
-      store.announceOpenBook(book, nextBinding, nextSet);
+      return store.announceOpenBook(book, nextBinding, nextSet);
     },
     [store]
   );

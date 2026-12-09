@@ -32,6 +32,9 @@ export interface EngineContextValue {
     rawDictionaries: Record<string, unknown>,
     options?: {
       forceConfigReload?: boolean;
+      /** The list the caller just wrote to config, adopted without re-reading it from disk;
+       * `forceConfigReload` wins over it. */
+      activeProperNouns?: string[];
     }
   ) => Promise<EngineInitOutcome>;
   /**

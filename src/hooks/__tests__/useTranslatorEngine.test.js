@@ -4,6 +4,7 @@ import { useTranslatorEngine } from '../useTranslatorEngine.js';
 import { useDictionary } from '../../components/dictionary/DictionaryContext';
 import { createTranslationEngine } from '../../utils/TranslationEngine.js';
 import { loadAppConfig, invalidateAppConfig } from '../../utils/appConfig';
+import { yieldFrame } from '../../utils/frameYield';
 
 vi.mock('../../utils/logger', () => ({
   logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -17,11 +18,21 @@ vi.mock('../../utils/TranslationEngine.js', () => ({
   createTranslationEngine: vi.fn(),
 }));
 
+// A frame, held while `frame.hold` is set: the rebuild's yields (#128) without rAF.
+const frame = vi.hoisted(() => /** @type {{ hold: Promise<void> | null }} */ ({ hold: null }));
+vi.mock(import('../../utils/frameYield'), () => ({
+  yieldFrame: vi.fn(async () => {
+    if (frame.hold) await frame.hold;
+  }),
+  nextTask: vi.fn(async () => {}),
+}));
+
 vi.mock('../../utils/appConfig', () => ({
   loadAppConfig: vi.fn(),
   invalidateAppConfig: vi.fn(),
 }));
 
+/** @returns {any} A stand-in with only what the hook calls. */
 function mockEngine(initializeImpl, destroyImpl) {
   let ready = false;
   const runInit = initializeImpl ?? (() => Promise.resolve());
@@ -34,10 +45,22 @@ function mockEngine(initializeImpl, destroyImpl) {
   return { initialize, destroy, isReady: () => ready };
 }
 
+/** An engine whose initialize() settles when the test says so. */
+function gatedEngine() {
+  /** @type {() => void} */
+  let release = () => {};
+  const gate = new Promise((resolve) => {
+    release = () => resolve(undefined);
+  });
+  return { engine: mockEngine(() => gate), release: () => release() };
+}
+
+/** @type {{ getVisibleTab: () => import('../../types/ComponentTypes').TabId }} */
 const hookParams = { getVisibleTab: () => 'reader' };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  frame.hold = null;
   vi.mocked(useDictionary).mockReturnValue({
     dictionaries: { properNouns: {} },
     isLoading: false,
@@ -212,15 +235,6 @@ describe('useTranslatorEngine — reinitialize', () => {
 });
 
 describe('useTranslatorEngine — serialized init', () => {
-  /** An engine whose initialize() settles when the test says so. */
-  function gatedEngine() {
-    let release;
-    const gate = new Promise((resolve) => {
-      release = resolve;
-    });
-    return { engine: mockEngine(() => gate), release };
-  }
-
   test('a call during an init waits for it, then runs with its own dictionaries', async () => {
     const { result } = renderHook(() => useTranslatorEngine(hookParams));
     await waitFor(() => expect(result.current.enginePhase).toBe('ready'));
@@ -500,5 +514,102 @@ describe('useTranslatorEngine — the swap waits for the engine call in flight',
       await pending;
     });
     await expect(call).resolves.toBe(building);
+  });
+});
+
+describe('useTranslatorEngine — a list handed over, and the frames around the swap (#128)', () => {
+  test('a handed-over activeProperNouns builds the engine with it, without re-reading config', async () => {
+    const { result } = renderHook(() => useTranslatorEngine(hookParams));
+    await waitFor(() => expect(result.current.enginePhase).toBe('ready'));
+    const rebuilt = mockEngine();
+    vi.mocked(createTranslationEngine).mockReturnValueOnce(rebuilt);
+    vi.mocked(loadAppConfig).mockClear();
+
+    await act(async () => {
+      await result.current.reinitialize(
+        { properNouns: {} },
+        { activeProperNouns: ['properNouns', 'properNouns-f_Written'] }
+      );
+    });
+
+    expect(invalidateAppConfig).not.toHaveBeenCalled();
+    expect(loadAppConfig).not.toHaveBeenCalled();
+    expect(rebuilt.initialize).toHaveBeenCalledWith(
+      { properNouns: {} },
+      expect.objectContaining({ activeProperNouns: ['properNouns', 'properNouns-f_Written'] })
+    );
+  });
+
+  test('a later request without a list keeps the list an earlier one handed over', async () => {
+    const { result } = renderHook(() => useTranslatorEngine(hookParams));
+    await waitFor(() => expect(result.current.enginePhase).toBe('ready'));
+    const first = gatedEngine();
+    const last = mockEngine();
+    vi.mocked(createTranslationEngine).mockReturnValueOnce(first.engine).mockReturnValueOnce(last);
+
+    let all;
+    act(() => {
+      all = Promise.all([
+        result.current.reinitialize({ run: 1 }),
+        result.current.reinitialize(
+          { run: 2 },
+          { activeProperNouns: ['properNouns', 'p-Written'] }
+        ),
+        result.current.reinitialize({ run: 3 }),
+      ]);
+    });
+    await act(async () => {
+      first.release();
+      await all;
+    });
+
+    expect(last.initialize).toHaveBeenCalledWith(
+      { run: 3 },
+      expect.objectContaining({ activeProperNouns: ['properNouns', 'p-Written'] })
+    );
+  });
+
+  test("a frame passes between the 'loading' publish and the swap turn", async () => {
+    const { result } = renderHook(() => useTranslatorEngine(hookParams));
+    await waitFor(() => expect(result.current.enginePhase).toBe('ready'));
+    /** @type {() => void} */
+    let releaseFrame = () => {};
+    frame.hold = new Promise((resolve) => (releaseFrame = () => resolve()));
+    const rebuilt = mockEngine();
+    vi.mocked(createTranslationEngine).mockReturnValueOnce(rebuilt);
+    vi.mocked(createTranslationEngine).mockClear();
+    vi.mocked(yieldFrame).mockClear();
+
+    let pending;
+    act(() => {
+      pending = result.current.reinitialize({ properNouns: {} });
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(result.current.enginePhase).toBe('loading');
+    expect(yieldFrame).toHaveBeenCalledTimes(1);
+    expect(createTranslationEngine).not.toHaveBeenCalled();
+
+    frame.hold = null;
+    await act(async () => {
+      releaseFrame();
+      await pending;
+    });
+    expect(createTranslationEngine).toHaveBeenCalledTimes(1);
+    expect(result.current.enginePhase).toBe('ready');
+  });
+
+  test('initialize is handed the frame yield', async () => {
+    const engine = mockEngine();
+    vi.mocked(createTranslationEngine).mockReturnValueOnce(engine);
+
+    const { result } = renderHook(() => useTranslatorEngine(hookParams));
+    await waitFor(() => expect(result.current.enginePhase).toBe('ready'));
+
+    expect(engine.initialize).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ yieldFrame })
+    );
   });
 });

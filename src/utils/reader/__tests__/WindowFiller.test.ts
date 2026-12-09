@@ -485,3 +485,73 @@ describe('WindowFiller — a cache warmed before the mount', () => {
     expect(translated(filler, 0)).toBe('T(你好)');
   });
 });
+
+describe('WindowFiller — chunks in flight', () => {
+  const texts = () => translateChunk.mock.calls.map((call) => call[0]);
+  const isSettledNow = (filler: WindowFiller) =>
+    vi.waitFor(() => expect(filler.getSnapshot().isSettled).toBe(true));
+
+  it('a re-plan while a chunk is on the engine does not plan that chunk again', async () => {
+    lines = ['你好', '', '再见'];
+    const first = deferred<ChunkTranslationResult>();
+    translateChunk.mockImplementationOnce(() => first.promise);
+    const filler = makeFiller();
+
+    filler.update(inputs());
+    await vi.waitFor(() => expect(texts()).toEqual(['你好']));
+    filler.update(inputs());
+    await vi.waitFor(() => expect(texts()).toEqual(['你好', '再见']));
+    first.resolve(chunkResult('T(你好)'));
+    await isSettledNow(filler);
+
+    expect(texts()).toEqual(['你好', '再见']);
+    expect(translated(filler, 0)).toBe('T(你好)');
+    expect(translated(filler, 2)).toBe('T(再见)');
+  });
+
+  it('a chunk whose call fails is planned again by the next re-plan', async () => {
+    lines = ['你好'];
+    translateChunk.mockRejectedValueOnce(new Error('boom'));
+    const filler = makeFiller();
+
+    filler.update(inputs());
+    await isSettledNow(filler);
+    filler.update(inputs());
+    await vi.waitFor(() => expect(translated(filler, 0)).toBe('T(你好)'));
+    expect(texts()).toEqual(['你好', '你好']);
+  });
+
+  it('a dictionary version change plans the chunk in flight again: its call lands nowhere', async () => {
+    lines = ['你好'];
+    const first = deferred<ChunkTranslationResult>();
+    translateChunk.mockImplementationOnce(() => first.promise);
+    const filler = makeFiller();
+
+    filler.update(inputs());
+    await vi.waitFor(() => expect(texts()).toEqual(['你好']));
+    filler.update(inputs({ dictionaryVersion: 1 }));
+    await vi.waitFor(() => expect(texts()).toEqual(['你好', '你好']));
+    first.resolve(chunkResult('OLD'));
+    await isSettledNow(filler);
+
+    expect(translated(filler, 0)).toBe('T(你好)');
+  });
+
+  it('a dispose plans the chunk in flight again once reopened: its call lands nowhere', async () => {
+    lines = ['你好'];
+    const first = deferred<ChunkTranslationResult>();
+    translateChunk.mockImplementationOnce(() => first.promise);
+    const filler = makeFiller();
+
+    filler.update(inputs());
+    await vi.waitFor(() => expect(texts()).toEqual(['你好']));
+    filler.dispose();
+    filler.open();
+    filler.update(inputs());
+    await vi.waitFor(() => expect(texts()).toEqual(['你好', '你好']));
+    first.resolve(chunkResult('OLD'));
+    await isSettledNow(filler);
+
+    expect(translated(filler, 0)).toBe('T(你好)');
+  });
+});

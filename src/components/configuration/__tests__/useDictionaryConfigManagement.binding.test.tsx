@@ -79,7 +79,9 @@ beforeEach(async () => {
 /** Announces the book once, as the Reader does when it has opened one. */
 function OpenBook(): null {
   const { announceOpenBook } = useBookBindingActions();
-  useEffect(() => announceOpenBook(BOOK, BOUND, null), [announceOpenBook]);
+  useEffect(() => {
+    void announceOpenBook(BOOK, BOUND, null);
+  }, [announceOpenBook]);
   return null;
 }
 
@@ -107,7 +109,9 @@ async function renderTab(book = false) {
   );
   await waitFor(() => expect(view.result.current.tab.isLoading).toBe(false));
   if (book) {
-    act(() => view.result.current.binding.announceOpenBook(BOOK, BOUND, null));
+    act(() => {
+      void view.result.current.binding.announceOpenBook(BOOK, BOUND, null);
+    });
     await applied();
   }
   return view;
@@ -584,13 +588,13 @@ describe('Configuration while its tab is hidden', () => {
     h.disk.saveConfiguration.mockClear();
     renders = 0;
 
-    act(() =>
-      actions.announceOpenBook(
+    act(() => {
+      void actions.announceOpenBook(
         BOOK,
         { fictionDictionary: 'properNouns-f_TruTien' },
         { activeProperNouns: ['properNouns'], defaultQuickAddDictionary: null }
-      )
-    );
+      );
+    });
     await waitFor(() => expect(isApplying).toBe(false));
     expect(h.disk.saveConfiguration).not.toHaveBeenCalled();
 

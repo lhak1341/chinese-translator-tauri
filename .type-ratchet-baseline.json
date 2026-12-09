@@ -317,9 +317,6 @@
     "errors": {
       "TS2339: Property 'mock' does not exist on type '() => void'.": 1,
       "TS2345: Argument of type '{ dictionaries: { properNouns: {}; }; isLoading: false; loadError: null; }' is not assignable to parameter of type 'DictionaryContextValue'.": 1,
-      "TS2345: Argument of type '{ getVisibleTab: () => string; }' is not assignable to parameter of type '{ getVisibleTab: () => TabId; }'.": 18,
-      "TS2345: Argument of type '{ initialize: Mock<(...args: any[]) => Promise<void>>; destroy: Mock<any>; isReady: () => boolean; }' is not assignable to parameter of type 'TranslationEngine'.": 22,
-      "TS2722: Cannot invoke an object which is possibly 'undefined'.": 3,
       "TS2741: Property 'lastSelectedDictionary' is missing in type '{}' but required in type 'SessionConfig'.": 3
     },
     "untypedMocks": 4
@@ -345,11 +342,7 @@
     "errors": {
       "TS18047: 'engineRef.current' is possibly 'null'.": 1,
       "TS2322: Type 'TranslationEngine' is not assignable to type 'null'.": 1,
-      "TS2322: Type 'null' is not assignable to type '{ rawDictionaries: any; options: {}; waiters: ((value: any) => void)[]; }'.": 1,
-      "TS2322: Type '{ rawDictionaries: any; options: { forceConfigReload: boolean; }; waiters: any[]; }' is not assignable to type 'null'.": 1,
       "TS2339: Property 'destroy' does not exist on type 'never'.": 2,
-      "TS2339: Property 'options' does not exist on type 'never'.": 1,
-      "TS2339: Property 'waiters' does not exist on type 'never'.": 1,
       "TS2345: Argument of type 'string' is not assignable to parameter of type 'SetStateAction<null>'.": 2
     }
   },

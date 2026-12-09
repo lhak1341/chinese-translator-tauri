@@ -137,7 +137,9 @@ beforeEach(() => {
 describe('an isApplying change', () => {
   test('re-renders the dialog and no other consumer', async () => {
     renderConsumers();
-    act(() => actions.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null));
+    act(() => {
+      void actions.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
+    });
     await settle();
     act(() => actions.openDialog());
     await settle();

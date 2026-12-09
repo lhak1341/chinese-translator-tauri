@@ -76,6 +76,8 @@ export type TranslationSource = TranslationLeaderSource | TranslationConsumedSou
 export interface TranslationEngineInitOptions {
   /** Active proper noun dictionary names */
   activeProperNouns?: string[];
+  /** Awaited between building the tries and the WASM pattern processor (#128). */
+  yieldFrame?: () => Promise<void>;
 }
 
 // ============================================================================

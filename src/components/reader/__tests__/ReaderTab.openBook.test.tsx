@@ -147,6 +147,10 @@ const warmUp = vi.hoisted(() => ({
   }),
 }));
 vi.mock(import('../../../utils/reader/ReaderWarmUp'), () => warmUp as never);
+vi.mock(import('../../../utils/frameYield'), () => ({
+  yieldFrame: warmUp.yieldFrame,
+  nextTask: vi.fn(async () => {}),
+}));
 
 // Stubs stand in for the three heavy children: real Bookshelf/BookReader/EncodingPrompt
 // pull in virtualizers and engine context this suite has no reason to set up. Each exposes
@@ -1032,9 +1036,10 @@ describe('ReaderTab warms the reopen before the Reader mounts', () => {
     await openThenBack();
 
     fireEvent.click(screen.getByText('open:novel.txt'));
-    await screen.findByText('reading:novel.txt');
-
-    expect(events).toEqual(['fetch', 'fetch', 'yield', 'warm', 'yield', 'mount']);
+    // The stub records its mount in an effect, which can run after the text is on screen.
+    await waitFor(() =>
+      expect(events).toEqual(['fetch', 'fetch', 'yield', 'warm', 'yield', 'mount'])
+    );
     // Planned at the saved line, in the last mount's viewport, through the Reader's own calls.
     expect(warmUp.warmOpeningChunks).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1054,8 +1059,95 @@ describe('ReaderTab warms the reopen before the Reader mounts', () => {
     await screen.findByText('reading:novel.txt');
 
     expect(warmUp.warmOpeningChunks).not.toHaveBeenCalled();
-    expect(warmUp.yieldFrame).not.toHaveBeenCalled();
+    // Only the yield before the mount (#128).
+    await waitFor(() => expect(events).toEqual(['fetch', 'fetch', 'yield', 'mount']));
     expect(readerMounts[0]!.warmCache).toBeNull();
+  });
+
+  it('open: the mount waits for the binding apply, then yields a frame', async () => {
+    let finishApply!: () => void;
+    announceOpenBook.mockReturnValueOnce(new Promise<void>((resolve) => (finishApply = resolve)));
+
+    render(<ReaderTab isActive={true} />);
+    fireEvent.click(await screen.findByText('open:novel.txt'));
+    await waitFor(() => expect(events).toEqual(['fetch', 'fetch']));
+    await new Promise((r) => setTimeout(r, 10));
+    // The pages are in; the apply, engine rebuild included, is not.
+    expect(events).toEqual(['fetch', 'fetch']);
+
+    finishApply();
+    await waitFor(() => expect(events).toEqual(['fetch', 'fetch', 'yield', 'mount']));
+  });
+
+  it('open: the mount waits for the pages when the apply settles first', async () => {
+    let releasePages!: () => void;
+    const pages = new Promise<void>((resolve) => (releasePages = resolve));
+    tauriAPI.readBookLines.mockImplementation(async (_fp: string, start: number, end: number) => {
+      await pages;
+      events.push('fetch');
+      return { start, lines: Array(end - start).fill(''), lineCount: 10_000 };
+    });
+    announceOpenBook.mockImplementationOnce(async () => {
+      events.push('applied');
+    });
+
+    render(<ReaderTab isActive={true} />);
+    fireEvent.click(await screen.findByText('open:novel.txt'));
+    await waitFor(() => expect(events).toEqual(['applied']));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(events).toEqual(['applied']);
+
+    releasePages();
+    await waitFor(() => expect(events).toEqual(['applied', 'fetch', 'fetch', 'yield', 'mount']));
+  });
+
+  it('a newer open during the yield before the mount wins, and the older one never mounts', async () => {
+    const otherLibraryBook: LibraryBook = { ...libraryBook, fileName: 'other.txt', title: 'other' };
+    const otherBook: OpenBook = { ...longBook, fingerprint: 'fp-2', fileName: 'other.txt' };
+    tauriAPI.scanLibrary.mockResolvedValue({
+      libraryPath: '/lib',
+      books: [libraryBook, otherLibraryBook],
+    });
+    reconcile.reconcileLibraryScan.mockResolvedValue({
+      shelfBooks: [
+        { ...libraryBook, fingerprint: 'fp-1' },
+        { ...otherLibraryBook, fingerprint: 'fp-2' },
+      ],
+      unavailableBooks: [],
+    });
+    tauriAPI.openBook.mockImplementation(async (fileName: string) => ({
+      status: 'opened',
+      encoding,
+      book: fileName === 'other.txt' ? otherBook : longBook,
+    }));
+    let finishYield!: () => void;
+    warmUp.yieldFrame.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (finishYield = resolve))
+    );
+
+    render(<ReaderTab isActive={true} />);
+    fireEvent.click(await screen.findByText('open:novel.txt'));
+    await waitFor(() => expect(warmUp.yieldFrame).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByText('open:other.txt'));
+    await screen.findByText('reading:other.txt');
+    finishYield();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(screen.getByText('reading:other.txt')).toBeInTheDocument();
+    expect(readerMounts.map((mount) => mount.fingerprint)).toEqual(['fp-2']);
+  });
+
+  it('reopen: does not wait for the binding apply', async () => {
+    await openThenBack();
+    announceOpenBook.mockReturnValueOnce(new Promise<void>(() => {}));
+
+    fireEvent.click(screen.getByText('open:novel.txt'));
+    await screen.findByText('reading:novel.txt');
+
+    expect(announceOpenBook).toHaveBeenCalledTimes(2);
+    await waitFor(() =>
+      expect(events).toEqual(['fetch', 'fetch', 'yield', 'warm', 'yield', 'mount'])
+    );
   });
 
   it('a newer open during the warm-up wins, and the reopen never mounts', async () => {

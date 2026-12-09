@@ -182,7 +182,7 @@ describe('the engine the store rebuilds', () => {
     expect(first).not.toHaveBeenCalled();
     // The Dictionary Store's map, read when the rebuild runs.
     expect(engine.reinitializeEngine).toHaveBeenCalledWith(dictionaries, {
-      forceConfigReload: true,
+      activeProperNouns: ['properNouns', 'properNouns-f_TapDo'],
     });
   });
 });

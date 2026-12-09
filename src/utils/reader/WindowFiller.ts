@@ -84,6 +84,14 @@ export class WindowFiller {
   /** Fills that have not reached their end, the newest plan's or older ones' (a stale fill
    * still finishes the chunk it is on). */
   private activeFills = 0;
+  /**
+   * Keys of the chunks whose translation is on the engine and will land in this cache. A new
+   * plan leaves them out: an anchor move during a chunk's call used to queue the same chunk
+   * again behind it. Replaced, never cleared, when a dictionary version change or a dispose
+   * means the calls in flight will land nowhere: those chunks are then planned again, and the
+   * calls still running delete their keys from the set they were given.
+   */
+  private inFlight = new Set<string>();
 
   /**
    * `cache` is a starting cache to take over, the reopen's warm-up
@@ -114,6 +122,7 @@ export class WindowFiller {
     const { lineCount, anchorLine, viewportLines, overscanLines, getLine, dictionaryVersion } =
       inputs;
     const cache = this.cache;
+    if (cache.version !== dictionaryVersion) this.inFlight = new Set();
     // Invalidates without discarding: the page keeps the text it has until each chunk's
     // replacement arrives, rather than reverting to Chinese for the length of the refill.
     // Before the enabled check, so a reload that lands while the Reader is hidden still counts.
@@ -142,7 +151,8 @@ export class WindowFiller {
     );
     if (cache.prune(keep).length > 0) this.rebuild();
 
-    const missing = chunks.filter((chunk) => !cache.isFresh(chunk.key));
+    const inFlight = this.inFlight;
+    const missing = chunks.filter((chunk) => !cache.isFresh(chunk.key) && !inFlight.has(chunk.key));
     // A paragraph with an unfetched line in it or on either side is skipped, not planned
     // (`planChunks`), so "nothing missing" on such a screen means "not yet", not "done": the
     // screen's paragraphs and the line beyond each end must all be fetched.
@@ -164,7 +174,8 @@ export class WindowFiller {
           getLine,
           this.engine,
           isStale,
-          isAbandoned
+          isAbandoned,
+          inFlight
         )) {
           if (event.type === 'skipped') {
             // Isolated, not fatal: the chunk stays un-translated and retries the next time
@@ -200,6 +211,7 @@ export class WindowFiller {
     this.disposed = true;
     this.generation += 1;
     this.lifetime += 1;
+    this.inFlight = new Set();
     this.planDone = false;
     this.publishStatus();
   }

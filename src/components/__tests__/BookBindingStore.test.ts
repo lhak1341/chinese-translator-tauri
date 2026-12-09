@@ -194,8 +194,9 @@ describe('opening a book', () => {
     await settle();
 
     await waitFor(() => expect(lastSavedActive()).toEqual(['properNouns', 'properNouns-f_TapDo']));
+    // The list it just wrote, handed over: no forced re-read of config.json (#128).
     expect(reinitializeEngine).toHaveBeenCalledWith(dictionaries, {
-      forceConfigReload: true,
+      activeProperNouns: ['properNouns', 'properNouns-f_TapDo'],
     });
     expect(inUse()).toBe('properNouns-f_TapDo');
   });
@@ -531,6 +532,9 @@ describe('moving a dictionary between fiction and generic', () => {
     expect(config.engine.activeProperNouns).toContain('properNouns-_TapDo');
     // Same list, different tier: its trie priority changed, so the engine is rebuilt.
     expect(reinitializeEngine).toHaveBeenCalledTimes(1);
+    expect(reinitializeEngine).toHaveBeenCalledWith(expect.anything(), {
+      activeProperNouns: config.engine.activeProperNouns,
+    });
   });
 
   test('promoting an inactive fiction dictionary activates it, so its books keep its names', async () => {
@@ -545,6 +549,9 @@ describe('moving a dictionary between fiction and generic', () => {
       'properNouns-_TruTien',
     ]);
     expect(reinitializeEngine).toHaveBeenCalledTimes(1);
+    expect(reinitializeEngine).toHaveBeenCalledWith(expect.anything(), {
+      activeProperNouns: ['properNouns', 'properNouns-_AiCap', 'properNouns-_TruTien'],
+    });
   });
 
   test('demoting with a book open leaves the fiction slice to its binding', async () => {
@@ -961,6 +968,49 @@ describe('the quick-add view', () => {
   });
 });
 
+describe("the open's promise", () => {
+  test('resolves only once the apply has run, engine rebuild included', async () => {
+    let finishRebuild!: () => void;
+    reinitializeEngine.mockReturnValueOnce(
+      new Promise((resolve) => (finishRebuild = () => resolve({ ok: true })))
+    );
+    const store = setup();
+    let settled = false;
+
+    void store
+      .announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null)
+      .then(() => (settled = true));
+    await waitFor(() => expect(reinitializeEngine).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(settled).toBe(false);
+
+    finishRebuild();
+    await waitFor(() => expect(settled).toBe(true));
+    expect(snap().isApplying).toBe(false);
+  });
+
+  test('resolves, never rejects, when the rebuild fails', async () => {
+    reinitializeEngine.mockResolvedValueOnce({ ok: false, error: 'engine exploded' });
+    const store = setup();
+
+    await expect(
+      store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null)
+    ).resolves.toBeUndefined();
+    expect(snap().applyError).toBe('engine exploded');
+  });
+
+  test('resolves, never rejects, when the config write fails', async () => {
+    disk.saveConfiguration.mockRejectedValueOnce(new Error('disk full'));
+    const store = setup();
+
+    await expect(
+      store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null)
+    ).resolves.toBeUndefined();
+    expect(snap().error).toBe('disk full');
+    expect(reinitializeEngine).not.toHaveBeenCalled();
+  });
+});
+
 describe('a failed apply', () => {
   test('on open, it is reported as an apply error, and a later successful bind clears it', async () => {
     reinitializeEngine.mockResolvedValueOnce({ ok: false, error: 'engine exploded' });
@@ -1212,6 +1262,14 @@ describe('keeping books reading a dictionary (a move\'s "keep them")', () => {
       'properNouns-f_TapDo',
     ]);
     expect(reinitializeEngine).toHaveBeenCalledTimes(1);
+    expect(reinitializeEngine).toHaveBeenCalledWith(dictionaries, {
+      activeProperNouns: [
+        'properNouns',
+        'properNouns-_AiCap',
+        'properNouns-_Topic',
+        'properNouns-f_TapDo',
+      ],
+    });
     expect(setBookDictionarySet).toHaveBeenCalledWith('fp1', {
       activeProperNouns: ['properNouns', 'properNouns-_AiCap', 'properNouns-_Topic'],
       defaultQuickAddDictionary: null,

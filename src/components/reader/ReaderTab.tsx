@@ -18,7 +18,8 @@ import {
 import { emptyBookRecord } from '../../utils/reader/BookRecord';
 import { BookLinesStore, openingPages } from '../../utils/reader/BookLinesStore';
 import type { TranslationChunkCache } from '../../utils/reader/TranslationChunkCache';
-import { warmOpeningChunks, yieldFrame } from '../../utils/reader/ReaderWarmUp';
+import { warmOpeningChunks } from '../../utils/reader/ReaderWarmUp';
+import { yieldFrame } from '../../utils/frameYield';
 import { OVERSCAN_ROWS } from '../../hooks/useReaderPanel';
 import { useEngine } from '../EngineContext';
 import { useBookBindingActions } from '../BookBindingContext';
@@ -179,7 +180,8 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
             // put its dictionaries back after reading something else. The apply is a
             // no-op when the active list already matches, so a Back-then-forward costs
             // nothing.
-            announceOpenBook(identityOf(open.book), record.binding, record.dictionarySet);
+            // The reopen does not wait for the apply: its warm-up is what heats the CPU.
+            void announceOpenBook(identityOf(open.book), record.binding, record.dictionarySet);
           }
         } catch (cause) {
           logger.error('Failed to refresh the book record on reopen:', cause);
@@ -285,14 +287,25 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
         // authoritative instead would keep its `properNouns-f_*` active over this novel —
         // the silent wrong-dictionary failure the binding exists to prevent.
         // Announced before the first pages' fetch, as the reopen does, so the binding's
-        // apply overlaps the wait rather than landing beside the mount. An open superseded
-        // during the fetch has announced, but the newer one announces after it.
-        announceOpenBook(identityOf(result.book), record.binding, record.dictionarySet);
-        const lines = await fetchOpeningLines(result.book, record);
-        if (openId !== latestOpenRef.current) {
+        // apply overlaps the wait. The mount waits for both, the apply's engine rebuild
+        // included, whatever its outcome (it never rejects), then yields a frame: the rebuild
+        // then never shares a frame with the mount (#128, src/utils/reader/CLAUDE.md). An open
+        // superseded meanwhile has announced, but the newer one announces after it.
+        const applied = announceOpenBook(
+          identityOf(result.book),
+          record.binding,
+          record.dictionarySet
+        );
+        const [lines] = await Promise.all([fetchOpeningLines(result.book, record), applied]);
+        /** A newer open started: it takes the screen, and this one's store is let go. */
+        const superseded = (): boolean => {
+          if (openId === latestOpenRef.current) return false;
           lines.close();
-          return;
-        }
+          return true;
+        };
+        if (superseded()) return;
+        await yieldFrame();
+        if (superseded()) return;
         setEncodingChoice(null);
         setOpen({ book: result.book, encoding: result.encoding, record, lines, warmCache: null });
         rememberReading({ lastBook: result.book.fingerprint, resumeOnLaunch: true });

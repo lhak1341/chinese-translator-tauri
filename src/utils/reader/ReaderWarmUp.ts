@@ -4,6 +4,7 @@ import type { BandGeometry } from './TranslationWindow';
 import { fillPlan } from './WindowedTranslationFill';
 import type { FillEngineCalls } from './WindowedTranslationFill';
 import { logger } from '../logger';
+import { nextTask } from '../frameYield';
 
 /**
  * The most engine time the warm-up spends, in ms. A cap for a slower machine or a taller
@@ -85,23 +86,4 @@ export async function warmOpeningChunks(options: WarmUpOptions): Promise<Transla
     logger.warn('The reopen warm-up failed:', cause);
   }
   return cache;
-}
-
-/** Resolves in a new task: a `MessageChannel` message, which no timer clamp delays. */
-function nextTask(): Promise<void> {
-  return new Promise((resolve) => {
-    const channel = new MessageChannel();
-    channel.port1.onmessage = () => {
-      channel.port1.close();
-      resolve();
-    };
-    channel.port2.postMessage(null);
-  });
-}
-
-/** Resolves in the first task after the next frame: the frame paints, and the work after it
- * runs in a frame of its own. */
-export async function yieldFrame(): Promise<void> {
-  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-  await nextTask();
 }

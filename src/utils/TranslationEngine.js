@@ -344,6 +344,9 @@ export class TranslationEngine {
    *   the engine keeps what `filterDictionariesForEngine` keeps for `activeProperNouns`.
    * @param {Object} [options={}] - Initialization options
    * @param {string[]} [options.activeProperNouns] - Active proper noun dictionaries
+   * @param {() => Promise<void>} [options.yieldFrame] - Awaited between building the tries and
+   *   the WASM pattern processor, so each half runs in a frame of its own (#128). The caller
+   *   supplies it (`useTranslatorEngine`): the engine makes no DOM call itself.
    *
    * @returns {Promise<void>} Resolves when initialization is complete
    *
@@ -403,6 +406,8 @@ export class TranslationEngine {
         this.activeProperNouns,
         this.MAX_PROPER_NOUN_TRANSLATIONS
       );
+
+      if (options.yieldFrame) await options.yieldFrame();
 
       // Parse patterns and build the WASM pattern processor; the store switches Phase 1 off
       // (with a toast) when WASM cannot run
