@@ -1,10 +1,13 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { Virtualizer } from '@tanstack/react-virtual';
 import { estimateRowSize, virtualizerMetrics } from '../utils/reader/PanelSync';
 import type { RowMetrics } from '../utils/reader/PanelSync';
 import { useColumnMetrics } from './useColumnMetrics';
+import { currentAppearance, keepRowSizeSeed, rowSizeSeedFor } from '../utils/reader/RowSizeSeeds';
+import { sameColumnMetrics } from '../utils/reader/ColumnMetrics';
+import type { RowSizeSeedKey } from '../utils/reader/RowSizeSeeds';
 
 /**
  * Upward bias on an estimated row width. A row that shrinks when it is measured reads as
@@ -33,6 +36,11 @@ export interface UseReaderPanelOptions {
    * keeps its full height. Must be stable.
    */
   isBlankAt: (index: number) => boolean;
+  /**
+   * Which row-size seed this panel starts from and leaves behind (`RowSizeSeeds.ts`). Read
+   * once, at mount.
+   */
+  seedKey: RowSizeSeedKey;
 }
 
 export interface ReaderPanelGeometry {
@@ -55,12 +63,21 @@ export function useReaderPanel({
   emPerChar,
   charCountAt,
   isBlankAt,
+  seedKey,
 }: UseReaderPanelOptions): ReaderPanelGeometry {
   const scrollRef = useRef<HTMLDivElement>(null);
+  // The last mount's row sizes and column metrics for this book and panel, if any. The key
+  // is frozen at mount, both for reading the seed and for leaving one: a different text is
+  // a remount (`BookReader` is keyed by fingerprint; an Omissions or encoding change remounts).
+  const [seedKeyAtMount] = useState(seedKey);
+  const [seed] = useState(() => rowSizeSeedFor(seedKeyAtMount));
   // The line height and paragraph spacing are the panel's Appearance settings, measured
   // from it. They only have to be right for *unmeasured* rows (every mounted row is
   // measured), but they are what a never-visited region's scrollbar is built from.
-  const { columnEm, lineHeightPx, rowPaddingPx } = useColumnMetrics(scrollRef);
+  const columnMetrics = useColumnMetrics(scrollRef, seed?.metrics);
+  const { columnEm, lineHeightPx, rowPaddingPx } = columnMetrics;
+  const columnMetricsRef = useRef(columnMetrics);
+  columnMetricsRef.current = columnMetrics;
 
   // "Latest ref" pattern: `estimateSize` below is referentially stable, so a re-render
   // never makes the virtualizer treat its estimates as new. A resize reaches the estimate
@@ -94,7 +111,30 @@ export function useReaderPanel({
     getScrollElement: () => scrollRef.current,
     estimateSize,
     overscan: OVERSCAN_ROWS,
+    initialMeasurementsCache: seed?.items,
   });
+
+  // A seed fits only the column it was measured on. The first measurement says whether
+  // it still does: if not (a resized window, the Candidate finder taking room), the seeded
+  // sizes are dropped and the rows fall back to estimates, as an unseeded mount.
+  const seedCheckedRef = useRef(seed === undefined);
+  useEffect(() => {
+    if (seedCheckedRef.current || !seed || columnMetrics === seed.metrics) return;
+    seedCheckedRef.current = true;
+    if (!sameColumnMetrics(columnMetrics, seed.metrics)) virtualizer.measure();
+  }, [columnMetrics, seed, virtualizer]);
+
+  // Leave this mount's sizes for the next mount of the same book.
+  useEffect(
+    () => () => {
+      keepRowSizeSeed(seedKeyAtMount, {
+        items: virtualizer.takeSnapshot(),
+        metrics: columnMetricsRef.current,
+        appearance: currentAppearance(),
+      });
+    },
+    [virtualizer, seedKeyAtMount]
+  );
 
   return { scrollRef, virtualizer, metrics: virtualizerMetrics(virtualizer) };
 }

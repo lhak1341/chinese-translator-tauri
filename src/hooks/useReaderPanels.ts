@@ -41,6 +41,8 @@ export interface UseReaderPanelsOptions {
   /** Fetch the pages covering `[start, end)` — `useBookLines`'. The panels call it for
    * what they are about to paint. Must be stable. */
   requestRange: (start: number, end: number) => void;
+  /** The text the panels render (`readerTextKey`): which row-size seeds they start from. */
+  textKey: string;
 }
 
 /** What one `<ReaderPanel>` needs from the set — spread straight into it. */
@@ -88,6 +90,7 @@ export function useReaderPanels({
   lineCount,
   getLine,
   requestRange,
+  textKey,
 }: UseReaderPanelsOptions): ReaderPanels {
   // `getLine` is referentially stable and reads through a ref, so these are too — which is
   // what lets every panel's `estimateSize` stay stable across renders.
@@ -111,18 +114,21 @@ export function useReaderPanels({
     emPerChar: EM_PER_CHAR_TRANSLATION,
     charCountAt,
     isBlankAt,
+    seedKey: { textKey, panel: 'translation' },
   });
   const original = useReaderPanel({
     lineCount,
     emPerChar: EM_PER_CHAR_ORIGINAL,
     charCountAt,
     isBlankAt,
+    seedKey: { textKey, panel: 'original' },
   });
   const characterOnly = useReaderPanel({
     lineCount,
     emPerChar: EM_PER_CHAR_CHARACTER_ONLY,
     charCountAt,
     isBlankAt,
+    seedKey: { textKey, panel: 'characterOnly' },
   });
 
   // A no-op outside `bun run profile:reader` (src/profiling/ProfilingHooks.ts). Called in

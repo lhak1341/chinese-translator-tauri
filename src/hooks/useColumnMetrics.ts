@@ -3,6 +3,7 @@ import { TYPE } from '@lhak/style';
 import type React from 'react';
 import { useAppearanceVersion } from './useAppearanceVersion';
 import { cssLengthToPx, lineHeightToPx } from '../utils/ui/CssLength';
+import type { ColumnMetrics } from '../utils/reader/ColumnMetrics';
 
 /**
  * Width to assume before the element has been measured — roughly a comfortable prose
@@ -32,21 +33,7 @@ const ROW_SPACING_PROPERTY = '--reader-paragraph-spacing';
 /** The per-panel alias for its Appearance section's line height, read the same way. */
 const ROW_LINE_HEIGHT_PROPERTY = '--reader-line-height';
 
-export interface ColumnMetrics {
-  /**
-   * The text column's width in `em` of its own font size.
-   *
-   * `em` rather than pixels because that is the unit an unmeasured row's height is
-   * estimated in: a Chinese character is one em wide by definition, so "characters that
-   * fit on a line" is `columnEm / emPerChar` and needs no font metrics beyond the two
-   * numbers here. Padding is subtracted because it is not available to text.
-   */
-  columnEm: number;
-  /** The paragraph spacing below each row, in pixels — added to every row's height. */
-  rowPaddingPx: number;
-  /** One line of a row, in pixels — the panel's Appearance line height at its font size. */
-  lineHeightPx: number;
-}
+export type { ColumnMetrics };
 
 /**
  * The text column's measurements, tracked across resizes and Appearance changes.
@@ -57,12 +44,19 @@ export interface ColumnMetrics {
  * wider or narrower; the appearance version catches a font that changed without the box
  * changing size at all, which a `ResizeObserver` never reports.
  */
-export function useColumnMetrics(ref: React.RefObject<HTMLElement | null>): ColumnMetrics {
-  const [metrics, setMetrics] = useState<ColumnMetrics>({
-    columnEm: DEFAULT_COLUMN_EM,
-    rowPaddingPx: DEFAULT_ROW_PADDING_PX,
-    lineHeightPx: DEFAULT_FONT_SIZE_PX * DEFAULT_LINE_HEIGHT_RATIO,
-  });
+export function useColumnMetrics(
+  ref: React.RefObject<HTMLElement | null>,
+  /** Metrics to start from until the first measurement: a Reader panel's seed. */
+  initial?: ColumnMetrics
+): ColumnMetrics {
+  const [metrics, setMetrics] = useState<ColumnMetrics>(
+    () =>
+      initial ?? {
+        columnEm: DEFAULT_COLUMN_EM,
+        rowPaddingPx: DEFAULT_ROW_PADDING_PX,
+        lineHeightPx: DEFAULT_FONT_SIZE_PX * DEFAULT_LINE_HEIGHT_RATIO,
+      }
+  );
   const appearanceVersion = useAppearanceVersion();
 
   useEffect(() => {

@@ -15,6 +15,7 @@ interface FakeVirtualizer {
   getVirtualItems: () => { index: number; start: number; size: number }[];
   scrollToIndex: ReturnType<typeof vi.fn>;
   measure: ReturnType<typeof vi.fn>;
+  takeSnapshot: () => never[];
   /** No rows mounted: a relayout has nothing to read back. */
   elementsCache: Map<number, Element>;
 }
@@ -31,6 +32,7 @@ function fakeVirtualizer(rowHeight: number): FakeVirtualizer {
     getVirtualItems: () => [],
     scrollToIndex: vi.fn(),
     measure: vi.fn(),
+    takeSnapshot: () => [],
     elementsCache: new Map(),
   };
   return virtualizer;
@@ -78,7 +80,12 @@ afterEach(() => {
 
 function setup(requestRange: (start: number, end: number) => void = vi.fn()) {
   const view = renderHook(() =>
-    useReaderPanels({ lineCount: 200, getLine: () => '一二三四五', requestRange })
+    useReaderPanels({
+      lineCount: 200,
+      getLine: () => '一二三四五',
+      requestRange,
+      textKey: 'book',
+    })
   );
   const elements = {
     translation: scrollElement(20_000, 400),

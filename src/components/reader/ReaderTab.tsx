@@ -119,7 +119,7 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
   // config load was still in flight.
   const isReadingRef = useRef(false);
   isReadingRef.current = isReading;
-  const { announceOpenBook, announceClosedBook } = useBookBinding();
+  const { announceOpenBook, announceClosedBook, openDialog } = useBookBinding();
   // The Reader's engine calls are built here, above every `BookReader` instance — see
   // `useReaderEngine`.
   const readerEngine = useReaderEngine();
@@ -449,6 +449,7 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
             shelf={shelf}
             onBack={backToShelf}
             onOmissionsChange={changeOmissions}
+            openBindingDialog={openDialog}
           />
         </Profiler>
       </div>

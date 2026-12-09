@@ -32,12 +32,44 @@ const appConfig = vi.hoisted(() => ({
   saveAppConfig: vi.fn(),
 }));
 vi.mock('../../../utils/appConfig', () => appConfig);
-// The library folder setting, as `useLibrary` renders it: the default folder, in every case here.
+/** A store standing in for the app's config and the binding: `publish` plays a config
+ * write or a binding publish, re-rendering every subscriber as the real ones do. */
+const publisher = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  let version = 0;
+  let config: object = {};
+  return {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getVersion: () => version,
+    getConfig: () => config,
+    /** The config the first snapshot copies. */
+    setConfig: (next: object) => {
+      config = next;
+    },
+    publish: () => {
+      version += 1;
+      config = { ...config };
+      listeners.forEach((listener) => listener());
+    },
+  };
+});
+// The library folder setting, as `useLibrary` renders it: the default folder, in every case
+// here. Each write hands out a new config object, as the real cache does.
 vi.mock(import('../../../hooks/useAppConfig'), async () => {
+  const { useSyncExternalStore } = await import('react');
   const { DEFAULT_APP_CONFIG } = await vi.importActual<typeof import('../../../utils/appConfig')>(
     '../../../utils/appConfig'
   );
-  return { useAppConfig: () => ({ config: DEFAULT_APP_CONFIG, isLoading: false }) };
+  publisher.setConfig(DEFAULT_APP_CONFIG);
+  return {
+    useAppConfig: () => {
+      const config = useSyncExternalStore(publisher.subscribe, publisher.getConfig);
+      return { config: config as typeof DEFAULT_APP_CONFIG, isLoading: false };
+    },
+  };
 });
 
 const bookRecordsBackend = vi.hoisted(() => {
@@ -83,13 +115,20 @@ vi.mock('../../../utils/reader/ReconcileLibrary', async () => {
   };
 });
 
-const { announceOpenBook, announceClosedBook } = vi.hoisted(() => ({
+const { announceOpenBook, announceClosedBook, openDialog } = vi.hoisted(() => ({
   announceOpenBook: vi.fn(),
   announceClosedBook: vi.fn(),
+  openDialog: vi.fn(),
 }));
-vi.mock('../../BookBindingContext', () => ({
-  useBookBinding: () => ({ announceOpenBook, announceClosedBook }),
-}));
+vi.mock('../../BookBindingContext', async () => {
+  const { useSyncExternalStore } = await import('react');
+  return {
+    useBookBinding: () => {
+      useSyncExternalStore(publisher.subscribe, publisher.getVersion);
+      return { announceOpenBook, announceClosedBook, openDialog };
+    },
+  };
+});
 
 // The real hook needs `EngineProvider`; the queue itself is `createReaderEngine`'s to test.
 const readerEngine = vi.hoisted(() => ({
@@ -134,20 +173,14 @@ const readerMounts = vi.hoisted(
 const readerShelf = vi.hoisted(() => ({
   current: null as { switchBook: (fileName: string) => void } | null,
 }));
+/** Every prop each `BookReader` render got, in order. */
+const readerRenders = vi.hoisted(() => [] as Record<string, unknown>[]);
 /** What the stub does as it unmounts — the real reader queues its final position write. */
 const readerUnmount = vi.hoisted(() => ({ run: () => {} }));
 vi.mock('../BookReader', async () => {
   const { useEffect } = await import('react');
   return {
-    default: function BookReader({
-      book,
-      record,
-      engine,
-      lines,
-      onBack,
-      shelf,
-      onOmissionsChange,
-    }: {
+    default: function BookReader(props: {
       book: OpenBook;
       record: { position: unknown; omissions?: string[] };
       engine: unknown;
@@ -156,6 +189,8 @@ vi.mock('../BookReader', async () => {
       onOmissionsChange: (omissions: string[]) => Promise<void>;
       shelf: { switchBook: (fileName: string) => void; reopenWithEncoding: () => void };
     }) {
+      const { book, record, engine, lines, onBack, shelf, onOmissionsChange } = props;
+      readerRenders.push({ ...props });
       readerShelf.current = shelf;
       // Mount-only on purpose: a re-render with a new book must not look like a mount.
       useEffect(() => {
@@ -226,6 +261,7 @@ const openedBook: OpenBook = {
 beforeEach(() => {
   vi.clearAllMocks();
   readerMounts.length = 0;
+  readerRenders.length = 0;
   readerUnmount.run = () => {};
   appConfig.loadAppConfig.mockResolvedValue({ reader: { libraryPath: null } });
   tauriAPI.scanLibrary.mockResolvedValue({ libraryPath: '/lib', books: [libraryBook] });
@@ -906,5 +942,36 @@ describe('ReaderTab fetches the first pages before the Reader mounts', () => {
 
     expect(screen.getByText('reading:other.txt')).toBeInTheDocument();
     expect(readerMounts.map((mount) => mount.fingerprint)).toEqual(['fp-2']);
+  });
+});
+
+describe('ReaderTab keeps BookReader memoizable', () => {
+  // `BookReader` is memoized (#108, #116); that only helps if a config write or a binding
+  // publish, which re-render `ReaderTab`, hand it every prop with the identity it had.
+  it('a config write and a binding publish re-render ReaderTab, and every prop BookReader gets keeps its identity', async () => {
+    tauriAPI.openBook.mockResolvedValue({ status: 'opened', encoding, book: openedBook });
+    bookRecordsBackend.recordBookOpened.mockResolvedValue({
+      position: null,
+      chapterOutline: null,
+      manualChapterPattern: null,
+      binding: null,
+      dictionarySet: null,
+    });
+    appConfig.saveAppConfig.mockResolvedValue(undefined);
+    render(<ReaderTab isActive={true} />);
+    fireEvent.click(await screen.findByText('open:novel.txt'));
+    await screen.findByText('reading:novel.txt');
+    const settled = readerRenders[readerRenders.length - 1]!;
+    expect(settled.openBindingDialog).toBe(openDialog);
+    const rendersBefore = readerRenders.length;
+
+    act(() => publisher.publish());
+
+    // The stub isn't memoized, so it renders whenever ReaderTab does.
+    expect(readerRenders.length).toBeGreaterThan(rendersBefore);
+    const after = readerRenders[readerRenders.length - 1]!;
+    for (const name of Object.keys(settled)) {
+      expect({ name, same: after[name] === settled[name] }).toEqual({ name, same: true });
+    }
   });
 });

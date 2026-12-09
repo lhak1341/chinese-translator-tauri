@@ -17,6 +17,8 @@ vi.mock('@tanstack/react-virtual', () => ({
       getVirtualItems: () => [],
       measureElement: vi.fn(),
       measurementsCache: [],
+      takeSnapshot: () => [],
+      measure: vi.fn(),
     };
   },
 }));
@@ -37,6 +39,7 @@ function renderPanel(lines: Record<number, string | undefined>) {
       emPerChar: 1,
       charCountAt: (index) => lines[index]?.length ?? 0,
       isBlankAt: (index) => isBlankLine(lines[index]),
+      seedKey: { textKey: 'book', panel: 'translation' },
     })
   );
 }

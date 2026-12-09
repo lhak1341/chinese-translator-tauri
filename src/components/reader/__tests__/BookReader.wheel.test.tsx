@@ -4,9 +4,9 @@
  * listener (#90, `src/utils/reader/CLAUDE.md`). The real `useReadingAnchor` runs here; the panels are stubs that
  * keep only what the wiring needs (a follower's own `onWheel`, which a wheel bubbles past).
  */
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 const fixture = vi.hoisted(() => {
   const scrollElement = document.createElement('div');
@@ -21,6 +21,7 @@ const fixture = vi.hoisted(() => {
   };
   const scrollRef = { current: scrollElement };
   const noop = (): void => {};
+  const engineListeners = new Set<() => void>();
   const follower = (): Record<string, unknown> => ({
     scrollRef: { current: null },
     virtualizer,
@@ -35,6 +36,11 @@ const fixture = vi.hoisted(() => {
   return {
     scrollElement,
     engine: { enginePhase: 'ready', engineVersion: 1 },
+    subscribeEngine: (listener: () => void) => {
+      engineListeners.add(listener);
+      return () => engineListeners.delete(listener);
+    },
+    notifyEngine: () => engineListeners.forEach((listener) => listener()),
     readerPanels: {
       master: { scrollRef, virtualizer },
       relayout: noop,
@@ -77,9 +83,12 @@ const fixture = vi.hoisted(() => {
 vi.mock(import('../../../utils/reader/BookRecordsBackend'), () => ({
   setReadingPosition: () => Promise.resolve(),
 }));
-vi.mock(import('../../EngineContext'), () => ({ useEngine: () => fixture.engine as never }));
-vi.mock(import('../../BookBindingContext'), () => ({
-  useBookBinding: () => ({ openDialog: () => {} }) as never,
+// A context in the app: a new engine re-renders its consumers, memoized `BookReader` included.
+vi.mock(import('../../EngineContext'), () => ({
+  useEngine: () => {
+    useSyncExternalStore(fixture.subscribeEngine, () => fixture.engine.engineVersion);
+    return fixture.engine as never;
+  },
 }));
 vi.mock(import('../../../hooks/useReaderPanels'), () => ({
   useReaderPanels: () => fixture.readerPanels as never,
@@ -156,9 +165,10 @@ function renderReader() {
     shelf: {},
     onBack: vi.fn(),
     onOmissionsChange: vi.fn(),
+    openBindingDialog: vi.fn(),
   } as unknown as React.ComponentProps<typeof BookReader>;
-  const view = render(<BookReader {...props} />);
-  return { rerender: () => view.rerender(<BookReader {...props} />) };
+  render(<BookReader {...props} />);
+  return { rerender: () => act(() => fixture.notifyEngine()) };
 }
 
 describe('BookReader wheel', () => {

@@ -15,7 +15,6 @@ import { useReaderPanels } from '../../hooks/useReaderPanels';
 import { useReaderCommands } from '../../hooks/useReaderCommands';
 import { useSelectionMapper } from '../../hooks/useSelectionMapper';
 import { mapReaderSelection } from '../../utils/highlighting/SelectionMapping';
-import { useBookBinding } from '../BookBindingContext';
 import { BindingButton, BindingNotices, BookBindingDialog } from './ReaderBinding';
 import CandidateFinderPanel from './CandidateFinderPanel';
 import ChapterPanel from './ChapterPanel';
@@ -32,6 +31,7 @@ import {
 } from '../../utils/reader/SlideOver';
 import type { ReaderEngineCalls } from '../../utils/reader/ReaderEngine';
 import type { BookLinesStore } from '../../utils/reader/BookLinesStore';
+import { readerTextKey } from '../../utils/reader/RowSizeSeeds';
 import ReaderEngineErrorBanner from './ReaderEngineErrorBanner';
 import ReaderPanel from './ReaderPanel';
 import styles from '../../styles/Reader.module.css';
@@ -63,6 +63,9 @@ interface BookReaderProps {
    * component, so no line or translation made from the old text survives. Rejects when
    * the save failed. */
   onOmissionsChange: (omissions: string[]) => Promise<void>;
+  /** Open the binding dialog — the palette's "Bind dictionaries". Stable. Passed in, not
+   * read from the binding here, so a binding publish doesn't re-render the Reader. */
+  openBindingDialog: () => void;
 }
 
 /**
@@ -76,6 +79,11 @@ interface BookReaderProps {
  * heights and a fixed-height list gets the total wrong by a growing amount down a
  * 75,000-line book. The virtualizer measures each mounted row and keeps the measurement,
  * so scrolling back over ground already covered is as accurate as it was the first time.
+ *
+ * Memoized, and every prop is stable while a book is open: `ReaderTab` re-renders on each
+ * config write and binding publish (a reopen makes several around its mount), and none of
+ * them reaches this component (#108). It reads the binding only through `openBindingDialog` and
+ * the `ReaderBinding` children, which subscribe for themselves.
  */
 const BookReader: React.FC<BookReaderProps> = ({
   book,
@@ -87,6 +95,7 @@ const BookReader: React.FC<BookReaderProps> = ({
   shelf,
   onBack,
   onOmissionsChange,
+  openBindingDialog,
 }) => {
   const { getLine, linesVersion, requestRange, error } = useBookLines(lines);
   /** The Omissions dialog's seed while it is open, else `null`. */
@@ -117,14 +126,12 @@ const BookReader: React.FC<BookReaderProps> = ({
   );
   const { enginePhase, engineVersion } = useEngine();
   const { highlight, toggleHighlight } = useReaderHighlight(engineVersion);
-  // The palette's "Bind dictionaries" opens the dialog; everything else about the binding
-  // is `ReaderBinding.tsx`'s.
-  const { openDialog } = useBookBinding();
 
   const { master, relayout, panels, pageBy } = useReaderPanels({
     lineCount: book.lineCount,
     getLine,
     requestRange,
+    textKey: readerTextKey(book.fingerprint, encoding.label, record.omissions),
   });
 
   /** Whether the windowed refill is translating, read live by the reload re-anchor. A ref
@@ -230,7 +237,7 @@ const BookReader: React.FC<BookReaderProps> = ({
     goToChapter: chapters.step,
     openOutline: openOutlineForSearch,
     pageBy,
-    openBindingDialog: openDialog,
+    openBindingDialog,
     openOmissions: setOmissionsSeed,
   });
 
@@ -425,4 +432,4 @@ const BookReader: React.FC<BookReaderProps> = ({
   );
 };
 
-export default BookReader;
+export default React.memo(BookReader);
