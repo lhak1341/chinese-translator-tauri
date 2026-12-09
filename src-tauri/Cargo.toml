@@ -27,10 +27,10 @@ tauri-plugin-clipboard-manager = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["full"] }
-zip = "2"
+zip = "9"
 rayon = "1.10"
 once_cell = "1.20"  # CODE REVIEW FIX (CRITICAL-2): Store AppHandle for event emission
 chrono = { version = "0.4", features = ["clock"] }  # "clock" feature required for Utc::now() in chrono 0.4.20+
 encoding_rs = "0.8"  # Reader: decodes GBK/GB18030/UTF-8 novel files
-chardetng = "0.1"    # Reader: encoding detection over a 64 KiB prefix
+chardetng = "1"    # Reader: encoding detection over a 64 KiB prefix
 regex = "1"          # Reader: deterministic chapter-header pattern matching

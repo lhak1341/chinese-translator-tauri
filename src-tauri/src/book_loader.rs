@@ -15,7 +15,7 @@
 //!    the detector, and a single-byte encoding then decodes every byte without error,
 //!    producing whole-file mojibake that looks like success.
 
-use chardetng::EncodingDetector;
+use chardetng::{EncodingDetector, Iso2022JpDetection, Utf8Detection};
 use encoding_rs::Encoding;
 use serde::{Deserialize, Serialize};
 
@@ -202,9 +202,9 @@ fn has_gb18030_four_byte_sequence(bytes: &[u8]) -> bool {
 /// `prefix` is the first `PREFIX_BYTES` of the file (or the whole file, if shorter);
 /// `is_whole_file` tells the detector whether more bytes follow.
 pub fn detect_encoding(prefix: &[u8], is_whole_file: bool) -> EncodingReport {
-    let mut detector = EncodingDetector::new();
+    let mut detector = EncodingDetector::new(Iso2022JpDetection::Allow);
     detector.feed(prefix, is_whole_file);
-    report_from_detection(detector.guess(None, true), prefix)
+    report_from_detection(detector.guess(None, Utf8Detection::Allow), prefix)
 }
 
 /// Turn one detector answer into a report. Split out from `detect_encoding` so the
@@ -700,7 +700,7 @@ mod tests {
         if books.is_empty() {
             return;
         }
-        assert_eq!(books.len(), 55, "corpus size changed — update the expectations");
+        assert_eq!(books.len(), 57, "corpus size changed — update the expectations");
 
         for path in books {
             let bytes = std::fs::read(&path).expect("corpus file is readable");

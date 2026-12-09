@@ -130,7 +130,7 @@ const EXTERNAL_PATHS = new Set([
   // Not paths: an eslint rule, a control-flow pair, a GitHub Action
   'react-hooks/rules-of-hooks',
   'if/else',
-  'actions-rust-lang/setup-rust-toolchain@v1',
+  'actions-rust-lang/setup-rust-toolchain@v2',
   // Placeholders in a naming pattern
   'XyzToggle.tsx',
   'src/styles/ComponentName.module.css',
@@ -143,7 +143,7 @@ const GENERATED_DIRS = ['src/wasm'];
  * Gitignored directories a doc may name by themselves. They exist on a dev machine but not in a
  * fresh CI checkout, so the on-disk fallback in pathExists would pass locally and fail in CI.
  */
-const IGNORED_DIRS = new Set(['temp', 'public/wasm']);
+const IGNORED_DIRS = new Set(['temp', 'temp/profile-reader', 'public/wasm']);
 
 const git = (args: string[]): string[] =>
   execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })

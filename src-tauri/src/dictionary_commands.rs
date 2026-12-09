@@ -1033,7 +1033,13 @@ fn import_dictionaries_impl(
                 continue;
             }
         };
-        let filename = file.name().to_string();
+        let filename = match file.name() {
+            Ok(name) => name.into_owned(),
+            Err(_) => {
+                errors.push(format!("entry {}: unreadable file name", i));
+                continue;
+            }
+        };
 
         // Only process JSON files; exclude .trie.json cache files (consistent with
         // list_proper_nouns_dictionaries which also excludes them).
@@ -2094,7 +2100,7 @@ mod tests {
         let mut out = Vec::new();
         for i in 0..archive.len() {
             let mut f = archive.by_index(i).unwrap();
-            let name = f.name().to_string();
+            let name = f.name().unwrap().into_owned();
             let mut content = String::new();
             f.read_to_string(&mut content).unwrap();
             out.push((name, content));

@@ -4,7 +4,8 @@
  * Measures baseline performance before optimizations and validates improvements.
  */
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion, BenchmarkId};
+use std::hint::black_box;
+use criterion::{criterion_group, criterion_main, Criterion, BenchmarkId};
 use std::collections::HashMap;
 use translation_wasm_core::pattern_processor::{
     parse_pattern, find_best_pattern_match, SemanticToken, TwoPhasePatternProcessor,

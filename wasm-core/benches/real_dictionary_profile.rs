@@ -10,7 +10,8 @@
  * production dictionary location. Skips (with a warning) if the file is absent,
  * so this compiles and runs on machines without the production dictionaries.
  */
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use std::hint::black_box;
+use criterion::{criterion_group, criterion_main, Criterion};
 use serde_json::Value;
 use std::collections::HashMap;
 use translation_wasm_core::pattern_processor::{

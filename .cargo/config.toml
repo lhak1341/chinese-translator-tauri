@@ -1,4 +1,4 @@
-# CI's actions-rust-lang/setup-rust-toolchain exports RUSTFLAGS="-D warnings" by default, so a
+# CI's actions-rust-lang/setup-rust-toolchain sets CARGO_BUILD_WARNINGS=deny by default, so a
 # warning that never shows up locally is a hard CI failure. Setting it here makes the local build
 # identical to CI instead of leaving the divergence for a doc line to warn about. Registry
 # dependencies are unaffected — cargo passes them --cap-lints allow.

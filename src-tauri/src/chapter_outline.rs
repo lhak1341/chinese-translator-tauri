@@ -15,7 +15,7 @@
 //! lines, volumes at low thousands — so among evenly-spaced candidates, the finest-grained
 //! one wins. This rule (and the pattern list below) was derived from a prototype run
 //! against the reader corpus when it held 23 books, and is pinned against the whole
-//! corpus (55 books as of 2026-09-29) by `tests::corpus`.
+//! corpus (57 books as of 2026-12-10) by `tests::corpus`.
 //!
 //! The near-tie band exists for books that print the volume marker on or beside every
 //! chapter heading ("第一卷 第一章 时空机器", or a "第一卷 在澹州" line before each chapter).
@@ -513,7 +513,8 @@ mod tests {
 
     /// The pattern a human reading each book would call its "chapter" — derived from the
     /// same prototype run that produced the election rule above, and confirmed book by
-    /// book when the corpus grew to 33 (2026-09-27) and to 55 (2026-09-29). `Section` for
+    /// book when the corpus grew to 33 (2026-09-27) and to 55 (2026-09-29); the 57 of
+    /// 2026-12-10 all pass unchanged. `Section` for
     /// the six books that use "第...节" as their actual chapter marker rather than "第...章".
     /// `None` for the two whose headings carry no 第 marker at all ("一、初见古伊娜！",
     /// "1.重生蜥蜴") — no pattern recognizes those, so the outline degrades, as designed.
@@ -549,7 +550,7 @@ mod tests {
         if books.is_empty() {
             return;
         }
-        assert_eq!(books.len(), 55, "corpus size changed — update the expectations");
+        assert_eq!(books.len(), 57, "corpus size changed — update the expectations");
 
         for path in books {
             let file_name = path.file_name().unwrap().to_string_lossy().to_string();
