@@ -12,7 +12,10 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { WindowFiller } from '../WindowFiller';
 import type { WindowFillerInputs } from '../WindowFiller';
 import { rowAt } from '../PanelRows';
+import { fillPlan } from '../WindowedTranslationFill';
 import type { ChunkTranslationResult, GlossResult } from '../WindowedTranslationFill';
+import { TranslationChunkCache } from '../TranslationChunkCache';
+import { planChunks } from '../TranslationWindow';
 
 vi.mock('../../logger', () => ({
   logger: { error: vi.fn(), warn: vi.fn(), log: vi.fn() },
@@ -41,8 +44,9 @@ let translateGloss: ReturnType<typeof vi.fn>;
 let lines: (string | undefined)[];
 const getLine = (i: number): string | undefined => lines[i];
 
-function makeFiller(): WindowFiller {
-  return new WindowFiller({ translateChunk, translateGloss });
+/** `cache`: a starting cache to take over, as the reopen's warm-up hands one over. */
+function makeFiller(cache?: TranslationChunkCache): WindowFiller {
+  return new WindowFiller({ translateChunk, translateGloss }, cache);
 }
 
 function inputs(overrides: Partial<WindowFillerInputs> = {}): WindowFillerInputs {
@@ -433,5 +437,51 @@ describe('WindowFiller — settled', () => {
     await vi.waitFor(() => expect(isSettled(filler)).toBe(true));
     filler.dispose();
     expect(isSettled(filler)).toBe(false);
+  });
+});
+
+describe('WindowFiller — a cache warmed before the mount', () => {
+  /** A cache holding each line of `lines` as one translated chunk, at `version`. */
+  async function warmedCache(version: number): Promise<TranslationChunkCache> {
+    const cache = new TranslationChunkCache(undefined, version);
+    const plan = planChunks({ start: 0, end: lines.length }, getLine, lines.length);
+    const warmChunk = vi.fn(async (text: string) => chunkResult(`W(${text})`));
+    const warmGloss = vi.fn(async (text: string) => glossResult(`WG(${text})`));
+    for await (const event of fillPlan(
+      cache,
+      plan,
+      getLine,
+      { translateChunk: warmChunk, translateGloss: warmGloss },
+      () => false,
+      () => false
+    )) {
+      void event;
+    }
+    return cache;
+  }
+
+  it('shows the warmed rows at once and plans none of the cached chunks again', async () => {
+    lines = ['你好', '', '再见'];
+    const filler = makeFiller(await warmedCache(3));
+
+    // Before any update: the rows are already there.
+    expect(translated(filler, 0)).toBe('W(你好)');
+    expect(gloss(filler, 2)).toBe('WG(再见)');
+
+    filler.update(inputs({ dictionaryVersion: 3 }));
+    await flush();
+    expect(translateChunk).not.toHaveBeenCalled();
+    expect(filler.getSnapshot().isSettled).toBe(true);
+  });
+
+  it('a cache from an older dictionary version is shown, then translated again', async () => {
+    lines = ['你好', '', '再见'];
+    const filler = makeFiller(await warmedCache(2));
+    expect(translated(filler, 0)).toBe('W(你好)');
+
+    filler.update(inputs({ dictionaryVersion: 3 }));
+    await settled(filler);
+    expect(translateChunk).toHaveBeenCalledTimes(2);
+    expect(translated(filler, 0)).toBe('T(你好)');
   });
 });

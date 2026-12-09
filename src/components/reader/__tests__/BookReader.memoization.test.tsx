@@ -146,6 +146,8 @@ const props = {
   onBack: vi.fn(),
   onOmissionsChange: vi.fn(),
   openBindingDialog: openDialog,
+  warmCache: null,
+  rememberViewport: vi.fn(),
 } as unknown as React.ComponentProps<typeof BookReader>;
 
 beforeEach(() => {

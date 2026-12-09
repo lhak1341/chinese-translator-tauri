@@ -1,9 +1,4 @@
-import {
-  computeBands,
-  orderChunksByDistance,
-  planChunks,
-  snapRangeToParagraphs,
-} from './TranslationWindow';
+import { planWindow } from './TranslationWindow';
 import { EMPTY_PANEL_ROWS, projectPanelRows } from './PanelRows';
 import type { PanelRowsSnapshot } from './PanelRows';
 import { TranslationChunkCache } from './TranslationChunkCache';
@@ -72,7 +67,7 @@ export interface WindowFillerSnapshot {
  */
 export class WindowFiller {
   private readonly engine: FillEngineCalls;
-  private readonly cache = new TranslationChunkCache();
+  private readonly cache: TranslationChunkCache;
   private readonly listeners = new Set<() => void>();
   private snapshot: WindowFillerSnapshot = {
     rows: EMPTY_PANEL_ROWS,
@@ -90,8 +85,20 @@ export class WindowFiller {
    * still finishes the chunk it is on). */
   private activeFills = 0;
 
-  constructor(engine: FillEngineCalls) {
+  /**
+   * `cache` is a starting cache to take over, the reopen's warm-up
+   * (`ReaderWarmUp.ts`): its rows show from the first render, and the first `update` plans
+   * none of its fresh chunks again. Its entries from an older dictionary version go stale at
+   * that update, under the cache's own rule: still shown, translated again.
+   */
+  constructor(engine: FillEngineCalls, cache?: TranslationChunkCache) {
     this.engine = engine;
+    this.cache = cache ?? new TranslationChunkCache();
+    // Version 1, not 0: the rows already differ from the empty start, so a reader of
+    // `version` (`contentVersion`) sees content from the first render.
+    if (this.cache.size > 0) {
+      this.snapshot = { ...this.snapshot, rows: projectPanelRows(this.cache.values()), version: 1 };
+    }
   }
 
   getSnapshot = (): WindowFillerSnapshot => this.snapshot;
@@ -129,20 +136,16 @@ export class WindowFiller {
     const isAbandoned = (): boolean =>
       this.lifetime !== lifetime || cache.version !== dictionaryVersion;
 
-    const bands = computeBands({ anchorLine, viewportLines, overscanLines, lineCount });
-    if (cache.prune(bands.keep).length > 0) this.rebuild();
+    const { keep, chunks, screen } = planWindow(
+      { anchorLine, viewportLines, overscanLines, lineCount },
+      getLine
+    );
+    if (cache.prune(keep).length > 0) this.rebuild();
 
-    const fetchRange = snapRangeToParagraphs(bands.fetch, getLine, lineCount);
-    const plan = orderChunksByDistance(planChunks(fetchRange, getLine, lineCount), anchorLine);
-    const missing = plan.filter((chunk) => !cache.isFresh(chunk.key));
+    const missing = chunks.filter((chunk) => !cache.isFresh(chunk.key));
     // A paragraph with an unfetched line in it or on either side is skipped, not planned
     // (`planChunks`), so "nothing missing" on such a screen means "not yet", not "done": the
     // screen's paragraphs and the line beyond each end must all be fetched.
-    const screen = snapRangeToParagraphs(
-      { start: anchorLine, end: anchorLine + viewportLines },
-      getLine,
-      lineCount
-    );
     const screenFetched = isRangeFetched(getLine, screen.start - 1, screen.end + 1, lineCount);
     if (missing.length === 0) {
       this.planDone = screenFetched;

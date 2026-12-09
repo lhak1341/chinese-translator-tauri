@@ -467,6 +467,43 @@ export function orderChunksByDistance(chunks: ChunkPlan[], anchorLine: number): 
     .map((entry) => entry.chunk);
 }
 
+/** One plan of a translation window: what a Window Filler update and the reopen's warm-up
+ * both work from (`planWindow`). */
+export interface WindowPlan {
+  /** The keep band: nothing touching it is evicted. */
+  keep: LineRange;
+  /** The fetch band's chunks, nearest the anchor first. */
+  chunks: ChunkPlan[];
+  /** The lines on screen, widened to whole paragraphs. */
+  screen: LineRange;
+  /** The planned chunks that touch the screen. */
+  screenChunks: ChunkPlan[];
+}
+
+/**
+ * The bands around an anchor, the fetch band's chunks nearest-first, and which of them are on
+ * screen. One function so the Window Filler and the warm-up that fills its cache before the
+ * mount plan the same chunks under the same keys.
+ */
+export function planWindow(
+  geometry: BandGeometry,
+  getLine: (index: number) => string | undefined
+): WindowPlan {
+  const { anchorLine, viewportLines, lineCount } = geometry;
+  const bands = computeBands(geometry);
+  const fetchRange = snapRangeToParagraphs(bands.fetch, getLine, lineCount);
+  const chunks = orderChunksByDistance(planChunks(fetchRange, getLine, lineCount), anchorLine);
+  const screen = snapRangeToParagraphs(
+    { start: anchorLine, end: anchorLine + viewportLines },
+    getLine,
+    lineCount
+  );
+  const screenChunks = chunks.filter(
+    (chunk) => chunk.startLine < screen.end && chunk.endLine >= screen.start
+  );
+  return { keep: bands.keep, chunks, screen, screenChunks };
+}
+
 /** The exact text one planned chunk sends to the engine. */
 export function chunkText(
   chunk: ChunkPlan,

@@ -166,6 +166,8 @@ function renderReader() {
     onBack: vi.fn(),
     onOmissionsChange: vi.fn(),
     openBindingDialog: vi.fn(),
+    warmCache: null,
+    rememberViewport: vi.fn(),
   } as unknown as React.ComponentProps<typeof BookReader>;
   render(<BookReader {...props} />);
   return { rerender: () => act(() => fixture.notifyEngine()) };

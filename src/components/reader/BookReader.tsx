@@ -1,4 +1,4 @@
-import React, { Profiler, useCallback, useMemo, useRef, useState } from 'react';
+import React, { Profiler, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeft, ChevronLeft, ChevronRight, List, ScanSearch } from 'lucide-react';
 import type { BookRecord, EncodingReport, OpenBook } from '../../types/ReaderTypes';
 import HotkeyHandler from '../HotkeyHandler';
@@ -31,6 +31,7 @@ import {
 } from '../../utils/reader/SlideOver';
 import type { ReaderEngineCalls } from '../../utils/reader/ReaderEngine';
 import type { BookLinesStore } from '../../utils/reader/BookLinesStore';
+import type { TranslationChunkCache } from '../../utils/reader/TranslationChunkCache';
 import { readerTextKey } from '../../utils/reader/RowSizeSeeds';
 import ReaderEngineErrorBanner from './ReaderEngineErrorBanner';
 import ReaderPanel from './ReaderPanel';
@@ -55,6 +56,12 @@ interface BookReaderProps {
    * open, with the record's Omissions, and waits for page 0 and the saved position's page
    * before mounting this (src/utils/reader/CLAUDE.md). */
   lines: BookLinesStore;
+  /** The opening chunks a reopen translated before this mount, which the Window Filler takes
+   * over as its starting cache; `null` when nothing was warmed. Read once, at mount. */
+  warmCache: TranslationChunkCache | null;
+  /** Reports the measured viewport height in lines, which the next reopen's warm-up plans
+   * with. Stable. */
+  rememberViewport: (viewportLines: number) => void;
   /** The shelf's navigation, for the palette's Books rows — not read here, handed to
    * `useReaderCommands` whole (`ShelfNavigation`). */
   shelf: ShelfNavigation;
@@ -92,6 +99,8 @@ const BookReader: React.FC<BookReaderProps> = ({
   isActive,
   engine,
   lines,
+  warmCache,
+  rememberViewport,
   shelf,
   onBack,
   onOmissionsChange,
@@ -159,6 +168,10 @@ const BookReader: React.FC<BookReaderProps> = ({
     isRefilling,
   });
 
+  useEffect(() => {
+    rememberViewport(viewportLines);
+  }, [rememberViewport, viewportLines]);
+
   // The engine is only asked while the Reader is the visible tab and the engine is up.
   const canTranslate = isActive && enginePhase === 'ready';
 
@@ -175,6 +188,7 @@ const BookReader: React.FC<BookReaderProps> = ({
     translateGloss,
     dictionaryVersion: engineVersion,
     isEnabled: canTranslate,
+    startingCache: warmCache,
   });
   isRefillingRef.current = isTranslating;
 

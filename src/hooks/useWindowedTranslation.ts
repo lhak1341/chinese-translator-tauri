@@ -4,6 +4,7 @@ import type { PanelRow } from '../utils/reader/PanelRows';
 import { WindowFiller } from '../utils/reader/WindowFiller';
 import type { ChunkTranslationResult, GlossResult } from '../utils/reader/WindowedTranslationFill';
 import type { EngineCall } from '../utils/reader/ReaderEngine';
+import type { TranslationChunkCache } from '../utils/reader/TranslationChunkCache';
 
 export type { ChunkTranslationResult, GlossResult } from '../utils/reader/WindowedTranslationFill';
 
@@ -33,6 +34,9 @@ export interface UseWindowedTranslationOptions {
   dictionaryVersion: number;
   /** Translation only runs while the engine is ready and the Reader is the visible tab. */
   isEnabled: boolean;
+  /** A cache warmed before the mount (`ReaderWarmUp.ts`), taken over by the filler as its
+   * starting cache. Read once, when the filler is built. */
+  startingCache?: TranslationChunkCache | null;
 }
 
 export interface WindowedTranslation {
@@ -86,8 +90,11 @@ export function useWindowedTranslation({
   translateGloss,
   dictionaryVersion,
   isEnabled,
+  startingCache,
 }: UseWindowedTranslationOptions): WindowedTranslation {
-  const [filler] = useState(() => new WindowFiller({ translateChunk, translateGloss }));
+  const [filler] = useState(
+    () => new WindowFiller({ translateChunk, translateGloss }, startingCache ?? undefined)
+  );
   const { version, isTranslating, isSettled, settles } = useSyncExternalStore(
     filler.subscribe,
     filler.getSnapshot

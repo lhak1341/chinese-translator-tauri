@@ -17,6 +17,10 @@ import {
 } from '../../utils/reader/BookRecordsBackend';
 import { emptyBookRecord } from '../../utils/reader/BookRecord';
 import { BookLinesStore, openingPages } from '../../utils/reader/BookLinesStore';
+import type { TranslationChunkCache } from '../../utils/reader/TranslationChunkCache';
+import { warmOpeningChunks, yieldFrame } from '../../utils/reader/ReaderWarmUp';
+import { OVERSCAN_ROWS } from '../../hooks/useReaderPanel';
+import { useEngine } from '../EngineContext';
 import { useBookBindingActions } from '../BookBindingContext';
 import type { OpenBookIdentity } from '../BookBindingContext';
 import { useReaderEngine } from '../../hooks/useReaderEngine';
@@ -44,6 +48,10 @@ interface OpenState {
   record: BookRecord;
   /** This open's lines, the first pages already fetched (`fetchOpeningLines`). */
   lines: BookLinesStore;
+  /** The opening chunks a reopen translated before the mount, for the Reader's Window Filler
+   * to take over (`warmOpeningChunks`); `null` for an open or an Omissions reload, which do
+   * not warm. */
+  warmCache: TranslationChunkCache | null;
 }
 
 /** A book waiting on the reader's choice of encoding: its name plus the report to choose
@@ -123,6 +131,16 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
   // The Reader's engine calls are built here, above every `BookReader` instance — see
   // `useReaderEngine`.
   const readerEngine = useReaderEngine();
+  // Read by the reopen's warm-up when it starts, not as of the click's render.
+  const { engineVersion } = useEngine();
+  const engineVersionRef = useRef(engineVersion);
+  engineVersionRef.current = engineVersion;
+  /** The last mount's viewport height in lines, which the reopen's warm-up plans with; 0
+   * until a Reader has measured one. */
+  const viewportLinesRef = useRef(0);
+  const rememberViewport = useCallback((viewportLines: number): void => {
+    if (viewportLines > 0) viewportLinesRef.current = viewportLines;
+  }, []);
 
   // Guards against a double-click firing two concurrent `open_book` calls for the same
   // file — each does a full read + decode on the Rust side, so a duplicate is wasted
@@ -169,16 +187,47 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
         if (openId !== latestOpenRef.current) return;
         // A fresh store and a fresh fetch, from the settled position, unless the Reader is
         // still mounted on this book (a palette switch to itself): nothing mounts then.
+        const reopenRecord = record ?? open.record;
         const lines = isReadingRef.current
           ? null
-          : await fetchOpeningLines(open.book, record ?? open.record);
-        if (openId !== latestOpenRef.current) {
+          : await fetchOpeningLines(open.book, reopenRecord);
+        /** A newer open started: it takes the screen, and this one's store is let go. */
+        const superseded = (): boolean => {
+          if (openId === latestOpenRef.current) return false;
           lines?.close();
-          return;
+          return true;
+        };
+        if (superseded()) return;
+        // Yield, warm, yield, then mount (#118, src/utils/reader/CLAUDE.md). The second yield
+        // is what keeps the warm-up's last chunks out of the mount frame.
+        let warmCache: TranslationChunkCache | null = null;
+        if (lines) {
+          await yieldFrame();
+          if (superseded()) return;
+          // An engine that is not ready refuses the first call, which ends the warm-up.
+          warmCache = await warmOpeningChunks({
+            geometry: {
+              lineCount: open.book.lineCount,
+              anchorLine: reopenRecord.position?.line ?? 0,
+              viewportLines: viewportLinesRef.current,
+              overscanLines: OVERSCAN_ROWS,
+            },
+            getLine: (index) => lines.getLine(index),
+            dictionaryVersion: engineVersionRef.current,
+            engine: readerEngine,
+          });
+          if (superseded()) return;
+          await yieldFrame();
+          if (superseded()) return;
         }
         setOpen((previous) =>
           previous
-            ? { ...previous, record: record ?? previous.record, lines: lines ?? previous.lines }
+            ? {
+                ...previous,
+                record: record ?? previous.record,
+                lines: lines ?? previous.lines,
+                warmCache: lines ? warmCache : previous.warmCache,
+              }
             : previous
         );
         rememberReading({ lastBook: open.book.fingerprint, resumeOnLaunch: true });
@@ -245,7 +294,7 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
           return;
         }
         setEncodingChoice(null);
-        setOpen({ book: result.book, encoding: result.encoding, record, lines });
+        setOpen({ book: result.book, encoding: result.encoding, record, lines, warmCache: null });
         rememberReading({ lastBook: result.book.fingerprint, resumeOnLaunch: true });
         setLastBook(result.book.fingerprint);
         setIsReading(true);
@@ -272,7 +321,7 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
         if (openingFileNameRef.current === book.fileName) openingFileNameRef.current = null;
       }
     },
-    [announceOpenBook, configuredPath, leaveReading, open]
+    [announceOpenBook, configuredPath, leaveReading, open, readerEngine]
   );
 
   const chooseEncoding = useCallback(
@@ -356,7 +405,7 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
         }
         setOpen((previous) =>
           previous && previous.book.fingerprint === nextRecord.fingerprint
-            ? { ...previous, record: nextRecord, lines }
+            ? { ...previous, record: nextRecord, lines, warmCache: null }
             : previous
         );
       } finally {
@@ -446,6 +495,8 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
             isActive={isActive}
             engine={readerEngine}
             lines={open.lines}
+            warmCache={open.warmCache}
+            rememberViewport={rememberViewport}
             shelf={shelf}
             onBack={backToShelf}
             onOmissionsChange={changeOmissions}

@@ -129,6 +129,24 @@ const readerEngine = vi.hoisted(() => ({
   translateOutlineBatch: vi.fn(),
 }));
 vi.mock('../../../hooks/useReaderEngine', () => ({ useReaderEngine: () => readerEngine }));
+vi.mock(import('../../EngineContext'), () => ({
+  useEngine: () => ({ enginePhase: 'ready', engineVersion: 5 }) as never,
+}));
+
+/** What the reopen did, in order: each page read, yield and warm-up, and each mount. */
+const events = vi.hoisted(() => [] as string[]);
+/** The reopen's warm-up and its yields, recorded rather than run: the warm-up itself is
+ * `ReaderWarmUp.test.ts`'s. Each warm-up hands back a cache of its own. */
+const warmUp = vi.hoisted(() => ({
+  warmOpeningChunks: vi.fn(async (_options: unknown) => {
+    events.push('warm');
+    return { warmed: true } as unknown;
+  }),
+  yieldFrame: vi.fn(async () => {
+    events.push('yield');
+  }),
+}));
+vi.mock(import('../../../utils/reader/ReaderWarmUp'), () => warmUp as never);
 
 // Stubs stand in for the three heavy children: real Bookshelf/BookReader/EncodingPrompt
 // pull in virtualizers and engine context this suite has no reason to set up. Each exposes
@@ -159,7 +177,7 @@ vi.mock('../Bookshelf', () => ({
 /** Every `BookReader` mount, in order: the book it mounted for, the engine and the lines
  * store it got. */
 const readerMounts = vi.hoisted(
-  () => [] as { fingerprint: string; engine: unknown; lines: unknown }[]
+  () => [] as { fingerprint: string; engine: unknown; lines: unknown; warmCache: unknown }[]
 );
 /** The shelf navigation the mounted stub was handed, so a test can switch books from it. */
 const readerShelf = vi.hoisted(() => ({
@@ -180,13 +198,19 @@ vi.mock('../BookReader', async () => {
       onBack: () => void;
       onOmissionsChange: (omissions: string[]) => Promise<void>;
       shelf: { switchBook: (fileName: string) => void; reopenWithEncoding: () => void };
+      warmCache: unknown;
+      rememberViewport: (viewportLines: number) => void;
     }) {
       const { book, record, engine, lines, onBack, shelf, onOmissionsChange } = props;
+      const { warmCache, rememberViewport } = props;
       readerRenders.push({ ...props });
       readerShelf.current = shelf;
       // Mount-only on purpose: a re-render with a new book must not look like a mount.
       useEffect(() => {
-        readerMounts.push({ fingerprint: book.fingerprint, engine, lines });
+        readerMounts.push({ fingerprint: book.fingerprint, engine, lines, warmCache });
+        events.push('mount');
+        // The real reader reports its measured viewport as it lays out.
+        rememberViewport(30);
         return () => readerUnmount.run();
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, []);
@@ -255,6 +279,7 @@ beforeEach(() => {
   readerMounts.length = 0;
   readerRenders.length = 0;
   readerUnmount.run = () => {};
+  events.length = 0;
   appConfig.loadAppConfig.mockResolvedValue({ reader: { libraryPath: null } });
   tauriAPI.scanLibrary.mockResolvedValue({ libraryPath: '/lib', books: [libraryBook] });
   tauriAPI.indexOpenBook.mockResolvedValue(undefined);
@@ -965,5 +990,122 @@ describe('ReaderTab keeps BookReader memoizable', () => {
     for (const name of Object.keys(settled)) {
       expect({ name, same: after[name] === settled[name] }).toEqual({ name, same: true });
     }
+  });
+});
+
+describe('ReaderTab warms the reopen before the Reader mounts', () => {
+  const longBook: OpenBook = { ...openedBook, lineCount: 10_000 };
+  const SAVED = { line: 6_600, fraction: 0 };
+
+  beforeEach(() => {
+    tauriAPI.openBook.mockResolvedValue({ status: 'opened', encoding, book: longBook });
+    bookRecordsBackend.recordBookOpened.mockResolvedValue({
+      position: SAVED,
+      chapterOutline: null,
+      manualChapterPattern: null,
+      binding: null,
+      omissions: [],
+      dictionarySet: null,
+    });
+    bookRecordsBackend.loadBookRecords.mockResolvedValue({
+      records: { 'fp-1': { fingerprint: 'fp-1', position: SAVED, binding: null, omissions: [] } },
+      droppedCount: 0,
+    });
+    tauriAPI.readBookLines.mockImplementation(async (_fp: string, start: number, end: number) => {
+      events.push('fetch');
+      return { start, lines: Array(end - start).fill(''), lineCount: 10_000 };
+    });
+  });
+
+  /** Opens the book, then goes Back to the shelf, with the events so far cleared. */
+  async function openThenBack(): Promise<void> {
+    render(<ReaderTab isActive={true} />);
+    fireEvent.click(await screen.findByText('open:novel.txt'));
+    await screen.findByText('reading:novel.txt');
+    fireEvent.click(screen.getByText('back'));
+    await screen.findByText('open:novel.txt');
+    events.length = 0;
+    warmUp.warmOpeningChunks.mockClear();
+  }
+
+  it('reopen: fetch, yield, warm, yield again, then mount, with the warm cache handed to the Reader', async () => {
+    await openThenBack();
+
+    fireEvent.click(screen.getByText('open:novel.txt'));
+    await screen.findByText('reading:novel.txt');
+
+    expect(events).toEqual(['fetch', 'fetch', 'yield', 'warm', 'yield', 'mount']);
+    // Planned at the saved line, in the last mount's viewport, through the Reader's own calls.
+    expect(warmUp.warmOpeningChunks).toHaveBeenCalledWith(
+      expect.objectContaining({
+        geometry: { lineCount: 10_000, anchorLine: 6_600, viewportLines: 30, overscanLines: 24 },
+        dictionaryVersion: 5,
+        engine: readerEngine,
+      })
+    );
+    const warmed = await warmUp.warmOpeningChunks.mock.results[0]!.value;
+    expect(readerMounts[1]!.warmCache).toBe(warmed);
+    expect(readerMounts[1]!.lines).not.toBe(readerMounts[0]!.lines);
+  });
+
+  it('the open does not warm', async () => {
+    render(<ReaderTab isActive={true} />);
+    fireEvent.click(await screen.findByText('open:novel.txt'));
+    await screen.findByText('reading:novel.txt');
+
+    expect(warmUp.warmOpeningChunks).not.toHaveBeenCalled();
+    expect(warmUp.yieldFrame).not.toHaveBeenCalled();
+    expect(readerMounts[0]!.warmCache).toBeNull();
+  });
+
+  it('a newer open during the warm-up wins, and the reopen never mounts', async () => {
+    const otherLibraryBook: LibraryBook = { ...libraryBook, fileName: 'other.txt', title: 'other' };
+    const otherBook: OpenBook = { ...longBook, fingerprint: 'fp-2', fileName: 'other.txt' };
+    tauriAPI.scanLibrary.mockResolvedValue({
+      libraryPath: '/lib',
+      books: [libraryBook, otherLibraryBook],
+    });
+    reconcile.reconcileLibraryScan.mockResolvedValue({
+      shelfBooks: [
+        { ...libraryBook, fingerprint: 'fp-1' },
+        { ...otherLibraryBook, fingerprint: 'fp-2' },
+      ],
+      unavailableBooks: [],
+    });
+    tauriAPI.openBook.mockImplementation(async (fileName: string) => ({
+      status: 'opened',
+      encoding,
+      book: fileName === 'other.txt' ? otherBook : longBook,
+    }));
+    await openThenBack();
+    let finishWarm!: (cache: unknown) => void;
+    warmUp.warmOpeningChunks.mockImplementationOnce(
+      () => new Promise((resolve) => (finishWarm = resolve))
+    );
+
+    fireEvent.click(screen.getByText('open:novel.txt'));
+    await waitFor(() => expect(warmUp.warmOpeningChunks).toHaveBeenCalled());
+    fireEvent.click(screen.getByText('open:other.txt'));
+    await screen.findByText('reading:other.txt');
+    finishWarm({ warmed: 'late' });
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(screen.getByText('reading:other.txt')).toBeInTheDocument();
+    expect(readerMounts.map((mount) => mount.fingerprint)).toEqual(['fp-1', 'fp-2']);
+    // The late reopen wrote nothing over the newer book: its Reader keeps its own store.
+    expect(readerRenders[readerRenders.length - 1]!.lines).toBe(readerMounts[1]!.lines);
+  });
+
+  it('an Omissions reload mounts without the warm cache: its text is not the one warmed', async () => {
+    bookRecordsBackend.setOmissions.mockResolvedValue(undefined);
+    await openThenBack();
+    fireEvent.click(screen.getByText('open:novel.txt'));
+    await screen.findByText('reading:novel.txt');
+    expect(readerMounts[1]!.warmCache).not.toBeNull();
+
+    fireEvent.click(screen.getByText('omit'));
+    await waitFor(() => expect(readerMounts).toHaveLength(3));
+
+    expect(readerMounts[2]!.warmCache).toBeNull();
   });
 });
