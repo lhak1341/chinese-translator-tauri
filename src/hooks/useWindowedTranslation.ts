@@ -3,7 +3,7 @@ import { rowAt } from '../utils/reader/PanelRows';
 import type { PanelRow } from '../utils/reader/PanelRows';
 import { WindowFiller } from '../utils/reader/WindowFiller';
 import type { ChunkTranslationResult, GlossResult } from '../utils/reader/WindowedTranslationFill';
-import type { EngineCall } from '../utils/reader/ReaderEngine';
+import { PACED, type PaceableCall } from '../utils/reader/ReaderEngine';
 import type { TranslationChunkCache } from '../utils/reader/TranslationChunkCache';
 
 export type { ChunkTranslationResult, GlossResult } from '../utils/reader/WindowedTranslationFill';
@@ -22,14 +22,14 @@ export interface UseWindowedTranslationOptions {
    * (`src/utils/reader/ReaderEngine.ts`) — the `EngineCall` brand is what makes wiring a
    * callback that bypasses the Reader's engine queue a compile error.
    */
-  translateChunk: EngineCall<ChunkTranslationResult>;
+  translateChunk: PaceableCall<ChunkTranslationResult>;
   /**
    * The same text through the engine's character-only pass, for the reference panel. Runs
    * *after* the chunk's full translation has already been published, so the gloss costs
    * the translation panel nothing but its own engine time. Must be referentially stable and
    * come from `createReaderEngine`, same as `translateChunk`.
    */
-  translateGloss: EngineCall<GlossResult>;
+  translateGloss: PaceableCall<GlossResult>;
   /** Bumped on every engine reinitialization; a change invalidates the whole cache. */
   dictionaryVersion: number;
   /** Translation only runs while the engine is ready and the Reader is the visible tab. */
@@ -77,7 +77,9 @@ export interface WindowedTranslation {
  * (which decides blankness from the line), and `contentVersion`.
  *
  * `translateChunk`/`translateGloss` are read once, when the filler is built — they must be
- * stable, and `BookReader` remounts per book (ADR-050).
+ * stable, and `BookReader` remounts per book (ADR-050). The filler's calls pass `PACED`, so
+ * each holds the frame budget at its engine turn; `fillPlan` sees plain `(text) => Promise`
+ * functions (src/utils/reader/CLAUDE.md).
  */
 export function useWindowedTranslation({
   lineCount,
@@ -93,7 +95,14 @@ export function useWindowedTranslation({
   startingCache,
 }: UseWindowedTranslationOptions): WindowedTranslation {
   const [filler] = useState(
-    () => new WindowFiller({ translateChunk, translateGloss }, startingCache ?? undefined)
+    () =>
+      new WindowFiller(
+        {
+          translateChunk: (text: string) => translateChunk(text, PACED),
+          translateGloss: (text: string) => translateGloss(text, PACED),
+        },
+        startingCache ?? undefined
+      )
   );
   const { version, isTranslating, isSettled, settles } = useSyncExternalStore(
     filler.subscribe,

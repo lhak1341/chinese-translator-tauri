@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { useWindowedTranslation } from '../useWindowedTranslation';
 import type { ChunkTranslationResult, GlossResult } from '../useWindowedTranslation';
-import type { EngineCall } from '../../utils/reader/ReaderEngine';
+import { PACED, type PaceableCall } from '../../utils/reader/ReaderEngine';
 
 /**
  * The React adapter over the Window Filler (`src/utils/reader/WindowFiller.ts`): that inputs
@@ -39,14 +39,14 @@ function render(
         overscanLines: 0,
         linesVersion: props.linesVersion,
         getLine,
-        translateChunk: translateChunk as unknown as EngineCall<ChunkTranslationResult>,
-        translateGloss: translateGloss as unknown as EngineCall<GlossResult>,
+        translateChunk: translateChunk as unknown as PaceableCall<ChunkTranslationResult>,
+        translateGloss: translateGloss as unknown as PaceableCall<GlossResult>,
         dictionaryVersion: 0,
         isEnabled: true,
       }),
     { initialProps: { linesVersion: 0, anchorLine: 0 } }
   );
-  return { ...hook, translateChunk, lines };
+  return { ...hook, translateChunk, translateGloss, lines };
 }
 
 describe('useWindowedTranslation — the adapter', () => {
@@ -59,6 +59,14 @@ describe('useWindowedTranslation — the adapter', () => {
     expect(result.current.getRow).toBe(getters);
     expect(result.current.getRow.translation(0).text).toBe('T(你好)');
     expect(result.current.getRow.characterOnly(0).text).toBe('G(你好)');
+  });
+
+  it('the filler’s chunk and gloss calls ask for the frame budget (PACED)', async () => {
+    const { result, translateChunk, translateGloss } = render(['你好']);
+    await waitFor(() => expect(result.current.isTranslating).toBe(false));
+
+    expect(translateChunk).toHaveBeenCalledWith('你好', PACED);
+    expect(translateGloss).toHaveBeenCalledWith('你好', PACED);
   });
 
   it('moves contentVersion when a page lands and when a chunk lands', async () => {

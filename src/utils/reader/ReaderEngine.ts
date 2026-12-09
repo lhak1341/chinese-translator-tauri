@@ -1,6 +1,7 @@
 import type { TranslationEngine } from '../../types/TranslationEngineTypes';
 import type { EngineAccess } from '../EngineAccess';
 import { reportEngineCall, type EngineCallTiming } from '../../profiling/ProfilingHooks';
+import { yieldFrame } from '../frameYield';
 import type { ChunkTranslationResult, GlossResult } from './WindowedTranslationFill';
 
 /**
@@ -28,6 +29,59 @@ export type EngineCall<T, Args extends unknown[] = []> = ((
   readonly [ENGINE_CALL_BRAND]: true;
 };
 
+/**
+ * How a chunk or gloss call asks to be run. Passed only by the Window Filler
+ * (`useWindowedTranslation`); the warm-up (`ReaderWarmUp.ts`) and the candidate reading pass
+ * nothing, and the outline's batches cannot take it.
+ */
+export interface ReaderCallOptions {
+  /** Hold the frame budget at the turn (`FRAME_BUDGET_MS`, src/utils/reader/CLAUDE.md). */
+  paced?: boolean;
+}
+
+/** The Window Filler's option: its calls hold the frame budget at their turn. */
+export const PACED: ReaderCallOptions = Object.freeze({ paced: true });
+
+/** A paced call whose turn comes more than this long after the frame began waits for the next
+ * frame (#131: 20 ms kept every open frame at 50 ms or less). */
+export const FRAME_BUDGET_MS = 20;
+
+/** After this many frames waited, a paced call runs anyway. */
+export const MAX_FRAME_YIELDS = 3;
+
+/** What the frame budget reads and how it waits; injected by tests. */
+export interface FramePacing {
+  /** Milliseconds since the current frame began (the last `requestAnimationFrame` callback). */
+  sinceFrameStart(): number;
+  /** Resolves once the next frame has painted (`frameYield.ts`). */
+  yieldFrame(): Promise<void>;
+}
+
+let frameStartedAt = 0;
+let frameClockStarted = false;
+
+/**
+ * The app's frame clock: a `requestAnimationFrame` loop for the app's whole life, started by
+ * the first `createReaderEngine`, as in the #131 probe that timed it. A loop that ran only
+ * while paced calls were queued could give the same reading, but was never timed (inferred).
+ * Without `requestAnimationFrame` the clock reads 0, so nothing is ever held.
+ */
+function rafFramePacing(): FramePacing {
+  if (!frameClockStarted && typeof requestAnimationFrame === 'function') {
+    frameClockStarted = true;
+    frameStartedAt = performance.now();
+    const tick = (): void => {
+      frameStartedAt = performance.now();
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  return {
+    sinceFrameStart: () => (frameClockStarted ? performance.now() - frameStartedAt : 0),
+    yieldFrame,
+  };
+}
+
 /** An outline batch's say on whether it still runs once its turn on the queue comes. */
 export interface OutlineBatchOptions {
   /**
@@ -50,15 +104,26 @@ export class EngineTurnDeclinedError extends Error {
   }
 }
 
+/** A chunk or gloss call: the Window Filler passes `PACED`, every other caller nothing. */
+export type PaceableCall<T> = EngineCall<T, [options?: ReaderCallOptions]>;
+
 /** Every engine call the Reader makes. */
 export interface ReaderEngineCalls {
   /** One chunk of book text, through the progressive path. */
-  translateChunk: EngineCall<ChunkTranslationResult>;
+  translateChunk: PaceableCall<ChunkTranslationResult>;
   /** The same text through the character-only pass, for the reference panel. */
-  translateGloss: EngineCall<GlossResult>;
+  translateGloss: PaceableCall<GlossResult>;
   /** A batch of chapter titles joined by `\n`; only the text comes back. Checks
    * `mayStart` at its turn (`OutlineBatchOptions`). */
   translateOutlineBatch: OutlineBatchCall;
+}
+
+/** What a call checks when its turn comes on `EngineAccess`, from the arguments it was given. */
+interface TurnChecks<Args extends unknown[]> {
+  /** `false` declines the turn (`EngineTurnDeclinedError`). */
+  mayStart?: (...args: Args) => boolean;
+  /** `true` holds the frame budget before the engine is touched. */
+  holdsFrameBudget?: (...args: Args) => boolean;
 }
 
 /**
@@ -72,19 +137,38 @@ export interface ReaderEngineCalls {
  * tabs, so none of that is this module's to enforce; it only maps each Reader need to an
  * engine method and shapes the result. A Reader call is never preemptible: it is one
  * chunk long, so the Translator waits for it.
+ *
+ * A paced call (`PACED`, the Window Filler's) holds the frame budget at its turn: while more
+ * than `FRAME_BUDGET_MS` have passed since the frame began, it waits a frame still holding
+ * the turn, at most `MAX_FRAME_YIELDS` times (src/utils/reader/CLAUDE.md, #132).
  */
-export function createReaderEngine(access: EngineAccess): ReaderEngineCalls {
+export function createReaderEngine(
+  access: EngineAccess,
+  pacing: FramePacing = rafFramePacing()
+): ReaderEngineCalls {
+  /** At the turn, so the next call cannot slip in while this one waits (#129). */
+  const holdFrameBudget = async (): Promise<void> => {
+    for (
+      let yields = 0;
+      yields < MAX_FRAME_YIELDS && pacing.sinceFrameStart() > FRAME_BUDGET_MS;
+      yields += 1
+    ) {
+      await pacing.yieldFrame();
+    }
+  };
+
   const enqueue = <T, Args extends unknown[] = []>(
     kind: EngineCallTiming['kind'],
     work: (engine: TranslationEngine, text: string) => Promise<T>,
-    mayStart?: (...args: Args) => boolean
+    turn: TurnChecks<Args> = {}
   ) =>
     ((text: string, ...args: Args): Promise<T> => {
       const calledAt = performance.now();
       return access.run('reader', async (engine) => {
         // At the turn, inside the queue, not as a priority class in EngineAccess: that would widen
         // the queue the Translator shares (ADR-085), and was declined in #76.
-        if (mayStart && !mayStart(...args)) throw new EngineTurnDeclinedError();
+        if (turn.mayStart && !turn.mayStart(...args)) throw new EngineTurnDeclinedError();
+        if (turn.holdsFrameBudget?.(...args)) await holdFrameBudget();
         const startedAt = performance.now();
         try {
           return await work(engine, text);
@@ -100,26 +184,36 @@ export function createReaderEngine(access: EngineAccess): ReaderEngineCalls {
       });
     }) as EngineCall<T, Args>;
 
-  return {
-    translateChunk: enqueue('chunk', async (engine, text) => {
-      // No batch callback: a chunk is small enough to land whole.
-      const result = await engine.translateWithSegments(text);
-      return {
-        translatedText: result?.translatedText ?? '',
-        semanticArrays: result?.semanticArrays ?? null,
-        prebuiltSegments: result?.prebuiltSegments ?? [],
-      };
-    }),
+  const paced = { holdsFrameBudget: (options?: ReaderCallOptions) => options?.paced === true };
 
-    translateGloss: enqueue('gloss', async (engine, text) => {
-      const result = await engine.translateWithCharactersOnly(text);
-      return {
-        translatedText: result?.translatedText ?? '',
-        // Carried, not dropped: the gloss's own units are what its clickable runs are built
-        // from before being relabeled with the full translation's.
-        semanticArrays: result?.semanticArrays ?? null,
-      };
-    }),
+  return {
+    translateChunk: enqueue<ChunkTranslationResult, [options?: ReaderCallOptions]>(
+      'chunk',
+      async (engine, text) => {
+        // No batch callback: a chunk is small enough to land whole.
+        const result = await engine.translateWithSegments(text);
+        return {
+          translatedText: result?.translatedText ?? '',
+          semanticArrays: result?.semanticArrays ?? null,
+          prebuiltSegments: result?.prebuiltSegments ?? [],
+        };
+      },
+      paced
+    ),
+
+    translateGloss: enqueue<GlossResult, [options?: ReaderCallOptions]>(
+      'gloss',
+      async (engine, text) => {
+        const result = await engine.translateWithCharactersOnly(text);
+        return {
+          translatedText: result?.translatedText ?? '',
+          // Carried, not dropped: the gloss's own units are what its clickable runs are built
+          // from before being relabeled with the full translation's.
+          semanticArrays: result?.semanticArrays ?? null,
+        };
+      },
+      paced
+    ),
 
     translateOutlineBatch: enqueue<string, [OutlineBatchOptions]>(
       'outline',
@@ -127,7 +221,7 @@ export function createReaderEngine(access: EngineAccess): ReaderEngineCalls {
         const result = await engine.translateWithSegments(text);
         return result?.translatedText ?? '';
       },
-      (options) => options.mayStart()
+      { mayStart: (options) => options.mayStart() }
     ),
   };
 }

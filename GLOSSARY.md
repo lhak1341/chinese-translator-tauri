@@ -852,7 +852,7 @@ _Avoid_: left/right panel (the layout is not the role), source panel (ambiguous 
 
 ### Window Filler
 
-Translates the region the reader is in, on demand, as the anchor moves. `WindowFiller` in `src/utils/reader/WindowFiller.ts`, a plain class built once per book instance with the Reader's two engine calls; `useWindowedTranslation` is its React adapter (one effect calls `update`, `useSyncExternalStore` reads it, unmount calls `dispose`) and keeps only the row getters and `contentVersion`.
+Translates the region the reader is in, on demand, as the anchor moves. `WindowFiller` in `src/utils/reader/WindowFiller.ts`, a plain class built once per book instance with the Reader's two engine calls (`translateChunk` and `translateGloss`, each passed `PACED` so it holds a 20 ms frame budget at its turn on **EngineAccess**, src/utils/reader/CLAUDE.md); `useWindowedTranslation` is its React adapter (one effect calls `update`, `useSyncExternalStore` reads it, unmount calls `dispose`) and keeps only the row getters and `contentVersion`.
 
 `update(inputs)` re-plans: it marks the cache stale on a new `dictionaryVersion` (even while disabled), prunes to the keep band, plans the fetch band nearest the anchor first (`TranslationWindow.ts`), and runs `fillPlan` (`WindowedTranslationFill.ts`) over the missing chunks, re-projecting rows (`PanelRows.ts`) as each lands. It owns the chunk cache from its construction on (a reopen hands it one already warmed with the opening chunks, `warmOpeningChunks` in `ReaderWarmUp.ts`, src/utils/reader/CLAUDE.md), the rows snapshot (`{rows, version, isTranslating}`) and the two staleness counters — `generation` (every plan; `isStale`) and `lifetime` (dispose only; `isAbandoned`), which must stay separate (`src/utils/reader/CLAUDE.md`). An update that cannot plan (disabled — the Reader hidden or the engine down — or no geometry yet) still counts as a plan, so a running fill starts no further chunk. `isTranslating` clears in three places, all inside it: an update that cannot plan, a plan that finds nothing missing, and the end of the newest plan's fill.
 
@@ -884,7 +884,7 @@ _Avoid_: section, part (for a chapter; a volume pattern is still a chapter patte
 
 ### Reader Engine Calls
 
-The Reader's three calls on the shared engine: a chunk of book text, its character-only gloss, and a batch of chapter titles. Each is one call as the Reader owner of **EngineAccess** (below), so none of them is ever in flight beside another Reader call or a Translator call. None carries `onPreempt`: a Reader call is one chunk long, so the Translator waits for it.
+The Reader's three calls on the shared engine: a chunk of book text, its character-only gloss, and a batch of chapter titles. Each is one call as the Reader owner of **EngineAccess** (below), so none of them is ever in flight beside another Reader call or a Translator call. None carries `onPreempt`: a Reader call is one chunk long, so the Translator waits for it. A chunk or gloss call from the **Window Filler** is paced (`PACED`): at its turn it waits up to three frames, holding the turn, while the current frame is more than 20 ms old.
 
 **`src/utils/reader/ReaderEngine.ts`**'s `createReaderEngine(access)` maps each need to an engine method and shapes the result; it holds no queue. `useReaderEngine` builds it once in `ReaderTab`, which never unmounts, and hands it to each `BookReader` as its `engine` prop. It is the only producer of the `EngineCall<T>` brand that the fill hooks require.
 

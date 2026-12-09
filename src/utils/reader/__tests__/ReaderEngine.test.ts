@@ -1,5 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createReaderEngine, EngineTurnDeclinedError } from '../ReaderEngine';
+import {
+  createReaderEngine,
+  EngineTurnDeclinedError,
+  FRAME_BUDGET_MS,
+  PACED,
+  type FramePacing,
+} from '../ReaderEngine';
 import { createEngineAccess } from '../../EngineAccess';
 import type { TranslationEngine } from '../../../types/TranslationEngineTypes';
 
@@ -221,5 +227,117 @@ describe('createReaderEngine — an outline batch is checked again at its turn',
 
     await expect(titles).rejects.toBeInstanceOf(EngineTurnDeclinedError);
     await expect(chunk).resolves.toMatchObject({ translatedText: 'T(b)' });
+  });
+});
+
+/** A frame clock the test sets by hand, and a `yieldFrame` spy it can hold. */
+function fakePacing(sinceFrameStart: number) {
+  const state = {
+    since: sinceFrameStart,
+    hold: null as null | ReturnType<typeof deferred<void>>,
+  };
+  const pacing = {
+    sinceFrameStart: () => state.since,
+    yieldFrame: vi.fn(async () => {
+      if (state.hold) await state.hold.promise;
+    }),
+  };
+  return { state, pacing };
+}
+
+function pacedReader(engine: TranslationEngine, pacing: FramePacing) {
+  return createReaderEngine(
+    createEngineAccess({ getEngine: () => engine, getVisibleTab: () => 'reader' }),
+    pacing
+  );
+}
+
+describe('createReaderEngine — the Window Filler holds a frame budget at its turn', () => {
+  it('a paced call whose turn comes past the budget waits a frame, holding the turn', async () => {
+    const engine = fakeEngine();
+    const { state, pacing } = fakePacing(FRAME_BUDGET_MS + 5);
+    state.hold = deferred<void>();
+    const calls = pacedReader(engine, pacing);
+
+    const chunk = calls.translateChunk('a', PACED);
+    const queued = calls.translateGloss('b');
+    await settle();
+
+    expect(pacing.yieldFrame).toHaveBeenCalledTimes(1);
+    expect(engine.translateWithSegments).not.toHaveBeenCalled();
+    // The call behind it does not start while the paced call waits: the turn is held.
+    expect(engine.translateWithCharactersOnly).not.toHaveBeenCalled();
+
+    state.since = 0; // the next frame has just begun
+    state.hold.resolve();
+    await chunk;
+    await queued;
+
+    expect(pacing.yieldFrame).toHaveBeenCalledTimes(1);
+    expect(engine.translateWithSegments).toHaveBeenCalledWith('a');
+    expect(engine.translateWithCharactersOnly).toHaveBeenCalledWith('b');
+  });
+
+  it('a paced gloss is held too', async () => {
+    const engine = fakeEngine();
+    const { state, pacing } = fakePacing(FRAME_BUDGET_MS + 5);
+    state.hold = deferred<void>();
+    const calls = pacedReader(engine, pacing);
+
+    const gloss = calls.translateGloss('a', PACED);
+    await settle();
+    expect(engine.translateWithCharactersOnly).not.toHaveBeenCalled();
+
+    state.since = 0;
+    state.hold.resolve();
+    await gloss;
+    expect(engine.translateWithCharactersOnly).toHaveBeenCalledWith('a');
+  });
+
+  it('runs anyway after 3 yields', async () => {
+    const engine = fakeEngine();
+    const { pacing } = fakePacing(FRAME_BUDGET_MS + 5); // every frame is over budget
+    const calls = pacedReader(engine, pacing);
+
+    await calls.translateChunk('a', PACED);
+
+    expect(pacing.yieldFrame).toHaveBeenCalledTimes(3);
+    expect(engine.translateWithSegments).toHaveBeenCalledWith('a');
+  });
+
+  it('a paced call whose turn comes within the budget runs at once', async () => {
+    const engine = fakeEngine();
+    const { pacing } = fakePacing(FRAME_BUDGET_MS);
+    const calls = pacedReader(engine, pacing);
+
+    await calls.translateChunk('a', PACED);
+    await calls.translateGloss('b', PACED);
+
+    expect(pacing.yieldFrame).not.toHaveBeenCalled();
+    expect(engine.translateWithSegments).toHaveBeenCalledWith('a');
+  });
+
+  it('never holds an unpaced call (the warm-up) or an outline batch', async () => {
+    const engine = fakeEngine();
+    const { pacing } = fakePacing(FRAME_BUDGET_MS + 50);
+    const calls = pacedReader(engine, pacing);
+
+    await calls.translateChunk('a');
+    await calls.translateGloss('b');
+    await calls.translateOutlineBatch('第一章', ALWAYS);
+
+    expect(pacing.yieldFrame).not.toHaveBeenCalled();
+    expect(engine.translateWithSegments).toHaveBeenCalledTimes(2);
+  });
+
+  it('a declined outline batch is declined before any pacing', async () => {
+    const engine = fakeEngine();
+    const { pacing } = fakePacing(FRAME_BUDGET_MS + 50);
+    const calls = pacedReader(engine, pacing);
+
+    await expect(
+      calls.translateOutlineBatch('第一章', { mayStart: () => false })
+    ).rejects.toBeInstanceOf(EngineTurnDeclinedError);
+    expect(pacing.yieldFrame).not.toHaveBeenCalled();
   });
 });
