@@ -60,12 +60,16 @@ const FULL_ALLOWED_MISSES = 1;
  * @param {{
  *   scenario: string, book: string, via: string, runs: number, afterMs: number,
  *   timeline: boolean, forcedReads: boolean, warm: string[], holdWheel: boolean,
+ *   skipBuild: boolean,
  * }} options
  * @returns {string | null}
  */
 export function gateRefusal(options) {
   if (options.scenario !== 'open') {
     return `--gate judges the open scenario only, not ${options.scenario}`;
+  }
+  if (options.skipBuild) {
+    return '--gate cannot be combined with --skip-build: it could judge an old build';
   }
   const refused = [
     options.timeline && '--timeline',

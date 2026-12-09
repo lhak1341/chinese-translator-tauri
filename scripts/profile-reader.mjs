@@ -26,7 +26,7 @@
  *   failure. `open` scenario only. 12 runs by default, the screen: every `open` and `reopen`
  *   shows text in under 1 s with no frame over 50 ms before it. `--runs 24` is the full gate:
  *   one run of each may have a frame of up to 60 ms. `openVia` and the frames after text are
- *   printed, not judged. Refuses the flags that change what is timed.
+ *   printed, not judged. Refuses the flags that change what is timed, and --skip-build.
  * Options: --book <Chinese title> (大唐双龙传), --via <Chinese title> (疯狂的多塔),
  *   --runs <n> (1; 12 with --gate), --speed <px/s> (6000), --scroll-ms <ms> (3000), --after-ms <ms> (3000),
  *   --skip-build (reuse dist-profile and the WASM already built).

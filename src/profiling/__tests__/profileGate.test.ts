@@ -131,6 +131,7 @@ describe('gateRefusal', () => {
     forcedReads: false,
     warm: [] as string[],
     holdWheel: false,
+    skipBuild: false,
   };
 
   it('accepts the plain open at 12 and at 24 runs', () => {
@@ -146,6 +147,7 @@ describe('gateRefusal', () => {
     ['--book', { book: '疯狂的多塔' }],
     ['--via', { via: '大唐双龙传' }],
     ['--after-ms', { afterMs: 0 }],
+    ['--skip-build', { skipBuild: true }],
     ['scroll', { scenario: 'scroll' }],
     ['--runs 6', { runs: 6 }],
   ])('refuses %s', (flag, change) => {
