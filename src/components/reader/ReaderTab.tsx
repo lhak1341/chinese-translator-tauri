@@ -16,6 +16,7 @@ import {
   setOmissions,
 } from '../../utils/reader/BookRecordsBackend';
 import { emptyBookRecord } from '../../utils/reader/BookRecord';
+import { BookLinesStore, openingPages } from '../../utils/reader/BookLinesStore';
 import { useBookBinding } from '../BookBindingContext';
 import type { OpenBookIdentity } from '../BookBindingContext';
 import { useReaderEngine } from '../../hooks/useReaderEngine';
@@ -41,6 +42,8 @@ interface OpenState {
    * position and outline are written straight to disk from elsewhere — which is why a
    * reopen re-reads it rather than trusting this copy. */
   record: BookRecord;
+  /** This open's lines, the first pages already fetched (`fetchOpeningLines`). */
+  lines: BookLinesStore;
 }
 
 /** A book waiting on the reader's choice of encoding: its name plus the report to choose
@@ -66,6 +69,23 @@ function identityOf(book: OpenBook): OpenBookIdentity {
  * cache, so returning to it is instant. A book closes only when a different one opens.
  */
 const NO_BOOKS: LibraryBook[] = [];
+
+/**
+ * A new lines store for one open of the book, with page 0 and the saved position's page
+ * already fetched. The Reader mounts only after this: the wait warms the CPU, which brought
+ * a cold reopen's mount frame under 50 ms (#101), so it runs on every open and reopen, never
+ * reusing a store whose pages are already held (src/utils/reader/CLAUDE.md). A failed page
+ * does not stop the open: the mount's first range fetches it again.
+ */
+async function fetchOpeningLines(book: OpenBook, record: BookRecord): Promise<BookLinesStore> {
+  const lines = new BookLinesStore({
+    fingerprint: book.fingerprint,
+    lineCount: book.lineCount,
+    omissions: record.omissions,
+  });
+  await lines.fetchPages(openingPages(record.position));
+  return lines;
+}
 
 /** Remember what is on screen for the next launch — `lastBook` and `resumeOnLaunch` in
  * `ReaderConfig`. Best-effort: a failed write costs only the next launch's resume. */
@@ -131,22 +151,36 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
       if (!encodingOverride && open && open.book.fileName === book.fileName) {
         const openId = ++latestOpenRef.current;
         setEncodingChoice(null);
+        let record: BookRecord | undefined;
         try {
           const records = await readSettledRecords();
           if (openId !== latestOpenRef.current) return;
-          const record = records[open.book.fingerprint];
+          record = records[open.book.fingerprint];
           if (record) {
             // Re-announcing on a reopen is what makes returning to a book you had bound
             // put its dictionaries back after reading something else. The apply is a
             // no-op when the active list already matches, so a Back-then-forward costs
             // nothing.
             announceOpenBook(identityOf(open.book), record.binding, record.dictionarySet);
-            setOpen((previous) => (previous ? { ...previous, record } : previous));
           }
         } catch (cause) {
           logger.error('Failed to refresh the book record on reopen:', cause);
         }
         if (openId !== latestOpenRef.current) return;
+        // A fresh store and a fresh fetch, from the settled position, unless the Reader is
+        // still mounted on this book (a palette switch to itself): nothing mounts then.
+        const lines = isReadingRef.current
+          ? null
+          : await fetchOpeningLines(open.book, record ?? open.record);
+        if (openId !== latestOpenRef.current) {
+          lines?.close();
+          return;
+        }
+        setOpen((previous) =>
+          previous
+            ? { ...previous, record: record ?? previous.record, lines: lines ?? previous.lines }
+            : previous
+        );
         rememberReading({ lastBook: open.book.fingerprint, resumeOnLaunch: true });
         setLastBook(open.book.fingerprint);
         setIsReading(true);
@@ -195,15 +229,23 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
         }
         // The record write lands either way (it is true of the file); the screen does not.
         if (openId !== latestOpenRef.current) return;
-        setEncodingChoice(null);
         // Outside that try on purpose. If the record write failed, the new book must still
         // take authority: `record` is then `emptyBookRecord`, whose `binding` is `null`
         // ("never answered") and `dictionarySet` is `null` ("none saved"), which applies
         // `properNouns` alone and shows the offer. Leaving the *previous* book
         // authoritative instead would keep its `properNouns-f_*` active over this novel —
         // the silent wrong-dictionary failure the binding exists to prevent.
+        // Announced before the first pages' fetch, as the reopen does, so the binding's
+        // apply overlaps the wait rather than landing beside the mount. An open superseded
+        // during the fetch has announced, but the newer one announces after it.
         announceOpenBook(identityOf(result.book), record.binding, record.dictionarySet);
-        setOpen({ book: result.book, encoding: result.encoding, record });
+        const lines = await fetchOpeningLines(result.book, record);
+        if (openId !== latestOpenRef.current) {
+          lines.close();
+          return;
+        }
+        setEncodingChoice(null);
+        setOpen({ book: result.book, encoding: result.encoding, record, lines });
         rememberReading({ lastBook: result.book.fingerprint, resumeOnLaunch: true });
         setLastBook(result.book.fingerprint);
         setIsReading(true);
@@ -287,23 +329,36 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
   );
 
   const reloadFingerprint = isReloadingBook ? (open?.book.fingerprint ?? null) : null;
+  // Read by the Omissions reload, which makes the new store from the book as it is then.
+  const openRef = useRef(open);
+  openRef.current = open;
   useEffect(() => {
     if (!isReloadingBook) return;
     let cancelled = false;
     void (async () => {
       try {
-        const records = await readSettledRecords();
-        const record = reloadFingerprint ? records[reloadFingerprint] : undefined;
-        if (!cancelled && record) {
-          setOpen((previous) =>
-            previous && previous.book.fingerprint === record.fingerprint
-              ? { ...previous, record }
-              : previous
-          );
+        let record: BookRecord | undefined;
+        try {
+          const records = await readSettledRecords();
+          record = reloadFingerprint ? records[reloadFingerprint] : undefined;
+        } catch (cause) {
+          // The saved Omissions are already in `open`; only the position may be a write old.
+          logger.error('Failed to re-read the book record after changing its omissions:', cause);
         }
-      } catch (cause) {
-        // The saved Omissions are already in `open`; only the position may be a write old.
-        logger.error('Failed to re-read the book record after changing its omissions:', cause);
+        const current = openRef.current;
+        if (cancelled || !current || current.book.fingerprint !== reloadFingerprint) return;
+        // The new Omissions need a new store; it fetches its first pages like any open.
+        const nextRecord = record ?? current.record;
+        const lines = await fetchOpeningLines(current.book, nextRecord);
+        if (cancelled) {
+          lines.close();
+          return;
+        }
+        setOpen((previous) =>
+          previous && previous.book.fingerprint === nextRecord.fingerprint
+            ? { ...previous, record: nextRecord, lines }
+            : previous
+        );
       } finally {
         if (!cancelled) setIsReloadingBook(false);
       }
@@ -390,6 +445,7 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
             record={open.record}
             isActive={isActive}
             engine={readerEngine}
+            lines={open.lines}
             shelf={shelf}
             onBack={backToShelf}
             onOmissionsChange={changeOmissions}

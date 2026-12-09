@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import ReaderTab from '../ReaderTab';
 import type {
   EncodingChoiceTrigger,
@@ -23,6 +23,7 @@ const tauriAPI = vi.hoisted(() => ({
   scanLibrary: vi.fn(),
   openBook: vi.fn(),
   indexOpenBook: vi.fn(),
+  readBookLines: vi.fn(),
 }));
 global.window.electronAPI = tauriAPI as unknown as typeof window.electronAPI;
 
@@ -124,8 +125,15 @@ vi.mock('../Bookshelf', () => ({
     </div>
   ),
 }));
-/** Every `BookReader` mount, in order: the book it mounted for and the engine it got. */
-const readerMounts = vi.hoisted(() => [] as { fingerprint: string; engine: unknown }[]);
+/** Every `BookReader` mount, in order: the book it mounted for, the engine and the lines
+ * store it got. */
+const readerMounts = vi.hoisted(
+  () => [] as { fingerprint: string; engine: unknown; lines: unknown }[]
+);
+/** The shelf navigation the mounted stub was handed, so a test can switch books from it. */
+const readerShelf = vi.hoisted(() => ({
+  current: null as { switchBook: (fileName: string) => void } | null,
+}));
 /** What the stub does as it unmounts — the real reader queues its final position write. */
 const readerUnmount = vi.hoisted(() => ({ run: () => {} }));
 vi.mock('../BookReader', async () => {
@@ -135,6 +143,7 @@ vi.mock('../BookReader', async () => {
       book,
       record,
       engine,
+      lines,
       onBack,
       shelf,
       onOmissionsChange,
@@ -142,13 +151,15 @@ vi.mock('../BookReader', async () => {
       book: OpenBook;
       record: { position: unknown; omissions?: string[] };
       engine: unknown;
+      lines: unknown;
       onBack: () => void;
       onOmissionsChange: (omissions: string[]) => Promise<void>;
       shelf: { switchBook: (fileName: string) => void; reopenWithEncoding: () => void };
     }) {
+      readerShelf.current = shelf;
       // Mount-only on purpose: a re-render with a new book must not look like a mount.
       useEffect(() => {
-        readerMounts.push({ fingerprint: book.fingerprint, engine });
+        readerMounts.push({ fingerprint: book.fingerprint, engine, lines });
         return () => readerUnmount.run();
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, []);
@@ -219,6 +230,11 @@ beforeEach(() => {
   appConfig.loadAppConfig.mockResolvedValue({ reader: { libraryPath: null } });
   tauriAPI.scanLibrary.mockResolvedValue({ libraryPath: '/lib', books: [libraryBook] });
   tauriAPI.indexOpenBook.mockResolvedValue(undefined);
+  tauriAPI.readBookLines.mockImplementation(async (_fp: string, start: number, end: number) => ({
+    start,
+    lines: Array.from({ length: end - start }, () => ''),
+    lineCount: end,
+  }));
   reconcile.reconcileLibraryScan.mockResolvedValue({
     shelfBooks: [{ ...libraryBook, fingerprint: 'fp-1' }],
     unavailableBooks: [],
@@ -734,8 +750,161 @@ describe('ReaderTab omissions', () => {
     expect(screen.getByText('omissions:["@x"]')).toBeInTheDocument();
     expect(bookRecordsBackend.setOmissions).toHaveBeenCalledWith('fp-1', ['@x']);
     expect(readerMounts.map((mount) => mount.fingerprint)).toEqual(['fp-1', 'fp-1']);
+    // The new Omissions are read at the store's construction, so the remount gets a new one.
+    expect(readerMounts[1].lines).not.toBe(readerMounts[0].lines);
     // The text stays decoded and the binding stays applied: no decode, no re-announce.
     expect(tauriAPI.openBook).toHaveBeenCalledTimes(1);
     expect(announceOpenBook).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ReaderTab fetches the first pages before the Reader mounts', () => {
+  // Long enough that the saved position's page (13, as for 大唐双龙传) is in the book.
+  const longBook: OpenBook = { ...openedBook, lineCount: 10_000 };
+  const SAVED = { line: 6_600, fraction: 0 };
+
+  /** Reads the test settles by hand, keyed by start line. */
+  function deferLineReads() {
+    const pending = new Map<number, { resolve: () => void; reject: (e: Error) => void }>();
+    tauriAPI.readBookLines.mockImplementation(
+      (_fp: string, start: number, end: number) =>
+        new Promise((resolve, reject) => {
+          pending.set(start, {
+            resolve: () =>
+              resolve({ start, lines: Array(end - start).fill(''), lineCount: 10_000 }),
+            reject,
+          });
+        })
+    );
+    return pending;
+  }
+
+  /** Waits for both opening reads to be asked for. */
+  async function bothRequested(pending: Map<number, unknown>) {
+    await waitFor(() => {
+      expect(pending.has(0)).toBe(true);
+      expect(pending.has(6_500)).toBe(true);
+    });
+  }
+
+  beforeEach(() => {
+    tauriAPI.openBook.mockResolvedValue({ status: 'opened', encoding, book: longBook });
+    bookRecordsBackend.recordBookOpened.mockResolvedValue({
+      position: SAVED,
+      chapterOutline: null,
+      manualChapterPattern: null,
+      binding: null,
+      dictionarySet: null,
+    });
+    bookRecordsBackend.loadBookRecords.mockResolvedValue({
+      records: { 'fp-1': { position: SAVED, binding: null } },
+      droppedCount: 0,
+    });
+  });
+
+  it('open: mounts the Reader only once page 0 and the saved page have landed', async () => {
+    const pending = deferLineReads();
+
+    render(<ReaderTab isActive={true} />);
+    fireEvent.click(await screen.findByText('open:novel.txt'));
+    await bothRequested(pending);
+
+    pending.get(0)?.resolve();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByText('reading:novel.txt')).not.toBeInTheDocument();
+
+    pending.get(6_500)?.resolve();
+    await screen.findByText('reading:novel.txt');
+    expect(tauriAPI.readBookLines).toHaveBeenCalledWith('fp-1', 0, 500);
+    expect(tauriAPI.readBookLines).toHaveBeenCalledWith('fp-1', 6_500, 7_000);
+  });
+
+  it('reopen: fetches both pages again into a new store, and mounts once they land', async () => {
+    render(<ReaderTab isActive={true} />);
+    fireEvent.click(await screen.findByText('open:novel.txt'));
+    await screen.findByText('reading:novel.txt');
+    fireEvent.click(screen.getByText('back'));
+
+    const pending = deferLineReads();
+    fireEvent.click(await screen.findByText('open:novel.txt'));
+    await bothRequested(pending);
+    pending.get(0)?.resolve();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByText('reading:novel.txt')).not.toBeInTheDocument();
+
+    pending.get(6_500)?.resolve();
+    await screen.findByText('reading:novel.txt');
+    expect(readerMounts).toHaveLength(2);
+    expect(readerMounts[1].lines).not.toBe(readerMounts[0].lines);
+    // The new store holds the pages it fetched: the mount finds the saved page loaded.
+    const lines = readerMounts[1].lines as { getLine: (i: number) => string | undefined };
+    expect(lines.getLine(6_600)).toBe('');
+  });
+
+  it('a palette switch to the book on screen fetches nothing and mounts nothing', async () => {
+    render(<ReaderTab isActive={true} />);
+    fireEvent.click(await screen.findByText('open:novel.txt'));
+    await screen.findByText('reading:novel.txt');
+    tauriAPI.readBookLines.mockClear();
+    bookRecordsBackend.readSettledRecords.mockClear();
+
+    // The stub's switch button names other.txt, so switch through the shelf it was handed.
+    act(() => {
+      readerShelf.current?.switchBook('novel.txt');
+    });
+    await waitFor(() => expect(bookRecordsBackend.readSettledRecords).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(tauriAPI.readBookLines).not.toHaveBeenCalled();
+    expect(readerMounts).toHaveLength(1);
+  });
+
+  it('a failed fetch still mounts the Reader', async () => {
+    tauriAPI.readBookLines.mockRejectedValue(new Error('No book is open'));
+
+    render(<ReaderTab isActive={true} />);
+    fireEvent.click(await screen.findByText('open:novel.txt'));
+
+    expect(await screen.findByText('reading:novel.txt')).toBeInTheDocument();
+  });
+
+  it('an open superseded while its pages are in flight does not mount', async () => {
+    const otherLibraryBook: LibraryBook = { ...libraryBook, fileName: 'other.txt', title: 'other' };
+    const otherBook: OpenBook = { ...longBook, fingerprint: 'fp-2', fileName: 'other.txt' };
+    tauriAPI.scanLibrary.mockResolvedValue({
+      libraryPath: '/lib',
+      books: [libraryBook, otherLibraryBook],
+    });
+    reconcile.reconcileLibraryScan.mockResolvedValue({
+      shelfBooks: [
+        { ...libraryBook, fingerprint: 'fp-1' },
+        { ...otherLibraryBook, fingerprint: 'fp-2' },
+      ],
+      unavailableBooks: [],
+    });
+    tauriAPI.openBook.mockImplementation(async (fileName: string) => ({
+      status: 'opened',
+      encoding,
+      book: fileName === 'other.txt' ? otherBook : longBook,
+    }));
+    const pending = deferLineReads();
+
+    render(<ReaderTab isActive={true} />);
+    fireEvent.click(await screen.findByText('open:novel.txt'));
+    await bothRequested(pending);
+    // The first book's reads are still in flight when the second open starts.
+    tauriAPI.readBookLines.mockImplementation(async (_fp: string, start: number, end: number) => ({
+      start,
+      lines: Array(end - start).fill(''),
+      lineCount: 10_000,
+    }));
+    fireEvent.click(await screen.findByText('open:other.txt'));
+    await screen.findByText('reading:other.txt');
+    pending.get(0)?.resolve();
+    pending.get(6_500)?.resolve();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(screen.getByText('reading:other.txt')).toBeInTheDocument();
+    expect(readerMounts.map((mount) => mount.fingerprint)).toEqual(['fp-2']);
   });
 });

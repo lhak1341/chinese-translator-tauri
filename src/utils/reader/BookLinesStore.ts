@@ -1,5 +1,6 @@
 import { extractErrorMessage } from '../errorHelpers';
 import { logger } from '../logger';
+import type { ReadingPosition } from '../../types/ReaderTypes';
 import { compileOmissions } from './Omissions';
 
 /**
@@ -17,6 +18,16 @@ export const LINES_PER_PAGE = 500;
  * more than any viewport plus overscan, so ordinary scrolling never re-fetches.
  */
 export const PAGE_KEEP_RADIUS = 8;
+
+/**
+ * The pages a Reader opens on: page 0, where the panels mount (#88), and the saved
+ * position's page, where the restore lands. `ReaderTab` fetches them before the mount
+ * (`BookLinesStore.fetchPages`, src/utils/reader/CLAUDE.md).
+ */
+export function openingPages(position: ReadingPosition | null): number[] {
+  const saved = position ? Math.floor(position.line / LINES_PER_PAGE) : 0;
+  return saved > 0 ? [0, saved] : [0];
+}
 
 export interface BookLinesInputs {
   fingerprint: string;
@@ -66,7 +77,14 @@ export class BookLinesStore {
   private readonly omit: (line: string) => string;
 
   private readonly pages = new Map<number, string[]>();
-  private readonly inFlight = new Set<number>();
+  /** Each page's read still in flight, so a second asker waits on the same one. */
+  private readonly inFlight = new Map<number, Promise<void>>();
+  /**
+   * Pages `fetchPages` fetched, kept whatever the window until a `requestRange` covers
+   * them. The panels' first range is at line 0, so without the pin the saved position's
+   * page would be evicted, or dropped as it lands, before the restore reaches it.
+   */
+  private readonly pinned = new Set<number>();
   /** Page → message, in failure order. Only pages inside the window are kept. */
   private readonly failed = new Map<number, string>();
   /** The pages covered by the latest `requestRange`; the keep window is this ± the radius. */
@@ -108,6 +126,19 @@ export class BookLinesStore {
     return page?.[index % LINES_PER_PAGE];
   };
 
+  /**
+   * Fetch these pages and keep them until a `requestRange` covers them; resolves once each
+   * has landed or failed, never rejects. A failed page is not kept: the range that next
+   * covers it fetches it again, under the failed-page rule.
+   */
+  async fetchPages(pages: readonly number[]): Promise<void> {
+    if (this.closed || this.lineCount === 0) return;
+    const lastPageOfBook = Math.floor((this.lineCount - 1) / LINES_PER_PAGE);
+    const wanted = [...new Set(pages)].filter((page) => page >= 0 && page <= lastPageOfBook);
+    for (const page of wanted) this.pinned.add(page);
+    await Promise.all(wanted.map((page) => this.fetchPage(page)));
+  }
+
   /** Ask for every page covering `[start, end)`. Already-loaded pages are free. */
   requestRange = (start: number, end: number): void => {
     if (this.closed || this.lineCount === 0) return;
@@ -115,6 +146,7 @@ export class BookLinesStore {
     this.lastPage = Math.floor(Math.max(0, Math.min(end, this.lineCount) - 1) / LINES_PER_PAGE);
 
     for (let page = this.firstPage; page <= this.lastPage; page += 1) {
+      this.pinned.delete(page);
       void this.fetchPage(page);
     }
 
@@ -122,7 +154,7 @@ export class BookLinesStore {
     // than the distance read.
     let failureCleared = false;
     for (const page of this.pages.keys()) {
-      if (!this.inWindow(page)) this.pages.delete(page);
+      if (!this.keeps(page)) this.pages.delete(page);
     }
     for (const page of this.failed.keys()) {
       if (!this.inWindow(page)) failureCleared = this.failed.delete(page) || failureCleared;
@@ -134,25 +166,36 @@ export class BookLinesStore {
     return page >= this.firstPage - PAGE_KEEP_RADIUS && page <= this.lastPage + PAGE_KEEP_RADIUS;
   }
 
-  private async fetchPage(page: number): Promise<void> {
-    if (this.pages.has(page) || this.inFlight.has(page)) return;
-    this.inFlight.add(page);
+  /** A page is kept while it is in the window or pinned. */
+  private keeps(page: number): boolean {
+    return this.inWindow(page) || this.pinned.has(page);
+  }
+
+  private fetchPage(page: number): Promise<void> {
+    if (this.pages.has(page)) return Promise.resolve();
+    const inFlight = this.inFlight.get(page);
+    if (inFlight) return inFlight;
+    const read = this.readPage(page).finally(() => this.inFlight.delete(page));
+    this.inFlight.set(page, read);
+    return read;
+  }
+
+  private async readPage(page: number): Promise<void> {
     const start = page * LINES_PER_PAGE;
     const end = Math.min(start + LINES_PER_PAGE, this.lineCount);
     try {
       const result = await window.electronAPI.readBookLines(this.fingerprint, start, end);
-      if (this.closed || !this.inWindow(page)) return;
+      if (this.closed || !this.keeps(page)) return;
       this.pages.set(page, result.lines.map(this.omit));
       this.failed.delete(page);
       this.publish(true);
     } catch (cause) {
       if (this.closed) return;
       logger.error('Failed to read book lines:', cause);
+      this.pinned.delete(page);
       if (!this.inWindow(page)) return;
       this.failed.set(page, extractErrorMessage(cause));
       this.publish(false);
-    } finally {
-      this.inFlight.delete(page);
     }
   }
 

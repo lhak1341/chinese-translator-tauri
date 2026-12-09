@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { StrictMode } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useBookLines } from '../useBookLines';
+import { BookLinesStore } from '../../utils/reader/BookLinesStore';
 
 // The page, eviction and error rules are `BookLinesStore.test.ts`'s. This file only pins the
-// adapter: the store is made once, followed through `useSyncExternalStore`, and closed on
-// unmount.
+// adapter: the store `ReaderTab` hands it is followed through `useSyncExternalStore`, opened
+// on mount and closed on unmount.
 
 const readBookLines = vi.fn();
 
@@ -22,9 +24,16 @@ beforeEach(() => {
   }));
 });
 
+const newStore = () => new BookLinesStore({ fingerprint: 'fp-1', lineCount: 1_000 });
+
 describe('useBookLines', () => {
+  let store: BookLinesStore;
+  beforeEach(() => {
+    store = newStore();
+  });
+
   it('re-renders with a bumped linesVersion and the new line when a page lands', async () => {
-    const { result } = renderHook(() => useBookLines('fp-1', 1_000));
+    const { result } = renderHook(() => useBookLines(store));
     expect(result.current.linesVersion).toBe(0);
 
     act(() => result.current.requestRange(0, 10));
@@ -34,7 +43,7 @@ describe('useBookLines', () => {
   });
 
   it('keeps getLine and requestRange referentially stable across renders', async () => {
-    const { result } = renderHook(() => useBookLines('fp-1', 1_000));
+    const { result } = renderHook(() => useBookLines(store));
     const { getLine, requestRange } = result.current;
 
     act(() => result.current.requestRange(0, 10));
@@ -46,7 +55,7 @@ describe('useBookLines', () => {
 
   it('surfaces a failed read as error', async () => {
     readBookLines.mockRejectedValueOnce(new Error('No book is open'));
-    const { result } = renderHook(() => useBookLines('fp-1', 1_000));
+    const { result } = renderHook(() => useBookLines(store));
 
     act(() => result.current.requestRange(0, 10));
 
@@ -54,12 +63,20 @@ describe('useBookLines', () => {
   });
 
   it('stops fetching once unmounted', () => {
-    const { result, unmount } = renderHook(() => useBookLines('fp-1', 1_000));
+    const { result, unmount } = renderHook(() => useBookLines(store));
     const { requestRange } = result.current;
 
     unmount();
     requestRange(0, 10);
 
     expect(readBookLines).not.toHaveBeenCalled();
+  });
+
+  it('still fetches under StrictMode, whose second mount follows a close', async () => {
+    const { result } = renderHook(() => useBookLines(store), { wrapper: StrictMode });
+
+    act(() => result.current.requestRange(0, 10));
+
+    await waitFor(() => expect(result.current.getLine(1)).toBe('line 1'));
   });
 });

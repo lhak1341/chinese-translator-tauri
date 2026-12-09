@@ -1,5 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { BookLinesStore } from '../utils/reader/BookLinesStore';
+import { useEffect, useSyncExternalStore } from 'react';
+import type { BookLinesStore } from '../utils/reader/BookLinesStore';
 
 export interface BookLineWindow {
   /** The line's text, or `undefined` while its page is still in flight. */
@@ -23,16 +23,11 @@ export interface BookLineWindow {
  * Windowed access to an open book's lines, adapted to React from `BookLinesStore`, which
  * owns the pages, the in-flight set, eviction and the failed-page rule.
  *
- * One book per instance: `BookReader` is keyed by fingerprint (ADR-050), so the store is
- * made once and its inputs are read once, at mount — the Omissions too: `ReaderTab`
- * remounts the reader when they change.
+ * The store is `ReaderTab`'s: it makes one per open and fetches the first pages into it
+ * before the Reader mounts (src/utils/reader/CLAUDE.md). This only follows it, opening it
+ * on mount and closing it on unmount; StrictMode runs both twice on one instance.
  */
-export function useBookLines(
-  fingerprint: string,
-  lineCount: number,
-  omissions: readonly string[] = []
-): BookLineWindow {
-  const [store] = useState(() => new BookLinesStore({ fingerprint, lineCount, omissions }));
+export function useBookLines(store: BookLinesStore): BookLineWindow {
   const { linesVersion, error } = useSyncExternalStore(store.subscribe, store.getSnapshot);
 
   useEffect(() => {

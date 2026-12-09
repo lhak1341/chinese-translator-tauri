@@ -31,6 +31,7 @@ import {
   type SlideOverRequest,
 } from '../../utils/reader/SlideOver';
 import type { ReaderEngineCalls } from '../../utils/reader/ReaderEngine';
+import type { BookLinesStore } from '../../utils/reader/BookLinesStore';
 import ReaderEngineErrorBanner from './ReaderEngineErrorBanner';
 import ReaderPanel from './ReaderPanel';
 import styles from '../../styles/Reader.module.css';
@@ -50,6 +51,10 @@ interface BookReaderProps {
   /** Every engine call the Reader makes, serialized onto one queue — see
    * `createReaderEngine`. Owned by `ReaderTab` so the queue outlives this component. */
   engine: ReaderEngineCalls;
+  /** This open's lines, the first pages already fetched — `ReaderTab` makes one store per
+   * open, with the record's Omissions, and waits for page 0 and the saved position's page
+   * before mounting this (src/utils/reader/CLAUDE.md). */
+  lines: BookLinesStore;
   /** The shelf's navigation, for the palette's Books rows — not read here, handed to
    * `useReaderCommands` whole (`ShelfNavigation`). */
   shelf: ShelfNavigation;
@@ -78,15 +83,12 @@ const BookReader: React.FC<BookReaderProps> = ({
   record,
   isActive,
   engine,
+  lines,
   shelf,
   onBack,
   onOmissionsChange,
 }) => {
-  const { getLine, linesVersion, requestRange, error } = useBookLines(
-    book.fingerprint,
-    book.lineCount,
-    record.omissions
-  );
+  const { getLine, linesVersion, requestRange, error } = useBookLines(lines);
   /** The Omissions dialog's seed while it is open, else `null`. */
   const [omissionsSeed, setOmissionsSeed] = useState<string | null>(null);
   const closeOmissions = useCallback((): void => setOmissionsSeed(null), []);

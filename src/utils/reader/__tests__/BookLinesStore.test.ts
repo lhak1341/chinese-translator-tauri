@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { BookLinesStore, LINES_PER_PAGE, PAGE_KEEP_RADIUS } from '../BookLinesStore';
+import { BookLinesStore, LINES_PER_PAGE, PAGE_KEEP_RADIUS, openingPages } from '../BookLinesStore';
 
 const readBookLines = vi.fn();
 
@@ -302,5 +302,93 @@ describe('BookLinesStore late results', () => {
     await flush();
 
     expect(store.getLine(1)).toBe('line 1');
+  });
+});
+
+describe('BookLinesStore pages fetched before the first range', () => {
+  // 大唐双龙传's saved page: outside a new store's window (pages −8..7) and outside the
+  // window of the panels' first range at line 0 (pages 0..8).
+  const SAVED_PAGE = 13;
+  // Not a multiple of 3, so the fixture gives it text rather than a blank.
+  const savedLine = SAVED_PAGE * LINES_PER_PAGE + 11;
+
+  it('resolves once every page has landed', async () => {
+    const pending = deferReads();
+    const { store } = makeStore();
+    let done = false;
+    void store.fetchPages([0, SAVED_PAGE]).then(() => {
+      done = true;
+    });
+
+    pending.get(0)?.resolve();
+    await flush();
+    expect(done).toBe(false);
+    pending.get(SAVED_PAGE * LINES_PER_PAGE)?.resolve();
+    await flush();
+
+    expect(done).toBe(true);
+  });
+
+  it('keeps a page fetched outside the initial window', async () => {
+    const { store } = makeStore();
+
+    await store.fetchPages([0, SAVED_PAGE]);
+
+    expect(store.getLine(savedLine)).toBe(`line ${savedLine}`);
+  });
+
+  it('keeps a fetched page through a range that does not cover it', async () => {
+    const { store } = makeStore();
+    await store.fetchPages([0, SAVED_PAGE]);
+
+    // The panels mount at line 0 and ask for a screen's worth before the restore, so the
+    // window ends at page 8. (A range over lines 0–5,000 would keep page 13
+    // anyway: pages 0–9 plus the radius reach page 17.)
+    store.requestRange(0, 100);
+    await flush();
+
+    expect(store.getLine(savedLine)).toBe(`line ${savedLine}`);
+  });
+
+  it('lets the page go once a range has covered it and the reader moves far away', async () => {
+    const { store } = makeStore();
+    await store.fetchPages([0, SAVED_PAGE]);
+    store.requestRange(0, 100);
+
+    store.requestRange(savedLine, savedLine + 10);
+    const farLine = LINES_PER_PAGE * (SAVED_PAGE + PAGE_KEEP_RADIUS + 20);
+    store.requestRange(farLine, farLine + 10);
+    await flush();
+
+    expect(store.getLine(savedLine)).toBeUndefined();
+  });
+
+  it('resolves rather than rejects when a page fails, and the next range retries it', async () => {
+    readBookLines.mockRejectedValueOnce(new Error('page 0 failed'));
+    const { store } = makeStore();
+
+    await store.fetchPages([0]);
+    store.requestRange(0, 10);
+    await flush();
+
+    expect(store.getLine(1)).toBe('line 1');
+    expect(store.getSnapshot().error).toBeNull();
+  });
+
+  it('fetches a page named twice once', async () => {
+    const { store } = makeStore();
+    await store.fetchPages([0, 0]);
+    expect(readBookLines).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('openingPages', () => {
+  it('is page 0 and the saved position’s page', () => {
+    expect(openingPages({ line: 6_510, fraction: 0.2 })).toEqual([0, 13]);
+  });
+
+  it('is page 0 alone for a book with no saved position, or one saved on page 0', () => {
+    expect(openingPages(null)).toEqual([0]);
+    expect(openingPages({ line: 499, fraction: 0 })).toEqual([0]);
   });
 });
