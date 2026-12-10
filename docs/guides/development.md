@@ -80,33 +80,37 @@ Moved to [gotchas.md](gotchas.md) — environment and tooling traps, JavaScript/
 
 ## Dead-Code Deletion
 
-Code that looks unused is a starting point, not a deletion list. Blind spots:
+Code that looks unused is a starting point, not a deletion list. This is the one checklist; the guides and scoped `CLAUDE.md` files point here.
 
-1. **Class dead ≠ file dead.** `export class Foo` and `export const foo = new Foo()` are separate exports. A class with no callers can still have a singleton that does — check both before touching the file.
+**Before: is it really dead?** Search all of `src/`, the target's own directory included, with `git grep`. These hide a caller or fake one:
 
-2. **CSS `composes` is invisible to import tracing.** `composes: X from './shared.module.css'` is a hard dependency. Before deleting any `.module.css`, grep: `composes.*from.*'./filename'` across all CSS files.
+1. **Class dead is not file dead.** `export class Foo` and `export const foo = new Foo()` are separate exports. Check every export of a file before deleting the file.
+2. **Call shapes.** Search `engine.X(`, `this.X(` and the optional `x.X?.(`: a `getDictionary\(` sweep missed `getDictionary?.('phrases')`. Follow a chain across the JS → WASM → Rust seam.
+3. **Shared names.** Confirm each hit belongs to this class, not to a sibling with the same method name. A hit can also be a comment.
+4. **Dynamic imports**: `import(.*filename` across `src/`.
+5. **JSDoc types.** Many `.js` files are typed by `@import {...} from` and `@type {import('...').X}`, so a live `.d.ts` may have no ES import.
+6. **CSS `composes`.** Before deleting a `.module.css`, grep `composes.*from.*'./filename'` in every CSS file.
+7. **Tests are callers, but not production ones.** An export used only in `__tests__/` stays if its tests cover real edge-case logic that needs the direct import. A trivial constant, or logic the public function already covers, goes.
+8. **A trivial body can still be a named seam.** `setStreamingText` looks like a rename, but three files receive it as an injected parameter.
+9. **Console tools have no caller in the code.** `window.translationEngine` exposes every engine method to devtools, so decide on purpose. Check [deleted-symbols.md](./deleted-symbols.md) for "do not delete" too.
 
-3. **Dynamic `import()` calls.** `import("./SomeFile.js")` lazy imports are easy to miss. Before deleting, grep: `import(.*filename` across `src/`.
+The mistake runs the other way as well: a documented method with an `@example` can have no caller. A `dispose()` said to prevent a leak was never called, and the leak ran for months.
 
-4. **Test imports count.** An export used only in `__tests__/` files still has a caller. Check test files before removing.
+**After: what did it leave behind?** A green type-check and suite prove little, because orphans compile.
 
-4b. **A test-only caller isn't automatically "delete it."** If the test unit-tests real, substantial edge-case logic that only works via direct import, keep the export — a real test surface justifies an interface with zero cross-module callers. Reserve unexport/delete for trivial constants or logic the surviving public function already covers indirectly.
+- **What only it used**: grep each helper, constant, toast id, type, field it wrote, dev-dependency and guard-test list entry.
+- **JavaScript callers of a method deleted from a TypeScript class**: grep the name in `*.js`, `*.jsx` and `.d.ts` option types. A `typeof x.m === 'function'` guard hides a dead call for good, and a call on a failure-only branch throws only there, so drive that branch in a test.
+- **Names that fail no check**: grep the class and its methods in `*.d.ts` (`ElectronTypes.d.ts` included), `@import` lines, comments, file headers, `docs/`, `GLOSSARY.md` and `.claude/skills/`.
+- **The behaviour in words** (`invalidat` for an invalidation): ADRs and `GLOSSARY.md` describe behaviour, not symbols, so a name-only sweep misses them.
+- **A removed glossary entry**: read to the next `##` first, or a trailing paragraph is left orphaned.
 
-5. **Partial-dead ≠ file-dead.** A file with some dead exports is NOT a dead file. Verify every export has zero callers before deleting the file.
+The inverse: **a second caller falsifies every "sole caller" and "the only phase that" claim.** Grep those phrases in `GLOSSARY.md`, comments and tests, and run the full suite.
 
-6. **JSDoc `@import {...} from '...'` and inline `@type {import('...').X}` are references too.** This codebase types many `.js` files via JSDoc, not real ES imports — a `.d.ts` file consumed only this way has no ES import pointing at it even when genuinely alive. Grep for `@import\s*{` and `import\(['"].*['"]\)\.` referencing a file before deleting it.
-
-**Protocol per file:**
-
-- Grep each export: `grep -r "ExportName" src/` — confirm zero results outside the definition.
-- Grep dynamic imports: `grep -r "import(.*filename" src/`
-- For `.module.css`: grep `composes.*from.*'./filename'` in all CSS files.
-
-**Verification after each batch:**
+**Verify each batch:**
 
 ```bash
-bun run type-check && bun run test --run  # add --reporter=verbose if backgrounding — default reporter is silent when piped, and a full run legitimately slows down deep in; that's not a hang
-bun run tauri:dev  # catches dynamic import() breakage — type-check/tests miss it
+bun run type-check && bun run type-check:ratchet && bun run test --run
+bun run tauri:dev  # catches a broken dynamic import(), which the checks above miss
 ```
 
 ---
