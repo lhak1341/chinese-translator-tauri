@@ -27,6 +27,11 @@ It runs the real engine, the real WASM binary and the production dictionaries (r
 
 A proper noun's `allowAsPatternVariable` is never one of them: every active proper noun is a variable (`PatternVariableCache.js`), and the flag is stored `false` on almost all of them.
 
+**A name and a phrase compete for the same text** (`大招` inside `树大招风`): the phrase wins only when it is longer and holds the whole name (ADR-119). The report shows the winner's source in brackets; its Phase 2 line still lists a name that gave way. To make the other side win, edit a dictionary, not the engine:
+
+- **The name should win**: add the longer text to a proper-noun dictionary; at equal length the name wins.
+- **The phrase should win but only overlaps the name**: add the phrase's text with the name's remaining characters, so that one entry holds both.
+
 ### Step 1: Rule Out Stale Dictionary/Config State
 
 ```bash

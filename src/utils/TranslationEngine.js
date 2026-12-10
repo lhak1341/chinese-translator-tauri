@@ -137,6 +137,7 @@ import { assembleCharOnlyResult } from './text/CharOnlyAssembly';
 import { SemanticArrayBuilder } from './highlighting/SemanticArrayBuilder.js';
 import { emptySemanticArrays } from './highlighting/SegmentPrecomputer.js';
 import { placeSpan, placeGroupedSpan, isClaimed } from './TokenClaim.js';
+import { phraseHoldingName } from './PhraseOverName';
 import { characterMatchFor } from './dictionary/CharacterMatch';
 // WasmTranslationAccelerator removed - using pure JavaScript translation
 // Phase 4 conflict resolution — pure JS (the WASM twin was slower, ADR-083)
@@ -944,6 +945,9 @@ export class TranslationEngine {
    * (src/utils/CLAUDE.md, "Phase 2 proper noun lookahead"). A match's start token is always past
    * the span the last one claimed, so no match can overlap an earlier one.
    *
+   * A name inside a longer `phrases` entry gives way to it (ADR-119, `PhraseOverName.ts`). The
+   * phrase is placed here, not left to Phase 4: Phase 3 could claim a number in it first.
+   *
    * A lookup failure is logged and swallowed: the tokens stay unclaimed for later phases.
    *
    * @param {Array<Object>} tokens - Tokenized input text, modified in place
@@ -965,6 +969,8 @@ export class TranslationEngine {
       // the lookahead-defer scan below
       const matchesAt = (tokenList, pos) =>
         this.dictionaryManager.findMatchesAtToken(tokenList, pos, dictionaryOrder);
+      const phrasesAt = (tokenList, pos) =>
+        this.dictionaryManager.findMatchesAtToken(tokenList, pos, ['phrases']);
 
       for (let i = 0; i < tokens.length; i++) {
         const token = tokens[i];
@@ -999,6 +1005,23 @@ export class TranslationEngine {
             }
           }
           if (deferToLookahead) {
+            continue;
+          }
+
+          const phrase = phraseHoldingName(tokens, i, bestMatch, phrasesAt, matchesAt);
+          if (phrase) {
+            const { startIndex, match } = phrase;
+            placeGroupedSpan(
+              tokens,
+              startIndex,
+              match.tokenLength,
+              'phrases',
+              match.translation,
+              match.word,
+              { builder: this.semanticArrayBuilder, chunkOffset: options.chunkOffset },
+              dictionaryOrder
+            );
+            i = startIndex + match.tokenLength - 1;
             continue;
           }
 

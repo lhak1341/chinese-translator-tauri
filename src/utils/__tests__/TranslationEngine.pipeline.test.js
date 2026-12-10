@@ -221,6 +221,56 @@ describe('TranslationEngine.translateSinglePass — pipeline', () => {
       expect(tokens[0].translated).toBe('Trương Tam');
     });
 
+    describe('a name inside a longer phrase (ADR-119)', () => {
+      const spans = async (text) => {
+        const own = createTranslationEngine();
+        await own.initialize(
+          {
+            characters: { 使: 'sử', 出: 'ra', 人: 'người', 马: 'mã', 穆: 'mục', 家: 'gia' },
+            phrases: {
+              树大招风: 'cây cao đón gió',
+              大招: 'đại chiêu',
+              五十层酒店: 'khách sạn năm mươi tầng',
+              家人马: 'gia nhân mã',
+            },
+            patterns: {},
+            properNouns: { 大招: 'ultimate', 酒店: 'khách sạn', 穆家: 'Mục gia' },
+            conversion: {},
+          },
+          { activeProperNouns: ['properNouns'] }
+        );
+        const tokens = [...text].map((c, i) => tok(c, i));
+        await own.translateSinglePass(tokens, {});
+        return tokens
+          .filter((t) => t.translated !== null)
+          .map((t) => [t.translated, t.translationSource]);
+      };
+
+      test('the phrase is claimed whole', async () => {
+        expect(await spans('树大招风')).toEqual([['cây cao đón gió', 'phrases']]);
+      });
+
+      test('the name still wins outside it, over a phrase of the same text too', async () => {
+        expect(await spans('使出大招')).toEqual([
+          ['sử', 'characters'],
+          ['ra', 'characters'],
+          ['ultimate', 'properNouns'],
+        ]);
+      });
+
+      test('the phrase is claimed before Phase 3 can take its number', async () => {
+        expect(await spans('五十层酒店')).toEqual([['khách sạn năm mươi tầng', 'phrases']]);
+      });
+
+      test('a phrase that only overlaps the name loses to it', async () => {
+        expect(await spans('穆家人马')).toEqual([
+          ['Mục gia', 'properNouns'],
+          ['người', 'characters'],
+          ['mã', 'characters'],
+        ]);
+      });
+    });
+
     test('proper noun + trailing char: both phases resolve their tokens', async () => {
       const tokens = [tok('张', 0), tok('三', 1), tok('是', 2)];
       await engine.translateSinglePass(tokens, {});

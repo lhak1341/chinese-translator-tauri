@@ -446,6 +446,10 @@ async translateSinglePass(tokens) {
 
 The order stands, but phase order is no longer the only conflict rule between Phases 1 and 2: Phase 1 drops a result that an active proper noun overlaps and is longer than, so the name reaches Phase 2 whole (ADR-116). A pattern still wins a span of equal or greater length, and one that holds a whole name as its variable is unaffected, except that a name covering exactly the span of a pattern with variables wins it (ADR-116 addendum 2026-12-05).
 
+## Addendum 2026-12-10: a name never wins inside a longer phrase
+
+The order stands, with one more exception, between Phases 2 and 4: a `phrases` entry that is longer than a name and holds all of it is placed by Phase 2 in the name's stead (ADR-119). At equal length, or when the two only overlap, the name still wins.
+
 ## Related ADRs
 
 - ADR-002: Dual-Path Clickable Highlighting (position mapping depends on phase order)
