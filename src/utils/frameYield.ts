@@ -1,6 +1,6 @@
 /**
  * Yielding to the browser between pieces of work, so each lands in a frame of its own: the
- * Reader's open and reopen (`ReaderTab`, `ReaderWarmUp.ts`) and every engine rebuild
+ * Reader's open and reopen (`BookOpening.ts`, `ReaderWarmUp.ts`) and every engine rebuild
  * (`useTranslatorEngine`, #128).
  */
 

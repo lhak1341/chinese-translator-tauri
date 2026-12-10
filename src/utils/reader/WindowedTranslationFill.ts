@@ -42,8 +42,8 @@ export type FillEvent =
  * lets this be driven by a fake clock and a fake `engine` in a test with no `renderHook`.
  *
  * Two different staleness questions are asked at two different points, and conflating
- * them is a bug this module has already shipped once (fixed 2026-09-19, later that same
- * day — see the postmortem in `src/utils/reader/CLAUDE.md`):
+ * them is a bug this module has already shipped (fixed 2026-09-19; the rule for every such
+ * loop is in `src/utils/reader/CLAUDE.md`):
  *
  * - **`isStale()`**, checked only before *starting* a new chunk, answers "is there a newer
  *   plan than this one?" — true on every ordinary re-plan (the anchor moved, a page

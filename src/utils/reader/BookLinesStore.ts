@@ -21,7 +21,7 @@ export const PAGE_KEEP_RADIUS = 8;
 
 /**
  * The pages a Reader opens on: page 0, where the panels mount (#88), and the saved
- * position's page, where the restore lands. `ReaderTab` fetches them before the mount
+ * position's page, where the restore lands. `BookOpening` fetches them before the mount
  * (`BookLinesStore.fetchPages`, src/utils/reader/CLAUDE.md).
  */
 export function openingPages(position: ReadingPosition | null): number[] {

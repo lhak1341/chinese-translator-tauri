@@ -23,7 +23,7 @@ export interface BookLineWindow {
  * Windowed access to an open book's lines, adapted to React from `BookLinesStore`, which
  * owns the pages, the in-flight set, eviction and the failed-page rule.
  *
- * The store is `ReaderTab`'s: it makes one per open and fetches the first pages into it
+ * The store is `BookOpening`'s: it makes one per open and fetches the first pages into it
  * before the Reader mounts (src/utils/reader/CLAUDE.md). This only follows it, opening it
  * on mount and closing it on unmount; StrictMode runs both twice on one instance.
  */

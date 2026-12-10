@@ -140,7 +140,7 @@ export interface BookBindingStore {
    * dictionary set (none yet: `properNouns` only). From then on, until the book closes, every
    * change to the active non-fiction dictionaries or the default is saved into the book.
    * Resolves once the apply has run, engine rebuild included, and never rejects: a failure
-   * lands in `error`/`applyError`. Only the fresh open waits for it (`ReaderTab`). */
+   * lands in `error`/`applyError`. Only the fresh open waits for it (`BookOpening`). */
   announceOpenBook: (
     book: OpenBookIdentity,
     binding: BookBinding | null,
