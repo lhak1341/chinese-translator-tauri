@@ -6,39 +6,9 @@ This guide covers performance monitoring, optimization strategies, cache managem
 
 ## Performance Monitoring
 
-### Check Real Memory Usage
+### Read the dev console
 
-```javascript
-window.performanceDashboard.getStats(); // avgTime, totalOperations, opsPerSecond
-// Healthy: 10-20% usage
-// Warning: >30% usage indicates actual memory pressure
-// False alarm: Memory warnings with <20% usage = baseline comparison errors
-```
-
-### Check Cache Performance
-
-```javascript
-window.performanceDashboard.checkCachePerformance();
-// Expected: >70% hit rate
-// Problem: <70% = content variation, similarity threshold too high, cache size too small
-```
-
-### Analyze Performance Baselines
-
-```javascript
-window.performanceDashboard.getHealthReport();
-// Status: healthy (🟢), warning (🟡), critical (🔴)
-// Shows: totalBaselines, recentAlerts, criticalAlerts, recommendations
-```
-
-**Common patterns:**
-
-- **False memory alerts** (1.3-2.0x baseline): Startup vs runtime baseline comparison - check real heap first
-- **Actual memory leaks** (segments sustained >100): Cleanup thresholds not triggering
-- **Cache degradation** (<70% hit rate): Content variation or configuration issues
-- **Processing slowdown** (1.2-1.5x baseline): WASM fallback, dictionary loading delays, DOM bottlenecks
-
----
+In a dev build, `window.performanceDashboard.getStats()` returns translation timing (average, count, operations per second, min and max). `window.translationEngine.dictionaryManager.getGlobalStats()` returns entry and trie-node counts per dictionary. Neither reports memory or cache hit rates; read the heap in the WebKit inspector.
 
 ### Time the Reader in the real app
 

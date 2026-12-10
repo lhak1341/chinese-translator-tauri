@@ -44,46 +44,11 @@ console.log('🔍 Function called:', { inputLength: text.length });
 
 **Common issue**: Function not called due to configuration state problems or disabled features.
 
-### Step 3: Check Phase Processing
+### Step 3: When the Wrong Pattern Wins
 
-```javascript
-// TranslationEngine.js - verify which phases execute
-console.log('🔍 Phase A results:', phaseAResults.length);
-console.log('🔍 Phase B results:', phaseBResults.length);
-console.log('🔍 Final results:', finalResults.length);
-```
+`bun run explain` (Step 0) names the pattern that claimed the span. Between patterns that match at the same place, `find_best_pattern_match` (`wasm-core/src/pattern_processor/matcher.rs`) picks the longer match, then the one with fewer variables, then the higher `calculate_priority` (`pattern.rs`), then the first one tried.
 
-**Pattern**: Missing results indicate phase not executing or filtering results incorrectly.
-
-### Step 4: Verify Dictionary Entries
-
-```javascript
-// Check if entry exists in dictionary
-console.log(
-  '🔍 Pattern exists:',
-  patterns.find((p) => p.originalPattern === '在XY中')
-);
-console.log('🔍 Priority:', pattern.metadata.priority);
-```
-
-**Pattern**: Entry exists but wrong pattern wins due to priority calculation.
-
-### Step 5: Test Pattern Competition
-
-```javascript
-// When multiple patterns match same text
-// Higher priority wins, check priorities:
-console.log(
-  '🔍 Pattern competition:',
-  matches.map((m) => ({
-    pattern: m.pattern.originalPattern,
-    priority: m.pattern.metadata.priority,
-    lowPriority: m.pattern.metadata.lowPriority,
-  }))
-);
-```
-
-**Solution**: Use `lowPriority: true` flag on overly generic patterns to allow specific patterns to win (−12 priority penalty).
+No dictionary field sets a pattern's priority. To change the winner, add a more specific pattern (more literal characters, fewer variables) or narrow the `allowedVariableTypes` of the one that should lose.
 
 **Archive**: See `be492346:docs/archive/pattern-optimization/PATTERN_MATCHING_*.md` for pattern matching algorithm optimizations and troubleshooting.
 
@@ -113,19 +78,6 @@ console.log(
 2. **Check expected logs**: Missing logs = code not running
 3. **Add entry point log**: `console.log('🔍 Function called')` - Confirm execution
 4. **Then fix logic**: Only modify after verifying reachable
-
-**Template**:
-
-```bash
-# Step 1: Verify import
-grep "processNumbersWasm" src/utils/TranslationEngine.js
-
-# Step 2: Verify invocation (look for actual call with parentheses)
-grep "processNumbersWasm(" src/utils/TranslationEngine.js
-
-# Step 3: Check console logs
-# Missing = execution path problem, seeing logs = logic problem
-```
 
 ### Lesson 2: A Fault in One Build Only Comes From a Known Build Difference
 
@@ -260,7 +212,7 @@ Moved out of root `CLAUDE.md` 2026-08-17 (agent-config-hygiene restructure) — 
 
 **`GLOSSARY.md` entries are checked for names, not for behavior.** `bun run lint:docs` fails on an entry naming code that no longer exists, but an entry describing live code wrongly passes (3 found in one pass). Verify an entry against the real module before trusting it, especially one describing code you're about to touch. **After deleting or moving a module, grep its name and its public methods over `src docs GLOSSARY.md`, not just `src`:** code comments, glossary entries, ADR bodies, the ADR index and `Window` typings in `ElectronTypes.d.ts` fail no check, so the grep is the only gate (2026-10-03: a deleted scroll-buffer module stayed in `GLOSSARY.md` as "keeps a fallback" until the next slice's grep). Prose that describes the behavior without the symbol survives that grep, so grep the concept's words too (2026-10-24: after deleting the lookup memo, `GLOSSARY.md` still said "the Lookup memo's LRU size" bounds memory; after dropping a call, it still said matching "precedes the capitalization update"). **Deleting a `GLOSSARY.md`/`CLAUDE.md` glossary-style entry:** read the full entry through to the next `##` heading before building the `Edit` `old_string` — a partial-window `Read` can miss a trailing paragraph, and a partial-match delete leaves it orphaned with no error, only a follow-up grep catches it.
 
-**Behavior claims stay prose: `bun run lint:docs` checks that a name exists, never what a sentence says it does (ruled out 2026-11-20).** Whether "falls back to pure JavaScript" or "`planMove` validates nothing" is true can only be settled by running the code. A check that could settle it is a test, and then the test is the record and the sentence is a pointer to it. A doc-side check would be a pattern match on English, which either fires on every paraphrase or passes the claim it was built for. The same day's sweep found one: `docs/CSP_SECURITY.md` places `new Function()` at a line in the generated WASM glue, the file exists so the check passes, and the locally built glue (`src/wasm/`) contains no `new Function(` at all. Reverse this only for a behavior class a test can pin, and then write the test, not a doc rule. Until then, read the code before trusting a sentence about what it does, as with ADRs and `.d.ts` files above.
+**Behavior claims stay prose: `bun run lint:docs` checks that a name exists, never what a sentence says it does (ruled out 2026-11-20).** Whether "falls back to pure JavaScript" or "`planMove` validates nothing" is true can only be settled by running the code. A check that could settle it is a test, and then the test is the record and the sentence is a pointer to it. A doc-side check would be a pattern match on English, which either fires on every paraphrase or passes the claim it was built for. The same day's sweep found one: `docs/CSP_SECURITY.md` placed `new Function()` at a line in the generated WASM glue, the file exists so the check passed, and the locally built glue (`src/wasm/`) contains no `new Function(` at all (corrected 2026-12-10). The check also skips code fences and spans holding operators, so a deleted name there passes too. Reverse this only for a behavior class a test can pin, and then write the test, not a doc rule. Until then, read the code before trusting a sentence about what it does, as with ADRs and `.d.ts` files above.
 
 **A scoped `CLAUDE.md`'s own "deliberate keep" rationale can itself be stale** — confirmed 2026-08-25: `wasm-core/CLAUDE.md` documented `number_processor.rs` as intentionally "kept as the spec/test suite for JS `NumberProcessor.js` (155 tests validate parity)," but the real count was 35, the suite was never wired into CI, and one existing test discarded its result instead of asserting on it (`let _ = ...`). The retention rationale itself was correct; the specific claims backing it were not. Verify counts/enforcement claims in any "why we kept this" note before citing it, same as the ADR/`.d.ts`/`GLOSSARY.md` entries above. Same drift 2026-10-24: "27-char" (the list has 26), `src/utils/CLAUDE.md`'s "`translate()` is prefix-match" (a test pinned it exact), `PersistTimeValidator`'s "moves pass through `checkEntry`" (`planMove` validates nothing), `lib.rs`'s "155 tests" (46). Write such a claim without the number, and probe an "X is enforced on Y" claim at Y.
 

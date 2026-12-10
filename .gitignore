@@ -62,4 +62,4 @@ coverage
 graphify-out/
 
 # Machine-local notes, not shared via the repo
-.claude.local.md
+CLAUDE.local.md

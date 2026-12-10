@@ -1,34 +1,16 @@
-# Tauri Backend + WASM Core — Gotchas
+# Tauri Backend — Gotchas
+
+Rules for `wasm-core/` are in [`wasm-core/CLAUDE.md`](../wasm-core/CLAUDE.md).
 
 ## Rust String Lengths
 
 `.len()` is **byte count**; one Chinese char = 3 bytes. Use `.chars().count()` for character comparisons and pattern-length ranking. **Exception**: `String::with_capacity(n)` takes bytes — `.len()` for capacity hints is correct and must NOT be changed to `.chars().count()` (that would under-allocate). Affects `dictionary_commands.rs`, `wasm-core/src/number_processor.rs`, `matcher.rs` (lookahead fast-path), `lib.rs` (checksum + memory estimate).
-
-## WASM-Only Symbols Do Not Compile on Native Targets
-
-`web_sys::console` (`log_1`/`error_1`/`warn_1`) calls into JS through `#[rustc_nounwind]` FFI, so a call a native `cargo test` reaches aborts the whole test process (not catchable). `wasm-core/Cargo.toml` therefore declares `web-sys` for wasm32 only: a call outside `#[cfg(target_arch = "wasm32")]` fails native compilation, whether it sits in a test, a `Drop` impl or behind `debug_assertions` alone. Any other JS-bound crate goes in the same target table (`js-sys` and `web-time` are not dependencies). A value only a gated call produces needs a native fallback (`let version_id = 0u64;`).
 
 ## Rust Arithmetic
 
 - **`hash.abs()` panics on `i32::MIN` in debug builds**: wrapping arithmetic can produce `i32::MIN`; `.abs()` overflows. Use `.wrapping_abs()`; `i32::abs` is a disallowed method in both crates' `clippy.toml`, so `bun run lint:rust` fails on it.
 - **`u64` timestamp subtraction**: `SystemTime::now()` is not monotonic on macOS. Use `.saturating_sub()` to avoid underflow. Affects `PoisonGate::record` in `poison_report.rs`.
 - **Longest-match loops: use `>=` not `>`**: `if sequence.len() >= longest_length` allows multiple same-length patterns (last successful converter wins). `>` silently drops all but the first.
-
-## WASM `&mut self` Borrow Rule (Rust 1.84+)
-
-**Zero JS interop inside any `#[wasm_bindgen] &mut self` method body.** A call into JS while `RcRefMut<T>` is live fired `hint::assert_unchecked` in `alloc/src/rc.rs` → panic → `borrow_mut_count` stuck at 1, and every later call threw **"recursive use of an object detected"** until page reload. The recorded offenders were `serde_wasm_bindgen::to_value`, `js_sys::Array` and `web_time::Instant::now()` (timing: use a count-only stat or time from the JS caller); none of those crates is a dependency now. What still reaches JS is building a `JsValue` (`JsValue::from_str`, `.into()`). Fix: return `String` via `serde_json::to_string` (pure Rust); `JSON.parse` on the JS side. `WasmPatternProcessor::initialize`'s two error returns build a `JsValue::from_str` inside the borrow. Probed 2026-11-26: 200 runs of both, each followed by a good `initialize` and `processTokens`, on the debug binary in Node gave no panic and no stuck borrow; not run in WebKit. Moot either way: both callers discard the instance after a throw (`WasmPatternProcessor.js`, the failed-init destroy and `processTokensWasm`'s `fireCascadeRetire`).
-
-## WASM-Bridged Structs
-
-A field the JS caller omits fails the whole batch unless it is an `Option<T>`: tokens cross as JSON strings parsed by `serde_json`, which reads an absent `Option` key as `None` but errors on any other absent field (`missing field`), `#[serde(default)]` or not on the `Option`s. A new required field on a bridged struct is a JS-side change too, or it gets `#[serde(default)]` itself.
-
-## wasm-core Architecture
-
-- **Rust parity validators**: belong in `wasm-core/tests/` as standalone integration test files — compile only during `cargo test`, zero production binary weight. Examples: `pattern_matcher_parity_test.rs`, `two_phase_test.rs`. A test of a `pub(crate)` function lives in its module instead, reading a shared `test-fixtures/*.json` (conflict resolution, tokenizer).
-- **`detect_hierarchical_composition` requires token range containment before substring check** (`two_phase.rs`): always verify `phase_a.start_index >= phase_b.start_index && phase_a.end_index <= phase_b.end_index` before `.contains()` — fires falsely on disjoint spans sharing common Vietnamese words.
-- **`process_phase_a` must combine literal-starting AND variable-starting candidates** (`two_phase.rs`): hoist `variable_patterns` outside the loop and extend both slices each iteration. Fallback-only logic silently skips variable-starting Phase A patterns wherever a literal-starting one also exists.
-- **Variable-before-variable span: take the SHORTEST valid span** (`matcher.rs:resolve_variable_with_lookahead`): spans run longest→shortest (`(1..=max_span).rev()`); do NOT break on the first hit — let shorter spans overwrite `result` so the final value is the shortest. Taking the longest greedily exhausts tokens the next variable needs.
-- **WASM `translationSource` strings in `two_phase.rs` must match JS `PHASE_PRIORITIES`**: `from_match_result()` emits `"hierarchical_pattern"` (Phase A) and `"hierarchical_patterns"` (Phase B/default), and `detect_hierarchical_composition` emits `"hierarchical_patterns_composite"`. Any other string returns priority 999 in `getSourcePriority()`, ranking the token below character fallback with no error. Enforced by `src/utils/__tests__/TranslationSourcePriority.sourceScan.test.js`, which scans the production Rust for `translation_source` literals — test-module fixtures are excluded, so a value used only in `#[cfg(test)]` code is not checked.
 
 ## Tauri Command Security
 

@@ -44,17 +44,19 @@ Two real examples of the pattern, current as of this writing: `window.translatio
 
 **Automated checks** (runs on push and PR):
 
-1. wasm-core Rust tests (`cargo test --manifest-path wasm-core/Cargo.toml`) — added 2026-08-25; previously wasm-core had zero CI coverage despite 35+ passing local tests
-2. src-tauri Rust tests (`cargo test --manifest-path src-tauri/Cargo.toml`) — added 2026-08-31; the suite had zero CI coverage while two of its reset tests failed deterministically on every local run
-3. Bench compilation (`cargo check --benches`, both crates) — added 2026-08-31; `cargo test` never compiles benches, so they bit-rotted silently between manual runs
-4. WASM dev build (`bun run build-wasm-dev`, via wasm-pack) — needed before the JS test suite can run
+1. wasm-core Rust tests (`cargo test --manifest-path wasm-core/Cargo.toml`)
+2. src-tauri Rust tests (`cargo test --manifest-path src-tauri/Cargo.toml`), with the corpus tests skipped: CI has no novel library
+3. Clippy over every target of both crates, benches included (`bun run lint:rust`)
+4. WASM dev build (`bun run build-wasm-dev`), needed before the JS test suite can run
 5. Type checking (`bun run type-check`)
-6. Linting (`bun run lint`) — a real gate since 2026-08-31; before that it ran `eslint . --quiet` against a warn-only rule set and could not fail
-7. Tests (`bun run test --run`) — rebuilds stale WASM first via `scripts/ensure-wasm-fresh.mjs`
+6. Type checking of tests and JavaScript (`bun run type-check:ratchet`)
+7. Linting (`bun run lint`)
+8. Formatting (`bun run format:check`)
+9. Tests (`bun run test --run`), which rebuild stale WASM first via `scripts/ensure-wasm-fresh.mjs`
 
 **Pragmatic CI philosophy**: CI catches development errors (types, lint, wasm-core tests, JS tests). Full production app builds (`bun run tauri:build`) are verified locally before releases, not in CI — build works locally, that's what matters for releases.
 
-**Pre-commit hooks** (Husky + lint-staged, installed via `bun install`'s `prepare` script): Prettier auto-format, ESLint auto-fix, and TypeScript type-check on staged files.
+**Pre-commit hooks** (Husky + lint-staged, installed via `bun install`'s `prepare` script): the two doc checks (`bun run lint:docs`), Prettier and ESLint auto-fix on staged files, a full type-check when a staged `.ts`/`.tsx` file is under `src/` or `scripts/`, then the lint and type ratchets when any JS/TS file is staged.
 
 ---
 
