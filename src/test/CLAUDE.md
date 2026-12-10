@@ -1,0 +1,32 @@
+# src/test — Testing components and hooks
+
+For tests under any `__tests__` folder that render a component or hook. General mock, timer and jsdom traps: [`docs/guides/gotchas.md`](../../docs/guides/gotchas.md#testing-gotchas).
+
+## Mocks and fakes
+
+**A test that depends on a module's own semantics (its lock, "same value saves nothing", a cache a Rust-side write drops) fakes that module's IPC edge, not the module**, since a hand mock re-implements the lock and drifts. `installFakeConfigDisk()` backs the real `appConfig` with a fake `config.json` (set a field on `disk.raw` to play a Rust write). It wraps `installFakeAppFile({ load, save }, initial)`, which fakes any App file's pair; the returned `load`/`save` are `vi.fn`s, so override one to play a failure. A hand mock is fine while `appConfig` is not what the test is about.
+
+**Anything on a tab's mount path is a test change too, and its failures point at the wrong file.** Every tab mounts for real in a test rendering `TabbedInterface`, so a new toast or IPC call in a tab's mount effect reaches it: stub the tab.
+
+**A context mock returns every field its consumers destructure and every export they import**; a missing one fails inside the consumer. A new provider needs a mock in every test file rendering a consumer. Keep pure helpers out of a mocked module (the binding's selectors live in `BookBindingStore.ts`).
+
+- A mocked binding selector hands `select` a whole snapshot.
+- A mock that reads refs must also notify (`useSyncExternalStore` over a version counter): tabs are memoized, so `rerender` with the same props skips them (`notifyContextChange` in `DictionaryManager.composition.test.tsx`).
+- What a test feeds into effect deps keeps one identity across renders: hoist mocks with `vi.hoisted`, or run over the real stores (`configuration/__tests__/realStores.tsx`).
+
+**A bare `vi.fn()` returns `undefined`, so a production `save().catch(log)` throws synchronously inside its caller.** Give the mock a resolved promise. Where a best-effort write must never break its caller, production wraps it in an async `try`/`catch` instead (`rememberReading` in `BookOpening.ts`).
+
+## Hotkeys
+
+**A test pressing a tab's hotkey renders under `<VisibleTabProvider initialTab="<tab>">`**: the default is `'reader'`, and ownership drops every other tab's keys with no error. Only that tab's own registration is mounted there, so an `'app'` key (Cmd+L's `focusSearch`) does nothing: pin its wiring instead.
+
+## What jsdom lacks
+
+- Missing: `navigator.clipboard`, `window.getSelection`, `Element.isContentEditable` (which every hotkey reads through `isEditableTarget`) and `ResizeObserver`. `setup.ts` does not mock the last: pass `react-resizable-panels`' components through as fragments, and `vi.stubGlobal` a no-op class for `useVirtualScrollRange` (its `containerHeight` stays `600`, so a small list renders fully).
+- Every size and `getBoundingClientRect()` is `0`: stub the getters (`vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')`) and the rects (`DictionaryEntry.test.tsx`). `scrollTop` is settable but fires no scroll event, so a scroll test dispatches the echo itself (`usePanelSync.test.ts`).
+
+## Stores and re-renders
+
+**Test a store module directly, and keep a few provider tests for wiring.** An operation with no promise to await (`announceClosedBook`) needs one macrotask flush: `await new Promise((r) => setTimeout(r, 0))`.
+
+**Count re-renders with `<Profiler onRender>` around the real component** under the real provider, with no mock (`BookBindingContext.renders.test.tsx`). A spy double needs `vi.mock` of the child, which poisons any sibling test asserting the real child's output: give it its own file (`SegmentedParagraphs.memoization.test.tsx`).

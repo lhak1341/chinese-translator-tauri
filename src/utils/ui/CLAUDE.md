@@ -1,0 +1,12 @@
+# src/utils/ui — Hotkeys
+
+Key→action dispatch and every tab rule are in `HotkeyDispatchTable.ts` (`matchHotkey`): ownership first, then each action's own tab rule. `useHotkeyHandler` only applies the answer.
+
+- **Each registration declares its tab (`ownTab`, or `'app'`)**; four listen at once (`TabbedInterface`, `DictionaryManager`, `Translator.jsx`, `BookReader`), because every tab stays mounted. Which tab is _showing_ comes from `VisibleTabProvider`, never from the caller: a caller-passed tab once let Cmd+Z on the Reader undo a dictionary edit out of sight.
+- **One action, one registration.** Handlers are keyed by the table's own action types (`useHotkeyHandler({ handlers, ownTab })`), in the tab that owns the action. Before wiring one, grep the action type across the `handlers` maps: two owners visible together run it twice.
+- **A key that means something only while a view shows is gated in `matchHotkey` by a context flag** (`workspaceOpen`, `canUndo`), so an unmodified letter is never swallowed elsewhere. The handler `preventDefault`s every key it matches, so Tab switches the workspace's mode only while no control has focus (`isControlFocused`).
+- **An unmodified window key is also a native control's key.** `isEditableTarget` stands the handler down for every `<input>` (checkboxes too) and never for a `<button>`, which answers Enter and Space by clicking. A view whose own controls must take the key handles it on its container, and the window handler skips a focused button (the Worklist card's Enter, `WorklistView.tsx` / `DictionaryManager.tsx`).
+- **Which actions start from the selection or clipboard is `SOURCE_ACTION_LABELS`**, read by the hook and the Reader palette alike; `resolveQuickAddSource` picks the text and never writes the clipboard. A Cmd-1..6 digit on the Dictionary tab resolves through `dictionaryTabNavigation`.
+- **Anything that displays a binding is a second copy: assert it against `matchHotkey`** (`PaletteCommands.test.ts` parses each hint back into its keypress; `useReaderCommands.test.ts` asserts a palette row runs its key's function). `docs/HOTKEYS.md` is a copy too. Tab shortcuts derive from `TAB_ORDER` (`src/constants/tabs.ts`).
+- **Bindings stay pinned literally in `HotkeyDispatchTable.test.ts` on purpose** (ADR-063): they live in muscle memory, so a reorder must fail a test.
+- Option/Alt keys match `event.code` (`src/components/CLAUDE.md`, WebKit).

@@ -268,7 +268,7 @@ const Translator = ({ isActive }) => {
       }
 
       // No reload guard here, on purpose: useReloadRetranslate calls this inside the reload window,
-      // before the flag clears. User-driven callers guard themselves (see components/CLAUDE.md).
+      // before the flag clears. User-driven callers guard themselves (see translator/CLAUDE.md).
       try {
         if (engineRef.current && engineRef.current.isReady()) {
           // One call, no `onPreempt`: it is short, so the Reader waits for it.
@@ -497,7 +497,7 @@ const Translator = ({ isActive }) => {
     },
     // isLoading and isDictionaryReloading are read from this render's closure on purpose, not
     // through a ref: useForceReload retranslates inside the reload window through a callback
-    // captured before the flag was set, and a live flag would refuse it (see components/CLAUDE.md).
+    // captured before the flag was set, and a live flag would refuse it (see translator/CLAUDE.md).
     // The rest are stable refs/useCallback([]) values, listed for the linter only.
     [
       isLoading,

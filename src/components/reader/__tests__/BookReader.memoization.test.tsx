@@ -1,8 +1,8 @@
 /**
  * `BookReader` is memoized and reads nothing from the binding, so the reopen's config write
  * (`rememberReading`) and binding publishes, which re-render `ReaderTab`, stop re-rendering
- * it (#108, #116). Its own file: the children are spies here (`src/components/CLAUDE.md`,
- * "Memo-regression tests need their own file").
+ * it (#108, #116). Its own file: the children are spies here (`src/test/CLAUDE.md`,
+ * "Count re-renders").
  *
  * A body render is counted by calls to `useReaderPanels`, which the body calls once per
  * render.

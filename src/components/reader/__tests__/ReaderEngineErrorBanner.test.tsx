@@ -41,7 +41,7 @@ describe('ReaderEngineErrorBanner', () => {
   });
 
   test('the key it names is the one that reloads on the Reader', () => {
-    // A displayed binding is a second copy of the dispatch table (src/components/CLAUDE.md).
+    // A displayed binding is a second copy of the dispatch table (src/utils/ui/CLAUDE.md).
     const key = RELOAD_HINT.slice('Cmd/Ctrl+'.length).toLowerCase();
     expect(
       matchHotkey(

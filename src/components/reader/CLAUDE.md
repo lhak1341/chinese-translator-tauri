@@ -3,5 +3,6 @@
 The Reader's rules are in [`src/utils/reader/CLAUDE.md`](../../utils/reader/CLAUDE.md). Read it before editing here:
 
 - `ReaderTab`: "The steps before the Reader mounts are timed", and "Timing or reproducing a Reader change" for the gate to run before committing.
-- `BookReader`, `ReaderPanel`: "Windowed translation", "Clickable highlighting" and "Cross-panel sync". `BookReader` is memoized, so a prop must keep its identity (`src/components/CLAUDE.md`, "Testing these components").
+- `BookReader`, `ReaderPanel`: "Windowed translation", "Clickable highlighting" and "Cross-panel sync".
+- `BookReader` is memoized and reads no binding context (#108, #116). `ReaderTab` re-renders on every config write, and a reopen makes several around the Reader's mount, so every prop `ReaderTab` passes it keeps its identity across those re-renders (pinned in `ReaderTab.openBook.test.tsx`); one built inline in the JSX re-renders the whole Reader on each.
 - `ReaderBinding`, `BindingDialog`: "The binding is the authority".

@@ -47,7 +47,7 @@ function renderNewRuleModal() {
 function renderRuleRow() {
   // RowShell renders a plain <div role="row">, not a real <tr> — do not wrap in
   // <table><tbody>, that's invalid DOM nesting and buys nothing (see
-  // src/components/CLAUDE.md's RowShell testing note).
+  // src/components/dictionary/CLAUDE.md's RowShell testing note).
   render(
     <RuleRow
       rule={RULE}
