@@ -109,12 +109,13 @@ class TwoPhasePatternProcessor {
       // lookup is Phase 2's own, over the same list, so the name found is the one it will claim.
       const dictionaryManager = options.dictionaryManager;
       const activeProperNouns = options.activeProperNouns || [];
-      return dropNameSplittingResults(
+      const { kept } = dropNameSplittingResults(
         validResults,
         tokens,
         (pos) =>
           dictionaryManager.findMatchesAtToken(tokens, pos, activeProperNouns)[0]?.tokenLength ?? 0
       );
+      return kept;
     } catch (error) {
       logger.error('❌ WASM pattern processing failed:', error);
       throw error;

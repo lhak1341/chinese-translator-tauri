@@ -37,7 +37,7 @@ vi.mock('../../src/utils/pattern/PatternVariableCache.js', async (importOriginal
     ...mod,
     buildPatternVariableCache: (tokens, options) => {
       const cache = mod.buildPatternVariableCache(tokens, options);
-      capture.current = { tokens, cache, raw: [], kept: [] };
+      capture.current = { tokens, cache, raw: [], checked: [], kept: [], dropped: [] };
       capture.calls.push(capture.current);
       return cache;
     },
@@ -53,6 +53,19 @@ vi.mock('../../src/utils/wasm/WasmPatternProcessor.js', async (importOriginal) =
       const response = await mod.processTokensWasm(...args);
       if (record) record.raw = response.results ?? [];
       return response;
+    },
+  };
+});
+
+vi.mock('../../src/utils/pattern/NameSplitGuard', async (importOriginal) => {
+  const mod = await importOriginal();
+  return {
+    ...mod,
+    dropNameSplittingResults: (results, tokens, nameSpanAt) => {
+      const decision = mod.dropNameSplittingResults(results, tokens, nameSpanAt);
+      const record = capture.calls.find((c) => c.tokens === tokens);
+      if (record) Object.assign(record, { checked: results, ...decision });
+      return decision;
     },
   };
 });
@@ -203,13 +216,6 @@ test('explain', async () => {
     chunks.push(claims(tokens));
     return postProcess(tokens, options);
   };
-  const matchTokens = engine.patternStore.matchTokens.bind(engine.patternStore);
-  engine.patternStore.matchTokens = async (tokens, options) => {
-    const kept = await matchTokens(tokens, options);
-    const record = capture.calls.find((c) => c.tokens === tokens);
-    if (record) record.kept = kept ?? [];
-    return kept;
-  };
 
   const result = await engine.translateWithSegments(TEXT);
   const patternIds = activePatternIds(active).filter((id) => dicts[id]);
@@ -237,18 +243,20 @@ test('explain', async () => {
     if (call.raw.length === 0)
       out.push(`  ${semText(call.tokens, 0, call.tokens.length - 1)}: no pattern matched`);
     for (const r of call.kept) explainResult(r, call, dicts, patternIds, out, '');
-    const dropped = call.raw.filter(
-      (r) => !call.kept.some((k) => k.startIndex === r.startIndex && k.endIndex === r.endIndex)
-    );
-    for (const r of dropped)
-      explainResult(
-        r,
-        call,
-        dicts,
-        patternIds,
-        out,
-        'DROPPED (ADR-116: splits a longer name, a name holds its exact span, or out of bounds) '
-      );
+    for (const { result: r, name } of call.dropped) {
+      const id =
+        engine.dictionaryManager.findMatchesAtToken(call.tokens, name.start, active)[0]
+          ?.dictionary ?? '?';
+      const word = `${semText(call.tokens, name.start, name.end)} (${id})`;
+      const sameSpan = name.start === r.startIndex && name.end === r.endIndex;
+      const why = sameSpan
+        ? `the name ${word} covers its exact span`
+        : `the longer name ${word} overlaps it`;
+      explainResult(r, call, dicts, patternIds, out, `DROPPED (ADR-116: ${why}) `);
+    }
+    // The bounds check runs before the guard, so what the guard never saw failed it.
+    for (const r of call.raw.filter((raw) => !call.checked.includes(raw)))
+      explainResult(r, call, dicts, patternIds, out, 'OUT OF BOUNDS (a matcher bug) ');
     const names = [];
     call.tokens.forEach((t, pos) => {
       if (!isSemanticTokenType(t.type)) return;

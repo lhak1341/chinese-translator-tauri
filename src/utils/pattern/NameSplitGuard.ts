@@ -37,6 +37,26 @@ export interface PatternSpan {
 const hasVariables = (result: PatternSpan): boolean =>
   result.variables != null && Object.keys(result.variables).length > 0;
 
+/** An active proper noun's span: original token indices, both inclusive. */
+export interface NameSpan {
+  start: number;
+  end: number;
+}
+
+/** A result given up, and the name it gave way to: the first in text order when several qualify.
+ * A name on exactly the result's span won by the equal-length rule, any other by being longer. */
+export interface DroppedResult<R extends PatternSpan> {
+  result: R;
+  name: NameSpan;
+}
+
+/** Every result, in order, on one side or the other. Phase 1 uses `kept`; `dropped` is what
+ * `bun run explain` prints. */
+export interface NameSplitDecision<R extends PatternSpan> {
+  kept: R[];
+  dropped: DroppedResult<R>[];
+}
+
 /** The tokens the longest active proper noun starting at `pos` covers; 0 when none starts there. */
 export type NameSpanAt = (pos: number) => number;
 
@@ -44,8 +64,8 @@ export function dropNameSplittingResults<R extends PatternSpan>(
   results: readonly R[],
   tokens: readonly GuardToken[],
   nameSpanAt: NameSpanAt
-): R[] {
-  if (results.length === 0) return [];
+): NameSplitDecision<R> {
+  if (results.length === 0) return { kept: [], dropped: [] };
 
   const charsIn = (start: number, end: number): number => {
     let count = 0;
@@ -56,18 +76,19 @@ export function dropNameSplittingResults<R extends PatternSpan>(
     return count;
   };
 
-  const names: { start: number; end: number; chars: number }[] = [];
+  const names: (NameSpan & { chars: number })[] = [];
   for (let pos = 0; pos < tokens.length; pos++) {
     if (!isSemanticTokenType(tokens[pos].type)) continue;
     const span = nameSpanAt(pos);
     if (span > 0)
       names.push({ start: pos, end: pos + span - 1, chars: charsIn(pos, pos + span - 1) });
   }
-  if (names.length === 0) return [...results];
 
-  return results.filter((result) => {
+  const kept: R[] = [];
+  const dropped: DroppedResult<R>[] = [];
+  for (const result of results) {
     const chars = charsIn(result.startIndex, result.endIndex);
-    return !names.some(
+    const winner = names.find(
       (name) =>
         name.start <= result.endIndex &&
         name.end >= result.startIndex &&
@@ -76,5 +97,8 @@ export function dropNameSplittingResults<R extends PatternSpan>(
             name.end === result.endIndex &&
             hasVariables(result)))
     );
-  });
+    if (winner) dropped.push({ result, name: { start: winner.start, end: winner.end } });
+    else kept.push(result);
+  }
+  return { kept, dropped };
 }
