@@ -26,7 +26,8 @@
  *   failure. `open` scenario only. 12 runs by default, the screen: every `open` and `reopen`
  *   shows text in under 1 s with no frame over 50 ms before it. `--runs 24` is the full gate:
  *   one run of each may have a frame of up to 60 ms. `openVia` and the frames after text are
- *   printed, not judged. Refuses the flags that change what is timed, and --skip-build.
+ *   printed, not judged. A run with no long frame logged at all fails: the probe recorded
+ *   nothing. Refuses the flags that change what is timed, and --skip-build.
  * Options: --book <Chinese title> (大唐双龙传), --via <Chinese title> (疯狂的多塔),
  *   --runs <n> (1; 12 with --gate), --speed <px/s> (6000), --scroll-ms <ms> (3000), --after-ms <ms> (3000),
  *   --skip-build (reuse dist-profile and the WASM already built).
@@ -50,6 +51,7 @@ import {
   formatVerdict,
   gateRefusal,
   judgeOpens,
+  summarize,
 } from './profile-gate.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -335,58 +337,6 @@ async function runOnce(options, logPath, consolePath) {
   return readEvents(logPath);
 }
 
-/**
- * One row per timed step: its own events and those of its `-after` window. A `scroll` step
- * has no "shown" time; its row counts the frames that still showed Chinese instead.
- */
-function summarize(events) {
-  const rows = [];
-  for (const shown of events.filter(
-    (event) => event.kind === 'shown' || event.kind === 'scrolled'
-  )) {
-    const label = shown.kind === 'shown' ? shown.label : shown.step;
-    const inStep = events.filter(
-      (event) => event.step === label || event.step === `${label}-after`
-    );
-    const frames = inStep.filter((event) => event.kind === 'longFrame').map((event) => event.ms);
-    const framesBeforeShown = inStep
-      .filter((event) => event.kind === 'longFrame' && event.t <= shown.t)
-      .map((event) => event.ms);
-    const commits = inStep
-      .filter((event) => event.kind === 'commit' && event.id === 'reader')
-      .map((event) => event.ms);
-    const chapterRenders = inStep
-      .filter((event) => event.kind === 'commit' && event.id === 'chapterPanel')
-      .map((event) => event.ms);
-    const calls = (kind) => inStep.filter((event) => event.kind === kind);
-    const sum = (values) => Math.round(values.reduce((total, value) => total + value, 0));
-    const chunks = calls('chunk');
-    rows.push({
-      step: label,
-      shownMs: shown.ms ?? null,
-      timedOut: shown.timedOut ?? false,
-      chineseFrames: shown.kind === 'scrolled' ? `${shown.pendingFrames}/${shown.frames}` : '',
-      mountedMs:
-        events.find((event) => event.kind === 'mounted' && event.step === label)?.ms ?? null,
-      framesOver34: frames.length,
-      framesOver50: frames.filter((ms) => ms > 50).length,
-      framesOver50BeforeShown: framesBeforeShown.filter((ms) => ms > 50).length,
-      maxFrameBeforeShownMs: framesBeforeShown.length ? Math.max(...framesBeforeShown) : 0,
-      maxFrameMs: frames.length ? Math.max(...frames) : 0,
-      commits: commits.length,
-      maxCommitMs: commits.length ? Math.max(...commits) : 0,
-      chapterRenders: chapterRenders.length,
-      chapterRenderMs: sum(chapterRenders),
-      chunks: chunks.length,
-      chunkRunMs: sum(chunks.map((event) => event.runMs)),
-      glossRunMs: sum(calls('gloss').map((event) => event.runMs)),
-      outlineCalls: calls('outline').length,
-      outlineRunMs: sum(calls('outline').map((event) => event.runMs)),
-    });
-  }
-  return rows;
-}
-
 /** Which step each timed step's events belong to, as `summarize` reads them. */
 function stepLabels(events) {
   return events
@@ -532,6 +482,7 @@ async function main() {
   }
 
   const results = [];
+  const gateRuns = [];
   try {
     for (let runIndex = 1; runIndex <= options.runs; runIndex++) {
       const base = path.join(outDir, `${stamp}-${options.scenario}-${runIndex}`);
@@ -546,6 +497,7 @@ async function main() {
       const panels = summarizePanels(events);
       const forcedReads = options.forcedReads ? summarizeForcedReads(events) : [];
       results.push({ run: runIndex, log: `${base}.ndjson`, rows, panels, forcedReads });
+      if (options.gate) gateRuns.push({ run: runIndex, events });
       console.table(rows);
       console.table(panels);
       if (options.forcedReads) {
@@ -568,7 +520,7 @@ async function main() {
   fs.writeFileSync(summaryPath, JSON.stringify({ options, results }, null, 2));
   console.log(`Summary: ${summaryPath}`);
   if (options.gate) {
-    const verdict = judgeOpens(results);
+    const verdict = judgeOpens(gateRuns);
     console.log(`\n${formatVerdict(verdict)}`);
     if (!verdict.passed) process.exitCode = 1;
   }

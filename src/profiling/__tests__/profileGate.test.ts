@@ -1,31 +1,70 @@
 import { describe, expect, it } from 'vitest';
 import { formatVerdict, gateRefusal, judgeOpens } from '../../../scripts/profile-gate.mjs';
-import type { StepRow } from '../../../scripts/profile-gate.mjs';
+import type { LoggedEvent } from '../ProbeEvents';
 
-const row = (step: string, fields: Partial<StepRow> = {}): StepRow => ({
-  step,
+/** What one step of a run did; its events are built from it. */
+interface Step {
+  /** Click to text, or null for a step that timed out. */
+  shownMs: number | null;
+  /** Long frames that ended before the text showed, in ms. */
+  before: number[];
+  /** Long frames logged in the same millisecond as the text. */
+  atText: number[];
+  /** Long frames in the `-after` window. */
+  after: number[];
+}
+type Steps = Record<string, Step>;
+
+const step = (fields: Partial<Step> = {}): Step => ({
   shownMs: 430,
-  timedOut: false,
-  maxFrameBeforeShownMs: 45,
-  framesOver50: 0,
-  framesOver50BeforeShown: 0,
+  before: [],
+  atText: [],
+  after: [],
   ...fields,
 });
 
-/** `count` clean runs; `edits` replaces the rows of the runs it names (1-based). */
-function runsOf(count: number, edits: Record<number, (rows: StepRow[]) => StepRow[]> = {}) {
-  return Array.from({ length: count }, (_, index) => {
-    const rows = [row('boot'), row('openVia'), row('open'), row('reopen')];
-    return { run: index + 1, rows: edits[index + 1]?.(rows) ?? rows };
+/** The events the probe logs for a run, in its order. */
+function eventsOf(steps: Steps): LoggedEvent[] {
+  return Object.entries(steps).flatMap(([label, { shownMs, before, atText, after }], index) => {
+    const clickedAt = index * 100_000;
+    const shownAt = clickedAt + (shownMs ?? 30_000);
+    const frames = (list: number[], t: number, name = label): LoggedEvent[] =>
+      list.map((ms) => ({ t, step: name, kind: 'longFrame', ms }));
+    return [
+      { t: clickedAt, step: label, kind: 'click' },
+      { t: clickedAt + 90, step: label, kind: 'mounted', ms: 90 },
+      ...frames(before, shownAt - 1),
+      ...frames(atText, shownAt),
+      { t: shownAt, step: label, kind: 'shown', label, ms: shownMs, timedOut: shownMs === null },
+      ...frames(after, shownAt + 200, `${label}-after`),
+    ];
   });
 }
 
-const set = (step: string, fields: Partial<StepRow>) => (rows: StepRow[]) =>
-  rows.map((each) => (each.step === step ? { ...each, ...fields } : each));
-const frame = (step: string, ms: number) =>
-  set(step, { maxFrameBeforeShownMs: ms, framesOver50: 1, framesOver50BeforeShown: 1 });
-const timeOut = (step: string) => set(step, { shownMs: null, timedOut: true });
-const drop = (step: string) => (rows: StepRow[]) => rows.filter((each) => each.step !== step);
+/**
+ * `count` clean runs, whose only long frames are the launch's; `edits` changes the steps of the
+ * runs it names (1-based).
+ */
+function runsOf(count: number, edits: Record<number, (steps: Steps) => Steps> = {}) {
+  return Array.from({ length: count }, (_, index) => {
+    const steps: Steps = {
+      boot: step({ shownMs: 1600, before: [285, 138] }),
+      openVia: step(),
+      open: step(),
+      reopen: step(),
+    };
+    return { run: index + 1, events: eventsOf(edits[index + 1]?.(steps) ?? steps) };
+  });
+}
+
+const set = (label: string, fields: Partial<Step>) => (steps: Steps) => ({
+  ...steps,
+  [label]: { ...steps[label], ...fields },
+});
+const frame = (label: string, ms: number) => set(label, { before: [ms] });
+const timeOut = (label: string) => set(label, { shownMs: null });
+const drop = (label: string) => (steps: Steps) =>
+  Object.fromEntries(Object.entries(steps).filter(([name]) => name !== label));
 
 /** The failed conditions, as `step: runs that missed`. */
 const failures = (verdict: ReturnType<typeof judgeOpens>) =>
@@ -34,7 +73,7 @@ const failures = (verdict: ReturnType<typeof judgeOpens>) =>
     .map((condition) => `${condition.step}: ${condition.misses.map((miss) => miss.run).join(',')}`);
 
 describe('judgeOpens, the 12-run screen', () => {
-  it('passes 12 clean runs', () => {
+  it('passes 12 clean runs, with long frames at launch only', () => {
     expect(judgeOpens(runsOf(12)).passed).toBe(true);
   });
 
@@ -45,9 +84,12 @@ describe('judgeOpens, the 12-run screen', () => {
   });
 
   it('passes a frame of exactly 50 ms', () => {
-    expect(judgeOpens(runsOf(12, { 7: set('open', { maxFrameBeforeShownMs: 50 }) })).passed).toBe(
-      true
-    );
+    expect(judgeOpens(runsOf(12, { 7: frame('open', 50) })).passed).toBe(true);
+  });
+
+  it('counts a frame logged in the same millisecond as the text', () => {
+    const verdict = judgeOpens(runsOf(12, { 7: set('open', { atText: [51] }) }));
+    expect(failures(verdict)).toEqual(['open: 7']);
   });
 });
 
@@ -90,8 +132,14 @@ describe.each([12, 24])('judgeOpens at %i runs', (count) => {
   });
 
   it('does not judge a long frame after text', () => {
-    const late = set('open', { framesOver50: 3 });
+    const late = set('open', { after: [90, 90, 90] });
     expect(judgeOpens(runsOf(count, { 5: late, 6: late })).passed).toBe(true);
+  });
+
+  it('fails a run that logged no long frame at all, launch included', () => {
+    const verdict = judgeOpens(runsOf(count, { 5: set('boot', { before: [] }) }));
+    expect(verdict.passed).toBe(false);
+    expect(failures(verdict)).toEqual(['whole run: 5']);
   });
 
   it.each([
@@ -109,6 +157,18 @@ it('judges no other run count', () => {
 });
 
 describe('formatVerdict', () => {
+  it('says which run recorded no frames', () => {
+    const text = formatVerdict(judgeOpens(runsOf(12, { 4: set('boot', { before: [] }) })));
+    expect(text).toContain('FAIL  whole run: frames recorded: run 4 (no longFrame event)');
+  });
+
+  it('counts the frames over 50 ms after text apart from those before it', () => {
+    const text = formatVerdict(
+      judgeOpens(runsOf(12, { 4: set('open', { before: [58], after: [70, 40] }) }))
+    );
+    expect(text).toMatch(/^open: .*in 1 of 12; 1 after text/m);
+  });
+
   it('names the runs that missed, and prints openVia as not judged', () => {
     const text = formatVerdict(
       judgeOpens(runsOf(12, { 4: frame('open', 58), 5: frame('openVia', 72), 6: drop('reopen') }))

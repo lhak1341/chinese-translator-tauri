@@ -1,6 +1,7 @@
 /**
  * `bun run profile:reader open --gate`'s judgement: whether the open and the reopen of the
- * measured book meet their target (#133). Pure functions of the summary rows and the options,
+ * measured book meet their target (#133), and the summary rows it judges, which
+ * `profile-reader.mjs` also prints. Pure functions of the probe's events and the options,
  * tested without the app in `src/profiling/__tests__/profileGate.test.ts`.
  *
  * Frames after text are printed and not judged. `openVia` is printed and not judged either: it
@@ -25,15 +26,9 @@ const FULL_FRAME_CAP_MS = 60;
 const FULL_ALLOWED_MISSES = 1;
 
 /**
- * The fields of `profile-reader.mjs`'s `summarize` rows the gate reads.
- * @typedef {{
- *   step: string,
- *   shownMs: number | null,
- *   timedOut: boolean,
- *   maxFrameBeforeShownMs: number,
- *   framesOver50: number,
- *   framesOver50BeforeShown: number,
- * }} StepRow
+ * @typedef {import('../src/profiling/ProbeEvents').LoggedEvent} LoggedEvent
+ * @typedef {{ run: number, events: LoggedEvent[] }} RunEvents
+ * @typedef {ReturnType<typeof summarize>[number]} StepRow
  * @typedef {{ run: number, rows: StepRow[] }} RunRows
  * @typedef {{ run: number, value: string }} Miss
  * @typedef {{ step: string, name: string, allowed: number, misses: Miss[], passed: boolean }} Condition
@@ -90,16 +85,81 @@ export function gateRefusal(options) {
 }
 
 /**
+ * One row per timed step: its own events and those of its `-after` window. A `scroll` step
+ * has no "shown" time; its row counts the frames that still showed Chinese instead.
+ * @param {LoggedEvent[]} events
+ */
+export function summarize(events) {
+  return events
+    .filter((event) => event.kind === 'shown' || event.kind === 'scrolled')
+    .map((end) => {
+      const label = end.kind === 'shown' ? end.label : end.step;
+      const inStep = events.filter(
+        (event) => event.step === label || event.step === `${label}-after`
+      );
+      const longFrames = ofKind(inStep, 'longFrame');
+      const frames = longFrames.map((event) => event.ms);
+      const framesBeforeShown = longFrames
+        .filter((event) => event.t <= end.t)
+        .map((event) => event.ms);
+      const commitsOf = (/** @type {string} */ id) =>
+        ofKind(inStep, 'commit')
+          .filter((event) => event.id === id)
+          .map((event) => event.ms);
+      const commits = commitsOf('reader');
+      const chapterRenders = commitsOf('chapterPanel');
+      const chunks = ofKind(inStep, 'chunk');
+      const outlines = ofKind(inStep, 'outline');
+      const sum = (/** @type {number[]} */ values) =>
+        Math.round(values.reduce((total, value) => total + value, 0));
+      return {
+        step: label,
+        shownMs: end.kind === 'shown' ? end.ms : null,
+        timedOut: end.kind === 'shown' && end.timedOut,
+        chineseFrames: end.kind === 'scrolled' ? `${end.pendingFrames}/${end.frames}` : '',
+        mountedMs: ofKind(events, 'mounted').find((event) => event.step === label)?.ms ?? null,
+        framesOver34: frames.length,
+        framesOver50: frames.filter((ms) => ms > FRAME_LIMIT_MS).length,
+        framesOver50BeforeShown: framesBeforeShown.filter((ms) => ms > FRAME_LIMIT_MS).length,
+        maxFrameBeforeShownMs: Math.max(0, ...framesBeforeShown),
+        maxFrameMs: Math.max(0, ...frames),
+        commits: commits.length,
+        maxCommitMs: Math.max(0, ...commits),
+        chapterRenders: chapterRenders.length,
+        chapterRenderMs: sum(chapterRenders),
+        chunks: chunks.length,
+        chunkRunMs: sum(chunks.map((event) => event.runMs)),
+        glossRunMs: sum(ofKind(inStep, 'gloss').map((event) => event.runMs)),
+        outlineCalls: outlines.length,
+        outlineRunMs: sum(outlines.map((event) => event.runMs)),
+      };
+    });
+}
+
+/**
+ * @template {keyof import('../src/profiling/ProbeEvents').SummarizedFields} K
+ * @param {LoggedEvent[]} events
+ * @param {K} kind
+ * @returns {Extract<LoggedEvent, { kind: K }>[]}
+ */
+function ofKind(events, kind) {
+  return /** @type {Extract<LoggedEvent, { kind: K }>[]} */ (
+    events.filter((event) => event.kind === kind)
+  );
+}
+
+/**
  * Judges the runs: `SCREEN_RUNS` of them by the screen, `FULL_RUNS` by the full gate.
- * @param {RunRows[]} runs
+ * @param {RunEvents[]} runEvents
  * @returns {Verdict}
  */
-export function judgeOpens(runs) {
-  if (runs.length !== SCREEN_RUNS && runs.length !== FULL_RUNS) {
-    throw new Error(`The gate judges ${SCREEN_RUNS} or ${FULL_RUNS} runs, not ${runs.length}`);
+export function judgeOpens(runEvents) {
+  if (runEvents.length !== SCREEN_RUNS && runEvents.length !== FULL_RUNS) {
+    throw new Error(`The gate judges ${SCREEN_RUNS} or ${FULL_RUNS} runs, not ${runEvents.length}`);
   }
+  const runs = runEvents.map(({ run, events }) => ({ run, rows: summarize(events) }));
   const full = runs.length === FULL_RUNS;
-  const conditions = JUDGED_STEPS.flatMap((step) => {
+  const stepConditions = JUDGED_STEPS.flatMap((step) => {
     const shown = shownRows(runs, step);
     const present = rowsOf(runs, step);
     /** @type {(name: string, misses: Miss[], allowed?: number) => Condition} */
@@ -138,6 +198,7 @@ export function judgeOpens(runs) {
         : []),
     ];
   });
+  const conditions = [framesRecorded(runEvents), ...stepConditions];
   return {
     passed: conditions.every((condition) => condition.passed),
     runs: runs.length,
@@ -176,6 +237,26 @@ export function formatVerdict(verdict) {
     `openVia, not judged: ${describe(verdict.openVia)}`,
     `Gate: ${verdict.passed ? 'PASS' : 'FAIL'} (${verdict.runs} runs)`,
   ].join('\n');
+}
+
+/**
+ * Every run logged a long frame somewhere. Launch always has some (8 or more in each of 36
+ * runs, 2026-12-10), so none means the probe's frame clock recorded nothing, which would
+ * otherwise read as no frame over the limit. Not asked per step: a good reopen has none.
+ * @param {RunEvents[]} runEvents
+ * @returns {Condition}
+ */
+function framesRecorded(runEvents) {
+  const misses = runEvents
+    .filter(({ events }) => ofKind(events, 'longFrame').length === 0)
+    .map(({ run }) => ({ run, value: 'no longFrame event' }));
+  return {
+    step: 'whole run',
+    name: 'frames recorded',
+    allowed: 0,
+    misses,
+    passed: misses.length === 0,
+  };
 }
 
 /** @param {RunRows[]} runs @param {string} step */
