@@ -55,7 +55,7 @@ export function unmarkIntentional(mark: IntentionalMark): Promise<void> {
 }
 
 /** Carries a dictionary rename (a tier move too) into every mark, its pair's patterns half
- * included. Called by the Book Binding Store's rename, beside the book records and presets. */
+ * included. Called by `carryDictionaryId`, beside the book records and presets. */
 export function renameMarkedDictionary(oldId: string, newId: string): Promise<void> {
   return update((marks) => intentionalMarksAfterRename(marks, oldId, newId));
 }

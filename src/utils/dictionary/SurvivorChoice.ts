@@ -12,6 +12,7 @@
 
 import type { DictionaryEntryValue } from '../../types/DictionaryTypes';
 import { movedValue } from './DictionaryEdit';
+import { renamedId, type DictionaryRename } from './DictionaryIdClassifier';
 import { differingFields, type ComparedField } from './DuplicateGroups';
 import type { FamilyCopy } from './FamilyIndex';
 import {
@@ -32,6 +33,18 @@ export interface SurvivorChoice {
 }
 
 export const NO_CHOICE: SurvivorChoice = { excluded: new Set(), survivorId: null, edits: {} };
+
+/** `choice` with every dictionary it names under its new id. */
+export function choiceAfterRename<T extends SurvivorChoice>(
+  choice: T,
+  renames: readonly DictionaryRename[]
+): T {
+  return {
+    ...choice,
+    excluded: new Set([...choice.excluded].map((id) => renamedId(id, renames))),
+    survivorId: choice.survivorId === null ? null : renamedId(choice.survivorId, renames),
+  };
+}
 
 /** One copy on the card. */
 export interface CardCopy extends FamilyCopy {

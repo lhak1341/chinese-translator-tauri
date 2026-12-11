@@ -77,7 +77,10 @@ const {
   importDictionaries,
   dictionaryTypes,
   commitEdit,
+  subscribeRenames,
 } = vi.hoisted(() => ({
+  // Nothing renames here (`DictionaryManager.rename.test.tsx` does).
+  subscribeRenames: () => () => {},
   dictionariesRef: {
     current: {
       'properNouns-Test': {
@@ -155,6 +158,7 @@ vi.mock('../DictionaryContext', async () => {
         dictionaryTypes,
         getDictionaries: () => dictionariesRef.current,
         subscribeDictionaries: subscribe,
+        subscribeRenames,
         commitEdit,
       };
     },

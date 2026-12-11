@@ -25,6 +25,8 @@ import { useDictionaryCRUD } from '../../hooks/useDictionaryCRUD';
 import { createDictionaryStore } from './DictionaryStore';
 import type { ImportOutcome } from './DictionaryStore';
 import { loadAllDictionaries } from '../../utils/dictionary/DictionaryBackend';
+import { renamedId } from '../../utils/dictionary/DictionaryIdClassifier';
+import { renameRecentMoveTargets } from '../../utils/dictionary/RecentMoveTargets';
 
 /**
  * Dictionary Context value.
@@ -144,10 +146,16 @@ export function DictionaryProvider({ children }: DictionaryProviderProps): React
     [store]
   );
 
-  // History is cleared inside the rename's turn: its edits name the old ids.
-  const applyRename = useCallback(
-    (renames: ReadonlyArray<readonly [string, string]>): Promise<void> =>
-      store.rename(renames, clearHistory),
+  // What this provider holds by dictionary id follows a rename inside its turn: the selection
+  // stays on the renamed dictionary, the picker's recent targets keep it, and history, whose
+  // edits name the old ids, is cleared.
+  useEffect(
+    () =>
+      store.onRename((renames) => {
+        clearHistory();
+        setSelectedDictionary((selected) => renamedId(selected, renames));
+        renameRecentMoveTargets(renames);
+      }),
     [store, clearHistory]
   );
 
@@ -201,7 +209,8 @@ export function DictionaryProvider({ children }: DictionaryProviderProps): React
       canRedo,
       clearHistory,
       loadDictionary,
-      applyRename,
+      applyRename: store.rename,
+      subscribeRenames: store.onRename,
       getDictionaries,
       getDictionarySnapshot,
       subscribeDictionaries: store.subscribe,
@@ -230,7 +239,6 @@ export function DictionaryProvider({ children }: DictionaryProviderProps): React
       canRedo,
       clearHistory,
       loadDictionary,
-      applyRename,
       getDictionaries,
       getDictionarySnapshot,
       store,

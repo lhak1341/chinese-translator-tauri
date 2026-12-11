@@ -23,7 +23,7 @@ import HotkeyHandler from '../HotkeyHandler';
 import type { DictionaryTypesCollection } from '../../types/ComponentTypes';
 import styles from '../../styles/DictionaryManager.module.css';
 import { logger } from '../../utils/logger';
-import { inDisplayOrder } from '../../utils/dictionary/DictionaryIdClassifier';
+import { inDisplayOrder, renamedId } from '../../utils/dictionary/DictionaryIdClassifier';
 import { quickAddChoices } from '../../utils/dictionary/QuickAddTarget';
 import { useActiveView } from '../../hooks/useActiveView';
 import { bookRecordsFile } from '../../utils/reader/BookRecordsBackend';
@@ -83,6 +83,7 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     setSelectedDictionary,
     getDictionaries,
     subscribeDictionaries,
+    subscribeRenames,
     commitEdit,
   } = useDictionary();
   const { loadQuickAddView, createDictionary, keepReading } = useBookBindingActions();
@@ -111,6 +112,7 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
       dictionaries: {
         getSnapshot: () => ({ dictionaries: getDictionaries() }),
         subscribe: subscribeDictionaries,
+        onRename: subscribeRenames,
       },
       commit: commitEdit,
       marks: { file: intentionalMarksFile, mark: markIntentional, unmark: unmarkIntentional },
@@ -135,12 +137,24 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
   const workspaceOpen = workspaceSnapshot.isOpen;
 
   // A dictionary chosen another way (the selector) leaves the workspace too. An effect, not a
-  // render-time adjustment: leaving publishes to the workspace's subscribers.
+  // render-time adjustment: leaving publishes to the workspace's subscribers. A rename of the
+  // selected dictionary chose nothing: the id it left is renamed too, so nothing changed.
+  const lastSelectedRef = useRef(selectedDictionary);
+  useEffect(
+    () =>
+      subscribeRenames((renames) => {
+        lastSelectedRef.current = renamedId(lastSelectedRef.current, renames);
+      }),
+    [subscribeRenames]
+  );
   useEffect(() => {
+    if (lastSelectedRef.current === selectedDictionary) return;
+    lastSelectedRef.current = selectedDictionary;
     workspace.leave();
   }, [workspace, selectedDictionary]);
 
-  // If the selected dictionary no longer exists (renamed), switch to the first one that does.
+  // If the selected dictionary no longer exists (an import or a reload without it), switch to
+  // the first one that does. A rename carries the selection along (`DictionaryContext`).
   useEffect(() => {
     const ids = Object.keys(dictionaryTypes);
     if (ids.length > 0 && !dictionaryTypes[selectedDictionary]) {

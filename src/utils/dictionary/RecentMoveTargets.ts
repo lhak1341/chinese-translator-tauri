@@ -4,6 +4,8 @@
  * with none.
  */
 
+import { renamedId, type DictionaryRename } from './DictionaryIdClassifier';
+
 const LIMIT = 5;
 let recent: readonly string[] = [];
 const listeners = new Set<() => void>();
@@ -20,6 +22,13 @@ export function subscribeRecentMoveTargets(listener: () => void): () => void {
 /** Called once a move into `id` has succeeded. */
 export function rememberMoveTarget(id: string): void {
   recent = [id, ...recent.filter((x) => x !== id)].slice(0, LIMIT);
+  listeners.forEach((l) => l());
+}
+
+/** Carries renamed dictionaries' new ids into the list, each keeping its place. */
+export function renameRecentMoveTargets(renames: readonly DictionaryRename[]): void {
+  if (!recent.some((id) => renamedId(id, renames) !== id)) return;
+  recent = recent.map((id) => renamedId(id, renames));
   listeners.forEach((l) => l());
 }
 

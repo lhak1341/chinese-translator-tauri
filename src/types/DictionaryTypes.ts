@@ -7,6 +7,7 @@ import type { EntryFields, EntryPatch } from '../utils/dictionary/EntryValue';
 import type { DictionaryTypesCollection } from './ComponentTypes';
 import type { ImportOutcome } from '../components/dictionary/DictionaryStore';
 import type { LoadOutcome } from '../utils/dictionary/DictionaryLoadClassifier';
+import type { DictionaryRename } from '../utils/dictionary/DictionaryIdClassifier';
 import type {
   Dictionaries,
   EntryRef,
@@ -170,7 +171,10 @@ export interface DictionaryContextInterface {
   loadDictionary: (dictionaryId: string) => Promise<void>;
   /** Apply renames Rust already made on disk — load each new id, drop each old one — in one
    * turn of the store's queue. Clears history: its edits name the old ids. */
-  applyRename: (renames: ReadonlyArray<readonly [string, string]>) => Promise<void>;
+  applyRename: (renames: readonly DictionaryRename[]) => Promise<void>;
+  /** The Dictionary Store's `onRename`: for state outside this context that holds a dictionary
+   * id (the cross-dictionary workspace). Returns the unsubscribe. */
+  subscribeRenames: (listener: (renames: readonly DictionaryRename[]) => void) => () => void;
   /** What memory holds right now, read from the store rather than the last render — for a
    * caller that rebuilds the engine right after a store operation, before React re-renders. */
   getDictionaries: () => { [key: string]: DictionaryData };

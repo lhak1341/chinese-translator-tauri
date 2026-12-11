@@ -259,9 +259,10 @@ describe('rename', () => {
     fake.files['properNouns-A2'] = fake.files[A];
     delete fake.files[A];
     const seen: string[][] = [];
-    const onApplied = vi.fn();
+    const renamed = vi.fn();
+    store.onRename(renamed);
 
-    const renaming = store.rename([[A, 'properNouns-A2']], onApplied);
+    const renaming = store.rename([[A, 'properNouns-A2']]);
     const committing = store.commit((d) => {
       seen.push(Object.keys(d).sort());
       return planAdd(d, 'properNouns-A2', '王五', 'Vương Ngũ');
@@ -270,12 +271,57 @@ describe('rename', () => {
 
     expect(seen).toEqual([['properNouns-A2', B].sort()]);
     expect(result.status).toBe('ok');
-    expect(onApplied).toHaveBeenCalledOnce();
+    expect(renamed.mock.calls).toEqual([[[[A, 'properNouns-A2']]]]);
     expect(Object.keys(store.getSnapshot().dictionaryTypes).sort()).toEqual(
       ['properNouns-A2', B].sort()
     );
     // The edit queued behind the rename saved under the new id.
     expect(fake.files['properNouns-A2']['王五']).toEqual(entry('Vương Ngũ'));
+  });
+
+  /** Moves both files, as Rust does for a pair. */
+  function movePair(): void {
+    for (const id of [A, B]) {
+      fake.files[`${id}2`] = fake.files[id];
+      delete fake.files[id];
+    }
+  }
+
+  test('publishes once, after the rename listeners, which already read the new ids', async () => {
+    movePair();
+    const heard: string[] = [];
+    const ids = () => Object.keys(memory()).sort().join(' ');
+    store.subscribe(() => heard.push(`published ${ids()}`));
+    const unsubscribe = store.onRename((renames) => {
+      heard.push(`renamed ${renames.length}: ${ids()}`);
+    });
+
+    await store.rename([
+      [A, `${A}2`],
+      [B, `${B}2`],
+    ]);
+
+    expect(heard).toEqual([`renamed 2: ${A}2 ${B}2`, `published ${A}2 ${B}2`]);
+
+    unsubscribe();
+    heard.length = 0;
+    fake.files[A] = fake.files[`${A}2`];
+    await store.rename([[`${A}2`, A]]);
+    expect(heard).toEqual([`published ${A} ${B}2`]);
+  });
+
+  test.each([
+    ['is unreadable', () => fake.unreadable.add(`${A}2`)],
+    ['throws while loading', () => fake.deps.load.mockRejectedValueOnce(new Error('ipc down'))],
+  ])('a renamed file that %s is unread under its new id, never empty', async (_, breakLoad) => {
+    movePair();
+    breakLoad();
+
+    await store.rename([[A, `${A}2`]]);
+
+    expect(memory()).not.toHaveProperty(A);
+    expect(memory()).not.toHaveProperty(`${A}2`);
+    expect(store.getSnapshot().unreadDictionaryIds).toEqual([`${A}2`]);
   });
 });
 

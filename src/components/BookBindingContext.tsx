@@ -14,13 +14,10 @@ import { inDisplayOrder, isFictionProperNounsId } from '../utils/dictionary/Dict
 import type { QuickAddView } from '../utils/dictionary/QuickAddTarget';
 import {
   addToDictionarySets,
-  dropFromDictionarySets,
-  renameBoundDictionary,
   setBookBinding,
   setBookDictionarySet,
-  unbindDictionary,
 } from '../utils/reader/BookRecordsBackend';
-import { renameMarkedDictionary } from '../utils/dictionary/IntentionalMarksBackend';
+import { carryDictionaryId } from '../utils/dictionary/DictionaryIdCarry';
 import {
   createBookBindingStore,
   type BookBindingSnapshot,
@@ -153,11 +150,8 @@ export function BookBindingProvider({
       listDictionaryIds: listProperNounsDictionaryIds,
       setBookBinding,
       setBookDictionarySet,
-      renameBoundDictionary,
-      unbindDictionary,
-      dropFromDictionarySets,
+      carryDictionaryId,
       addToDictionarySets,
-      renameMarkedDictionary,
       createDictionaryFiles: (dictionaryId) => createDictionary(dictionaryId, pairOps),
       renameDictionary: (oldId, newId) => renameDictionary(oldId, newId, pairOps),
       reinitializeEngine: (rawDictionaries, options) =>

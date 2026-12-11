@@ -20,12 +20,9 @@ import { installFakeAppFile } from '../../../test/fakeAppFile';
 import {
   addToDictionarySets,
   bookRecordsFile,
-  dropFromDictionarySets,
   invalidateBookRecords,
-  renameBoundDictionary,
   setBookBinding,
   setBookDictionarySet,
-  unbindDictionary,
 } from '../../../utils/reader/BookRecordsBackend';
 import { makeBookRecord } from '../../../utils/reader/__tests__/bookRecordFixture';
 import type { BookRecords } from '../../../types/ReaderTypes';
@@ -113,11 +110,8 @@ beforeEach(async () => {
     listDictionaryIds: async () => Object.keys(fake.files),
     setBookBinding,
     setBookDictionarySet,
-    renameBoundDictionary,
-    unbindDictionary,
-    dropFromDictionarySets,
+    carryDictionaryId: vi.fn(),
     addToDictionarySets,
-    renameMarkedDictionary: vi.fn().mockResolvedValue(undefined),
     createDictionaryFiles: vi.fn(),
     renameDictionary: vi.fn(),
     reinitializeEngine,

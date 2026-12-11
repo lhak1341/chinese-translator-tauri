@@ -26,8 +26,10 @@ import {
   getMoveFamily,
   hasPairedPatterns,
   isProperNounsDict,
+  renamedId,
   tierOf,
   toPatternsId,
+  type DictionaryRename,
   type MoveFamily,
 } from '../../utils/dictionary/DictionaryIdClassifier';
 import {
@@ -61,6 +63,7 @@ import type { CommitResult } from './EditCommitter';
 import type { DictionaryCreateResult } from '../../types/ElectronTypes';
 import { isActiveDictionary } from '../../utils/dictionary/QuickAddTarget';
 import {
+  choiceAfterRename,
   deriveSurvivor,
   editChoice,
   NO_CHOICE,
@@ -116,6 +119,8 @@ export interface WorkspaceDeps {
   dictionaries: {
     getSnapshot: () => { dictionaries: Dictionaries };
     subscribe: (listener: () => void) => () => void;
+    /** Heard before `subscribe`'s listeners, so the next publish reads the new ids. */
+    onRename: (listener: (renames: readonly DictionaryRename[]) => void) => () => void;
   };
   /**
    * The Dictionary Store's commit, recording the edit in the dictionary history on success
@@ -510,6 +515,14 @@ const FRESH_CONFLICT: ConflictState = { ...NO_CHOICE, decidedOver: null };
 /** The copies a conflict decision was made over, as one string. */
 function copySetKey(copies: readonly CardCopy[]): string {
   return copies.map((copy) => copy.dictionaryId).join('\t');
+}
+
+/** A `copySetKey` over the same copies, under their dictionaries' new ids. */
+function copySetAfterRename(key: string, renames: readonly DictionaryRename[]): string {
+  return key
+    .split('\t')
+    .map((id) => renamedId(id, renames))
+    .join('\t');
 }
 
 /** The card's own state: what the user did on it. Dropped when the card's group changes.
@@ -934,6 +947,43 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     return searched;
   }
 
+  /**
+   * Carries renamed dictionaries' new ids into everything here that names one: both baskets,
+   * their targets, chips and conflict decisions, and the Worklist card. Publishes nothing: the
+   * store's own publish follows. Runs while the workspace is closed too, since its baskets last
+   * for the session.
+   */
+  function applyRenames(renames: readonly DictionaryRename[]): void {
+    const renamed = (id: string): string => renamedId(id, renames);
+    for (const of of MOVE_FAMILIES) {
+      const refs = [...baskets[of].values()];
+      baskets[of].clear();
+      for (const ref of refs) {
+        const next = { ...ref, dictionaryId: renamed(ref.dictionaryId) };
+        baskets[of].set(entryRefKey(next), next);
+      }
+      const target = basketTargets[of];
+      if (target !== null) basketTargets[of] = renamed(target);
+      basketFilters[of] = {
+        ...basketFilters[of],
+        dictionaries: new Set([...basketFilters[of].dictionaries].map(renamed)),
+      };
+      for (const [source, state] of conflictStates[of]) {
+        conflictStates[of].set(source, {
+          ...choiceAfterRename(state, renames),
+          decidedOver: state.decidedOver && copySetAfterRename(state.decidedOver, renames),
+        });
+      }
+    }
+    if (cardState) {
+      const { targetId } = cardState;
+      cardState = {
+        ...choiceAfterRename(cardState, renames),
+        targetId: targetId === null ? null : renamed(targetId),
+      };
+    }
+  }
+
   function basketEntries(of: MoveFamily): BasketEntry[] {
     const { dictionaries } = deps.dictionaries.getSnapshot();
     const entries: BasketEntry[] = [];
@@ -1346,6 +1396,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       const fromDictionaries = deps.dictionaries.subscribe(() => {
         if (isOpen) publish();
       });
+      const fromRenames = deps.dictionaries.onRename(applyRenames);
       const marks = deps.marks?.file;
       const fromMarks = marks?.subscribe(() => {
         if (isOpen) publish();
@@ -1356,6 +1407,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       });
       unsubscribe = () => {
         fromDictionaries();
+        fromRenames();
         fromMarks?.();
         fromBooks?.();
       };

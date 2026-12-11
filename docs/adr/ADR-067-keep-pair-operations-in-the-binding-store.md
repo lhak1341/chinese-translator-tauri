@@ -26,3 +26,9 @@ Do not split the pair operations out of `BookBindingStore`, and do not rename it
 ## Consequence
 
 A future review that sees pair operations in a store named for books should not re-propose a split or a rename from that alone. ADR-062's trigger is sharpened: revisit when an operation arrives that does not read the binding.
+
+## Addendum (2026-12-11, architecture review round 50, candidate #1)
+
+The decision stands: create, rename and the tier move stay in `BookBindingStore`. What moved out is only the carrying of the new id into the saved files, `carryDictionaryId` (`src/utils/dictionary/DictionaryIdCarry.ts`). It reads no binding, so the deletion test above does not apply to it. Rename and the tier move had each listed those files by hand, and differed on a failure: a promotion whose marks write failed showed the open book's dictionary as missing.
+
+**State in memory that holds a dictionary id is deliberately not in that module.** The Basket, the Dictionary tab's selection, the picker's recent targets and undo history follow the Dictionary Store's `onRename` instead. They cannot fail, so there is nothing to report, and they must change in the turn that drops the old id: carried after the file writes, the Basket would lose its entries in between and the tab would jump to another dictionary. One list for both would also have the binding store reach into the Dictionary tab's workspace. A future review should not merge the two.

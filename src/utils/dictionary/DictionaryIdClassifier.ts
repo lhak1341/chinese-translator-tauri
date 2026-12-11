@@ -306,3 +306,11 @@ export function canMoveBetween(sourceId: string, targetId: string): boolean {
   const family = getMoveFamily(sourceId);
   return family !== null && family === getMoveFamily(targetId);
 }
+
+/** A dictionary's new id. A renamed pair is two of them, the patterns half included. */
+export type DictionaryRename = readonly [from: string, to: string];
+
+/** `id` after `renames`: its new id when one of them renames it, else itself. */
+export function renamedId(id: string, renames: readonly DictionaryRename[]): string {
+  return renames.find(([from]) => from === id)?.[1] ?? id;
+}

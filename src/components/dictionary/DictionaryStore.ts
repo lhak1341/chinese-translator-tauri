@@ -27,6 +27,7 @@ import type {
 import type { DictionaryTypesCollection } from '../../types/ComponentTypes';
 import type { DictionaryData } from '../../types/DictionaryTypes';
 import type { DictionaryOperationResult } from '../../types/ElectronTypes';
+import type { DictionaryRename } from '../../utils/dictionary/DictionaryIdClassifier';
 import { classifyLoadResult } from '../../utils/dictionary/DictionaryLoadClassifier';
 import type { LoadOutcome } from '../../utils/dictionary/DictionaryLoadClassifier';
 import { extractErrorMessage } from '../../utils/errorHelpers';
@@ -82,9 +83,6 @@ export interface LoadAllResult {
   outcome: LoadOutcome;
 }
 
-/** A proper-nouns dictionary renamed on disk: memory drops `from` and loads `to`. */
-export type DictionaryRename = readonly [from: string, to: string];
-
 export interface DictionaryStore extends EditCommitter {
   getSnapshot: () => DictionarySnapshot;
   subscribe: (listener: () => void) => () => void;
@@ -104,9 +102,16 @@ export interface DictionaryStore extends EditCommitter {
    * an undo whose keys the reload changed is refused like any other stale undo.
    */
   reload: (dictionaryId: string) => Promise<void>;
-  /** Applies renames Rust already made on disk, in one turn: loads each new id, drops each
-   * old one, and lists the result. */
-  rename: (renames: readonly DictionaryRename[], onApplied?: () => void) => Promise<void>;
+  /** Applies renames Rust already made on disk, in one turn and one publish: each new id loaded,
+   * each old one dropped, the list read again. A new id that fails to load is unread. */
+  rename: (renames: readonly DictionaryRename[]) => Promise<void>;
+  /**
+   * Calls `listener` once per `rename`, inside its turn, with every renamed id (a pair's patterns
+   * half included): how everything in memory that holds a dictionary id follows it. Called with
+   * the snapshot already holding the new ids and before any subscriber hears of it, so none
+   * reads the new dictionaries through an old id. Returns the unsubscribe.
+   */
+  onRename: (listener: (renames: readonly DictionaryRename[]) => void) => () => void;
 }
 
 function sorted(data: DictionaryData): DictionaryData {
@@ -128,6 +133,7 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
     lastLoad: null,
   };
   const listeners = new Set<() => void>();
+  const renameListeners = new Set<(renames: readonly DictionaryRename[]) => void>();
   let tail: Promise<unknown> = Promise.resolve();
 
   function set(next: Partial<DictionarySnapshot>): void {
@@ -247,22 +253,47 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
       });
     },
 
-    rename(renames, onApplied) {
+    rename(renames) {
       return enqueue(async () => {
-        for (const [from, to] of renames) {
-          try {
-            applyLoad(to, await deps.load([to]));
-          } catch (error) {
-            logger.error(`Error loading renamed dictionary ${to}:`, error);
-          }
-          set({
-            dictionaries: without(snapshot.dictionaries, from),
-            unreadDictionaryIds: snapshot.unreadDictionaryIds.filter((u) => u !== from),
-          });
+        const newIds = renames.map(([, to]) => to);
+        let batch: BatchLoadResult;
+        try {
+          batch = await deps.load(newIds);
+        } catch (error) {
+          logger.error(`Error loading renamed dictionaries ${newIds.join(', ')}:`, error);
+          batch = { loadedDictionaries: {}, stillFailedIds: newIds, total: newIds.length };
         }
-        set({ dictionaryTypes: await deps.listDictionaries() });
-        onApplied?.();
+        const dictionaryTypes = await deps.listDictionaries();
+
+        const gone = new Set(renames.map(([from]) => from));
+        const dictionaries = Object.fromEntries(
+          Object.entries(snapshot.dictionaries).filter(([id]) => !gone.has(id))
+        );
+        const unread = new Set(snapshot.unreadDictionaryIds.filter((id) => !gone.has(id)));
+        for (const id of newIds) {
+          const data = batch.loadedDictionaries[id];
+          if (data && !batch.stillFailedIds.includes(id)) {
+            dictionaries[id] = sorted(data);
+            unread.delete(id);
+          } else {
+            logger.error(`Failed to load renamed dictionary ${id}; it is unread until it loads`);
+            unread.add(id);
+          }
+        }
+        snapshot = {
+          ...snapshot,
+          dictionaries,
+          unreadDictionaryIds: [...unread],
+          dictionaryTypes,
+        };
+        for (const listener of renameListeners) listener(renames);
+        for (const listener of listeners) listener();
       });
+    },
+
+    onRename(listener) {
+      renameListeners.add(listener);
+      return () => renameListeners.delete(listener);
     },
   };
 }

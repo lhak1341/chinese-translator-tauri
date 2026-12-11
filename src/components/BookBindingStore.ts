@@ -8,7 +8,7 @@ import {
   transformAppConfig,
   type AppConfig,
 } from '../utils/appConfig';
-import { presetsAfterRename } from '../utils/dictionary/DictionaryPresets';
+import type { CarryResult } from '../utils/dictionary/DictionaryIdCarry';
 import { extractErrorMessage } from '../utils/errorHelpers';
 import { logger } from '../utils/logger';
 import {
@@ -107,18 +107,11 @@ export interface BookBindingDeps {
   listDictionaryIds: () => Promise<string[]>;
   setBookBinding: (fingerprint: string, binding: BookBinding) => Promise<void>;
   setBookDictionarySet: (fingerprint: string, dictionarySet: BookDictionarySet) => Promise<void>;
-  /** Carries a rename into every book record: bindings and dictionary sets. */
-  renameBoundDictionary: (oldId: string, newId: string) => Promise<void>;
-  /** Unbinds every book bound to a promoted fiction dictionary, adding `promotedId` to each
-   * one's dictionary set. */
-  unbindDictionary: (dictionaryId: string, promotedId: string) => Promise<void>;
-  /** Takes a demoted generic dictionary out of every book's dictionary set. */
-  dropFromDictionarySets: (dictionaryId: string) => Promise<void>;
+  /** Carries a dictionary's new id (a rename or a tier move) into every saved file that names it,
+   * reporting each one (`DictionaryIdCarry.ts`). Never rejects. */
+  carryDictionaryId: (oldId: string, newId: string) => Promise<CarryResult>;
   /** Adds a dictionary to the dictionary sets of the books named (`addToDictionarySets`). */
   addToDictionarySets: (dictionaryId: string, fingerprints: readonly string[]) => Promise<void>;
-  /** Carries a rename (a tier move too) into every intentional duplicate mark, the pair's
-   * patterns half included (`IntentionalMarksBackend.ts`). */
-  renameMarkedDictionary: (oldId: string, newId: string) => Promise<void>;
   /** Create a proper-nouns dictionary (the pair, for fiction) and load every half. Creates
    * files only; activating it is the caller's (`bind` does for `createAndBind`). */
   createDictionaryFiles: (dictionaryId: string) => Promise<DictionaryCreateResult>;
@@ -343,18 +336,20 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
     });
   }
 
-  /** Carries a dictionary's new id into every preset that names it (`presetsAfterRename`). */
-  async function carryIntoPresets(oldId: string, newId: string): Promise<void> {
-    await transformAppConfig((config) => {
-      const presets = presetsAfterRename(config.ui.dictionaryPresets, oldId, newId);
-      return {
-        value:
-          presets === config.ui.dictionaryPresets
-            ? config
-            : { ...config, ui: { ...config.ui, dictionaryPresets: presets } },
-        result: undefined,
-      };
-    });
+  /**
+   * Carries a renamed or moved dictionary's new id into the saved files, and the open book's
+   * binding with it: `answer` is what its record now says. Returns the failures, for the
+   * message. Only the book records decide the binding: left naming the old id, the record names
+   * a dictionary that no longer exists, which is what "missing" means. A mark or a preset that
+   * could not be rewritten says nothing about the book.
+   */
+  async function carryNewId(oldId: string, newId: string, answer: BookBinding): Promise<string[]> {
+    const carried = await deps.carryDictionaryId(oldId, newId);
+    if (snapshot.binding?.fictionDictionary === oldId) {
+      if (carried.bookRecords !== null) set({ missingFictionDictionary: oldId });
+      else set({ binding: answer });
+    }
+    return Object.values(carried).filter((failure) => failure !== null);
   }
 
   /**
@@ -570,45 +565,13 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
         const result = await deps.renameDictionary(oldId, newId);
         if (!result.success) return { success: false, error: result.error, filesMoved: false };
 
-        // Rust has moved both files and rewritten config; the records and the presets are
-        // ours. A book names a fiction dictionary in its binding and any other in its
-        // dictionary set, so every rename has records to carry. A failure here is reported,
-        // not rolled back: the files did move, and the open-time existence checks catch
-        // every record left naming the old id (a set or preset entry is then skipped).
-        // The open book's own set follows config through the save-on-change subscription.
-        const failures: string[] = [];
-        let recordsFailed = false;
-        try {
-          await deps.renameBoundDictionary(oldId, newId);
-        } catch (cause) {
-          logger.error('Failed to carry a dictionary rename into book records:', cause);
-          recordsFailed = true;
-          failures.push(
-            `books that use it still name the old dictionary: ${extractErrorMessage(cause)}`
-          );
-        }
-        try {
-          await deps.renameMarkedDictionary(oldId, newId);
-        } catch (cause) {
-          logger.error('Failed to carry a dictionary rename into intentional marks:', cause);
-          failures.push(
-            `intentional duplicates still name the old dictionary: ${extractErrorMessage(cause)}`
-          );
-        }
-        if (!isFictionProperNounsId(oldId)) {
-          try {
-            await carryIntoPresets(oldId, newId);
-          } catch (cause) {
-            logger.error('Failed to carry a dictionary rename into presets:', cause);
-            failures.push(`presets still name the old dictionary: ${extractErrorMessage(cause)}`);
-          }
-        }
-
-        // No engine rebuild: config already names the new id, and the data is unchanged.
-        if (snapshot.binding?.fictionDictionary === oldId) {
-          if (recordsFailed) set({ missingFictionDictionary: oldId });
-          else set({ binding: { fictionDictionary: newId } });
-        }
+        // Rust has moved both files and rewritten config; the other saved files are ours. A
+        // failure there is reported, not rolled back: the files did move, and the open-time
+        // existence checks catch every record left naming the old id (a set or preset entry is
+        // then skipped). The open book's own set follows config through the save-on-change
+        // subscription. No engine rebuild: config already names the new id, and the data is
+        // unchanged.
+        const failures = await carryNewId(oldId, newId, { fictionDictionary: newId });
         return failures.length > 0
           ? {
               success: false,
@@ -638,41 +601,10 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
         if (!result.success)
           return { success: false, error: result.error, filesMoved: false, newId };
 
-        // Every failure below is reported, not rolled back: the files did move.
-        const failures: string[] = [];
-        try {
-          await deps.renameMarkedDictionary(dictionaryId, newId);
-        } catch (cause) {
-          logger.error('Failed to carry a tier move into intentional marks:', cause);
-          failures.push(`intentional duplicates still name it: ${extractErrorMessage(cause)}`);
-        }
-        if (promoting) {
-          try {
-            // Each book bound to it reads it on as a generic dictionary, in its own set.
-            await deps.unbindDictionary(dictionaryId, newId);
-          } catch (cause) {
-            logger.error('Failed to unbind books from a promoted dictionary:', cause);
-            failures.push(`books bound to it still name it: ${extractErrorMessage(cause)}`);
-          }
-          if (snapshot.binding?.fictionDictionary === dictionaryId) {
-            if (failures.length > 0) set({ missingFictionDictionary: dictionaryId });
-            else set({ binding: { fictionDictionary: null } });
-          }
-        } else {
-          // Fiction is the binding's alone: no book's set and no preset may keep naming it.
-          try {
-            await deps.dropFromDictionarySets(dictionaryId);
-          } catch (cause) {
-            logger.error("Failed to take a demoted dictionary out of books' sets:", cause);
-            failures.push(`books that use it still name it: ${extractErrorMessage(cause)}`);
-          }
-          try {
-            await carryIntoPresets(dictionaryId, newId);
-          } catch (cause) {
-            logger.error('Failed to take a demoted dictionary out of presets:', cause);
-            failures.push(`presets still name it: ${extractErrorMessage(cause)}`);
-          }
-        }
+        // Every failure below is reported, not rolled back: the files did move. A book binds only
+        // to fiction, so a promotion leaves the open book answered "none" (a demotion cannot
+        // touch its binding, which never names a generic dictionary).
+        const failures = await carryNewId(dictionaryId, newId, { fictionDictionary: null });
 
         try {
           // Rust's rename has already written config; the transform reads what it left.

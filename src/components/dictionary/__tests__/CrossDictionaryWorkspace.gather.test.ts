@@ -388,3 +388,114 @@ describe('the target on the left', () => {
     ).toEqual(['张三', '洛阳'].sort());
   });
 });
+
+describe('a dictionary renamed under the basket', () => {
+  /** What a rename does: Rust moves the files, then the store applies it. */
+  async function rename(...renames: [string, string][]): Promise<void> {
+    for (const [from, to] of renames) {
+      fake.files[to] = fake.files[from];
+      delete fake.files[from];
+    }
+    await store.rename(renames);
+  }
+  const refs = () => workspace.getSnapshot().basket.entries.map((item) => item.ref);
+
+  test('its entries stay in the basket, in order, and gather from its new id', async () => {
+    search('洛阳');
+    workspace.addCurrentGroup();
+    search('王五');
+    workspace.addCurrentGroup();
+    workspace.pickBasketTarget(TOPIC);
+
+    await rename([NOVEL_A, 'properNouns-f_A2']);
+
+    expect(refs()).toEqual([
+      { dictionaryId: 'properNouns-f_A2', key: '洛阳' },
+      { dictionaryId: NOVEL_B, key: '洛阳' },
+      { dictionaryId: NOVEL_B, key: '王五' },
+    ]);
+    expect((await workspace.gather())?.status).toBe('ok');
+    expect(Object.keys(dicts()[TOPIC]).sort()).toEqual(['洛阳', '王五'].sort());
+    expect(dicts()['properNouns-f_A2'].洛阳).toBeUndefined();
+    expect(refs()).toEqual([]);
+  });
+
+  test('a renamed target stays the target, a tier move included', async () => {
+    search('王五');
+    workspace.addCurrentGroup();
+    workspace.pickBasketTarget(TOPIC);
+
+    await rename([TOPIC, 'properNouns-f_Topic']);
+
+    expect(workspace.getSnapshot().basket.targetId).toBe('properNouns-f_Topic');
+    expect(gatherView().incoming.map((item) => item.ref.key)).toEqual(['王五']);
+  });
+
+  test('a decided conflict stays decided: its survivor, its ticks and its edits', async () => {
+    search('张三');
+    workspace.addCurrentGroup();
+    workspace.pickBasketTarget(TOPIC);
+    workspace.toggleInclude(NOVEL_A);
+    workspace.pickSurvivor(THEME);
+    expect(gatherView().conflicts.map((c) => c.status)).toEqual(['resolved']);
+
+    await rename([THEME, 'properNouns-_Theme2'], [NOVEL_A, 'properNouns-f_A2']);
+
+    expect(gatherView().conflicts.map((c) => c.status)).toEqual(['resolved']);
+    expect(gatherView().canGather).toBe(true);
+    workspace.openConflict('张三');
+    expect(gatherView().card?.survivorId).toBe('properNouns-_Theme2');
+    expect(
+      gatherView()
+        .card?.copies.filter((copy) => !copy.included)
+        .map((copy) => copy.dictionaryId)
+    ).toEqual(['properNouns-f_A2']);
+  });
+
+  test('its filter chip stays on', async () => {
+    workspace.setBasketFilters({ dictionaries: new Set([NOVEL_B]) });
+
+    await rename([NOVEL_B, 'properNouns-f_B2']);
+
+    expect([...workspace.getSnapshot().basket.filters.dictionaries]).toEqual(['properNouns-f_B2']);
+    expect(
+      workspace
+        .getSnapshot()
+        .basket.results.map((group) => group.source)
+        .sort()
+    ).toEqual(['洛阳', '王五'].sort());
+  });
+
+  test('the patterns basket follows the patterns half, while the workspace is closed', async () => {
+    workspace.setFamily('patterns');
+    search('X的Y');
+    workspace.addCurrentGroup();
+    workspace.leave();
+
+    await rename(['patterns', 'patterns-_Moved']);
+
+    workspace.open();
+    workspace.setMode('basket');
+    expect(refs()).toEqual([{ dictionaryId: 'patterns-_Moved', key: 'X的Y' }]);
+  });
+
+  test('the Worklist card keeps its ticks, survivor and home', async () => {
+    workspace.setMode('worklist');
+    workspace.setFilter('all');
+    const card = () => workspace.getSnapshot().card;
+    expect(workspace.getSnapshot().current?.source).toBe('张三');
+    workspace.pickTarget(THEME);
+    workspace.toggleInclude(NOVEL_A);
+    workspace.pickSurvivor(ROOT);
+
+    await rename([THEME, 'properNouns-_Theme2'], [NOVEL_A, 'properNouns-f_A2']);
+
+    expect(card()?.targetId).toBe('properNouns-_Theme2');
+    expect(card()?.survivorId).toBe(ROOT);
+    expect(
+      card()
+        ?.copies.filter((copy) => !copy.included)
+        .map((copy) => copy.dictionaryId)
+    ).toEqual(['properNouns-f_A2']);
+  });
+});
