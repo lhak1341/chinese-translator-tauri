@@ -22,9 +22,15 @@ The differences were accidents more than decisions:
 
 **One policy per operation.** The count-zero rule lived in four places and was wrong in one. A list-taking operation has one.
 
-**Move and delete still differ, on purpose.** Delete errors go through `fail` and toast; move errors reach `MoveDialog`'s banner (I4 in `useDictionaryCRUD.test.ts`, `dictionary/CLAUDE.md` item 4). Only the single/bulk split is removed, not that difference.
+**Move and delete still differ, on purpose.** Delete errors go through `fail` and toast; move errors reach `MoveDialog`'s banner (I4 in `useDictionaryCRUD.test.ts`; `dictionary/CLAUDE.md`, "CRUD and the Dictionary Store"). Only the single/bulk split is removed, not that difference.
 
 ## Consequence
 
 - Do not recreate a single-entry delete or move beside the list one.
 - Visible text changed: `Deleted 1 entry` replaces `Entry deleted successfully`, and `Moved 1 entry to X` replaces `Entry moved to X`. A delete of an entry that is gone resolves with a warning instead of rejecting.
+
+## Addendum (2026-12-11): Move and Gather stay two plans
+
+Ruled out 2026-11-30, recorded here from `src/components/dictionary/CLAUDE.md`. Do not re-propose a Move as a gather with resolutions.
+
+A Move is a quick act on rows of one dictionary: it overwrites a target entry the source shares, after `MoveDialog`'s warning (`overwrittenByMove`), and undo restores it. A gather (`planGather`, ADR-114) refuses an unresolved collision. Merging them changes nothing the user sees, and the caller would have to re-create this ADR's missing-key policy, `movedValue`'s VAR flip, and a Move's deliberate lack of validation (ADR-052), without which an old invalid entry could become unmovable (inferred). A Move's book reach is a separate feature over `src/utils/dictionary/DictionaryReach.ts`, not a reason to merge.

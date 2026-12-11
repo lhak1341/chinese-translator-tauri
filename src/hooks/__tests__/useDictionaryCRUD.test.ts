@@ -12,7 +12,7 @@
  *      memory is back as it was.
  *   I4 (single-toast-on-error): add/update/patch/delete toast at most once per
  *      failure. moveEntries toasts never on failure — MoveDialog.tsx owns their
- *      error display (dictionary/CLAUDE.md's CRUD Audit Checklist item 4).
+ *      error display (dictionary/CLAUDE.md, "CRUD and the Dictionary Store").
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';

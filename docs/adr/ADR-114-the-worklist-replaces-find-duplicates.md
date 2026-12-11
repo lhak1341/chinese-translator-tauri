@@ -26,3 +26,9 @@ Delete Find Duplicates and every duplicate-mode branch. The cross-dictionary wor
 ## Consequence
 
 The Dictionary tab's table shows one dictionary only. A review that misses the duplicate view should look at the Worklist (Cmd-7), not restore a mode flag. Intentional marks, the Basket and the impact line are later tickets of spec #63.
+
+## Addendum (2026-12-11): every publish derives both modes
+
+Ruled out 2026-11-30, recorded here from `src/components/dictionary/CLAUDE.md`: deriving only the mode on screen. Do not re-propose it without new numbers.
+
+On the production dictionaries a J/K press in the Worklist costs 0.4–0.6 ms median and 1.2 ms p95, against a threshold of one 16 ms frame. The costliest case is the Basket with a target and an empty query (4.4 ms median, 6.6 ms p95), nearly all in `deriveBasket`: look there first if the Basket ever feels slow. `setTarget`'s double publish was declined with it. These time the publish in Bun, not the React re-render in WebKit.
