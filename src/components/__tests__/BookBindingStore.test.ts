@@ -11,6 +11,7 @@
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   createBookBindingStore,
+  type BookAnswers,
   type BookBindingSnapshot,
   type BookBindingStore,
 } from '../BookBindingStore';
@@ -51,15 +52,21 @@ const config = {
   ),
 };
 
-const { setBookBinding, setBookDictionarySet, carryDictionaryId, addToDictionarySets } = vi.hoisted(
-  () => ({
-    setBookBinding: vi.fn().mockResolvedValue(undefined),
-    setBookDictionarySet: vi.fn().mockResolvedValue(undefined),
-    // What each saved holder does with the new id is `DictionaryIdCarry.test.ts`'s.
-    carryDictionaryId: vi.fn(),
-    addToDictionarySets: vi.fn().mockResolvedValue(undefined),
-  })
-);
+const {
+  readBookAnswers,
+  setBookBinding,
+  setBookDictionarySet,
+  carryDictionaryId,
+  addToDictionarySets,
+} = vi.hoisted(() => ({
+  // `null`, no record: an open applies the answers it was announced with.
+  readBookAnswers: vi.fn(),
+  setBookBinding: vi.fn().mockResolvedValue(undefined),
+  setBookDictionarySet: vi.fn().mockResolvedValue(undefined),
+  // What each saved holder does with the new id is `DictionaryIdCarry.test.ts`'s.
+  carryDictionaryId: vi.fn(),
+  addToDictionarySets: vi.fn().mockResolvedValue(undefined),
+}));
 const CARRIED = { bookRecords: null, marks: null, presets: null };
 const listProperNounsDictionaryIds = vi.fn();
 
@@ -86,6 +93,7 @@ function setup(): BookBindingStore {
   const pairOps = { loadDictionary, applyRename };
   current = createBookBindingStore({
     listDictionaryIds: listProperNounsDictionaryIds,
+    readBookAnswers,
     setBookBinding,
     setBookDictionarySet,
     carryDictionaryId,
@@ -133,6 +141,7 @@ beforeEach(() => {
   loadDictionary.mockResolvedValue(undefined);
   applyRename.mockResolvedValue(undefined);
   getDictionaries.mockImplementation(() => dictionaries);
+  readBookAnswers.mockResolvedValue(null);
   setBookBinding.mockResolvedValue(undefined);
   setBookDictionarySet.mockResolvedValue(undefined);
   carryDictionaryId.mockResolvedValue(CARRIED);
@@ -279,6 +288,17 @@ describe('closing a book', () => {
     expect(snap().openBook).toBeNull();
   });
 
+  test('clears what the open book showed in the close itself', async () => {
+    listProperNounsDictionaryIds.mockResolvedValue(['properNouns']);
+    const store = setup();
+    await store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_Gone' }, null);
+    expect(snap().missingFictionDictionary).toBe('properNouns-f_Gone');
+
+    store.announceClosedBook();
+
+    expect(snap().missingFictionDictionary).toBeNull();
+  });
+
   test('a book announced right after a close keeps its own state', async () => {
     listProperNounsDictionaryIds.mockResolvedValue(['properNouns']);
     const store = setup();
@@ -288,6 +308,298 @@ describe('closing a book', () => {
 
     await waitFor(() => expect(snap().missingFictionDictionary).toBe('properNouns-f_Gone'));
     expect(snap().openBook).not.toBeNull();
+  });
+});
+
+describe('a result that lands after its book was left', () => {
+  const OTHER = { fingerprint: 'fp2', fileName: 'Tru Tiên 诛仙.txt', title: 'Tru Tiên 诛仙' };
+  const TRU_TIEN = { fictionDictionary: 'properNouns-f_TruTien' };
+  const NEW = { fictionDictionary: 'properNouns-f_Moi' };
+
+  /** Holds the next call of `mock` until `release()`, then answers `value`. */
+  function held<T>(mock: ReturnType<typeof vi.fn>, value: T) {
+    let release!: () => void;
+    mock.mockImplementationOnce(
+      () =>
+        new Promise<T>((resolve) => {
+          release = () => resolve(value);
+        })
+    );
+    return { release: () => release() };
+  }
+
+  /** Every snapshot published from now on, as `pick` reads it. */
+  function published<T>(store: BookBindingStore, pick: (snapshot: BookBindingSnapshot) => T): T[] {
+    const seen: T[] = [];
+    store.subscribe(() => seen.push(pick(store.getSnapshot())));
+    return seen;
+  }
+
+  /** BOOK open and unanswered, its "create and bind" held while Rust makes the files. */
+  async function creating(files: { success: boolean; error?: string } = { success: true }) {
+    const store = setup();
+    await store.announceOpenBook(BOOK, null, null);
+    const pair = held(createFictionDictionaryPair, files);
+    const answered = store.createAndBind('Moi');
+    await settle();
+    disk.saveConfiguration.mockClear();
+    reinitializeEngine.mockClear();
+    return { store, answered, release: pair.release };
+  }
+
+  test('another book open: the answer is saved into its own book and changes nothing else', async () => {
+    const { store, answered, release } = await creating();
+    const opened = store.announceOpenBook(OTHER, TRU_TIEN, null);
+    const bindings = published(store, (snapshot) => snapshot.binding);
+    release();
+
+    expect(await answered).toBe(false); // or the provider closes the other book's dialog
+    await opened;
+
+    expect(setBookBinding.mock.calls).toEqual([['fp1', NEW]]);
+    expect(bindings.every((binding) => binding === TRU_TIEN)).toBe(true);
+    expect(inUse()).toBe('properNouns-f_TruTien');
+    // One rebuild, the open book's: the left book's answer is not applied on the way.
+    expect(reinitializeEngine.mock.calls.map(([, options]) => options.activeProperNouns)).toEqual([
+      ['properNouns', 'properNouns-f_TruTien'],
+    ]);
+  });
+
+  test('the shelf: the answer is saved, and closing still writes no config and rebuilds nothing', async () => {
+    const { store, answered, release } = await creating();
+    store.announceClosedBook();
+    expect(snap().isApplying).toBe(false);
+    release();
+
+    expect(await answered).toBe(false);
+
+    expect(setBookBinding.mock.calls).toEqual([['fp1', NEW]]);
+    expect(snap().binding).toBeNull();
+    expect(disk.saveConfiguration).not.toHaveBeenCalled();
+    expect(reinitializeEngine).not.toHaveBeenCalled();
+  });
+
+  test('the same book reopened: the answer replaces the older record it was announced with', async () => {
+    const { store, answered, release } = await creating();
+    setBookBinding.mockImplementationOnce(async (_fingerprint, binding) => {
+      readBookAnswers.mockResolvedValue({ binding, dictionarySet: null });
+    });
+    listProperNounsDictionaryIds.mockResolvedValue(['properNouns', 'properNouns-f_Moi']);
+    store.announceClosedBook();
+    const reopened = store.announceOpenBook(BOOK, null, null);
+    release();
+    expect(await answered).toBe(false);
+    await reopened;
+
+    expect(inUse()).toBe('properNouns-f_Moi');
+    expect(config.engine.activeProperNouns).toEqual(['properNouns', 'properNouns-f_Moi']);
+    expect(reinitializeEngine).toHaveBeenCalledTimes(1);
+  });
+
+  test('a failure shows nothing on a later opening of the same book', async () => {
+    const { store, answered, release } = await creating({ success: false, error: 'exists' });
+    store.announceClosedBook();
+    const reopened = store.announceOpenBook(BOOK, null, null);
+    const errors = published(store, (snapshot) => snapshot.error);
+    release();
+
+    expect(await answered).toBe(false);
+    await reopened;
+
+    expect(errors.filter((error) => error !== null)).toEqual([]);
+  });
+
+  test('a failure shows nothing on the book open now', async () => {
+    const { store, answered, release } = await creating({ success: false, error: 'exists' });
+    const opened = store.announceOpenBook(OTHER, TRU_TIEN, null);
+    const errors = published(store, (snapshot) => snapshot.error);
+    release();
+
+    expect(await answered).toBe(false);
+    await opened;
+
+    expect(setBookBinding).not.toHaveBeenCalled();
+    expect(errors.filter((error) => error !== null)).toEqual([]);
+  });
+
+  test.each([
+    ['bind', (store: BookBindingStore) => store.bind('properNouns-f_TapDo'), 'properNouns-f_TapDo'],
+    ['createAndBind', (store: BookBindingStore) => store.createAndBind('Moi'), 'properNouns-f_Moi'],
+  ])(
+    'a queued %s goes to the book it was given for, not the one open at its turn',
+    async (_name, answer, dictionaryId) => {
+      const store = setup();
+      const listing = held(listProperNounsDictionaryIds, ['properNouns']);
+      void store.announceOpenBook(BOOK, null, null);
+      const answered = answer(store);
+      await settle();
+      const opened = store.announceOpenBook(OTHER, TRU_TIEN, null);
+      listing.release();
+      await answered;
+      await opened;
+
+      expect(setBookBinding.mock.calls).toEqual([['fp1', { fictionDictionary: dictionaryId }]]);
+      expect(snap().binding).toEqual(TRU_TIEN);
+    }
+  );
+
+  test('an open left during its existence check applies nothing and names nothing missing', async () => {
+    const store = setup();
+    const listing = held(listProperNounsDictionaryIds, ['properNouns']);
+    const left = store.announceOpenBook(
+      BOOK,
+      { fictionDictionary: 'properNouns-f_Gone' },
+      AICAP_SET
+    );
+    await settle();
+    const opened = store.announceOpenBook(OTHER, TRU_TIEN, null);
+    const missing = published(store, (snapshot) => snapshot.missingFictionDictionary);
+    listing.release();
+    await left;
+    await opened;
+
+    expect(missing.filter((dictionaryId) => dictionaryId !== null)).toEqual([]);
+    expect(reinitializeEngine).toHaveBeenCalledTimes(1);
+    expect(config.engine.activeProperNouns).toEqual(['properNouns', 'properNouns-f_TruTien']);
+  });
+
+  test('an open left before its turn applies nothing', async () => {
+    const { store, answered, release } = await creating();
+    const left = store.announceOpenBook(OTHER, TRU_TIEN, null);
+    store.announceClosedBook();
+    listProperNounsDictionaryIds.mockClear();
+    release();
+    await answered;
+    await left;
+
+    expect(listProperNounsDictionaryIds).not.toHaveBeenCalled();
+    expect(disk.saveConfiguration).not.toHaveBeenCalled();
+  });
+
+  test("a failed apply's message does not follow the reader to the next book", async () => {
+    const store = setup();
+    reinitializeEngine.mockResolvedValueOnce({ ok: false, error: 'boom' });
+    await store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
+    expect(snap().applyError).toBe('boom');
+
+    const opened = store.announceOpenBook(OTHER, TRU_TIEN, null);
+
+    expect(snap()).toMatchObject({ error: null, applyError: null });
+    await opened;
+  });
+});
+
+describe('a record rewritten between the announce and its apply', () => {
+  const GENERIC = 'properNouns-_AiCap';
+  const FICTION = 'properNouns-f_TapDo';
+  const LATER = 'properNouns-_Later';
+
+  /** The operation's record write, held until the book is announced with the older answers;
+   * from then on the record reads `answers`. */
+  function heldWrite(mock: ReturnType<typeof vi.fn>, answers: BookAnswers, result?: unknown) {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mock.mockImplementationOnce(async () => {
+      await gate;
+      readBookAnswers.mockResolvedValue(answers);
+      return result;
+    });
+    return { release };
+  }
+
+  /** A change the reader makes once the book is open, and the set it saves into the record. */
+  async function setSavedByNextChange(): Promise<string[]> {
+    await saveAppConfig({
+      engine: { activeProperNouns: [...config.engine.activeProperNouns, LATER] },
+    });
+    await settle();
+    return setBookDictionarySet.mock.lastCall![1].activeProperNouns;
+  }
+
+  test.each([
+    {
+      name: 'a rename of a generic dictionary',
+      run: (store: BookBindingStore) => store.renameDictionary(GENERIC, 'properNouns-_New'),
+      writer: carryDictionaryId,
+      result: CARRIED,
+      binding: null,
+      after: { binding: null, set: ['properNouns', 'properNouns-_New'] },
+      applied: ['properNouns', 'properNouns-_New'],
+    },
+    {
+      name: "a rename of the book's fiction dictionary",
+      run: (store: BookBindingStore) => store.renameDictionary(FICTION, 'properNouns-f_Moi'),
+      writer: carryDictionaryId,
+      result: CARRIED,
+      binding: { fictionDictionary: FICTION },
+      after: {
+        binding: { fictionDictionary: 'properNouns-f_Moi' },
+        set: ['properNouns', GENERIC],
+      },
+      applied: ['properNouns', GENERIC, 'properNouns-f_Moi'],
+    },
+    {
+      name: "a promotion of the book's fiction dictionary",
+      run: (store: BookBindingStore) => store.moveDictionaryTier(FICTION),
+      writer: carryDictionaryId,
+      result: CARRIED,
+      binding: { fictionDictionary: FICTION },
+      after: {
+        binding: { fictionDictionary: null },
+        set: ['properNouns', GENERIC, 'properNouns-_TapDo'],
+      },
+      applied: ['properNouns', GENERIC, 'properNouns-_TapDo'],
+    },
+    {
+      name: 'a move\'s "keep them"',
+      run: (store: BookBindingStore) => store.keepReading('properNouns-_Topic', ['fp1']),
+      writer: addToDictionarySets,
+      result: undefined,
+      binding: null,
+      after: { binding: null, set: ['properNouns', GENERIC, 'properNouns-_Topic'] },
+      applied: ['properNouns', GENERIC, 'properNouns-_Topic'],
+    },
+  ])(
+    '$name is what the open applies, and the next change does not save it away',
+    async ({ run, writer, result, binding, after, applied }) => {
+      listProperNounsDictionaryIds.mockResolvedValue([
+        ...after.set,
+        'properNouns-f_Moi',
+        'properNouns-_Later',
+      ]);
+      const store = setup();
+      const write = heldWrite(
+        writer,
+        {
+          binding: after.binding,
+          dictionarySet: { activeProperNouns: after.set, defaultQuickAddDictionary: null },
+        },
+        result
+      );
+      const ran = run(store);
+      await settle();
+      const opened = store.announceOpenBook(BOOK, binding, AICAP_SET);
+      write.release();
+      await ran;
+      await opened;
+
+      expect(config.engine.activeProperNouns).toEqual(applied);
+      expect(snap().binding).toEqual(after.binding);
+      expect(snap().missingFictionDictionary).toBeNull();
+      expect(await setSavedByNextChange()).toEqual([...after.set, LATER]);
+    }
+  );
+
+  test('a record that cannot be read leaves the answers the book opened with', async () => {
+    readBookAnswers.mockRejectedValueOnce(new Error('unreadable'));
+    const store = setup();
+
+    await store.announceOpenBook(BOOK, { fictionDictionary: FICTION }, AICAP_SET);
+
+    expect(config.engine.activeProperNouns).toEqual(['properNouns', GENERIC, FICTION]);
+    expect(snap()).toMatchObject({ error: null, applyError: null });
   });
 });
 

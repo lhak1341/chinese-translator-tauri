@@ -282,9 +282,9 @@ export function createBookOpening(deps: BookOpeningDeps): BookOpening {
       // Outside that try on purpose. If the record write failed, the new book must still take
       // authority: `record` is then `emptyBookRecord`, whose `binding` is `null` ("never
       // answered") and `dictionarySet` is `null` ("none saved"), which applies `properNouns`
-      // alone and shows the offer. Leaving the *previous* book authoritative instead would
-      // keep its `properNouns-f_*` active over this novel — the silent wrong-dictionary
-      // failure the binding exists to prevent.
+      // alone and shows the offer, unless the store can still read an earlier record. Leaving
+      // the *previous* book authoritative instead would keep its `properNouns-f_*` active over
+      // this novel — the silent wrong-dictionary failure the binding exists to prevent.
       // Announced before the first pages' fetch, so the binding's apply overlaps the wait. The
       // mount waits for both, the apply's engine rebuild included, whatever its outcome (it
       // never rejects), then yields a frame: the rebuild then never shares a frame with the

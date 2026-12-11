@@ -14,6 +14,7 @@ import { inDisplayOrder, isFictionProperNounsId } from '../utils/dictionary/Dict
 import type { QuickAddView } from '../utils/dictionary/QuickAddTarget';
 import {
   addToDictionarySets,
+  loadBookRecords,
   setBookBinding,
   setBookDictionarySet,
 } from '../utils/reader/BookRecordsBackend';
@@ -148,6 +149,10 @@ export function BookBindingProvider({
     };
     return createBookBindingStore({
       listDictionaryIds: listProperNounsDictionaryIds,
+      // Not `readSettledRecords`: the operations it must see have awaited their own writes, and
+      // the open must not wait for a position write still saving.
+      readBookAnswers: async (fingerprint) =>
+        (await loadBookRecords()).records[fingerprint] ?? null,
       setBookBinding,
       setBookDictionarySet,
       carryDictionaryId,

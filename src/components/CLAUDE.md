@@ -48,11 +48,12 @@ A second copy (a re-declared type, a re-derived style, a caller reaching into an
 
 **A store's consumers subscribe to the fields they read, never to its whole snapshot** (ADR-117), since every tab is mounted. For the binding: `useBookBindingSelector(select)` for fields, `useBookBindingActions()` for operations, `useBookBindingUi()` for the provider's own state. A hidden tab showing a binding field passes `{ frozen: !isActive }`, which delays a value and drops nothing.
 
-**When two async requests land in one place, only the latest-started may land.** Count requests and apply a result only if its count still matches (`useLibrary.ts`'s `scan`).
+**When two async requests land in one place, only the latest-started may land.** Apply a result only if its request's count still matches (`useLibrary.ts`'s `scan`).
 
 - Every way off the screen also retires the request and releases its double-click guard (`BookOpening`, ADR-118).
-- Retiring drops the result, not the work: a Tauri command already sent still writes its Rust-side state, so ask what a dropped command leaves behind.
-- Share a counter only between requests producing the same output. `ChapterOutlineStore`'s mount fetch and `setOverride` both write `headers`, but only the fetch produces `candidates`: guard the contended output and let the other always land.
+- Retiring drops the result, not the work: a sent Tauri command still writes Rust-side state.
+- Share a counter only between requests producing the same output. `ChapterOutlineStore`'s mount fetch and `setOverride` both write `headers`, but only the fetch produces `candidates`: guard only the contended output.
+- A queued operation takes the user's choice at the call, saved state at its turn: an earlier copy can undo a write ahead of it (`BookBindingStore`).
 
 **State set inside an effect stays out of that effect's deps**, or it re-triggers itself.
 

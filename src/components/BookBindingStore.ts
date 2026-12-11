@@ -1,4 +1,4 @@
-import type { BookBinding, BookDictionarySet } from '../types/ReaderTypes';
+import type { BookBinding, BookDictionarySet, BookRecord } from '../types/ReaderTypes';
 import type { DictionaryCreateResult } from '../types/ElectronTypes';
 import type { EngineInitOutcome } from './EngineContext';
 import {
@@ -71,6 +71,10 @@ export interface OpenBookIdentity {
   title: string;
 }
 
+/** What a book's record says it reads with (GLOSSARY.md "Dictionary Binding", "Book dictionary
+ * set"); `null` for one the reader never gave. */
+export type BookAnswers = Pick<BookRecord, 'binding' | 'dictionarySet'>;
+
 /** Replaced, never mutated, on every change. */
 export interface BookBindingSnapshot {
   openBook: OpenBookIdentity | null;
@@ -105,6 +109,9 @@ export interface BookBindingDeps {
   /** Every proper-nouns dictionary id on disk. Read only to check that a bound dictionary
    * still exists; the list the rest of the app shows is the Dictionary Store's. */
   listDictionaryIds: () => Promise<string[]>;
+  /** The book's answers as its record holds them now, the record writes of every operation that
+   * ran on the queue before this call included; `null` when it has no record. May reject. */
+  readBookAnswers: (fingerprint: string) => Promise<BookAnswers | null>;
   setBookBinding: (fingerprint: string, binding: BookBinding) => Promise<void>;
   setBookDictionarySet: (fingerprint: string, dictionarySet: BookDictionarySet) => Promise<void>;
   /** Carries a dictionary's new id (a rename or a tier move) into every saved file that names it,
@@ -130,10 +137,11 @@ export interface BookBindingStore {
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => BookBindingSnapshot;
   /** Applies the book's answers: its binding (none yet: no fiction dictionary) and its
-   * dictionary set (none yet: `properNouns` only). From then on, until the book closes, every
+   * dictionary set (none yet: `properNouns` only). The ones given show at once; the apply
+   * reads the record again at its turn. From then on, until the book closes, every
    * change to the active non-fiction dictionaries or the default is saved into the book.
-   * Resolves once the apply has run, engine rebuild included, and never rejects: a failure
-   * lands in `error`/`applyError`. Only the fresh open waits for it (`BookOpening`). */
+   * Resolves once the apply has run, engine rebuild included, or was skipped because the book
+   * was left before it began. Never rejects: a failure lands in `error`/`applyError`. Only the fresh open waits for it (`BookOpening`). */
   announceOpenBook: (
     book: OpenBookIdentity,
     binding: BookBinding | null,
@@ -142,8 +150,10 @@ export interface BookBindingStore {
   /** The book gives up authority over the fiction slice and stops saving its dictionary set.
    * Writes no config, rebuilds nothing. */
   announceClosedBook: () => void;
-  /** Persist and apply an answer. Resolves `true` once both landed; on failure the reason is
-   * in `error` and it resolves `false`. `false` also for no book open. */
+  /** Persist and apply an answer for the book open at the call. Resolves `true` once both
+   * landed; on failure the reason is in `error` and it resolves `false`. `false` also for no
+   * book open, and when the reader left the book meanwhile: the answer is then saved into its
+   * record and nothing else changes (a failure is only logged). */
   bind: (fictionDictionary: string | null) => Promise<boolean>;
   /** Create a fiction pair from a reader-typed name, then bind to it. Same result as `bind`. */
   createAndBind: (rawName: string) => Promise<boolean>;
@@ -230,6 +240,21 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
   }
 
   /**
+   * Publishes what an operation did for `opening`, or drops it when the reader has left that
+   * opening. Returns whether it landed. Every late result goes through here, so none of them
+   * can show on another book, on the shelf, or on a later opening of the same book, whose own
+   * apply is queued behind it and reads what it left in the record.
+   */
+  function setForOpening(
+    opening: OpenBookIdentity,
+    patch: Partial<Omit<BookBindingSnapshot, 'openBook'>>
+  ): boolean {
+    if (snapshot.openBook !== opening) return false;
+    set(patch);
+    return true;
+  }
+
+  /**
    * Rebuilds the engine after a config write, with the `activeProperNouns` that write just
    * stored. Handed over rather than read back with `forceConfigReload`: the reload re-read
    * `config.json` from disk in the open's frames for a list this store already holds (#128).
@@ -272,6 +297,27 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
       );
       return () => true;
     }
+  }
+
+  /**
+   * The answers an open applies: its record's as they are at the apply's turn, not as they were
+   * when it was announced. An operation ahead of it on the queue (an answer given in an earlier
+   * opening, a rename, a tier move, "keep them") may have rewritten the record since, and
+   * applying the older set would also save it back over that write. The announced answers stand
+   * when the record cannot be read or is not there.
+   */
+  async function answersToApply(fingerprint: string, announced: BookAnswers): Promise<BookAnswers> {
+    try {
+      const recorded = await deps.readBookAnswers(fingerprint);
+      if (recorded) return recorded;
+      logger.warn('No record for the book being opened; applying the answers it opened with');
+    } catch (cause) {
+      logger.warn(
+        "Could not read the book's record again; applying the answers it opened with:",
+        cause
+      );
+    }
+    return announced;
   }
 
   /**
@@ -383,19 +429,18 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
   async function applyAnswer(
     bound: string | null,
     dictionarySet: BookDictionarySet,
-    book: OpenBookIdentity
+    opening: OpenBookIdentity
   ): Promise<void> {
     try {
       await writeAnswer(bound, dictionarySet);
-      set({ applyError: null });
       // Config now holds this book's set: from here on a change to it is this book's. Unless
       // the book was closed or another announced meanwhile; that announce applies its own.
-      if (snapshot.openBook === book) {
+      if (setForOpening(opening, { applyError: null })) {
         openSet = dictionarySet;
         startSavingSet();
       }
     } catch (cause) {
-      set({ applyError: extractErrorMessage(cause) });
+      setForOpening(opening, { applyError: extractErrorMessage(cause) });
       throw cause;
     }
   }
@@ -403,17 +448,19 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
   /**
    * The tail every answer shares, in the order that matters: persist first, so a failed
    * write never leaves the engine applying an answer the record doesn't hold; then apply;
-   * and only once both landed, clear the error.
+   * and only once both landed, clear the error. Returns whether both landed.
+   *
+   * A book left meanwhile keeps the answer in its record, for its next apply to read.
    */
   async function persistAndApply(
-    book: OpenBookIdentity,
+    opening: OpenBookIdentity,
     fictionDictionary: string | null
-  ): Promise<void> {
+  ): Promise<boolean> {
     const next: BookBinding = { fictionDictionary };
-    await deps.setBookBinding(book.fingerprint, next);
-    set({ binding: next, missingFictionDictionary: null });
-    await applyAnswer(fictionDictionary, openSet, book);
-    set({ error: null });
+    await deps.setBookBinding(opening.fingerprint, next);
+    if (!setForOpening(opening, { binding: next, missingFictionDictionary: null })) return false;
+    await applyAnswer(fictionDictionary, openSet, opening);
+    return setForOpening(opening, { error: null });
   }
 
   return {
@@ -431,19 +478,33 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
       // answers are applied: config still holds the previous book's set.
       stopSavingSet();
       openSet = nextSet ?? DEFAULT_DICTIONARY_SET;
+      // A copy, so each announce is an opening of its own (`setForOpening`), the same book
+      // announced twice included.
+      const opening: OpenBookIdentity = { ...book };
       // Busy from the announce on, in the same publish: every publish re-renders the binding's
       // consumers, and a reopen's first ones land in its click frame (#111). The apply is
       // queued from here, so "applying" already holds, behind any operation still ahead of it.
       set({
-        openBook: book,
+        openBook: opening,
         binding: nextBinding,
         missingFictionDictionary: null,
         isApplying: true,
+        error: null,
+        applyError: null,
       });
       return enqueue(async () => {
-        // Again at its turn: an operation queued ahead of it clears the flag when it ends.
-        set({ isApplying: true });
+        // Left before its turn: config and the engine stay as they are for whatever is open
+        // now, which applies its own.
+        if (!setForOpening(opening, { isApplying: true })) return;
         try {
+          const { binding, dictionarySet } = await answersToApply(opening.fingerprint, {
+            binding: nextBinding,
+            dictionarySet: nextSet,
+          });
+          const exists = await existingDictionaries();
+          // Left during the check, with nothing written yet. Past this point the apply runs to
+          // its end, so config and the engine never disagree.
+          if (snapshot.openBook !== opening) return;
           // An unanswered book applies `null` without persisting one: it reads right now
           // with no fiction dictionary, and the offer stays on screen. Leaving the
           // previous book's fiction dictionary active instead is the silent
@@ -455,77 +516,82 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
           //
           // A dictionary in the book's set that no longer exists is skipped without a word:
           // the record keeps it, and the set the book saves next no longer will.
-          const bound = nextBinding?.fictionDictionary ?? null;
-          const exists = await existingDictionaries();
-          const applied = existingDictionarySet(nextSet ?? DEFAULT_DICTIONARY_SET, exists);
+          const bound = binding?.fictionDictionary ?? null;
           const boundExists = bound === null || exists(bound);
-          set({ missingFictionDictionary: boundExists ? null : bound });
-          if (snapshot.openBook === book) openSet = applied; // what a retry by `bind` applies
-          await applyAnswer(boundExists ? bound : null, applied, book);
-          set({ error: null });
+          // What a retry by `bind` applies.
+          openSet = existingDictionarySet(dictionarySet ?? DEFAULT_DICTIONARY_SET, exists);
+          setForOpening(opening, { binding, missingFictionDictionary: boundExists ? null : bound });
+          await applyAnswer(boundExists ? bound : null, openSet, opening);
+          setForOpening(opening, { error: null });
         } catch (cause) {
           logger.error('Failed to apply the book binding on open:', cause);
-          set({ error: extractErrorMessage(cause) });
+          setForOpening(opening, { error: extractErrorMessage(cause) });
         } finally {
-          set({ isApplying: false });
+          setForOpening(opening, { isApplying: false });
         }
       });
     },
 
     announceClosedBook: () => {
       stopSavingSet();
-      set({ openBook: null, binding: null });
-      // After any apply still queued for the closed book, so its outcome cannot land on a
-      // shelf with no book to show it.
-      void enqueue(async () => {
-        if (snapshot.openBook) return; // a book was announced since; its state stands
-        set({ missingFictionDictionary: null, error: null, applyError: null });
+      // All at once: an operation still running for the closed book can no longer publish.
+      set({
+        openBook: null,
+        binding: null,
+        missingFictionDictionary: null,
+        isApplying: false,
+        error: null,
+        applyError: null,
       });
     },
 
-    bind: (fictionDictionary) =>
-      enqueue(async () => {
-        const book = snapshot.openBook;
-        if (!book) return false;
-        set({ isApplying: true });
+    // `bind` and `createAndBind` take the book as the reader answers, not at their turn: by
+    // then another may be open.
+    bind: (fictionDictionary) => {
+      const opening = snapshot.openBook;
+      return enqueue(async () => {
+        if (!opening) return false;
+        setForOpening(opening, { isApplying: true });
         try {
-          await persistAndApply(book, fictionDictionary);
-          return true;
+          return await persistAndApply(opening, fictionDictionary);
         } catch (cause) {
           logger.error('Failed to bind dictionaries to the book:', cause);
-          set({ error: extractErrorMessage(cause) });
+          setForOpening(opening, { error: extractErrorMessage(cause) });
           return false;
         } finally {
-          set({ isApplying: false });
+          setForOpening(opening, { isApplying: false });
         }
-      }),
+      });
+    },
 
-    createAndBind: (rawName) =>
-      enqueue(async () => {
-        const book = snapshot.openBook;
-        if (!book) return false;
+    createAndBind: (rawName) => {
+      const opening = snapshot.openBook;
+      return enqueue(async () => {
+        if (!opening) return false;
         // A name of only diacritics-stripped-to-nothing (e.g. Chinese characters) trims
         // non-empty but yields no slug — reject it here rather than letting Rust name a
         // file after it.
         const dictionaryId = toFictionDictionaryId(rawName);
         if (!dictionaryId) {
-          set({ error: `"${rawName.trim()}" has no letters to name a dictionary after.` });
+          setForOpening(opening, {
+            error: `"${rawName.trim()}" has no letters to name a dictionary after.`,
+          });
           return false;
         }
-        set({ isApplying: true });
+        setForOpening(opening, { isApplying: true });
         try {
           const result = await deps.createDictionaryFiles(dictionaryId);
           if (!result.success) throw new Error(result.error ?? 'Failed to create the dictionary');
-          await persistAndApply(book, dictionaryId);
-          return true;
+          return await persistAndApply(opening, dictionaryId);
         } catch (cause) {
           logger.error('Failed to create and bind a fiction dictionary:', cause);
-          set({ error: extractErrorMessage(cause) });
+          setForOpening(opening, { error: extractErrorMessage(cause) });
           return false;
         } finally {
-          set({ isApplying: false });
+          setForOpening(opening, { isApplying: false });
         }
-      }),
+      });
+    },
 
     createDictionary: (dictionaryId, options) =>
       enqueue(async () => {

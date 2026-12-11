@@ -21,6 +21,7 @@ import {
   addToDictionarySets,
   bookRecordsFile,
   invalidateBookRecords,
+  loadBookRecords,
   setBookBinding,
   setBookDictionarySet,
 } from '../../../utils/reader/BookRecordsBackend';
@@ -108,6 +109,7 @@ beforeEach(async () => {
   reinitializeEngine = vi.fn().mockResolvedValue({ ok: true });
   binding = createBookBindingStore({
     listDictionaryIds: async () => Object.keys(fake.files),
+    readBookAnswers: async (fingerprint) => (await loadBookRecords()).records[fingerprint] ?? null,
     setBookBinding,
     setBookDictionarySet,
     carryDictionaryId: vi.fn(),

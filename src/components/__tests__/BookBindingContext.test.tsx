@@ -20,13 +20,15 @@ import { installFakeConfigDisk } from '../../test/fakeConfigDisk';
 
 // The engine module is 300+ KB and only its debug-level enum is needed here.
 
-const { setBookBinding } = vi.hoisted(() => ({
+const { loadBookRecords, setBookBinding } = vi.hoisted(() => ({
+  loadBookRecords: vi.fn(),
   setBookBinding: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('../../utils/reader/BookRecordsBackend', () => ({
   setBookDictionarySet: vi.fn().mockResolvedValue(undefined),
   dropFromDictionarySets: vi.fn().mockResolvedValue(undefined),
   addToDictionarySets: vi.fn().mockResolvedValue(undefined),
+  loadBookRecords,
   setBookBinding,
   renameBoundDictionary: vi.fn().mockResolvedValue(undefined),
   unbindDictionary: vi.fn().mockResolvedValue(undefined),
@@ -83,6 +85,7 @@ beforeEach(() => {
   engine.reinitializeEngine = vi.fn().mockResolvedValue({ ok: true });
   dictionaryContext.getDictionaries.mockImplementation(() => dictionaries);
   dictionaryContext.dictionaryTypes = {};
+  loadBookRecords.mockResolvedValue({ records: {}, droppedCount: 0 });
   setBookBinding.mockResolvedValue(undefined);
   listProperNounsDictionaryIds.mockResolvedValue([
     'properNouns',
@@ -127,6 +130,22 @@ describe('what consumers read', () => {
     expect(result.current.openBook).toEqual(BOOK);
     expect(result.current.binding).toEqual({ fictionDictionary: 'properNouns-f_TapDo' });
     expect(result.current.boundFictionDictionary).toBe('properNouns-f_TapDo');
+  });
+
+  test("an open applies the book's own record, over the older answers it was announced with", async () => {
+    loadBookRecords.mockResolvedValue({
+      records: {
+        fp1: { binding: { fictionDictionary: 'properNouns-f_TruTien' }, dictionarySet: null },
+        fp2: { binding: { fictionDictionary: 'properNouns-f_TapDo' }, dictionarySet: null },
+      },
+      droppedCount: 0,
+    });
+    const { result } = setup();
+    await act(async () => {
+      await result.current.announceOpenBook(BOOK, null, null);
+    });
+
+    expect(result.current.boundFictionDictionary).toBe('properNouns-f_TruTien');
   });
 
   test('a recorded dictionary that no longer exists is named, and not in use', async () => {
