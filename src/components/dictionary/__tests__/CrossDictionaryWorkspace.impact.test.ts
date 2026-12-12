@@ -242,11 +242,11 @@ describe('a move out of a root dictionary', () => {
     workspace.addCopy({ dictionaryId: ROOT, key: '王五' });
     workspace.pickBasketTarget(TOPIC);
 
-    const result = await workspace.gather();
+    const outcome = await workspace.gather();
     await settle();
 
-    expect(result?.status).toBe('ok');
-    expect(result?.keep).toBeNull();
+    expect(outcome?.result.status).toBe('ok');
+    expect(outcome?.keep).toBeNull();
     expect(setOf('closed')).toEqual([ROOT]);
     expect(setOf('fresh')).toBeNull();
   });
@@ -337,11 +337,11 @@ describe('"keep them", applied when the commit lands', () => {
     workspace.acceptConflict();
     expect(gatherView().impact.keep?.on).toBe(true);
 
-    const result = await workspace.gather();
+    const outcome = await workspace.gather();
     await settle();
 
-    expect(result?.status).toBe('ok');
-    expect(result?.keep).toEqual({ dictionaryId: TOPIC, books: 1, error: null });
+    expect(outcome?.result.status).toBe('ok');
+    expect(outcome?.keep).toEqual({ dictionaryId: TOPIC, books: 1, error: null });
     expect(setOf('open')).toEqual([ROOT, TOPIC]);
     expect(setOf('closed')).toEqual([ROOT]);
 

@@ -163,7 +163,7 @@ describe('Gather into a pending target', () => {
 
     const outcome = await workspace.gather();
 
-    expect(outcome?.status).toBe('ok');
+    expect(outcome?.result.status).toBe('ok');
     expect(createDictionary).toHaveBeenCalledTimes(1);
     expect(createDictionary).toHaveBeenCalledWith(NEW_GENERIC);
     expect(fake.files[NEW_GENERIC]).toEqual({ 李四: entry('Lý Tứ'), 王五: entry('Vương Ngũ') });
@@ -185,7 +185,7 @@ describe('Gather into a pending target', () => {
 
     const outcome = await workspace.gather();
 
-    expect(outcome?.status).toBe('ok');
+    expect(outcome?.result.status).toBe('ok');
     expect(createDictionary).toHaveBeenCalledWith(NEW_GENERIC);
     expect(dicts()[NEW_GENERIC_PATTERNS]).toEqual({ X的Y: entry('Y của X') });
     expect(dicts()[NEW_GENERIC]).toEqual({});
@@ -214,7 +214,7 @@ describe('Gather into a pending target', () => {
 
     const outcome = await workspace.gather();
 
-    expect(outcome).toEqual({
+    expect(outcome?.result).toEqual({
       status: 'invalid',
       reason: expect.stringContaining('Dictionary already exists'),
     });
@@ -238,7 +238,10 @@ describe('Gather into a pending target', () => {
 
     const outcome = await workspace.gather();
 
-    expect(outcome).toEqual({ status: 'invalid', reason: expect.stringContaining('disk full') });
+    expect(outcome?.result).toEqual({
+      status: 'invalid',
+      reason: expect.stringContaining('disk full'),
+    });
     expect(dicts()[ROOT].李四).toEqual(entry('Lý Tứ'));
     expect(gatherView().gathering).toBe(false);
   });
@@ -264,7 +267,10 @@ describe('Gather into a pending target', () => {
 
     const outcome = await workspace.gather();
 
-    expect(outcome).toEqual({ status: 'invalid', reason: expect.stringContaining('changed') });
+    expect(outcome?.result).toEqual({
+      status: 'invalid',
+      reason: expect.stringContaining('changed'),
+    });
     expect(history).toHaveLength(0);
     expect(dicts()['patterns-_Other']).toEqual({});
     expect(dicts().patterns.X的Y).toEqual(entry('Y của X'));
@@ -273,7 +279,7 @@ describe('Gather into a pending target', () => {
     expect(dicts()[NEW_GENERIC]).toEqual({});
     workspace.setFamily('lexical');
     expect(gatherView().pending).toBe(false);
-    expect((await workspace.gather())?.status).toBe('ok');
+    expect((await workspace.gather())?.result.status).toBe('ok');
     expect(dicts()[NEW_GENERIC]).toEqual({ 李四: entry('Lý Tứ'), 王五: entry('Vương Ngũ') });
   });
 
@@ -293,7 +299,10 @@ describe('Gather into a pending target', () => {
 
     const outcome = await workspace.gather();
 
-    expect(outcome).toEqual({ status: 'invalid', reason: expect.stringContaining('changed') });
+    expect(outcome?.result).toEqual({
+      status: 'invalid',
+      reason: expect.stringContaining('changed'),
+    });
     expect(history).toHaveLength(0);
     expect(dicts()[ROOT].赵六).toEqual(entry('Triệu Lục'));
     expect(dicts()[ROOT].李四).toEqual(entry('Lý Tứ'));
@@ -306,7 +315,7 @@ describe('Gather into a pending target', () => {
 
     const outcome = await workspace.gather();
 
-    expect(outcome).toEqual({
+    expect(outcome?.result).toEqual({
       status: 'invalid',
       reason: expect.stringContaining('created but could not be loaded'),
     });

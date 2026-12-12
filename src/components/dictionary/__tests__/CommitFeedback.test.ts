@@ -3,9 +3,10 @@ import {
   describeFreshFailure,
   describeOperationError,
   describeReplayFailure,
-  describeConsolidation,
-  describeGather,
+  describeMove,
 } from '../CommitFeedback';
+import type { MoveOutcome } from '../CrossDictionaryWorkspace';
+import type { CommitResult } from '../EditCommitter';
 import { SaveError, ValidationError } from '../../../utils/errors';
 
 const REFUSED = { status: 'refused', changedKeys: ['a', 'b'] } as const;
@@ -87,111 +88,123 @@ describe('describeOperationError', () => {
   });
 });
 
-describe('describeConsolidation', () => {
-  const gathered = (count: number) => ({
-    status: 'ok' as const,
-    edit: {
-      changes: [],
-      outcome: { kind: 'gathered' as const, count, targetId: 'properNouns-_Theme' },
-    },
-  });
-
-  it('names how many copies went where, and what stayed', () => {
-    expect(describeConsolidation(gathered(3), 0)).toEqual({
-      level: 'success',
-      message: 'Consolidated 3 copies into _Theme',
-    });
-    expect(describeConsolidation(gathered(2), 1).message).toBe(
-      'Consolidated 2 copies into _Theme; 1 copy left where it is'
-    );
-  });
-
-  it('a partial one says what it left was marked intentional, or why it was not', () => {
-    expect(describeConsolidation(gathered(2), 1, { marked: true, markError: null })).toEqual({
-      level: 'success',
-      message: 'Consolidated 2 copies into _Theme; 1 copy left where it is, marked intentional',
-    });
-    expect(
-      describeConsolidation(gathered(2), 2, { marked: false, markError: 'disk full' })
-    ).toEqual({
-      level: 'warning',
-      message:
-        'Consolidated 2 copies into _Theme; 2 copies left where they are, but not marked intentional: disk full',
-    });
-  });
-
-  it('a refused one names the changed keys', () => {
-    expect(describeConsolidation({ status: 'refused', changedKeys: ['张三', '李四'] }, 0)).toEqual({
-      level: 'error',
-      message: 'Not consolidated: 张三, 李四 changed since the card was shown — check it again',
-    });
-  });
-
-  it('a save that could not be rolled back says so', () => {
-    expect(describeConsolidation({ status: 'saveFailed', rolledBack: false }, 0).message).toMatch(
-      /could not be fully reverted/
-    );
-  });
+const landed = (count: number) => ({
+  status: 'ok' as const,
+  edit: {
+    changes: [],
+    outcome: { kind: 'gathered' as const, count, targetId: 'properNouns-_Theme' },
+  },
 });
 
-describe('describeConsolidation and "keep them"', () => {
-  const gathered = {
-    status: 'ok' as const,
-    edit: {
-      changes: [],
-      outcome: { kind: 'gathered' as const, count: 2, targetId: 'properNouns' },
-    },
-  };
-  it('adds the books that keep reading the target', () => {
-    const keep = { dictionaryId: 'properNouns', books: 2, error: null };
-    expect(
-      describeConsolidation(gathered, 0, { marked: false, markError: null, keep }).message
-    ).toBe('Consolidated 2 copies into Proper Nouns; 2 books keep reading it');
-  });
+const outcome = (result: CommitResult, more: Partial<MoveOutcome> = {}): MoveOutcome => ({
+  result,
+  keep: null,
+  left: 0,
+  mark: null,
+  ...more,
 });
 
-describe('describeGather', () => {
-  const gathered = (count: number) => ({
-    status: 'ok' as const,
-    edit: {
-      changes: [],
-      outcome: { kind: 'gathered' as const, count, targetId: 'properNouns-_Topic' },
-    },
-  });
+const KEEP = { dictionaryId: 'properNouns-_Theme', books: 3, error: null };
 
+describe.each([
+  {
+    kind: 'consolidation',
+    Done: 'Consolidated',
+    done: 'consolidated',
+    noun: 'consolidation',
+    view: 'card',
+  },
+  { kind: 'gather', Done: 'Gathered', done: 'gathered', noun: 'gather', view: 'basket' },
+] as const)('describeMove: $kind', ({ kind, Done, done, noun, view }) => {
   it('names how many copies went into which dictionary', () => {
-    expect(describeGather(gathered(5))).toEqual({
+    expect(describeMove(kind, outcome(landed(5)))).toEqual({
       level: 'success',
-      message: 'Gathered 5 copies into _Topic',
+      message: `${Done} 5 copies into _Theme`,
     });
-    expect(describeGather(gathered(1)).message).toBe('Gathered 1 copy into _Topic');
+    expect(describeMove(kind, outcome(landed(1))).message).toBe(`${Done} 1 copy into _Theme`);
   });
 
-  it('a refused one names the changed keys', () => {
-    expect(describeGather({ status: 'refused', changedKeys: ['张三'] })).toEqual({
+  it('a refused one names the changed keys and the view it was shown in', () => {
+    expect(
+      describeMove(kind, outcome({ status: 'refused', changedKeys: ['张三', '李四'] }))
+    ).toEqual({
       level: 'error',
-      message: 'Not gathered: 张三 changed since the basket was shown — check it again',
+      message: `Not ${done}: 张三, 李四 changed since the ${view} was shown — check it again`,
     });
   });
 
-  it('a save that could not be rolled back says so', () => {
-    expect(describeGather({ status: 'saveFailed', rolledBack: false }).message).toMatch(
-      /could not be fully reverted/
+  it('an invalid one says why', () => {
+    expect(describeMove(kind, outcome({ status: 'invalid', reason: 'nothing was moved' }))).toEqual(
+      {
+        level: 'error',
+        message: `Not ${done}: nothing was moved`,
+      }
+    );
+  });
+
+  it('a failed save names the move, with the reload advice only when write-back failed', () => {
+    expect(describeMove(kind, outcome(CLEAN_SAVE_FAILURE)).message).toBe(
+      `Failed to save the ${noun}`
+    );
+    expect(describeMove(kind, outcome(HALF_SAVE_FAILURE)).message).toMatch(
+      new RegExp(`^Failed to save the ${noun}, and it could not be fully reverted`)
     );
   });
 
   it('says which books keep reading the target, and warns when they could not be given it', () => {
-    const keep = { dictionaryId: 'properNouns-_Topic', books: 3, error: null };
-    expect(describeGather(gathered(5), keep)).toEqual({
-      level: 'success',
-      message: 'Gathered 5 copies into _Topic; 3 books keep reading it',
-    });
-    expect(describeGather(gathered(5), { ...keep, books: 1 }).message).toBe(
-      'Gathered 5 copies into _Topic; 1 book keeps reading it'
+    expect(describeMove(kind, outcome(landed(5), { keep: { ...KEEP, books: 1 } })).message).toBe(
+      `${Done} 5 copies into _Theme; 1 book keeps reading it`
     );
-    expect(describeGather(gathered(5), { ...keep, error: 'disk full' })).toEqual({
+    expect(
+      describeMove(kind, outcome(landed(5), { keep: { ...KEEP, error: 'disk full' } }))
+    ).toEqual({
       level: 'warning',
-      message: 'Gathered 5 copies into _Topic, but 3 books were not given _Topic: disk full',
+      message: `${Done} 5 copies into _Theme, but 3 books were not given _Theme: disk full`,
+    });
+  });
+});
+
+describe('describeMove: one wording for both moves', () => {
+  it('a gather and a consolidation that land alike are worded alike, apart from the verb', () => {
+    const same = outcome(landed(2), { keep: KEEP });
+    expect(describeMove('consolidation', same)).toEqual({
+      level: 'success',
+      message: 'Consolidated 2 copies into _Theme; 3 books keep reading it',
+    });
+    expect(describeMove('gather', same)).toEqual({
+      level: 'success',
+      message: 'Gathered 2 copies into _Theme; 3 books keep reading it',
+    });
+  });
+});
+
+describe('describeMove: what a consolidation left behind', () => {
+  it('names the copies that stayed where they are', () => {
+    expect(describeMove('consolidation', outcome(landed(2), { left: 1 })).message).toBe(
+      'Consolidated 2 copies into _Theme; 1 copy left where it is'
+    );
+    expect(describeMove('consolidation', outcome(landed(2), { left: 2 })).message).toBe(
+      'Consolidated 2 copies into _Theme; 2 copies left where they are'
+    );
+  });
+
+  it('says what it left was marked intentional, or why it was not', () => {
+    expect(
+      describeMove(
+        'consolidation',
+        outcome(landed(2), { left: 1, mark: { error: null }, keep: KEEP })
+      )
+    ).toEqual({
+      level: 'success',
+      message:
+        'Consolidated 2 copies into _Theme; 1 copy left where it is, marked intentional; 3 books keep reading it',
+    });
+    expect(
+      describeMove('consolidation', outcome(landed(2), { left: 2, mark: { error: 'disk full' } }))
+    ).toEqual({
+      level: 'warning',
+      message:
+        'Consolidated 2 copies into _Theme; 2 copies left where they are, but not marked intentional: disk full',
     });
   });
 });

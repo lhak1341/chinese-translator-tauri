@@ -33,7 +33,7 @@ import { useBookBindingActions } from '../BookBindingContext';
 import { dictionaryTabNavigation } from '../../utils/dictionary/DictionaryTabNavigation';
 import { createCrossDictionaryWorkspace } from './CrossDictionaryWorkspace';
 import WorkspaceView from './WorkspaceView';
-import { describeConsolidation, describeGather } from './CommitFeedback';
+import { describeMove, describeOperationError, type MoveKind } from './CommitFeedback';
 import {
   intentionalMarksFile,
   markIntentional,
@@ -255,29 +255,27 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     [setSelectedDictionary, _dictionaries, unreadDictionaryIds, loadQuickAddView, workspace]
   );
 
-  // Enter or the card's button: one commit, and its outcome as one toast.
-  const handleConsolidate = useCallback(async (): Promise<void> => {
-    try {
-      const outcome = await workspace.consolidate();
-      if (!outcome) return;
-      const feedback = describeConsolidation(outcome.result, outcome.left, outcome);
-      toast[feedback.level](feedback.message);
-    } catch (error) {
-      toast.error(`Could not consolidate: ${extractErrorMessage(error)}`);
-    }
-  }, [workspace]);
-
-  // Gather (the button or Cmd+Enter): one commit, and its outcome as one toast.
-  const handleGather = useCallback(async (): Promise<void> => {
-    try {
-      const result = await workspace.gather();
-      if (!result) return;
-      const feedback = describeGather(result, result.keep ?? null);
-      toast[feedback.level](feedback.message);
-    } catch (error) {
-      toast.error(`Could not gather: ${extractErrorMessage(error)}`);
-    }
-  }, [workspace]);
+  // A consolidation (Enter or the card's button) or a gather (the button or Cmd+Enter): one
+  // commit, and its outcome, or what it threw, as one toast.
+  const runMove = useCallback(
+    async (kind: MoveKind): Promise<void> => {
+      try {
+        const outcome = await (kind === 'consolidation'
+          ? workspace.consolidate()
+          : workspace.gather());
+        if (!outcome) return;
+        const feedback = describeMove(kind, outcome);
+        toast[feedback.level](feedback.message);
+      } catch (error) {
+        const verb = kind === 'consolidation' ? 'consolidate' : 'gather';
+        const feedback = describeOperationError(error, verb);
+        if (feedback) toast[feedback.level](feedback.message);
+      }
+    },
+    [workspace]
+  );
+  const handleConsolidate = useCallback(() => runMove('consolidation'), [runMove]);
+  const handleGather = useCallback(() => runMove('gather'), [runMove]);
 
   // I or the card's button: marks the group intentional, or unmarks it. Outside undo.
   const handleToggleIntentional = useCallback(async (): Promise<void> => {

@@ -73,7 +73,7 @@ describe('gathering', () => {
     expect(gatherView().canGather).toBe(true);
 
     const outcome = await workspace.gather();
-    expect(outcome?.status).toBe('ok');
+    expect(outcome?.result.status).toBe('ok');
     expect(dicts()[TOPIC]).toEqual({ 李四: entry('Lý Tứ'), 王五: entry('Vương Ngũ') });
     expect(dicts()[ROOT].李四).toBeUndefined();
     expect(dicts()[NOVEL_B].王五).toBeUndefined();
@@ -157,7 +157,7 @@ describe('collisions', () => {
     expect(gatherView().card?.survivorId).toBe(THEME);
     workspace.pickSurvivor(THEME);
     const outcome = await workspace.gather();
-    expect(outcome?.status).toBe('ok');
+    expect(outcome?.result.status).toBe('ok');
     expect(dicts()[THEME].张三).toEqual(legacy);
     expect(dicts()[ROOT].张三).toBeUndefined();
     expect(dicts()[NOVEL_A].张三).toBeUndefined();
@@ -288,7 +288,7 @@ describe('the commit', () => {
     }));
     const outcome = await workspace.gather();
     await edited;
-    expect(outcome).toMatchObject({ status: 'refused', changedKeys: ['李四'] });
+    expect(outcome?.result).toMatchObject({ status: 'refused', changedKeys: ['李四'] });
     expect(dicts()[ROOT].李四).toEqual(entry('Lí Tứ'));
     expect(dicts()[TOPIC]).toEqual({});
   });
@@ -414,7 +414,7 @@ describe('a dictionary renamed under the basket', () => {
       { dictionaryId: NOVEL_B, key: '洛阳' },
       { dictionaryId: NOVEL_B, key: '王五' },
     ]);
-    expect((await workspace.gather())?.status).toBe('ok');
+    expect((await workspace.gather())?.result.status).toBe('ok');
     expect(Object.keys(dicts()[TOPIC]).sort()).toEqual(['洛阳', '王五'].sort());
     expect(dicts()['properNouns-f_A2'].洛阳).toBeUndefined();
     expect(refs()).toEqual([]);

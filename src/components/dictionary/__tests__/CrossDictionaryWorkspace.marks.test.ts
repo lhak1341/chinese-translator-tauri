@@ -196,7 +196,7 @@ describe('a partial consolidation', () => {
     // 张三: keep in the generic copy, leave the novel's copy where it is.
     workspace.toggleInclude(NOVEL);
     const outcome = await workspace.consolidate();
-    expect(outcome).toMatchObject({ left: 1, marked: true, markError: null });
+    expect(outcome).toMatchObject({ left: 1, mark: { error: null } });
     expect(storedMarks()).toEqual([
       { family: 'lexical', source: '张三', dictionaryIds: [THEME, NOVEL].sort() },
     ]);
@@ -237,7 +237,7 @@ describe('a partial consolidation', () => {
 
   test('a full consolidation marks nothing', async () => {
     const outcome = await workspace.consolidate();
-    expect(outcome).toMatchObject({ left: 0, marked: false });
+    expect(outcome).toMatchObject({ left: 0, mark: null });
     expect(storedMarks()).toBeUndefined();
     expect(history[0].effects).toBeUndefined();
   });

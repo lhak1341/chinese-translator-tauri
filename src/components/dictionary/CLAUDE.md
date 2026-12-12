@@ -25,7 +25,7 @@ Vocabulary is in GLOSSARY.md (terms in quotes below are its headings). Each modu
 
 - Plans never toast: they return `{invalid}`, which becomes an untoasted `ValidationError`. A `SaveError` is toasted where it is thrown.
 - Every CRUD catch is `fail(error, verb, logMessage)`, which skips a `SaveError` and shows a `ValidationError` at its own severity. A check before the `try` throws `ValidationError`, never a bare `Error`.
-- Moves never toast an error: `MoveDialog`'s banner owns it (I4 in `useDictionaryCRUD.test.ts`).
+- `moveEntries` never toasts an error: `MoveDialog`'s banner owns it (I4 in `useDictionaryCRUD.test.ts`). The workspace's Consolidate and Gather toast through `describeMove`.
 
 **Entry values come from the plans.** `planAdd`/`planUpdate` take raw fields and sanitize, validate (the same `checkEntry` as the form) and build the value. A new metadata field must survive all of add, update, patch, rename, move and undo.
 
@@ -90,7 +90,7 @@ Use the owner's named operations; do not add a copy or a raw setter to `Enhanced
 - **Render from the snapshot alone.** Views call no workspace method while rendering. Row flags come from `basket.flagsOf(group)`, so only rows on screen pay (an empty query lists about 53,000 sources).
 - **Plan from the dictionaries on screen, not the commit turn's `dicts`**, the reverse of CRUD. A Consolidate or Gather queued behind an edit to one of its copies is then `refused` instead of overwriting it.
 - **An `await` before a commit needs a re-check**: compare the re-derived plan with the family, target and refs the user confirmed, and refuse on any change (`CrossDictionaryWorkspace.create.test.ts`).
-- **Side effects wait for an `ok` commit and are not in the edit.** Both commit points end in `commitMove`, which then runs cleanup, the recent target, the "keep them" tick and the mark. Undo removes a partial consolidation's mark but leaves the book sets the tick wrote. The workspace never writes config or book records itself; it calls `keepReading`.
+- **Side effects wait for an `ok` commit and are not in the edit.** Both commit points end in `commitMove`, which then runs cleanup, the recent target, the "keep them" tick and the mark, and returns one "Move outcome" for `describeMove` to word. Undo removes a partial consolidation's mark but leaves the book sets the tick wrote. The workspace never writes config or book records itself; it calls `keepReading`.
 - **One owner per rule**: `differingFields` for what differs, `SurvivorChoice.ts` for what survives, `EntryFilters.ts` for filters shared with the table, `previewMove` for what a commit point would do (plan, problem, impact): a consolidation is a gather of one group, so neither mode plans or builds its Reach input itself. `planGather` stays strict: identical collisions are resolved here, before it.
 - A basket ref to a deleted entry is invisible until an undo restores it, so pin basket cleanup through undo.
 - Deriving both modes on every publish is measured and fine (ADR-114 addendum). If the Basket feels slow, look at `deriveBasket` first.

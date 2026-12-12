@@ -2,7 +2,7 @@ import { isSaveError, isValidationError } from '../../utils/errors';
 import { extractErrorMessage } from '../../utils/errorHelpers';
 import type { CommitResult } from './EditCommitter';
 import { getDictionaryLabel } from '../../utils/dictionary/DictionaryLabels';
-import type { KeepOutcome } from './CrossDictionaryWorkspace';
+import type { KeepOutcome, MoveOutcome } from './CrossDictionaryWorkspace';
 
 /**
  * What the user is told when a Dictionary Edit does not land — the one place the wording
@@ -111,13 +111,21 @@ function withKeep(
 
 /** How a move's wording names it: its past participle, its noun, and the view it was shown in. */
 const MOVE_WORDS = {
-  consolidation: { done: 'consolidated', noun: 'consolidation', view: 'card' },
-  gather: { done: 'gathered', noun: 'gather', view: 'basket' },
+  consolidation: {
+    Done: 'Consolidated',
+    done: 'consolidated',
+    noun: 'consolidation',
+    view: 'card',
+  },
+  gather: { Done: 'Gathered', done: 'gathered', noun: 'gather', view: 'basket' },
 } as const;
+
+/** The two moves a commit point makes. */
+export type MoveKind = keyof typeof MOVE_WORDS;
 
 /** A consolidation's or a gather's commit that did not land. */
 function describeMoveFailure(
-  kind: keyof typeof MOVE_WORDS,
+  kind: MoveKind,
   result: Exclude<CommitResult, { status: 'ok' }>
 ): Feedback {
   const words = MOVE_WORDS[kind];
@@ -137,57 +145,24 @@ function describeMoveFailure(
 }
 
 /**
- * A consolidation's commit (`CrossDictionaryWorkspace.consolidate`), landed or not. `left` is
- * how many unticked copies stayed where they are.
+ * A consolidation's or a gather's commit (GLOSSARY.md "Move outcome"), landed or not. A landed
+ * consolidation also says how many unticked copies stayed where they are, and whether what it
+ * left was marked intentional.
  */
-export function describeConsolidation(
-  result: CommitResult,
-  left: number,
-  marking: { marked: boolean; markError: string | null; keep?: KeepOutcome | null } = {
-    marked: false,
-    markError: null,
-  }
+export function describeMove(
+  kind: MoveKind,
+  outcome: MoveOutcome
 ): { level: 'success' | Feedback['level']; message: string } {
-  switch (result.status) {
-    case 'ok': {
-      const { outcome } = result.edit;
-      const count = outcome.kind === 'gathered' ? outcome.count : 0;
-      const into =
-        outcome.kind === 'gathered' ? ` into ${getDictionaryLabel(outcome.targetId)}` : '';
-      const rest =
-        left > 0 ? `; ${copies(left)} left where ${left === 1 ? 'it is' : 'they are'}` : '';
-      const message = `Consolidated ${copies(count)}${into}${rest}`;
-      // What a partial consolidation left is marked intentional, so it leaves the queue.
-      if (marking.markError !== null) {
-        return {
-          level: 'warning',
-          message: `${message}, but not marked intentional: ${marking.markError}`,
-        };
-      }
-      return withKeep(marking.marked ? `${message}, marked intentional` : message, marking.keep);
-    }
-    default:
-      return describeMoveFailure('consolidation', result);
+  const { result, left, mark, keep } = outcome;
+  if (result.status !== 'ok') return describeMoveFailure(kind, result);
+  const moved = result.edit.outcome;
+  const count = moved.kind === 'gathered' ? moved.count : 0;
+  const into = moved.kind === 'gathered' ? ` into ${getDictionaryLabel(moved.targetId)}` : '';
+  const rest = left > 0 ? `; ${copies(left)} left where ${left === 1 ? 'it is' : 'they are'}` : '';
+  const message = `${MOVE_WORDS[kind].Done} ${copies(count)}${into}${rest}`;
+  // What a partial consolidation left is marked intentional, so it leaves the queue.
+  if (mark && mark.error !== null) {
+    return { level: 'warning', message: `${message}, but not marked intentional: ${mark.error}` };
   }
-}
-
-/** A gather's commit (`CrossDictionaryWorkspace.gather`), landed or not. */
-export function describeGather(
-  result: CommitResult,
-  keep: KeepOutcome | null = null
-): {
-  level: 'success' | Feedback['level'];
-  message: string;
-} {
-  switch (result.status) {
-    case 'ok': {
-      const { outcome } = result.edit;
-      const count = outcome.kind === 'gathered' ? outcome.count : 0;
-      const into =
-        outcome.kind === 'gathered' ? ` into ${getDictionaryLabel(outcome.targetId)}` : '';
-      return withKeep(`Gathered ${copies(count)}${into}`, keep);
-    }
-    default:
-      return describeMoveFailure('gather', result);
-  }
+  return withKeep(mark ? `${message}, marked intentional` : message, keep);
 }

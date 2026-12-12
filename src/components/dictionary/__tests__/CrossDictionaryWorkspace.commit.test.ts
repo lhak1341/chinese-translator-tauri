@@ -9,6 +9,7 @@ import { createDictionaryStore, type DictionaryStore } from '../DictionaryStore'
 import {
   createCrossDictionaryWorkspace,
   type CrossDictionaryWorkspace,
+  type MoveOutcome,
   type WorkspaceDeps,
 } from '../CrossDictionaryWorkspace';
 import { fakeDictionaryDisk } from './fakeDictionaryDisk';
@@ -51,8 +52,7 @@ interface Kind {
   name: 'consolidate' | 'gather';
   /** Sets the move up with `TOPIC` as its target and "keep them" on. */
   setUp: () => void;
-  run: () => Promise<unknown>;
-  status: (outcome: unknown) => string | undefined;
+  run: () => Promise<MoveOutcome | null>;
   /** The view's busy flag and whether its commit is offered. */
   busy: () => boolean | undefined;
   offered: () => boolean | undefined;
@@ -63,7 +63,6 @@ const KINDS: Kind[] = [
     name: 'consolidate',
     setUp: () => workspace.pickTarget(TOPIC),
     run: () => workspace.consolidate(),
-    status: (outcome) => (outcome as { result: { status: string } } | null)?.result.status,
     busy: () => workspace.getSnapshot().card?.consolidating,
     offered: () => workspace.getSnapshot().card?.canConsolidate,
   },
@@ -78,7 +77,6 @@ const KINDS: Kind[] = [
       workspace.acceptConflict();
     },
     run: () => workspace.gather(),
-    status: (outcome) => (outcome as { status: string } | null)?.status,
     busy: () => workspace.getSnapshot().basket.gather?.gathering,
     offered: () => workspace.getSnapshot().basket.gather?.canGather,
   },
@@ -121,7 +119,7 @@ describe.each(KINDS)('$name', (kind) => {
 
     const outcome = await kind.run();
 
-    expect(kind.status(outcome)).toBe('ok');
+    expect(outcome?.result.status).toBe('ok');
     expect(getRecentMoveTargets()).toEqual([TOPIC]);
     expect(keepReading).toHaveBeenCalledTimes(1);
     expect(keepReading).toHaveBeenCalledWith(TOPIC, ['reader']);
@@ -133,7 +131,7 @@ describe.each(KINDS)('$name', (kind) => {
 
     const outcome = await kind.run();
 
-    expect(kind.status(outcome)).toBe('refused');
+    expect(outcome?.result.status).toBe('refused');
     expect(getRecentMoveTargets()).toEqual([]);
     expect(keepReading).not.toHaveBeenCalled();
   });

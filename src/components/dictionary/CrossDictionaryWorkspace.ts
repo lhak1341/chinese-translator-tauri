@@ -188,8 +188,25 @@ export interface KeepOutcome {
   error: string | null;
 }
 
-/** A gather's commit, with what the tick did when it was applied. */
-export type GatherResult = CommitResult & { keep?: KeepOutcome | null };
+/** Whether a partial consolidation's mark over what it left was written: `error` says why not. */
+export interface MarkOutcome {
+  error: string | null;
+}
+
+/**
+ * What a commit point's commit came to, for a consolidation and a gather alike (GLOSSARY.md
+ * "Move outcome"; `describeMove` words it). A result other than `ok` carries no tick and no
+ * mark.
+ */
+export interface MoveOutcome {
+  result: CommitResult;
+  /** What the "keep them" tick did, or `null` when it was not applied. */
+  keep: KeepOutcome | null;
+  /** Unticked copies a consolidation left where they are; 0 for a gather. */
+  left: number;
+  /** The mark a partial consolidation wrote over what it left, or `null` when none was due. */
+  mark: MarkOutcome | null;
+}
 
 /** The marks file as the workspace reads and writes it. Each write rejects while it is unread. */
 export interface WorkspaceMarks {
@@ -225,19 +242,6 @@ export interface WorklistCard {
   /** Something to commit, nothing in flight, and a commit to commit through. */
   canConsolidate: boolean;
   consolidating: boolean;
-}
-
-/** What a consolidation's commit came to (`describeConsolidation` words it). */
-export interface ConsolidationResult {
-  result: CommitResult;
-  /** Unticked copies left where they are. */
-  left: number;
-  /** A partial consolidation marked what it left (the survivor plus the unticked copies). */
-  marked: boolean;
-  /** Why that mark could not be written, or `null`. */
-  markError: string | null;
-  /** What the "keep them" tick did, or `null` when it was not applied. */
-  keep: KeepOutcome | null;
 }
 
 /** The workspace's two modes: housekeeping and gathering. */
@@ -454,7 +458,7 @@ export interface CrossDictionaryWorkspace {
    * with its key named. On success the moved entries leave the basket. `null` when Gather
    * was unavailable.
    */
-  gather: () => Promise<GatherResult | null>;
+  gather: () => Promise<MoveOutcome | null>;
   /** The Gather's "keep them" tick. Back on whenever the target changes. */
   setGatherKeepReading: (on: boolean) => void;
   /** The Worklist card's "keep them" tick. Back on for each group. */
@@ -499,7 +503,7 @@ export interface CrossDictionaryWorkspace {
    * shows, so an entry changed since is refused with its key named. `null` when there was
    * nothing to commit.
    */
-  consolidate: () => Promise<ConsolidationResult | null>;
+  consolidate: () => Promise<MoveOutcome | null>;
 }
 
 /** What the user did on one conflict's card. Kept per family and source; dropped when the
@@ -580,8 +584,15 @@ interface MoveCommit {
   undoneNote?: (keptNote: string | null) => string | null;
   /** Sync cleanup once the commit lands, before the tick. */
   onLanded?: () => void;
-  /** Async follow-up once the tick is applied. */
-  afterKeep?: () => Promise<void>;
+  /** Unticked copies left where they are (a consolidation's), for the outcome. */
+  left?: number;
+  /** Writes the mark once the tick is applied; resolves `null` when none is due. */
+  mark?: () => Promise<MarkOutcome | null>;
+}
+
+/** A gather that stopped before its commit: nothing moved, so nothing else happened. */
+function notMoved(reason: string): MoveOutcome {
+  return { result: { status: 'invalid', reason }, keep: null, left: 0, mark: null };
 }
 
 /** What undoing a move leaves of its "keep them": the books still read the target. */
@@ -825,13 +836,10 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
    * The commit both moves end in, a consolidation being a gather of one duplicate group
    * (GLOSSARY.md "Consolidation"): the history effects (the caller's own, plus the undo note of
    * "keep them"), the commit, then on `ok` only the caller's sync cleanup, the recent move
-   * target, the tick and the caller's async follow-up, in that order. A thrown commit is
+   * target, the tick and the mark, in that order. A thrown commit is
    * rethrown; the caller's `finally` clears its busy flag.
    */
-  async function commitMove(move: MoveCommit): Promise<{
-    result: CommitResult;
-    keep: KeepOutcome | null;
-  }> {
+  async function commitMove(move: MoveCommit): Promise<MoveOutcome> {
     // Set once the tick is applied, read by the undo note: undo takes back the entries only.
     let kept: KeepOutcome | null = null;
     const notify = deps.notify;
@@ -853,13 +861,14 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
             redone: () => extra?.redone(),
           };
     const plan = move.plan;
+    const left = move.left ?? 0;
     const result = await move.commit(() => plan, effects);
-    if (result.status !== 'ok') return { result, keep: null };
+    if (result.status !== 'ok') return { result, keep: null, left, mark: null };
     move.onLanded?.();
     rememberMoveTarget(move.targetId);
     kept = await applyKeep(move.impact);
-    await move.afterKeep?.();
-    return { result, keep: kept };
+    const mark = (await move.mark?.()) ?? null;
+    return { result, keep: kept, left, mark };
   }
 
   function freshCard(key: string): CardState {
@@ -1588,17 +1597,16 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
           // planned again (by `publish`) against the store that holds it. Nothing stops the
           // user while the create runs, so the new plan must move what Gather was pressed on.
           const failure = await createPending(of, targetId);
-          if (failure) return { status: 'invalid', reason: failure };
+          if (failure) return notMoved(failure);
           publish();
           if (
             family !== of ||
             basketTargets[of] !== targetId ||
             movedKeys(gatherMoved) !== confirmed
           ) {
-            return {
-              status: 'invalid',
-              reason: `The basket changed while ${getDictionaryLabel(targetId)} was created; nothing was moved. It exists now: check the basket and Gather again`,
-            };
+            return notMoved(
+              `The basket changed while ${getDictionaryLabel(targetId)} was created; nothing was moved. It exists now: check the basket and Gather again`
+            );
           }
           created = true;
         }
@@ -1606,12 +1614,9 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
         const moved = gatherMoved;
         const impact = snapshot.basket.gather?.impact ?? view.impact;
         if (!plan || isInvalidPlan(plan)) {
-          return {
-            status: 'invalid',
-            reason: plan?.invalid ?? 'The basket changed; nothing was moved',
-          };
+          return notMoved(plan?.invalid ?? 'The basket changed; nothing was moved');
         }
-        const { result, keep } = await commitMove({
+        return await commitMove({
           commit,
           plan,
           impact,
@@ -1628,7 +1633,6 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
             if (of === family) openSource = null;
           },
         });
-        return result.status === 'ok' ? { ...result, keep } : result;
       } finally {
         gathering = false;
         publish();
@@ -1778,29 +1782,28 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       consolidating = true;
       publish();
       try {
-        let marked = false;
-        let markError: string | null = null;
-        const { result, keep } = await commitMove({
+        const outcome = await commitMove({
           commit,
           plan,
           impact: card.impact,
           targetId: card.targetId,
           verb: 'Consolidation',
           extra: markEffects,
-          afterKeep: async () => {
-            if (!mark || !marks) return;
+          left,
+          mark: async () => {
+            if (!mark || !marks) return null;
             try {
               await marks.mark(mark);
-              marked = true;
+              return { error: null };
             } catch (error) {
-              markError = extractErrorMessage(error);
+              return { error: extractErrorMessage(error) };
             }
           },
         });
         // A partly consolidated group leaves the queue once marked; unmarked, it stays, and its
         // card starts over.
-        if (result.status === 'ok' && cardState?.key === group.key) cardState = null;
-        return { result, left, marked, markError, keep };
+        if (outcome.result.status === 'ok' && cardState?.key === group.key) cardState = null;
+        return outcome;
       } finally {
         consolidating = false;
         publish();
