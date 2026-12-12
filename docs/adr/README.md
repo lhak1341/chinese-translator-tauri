@@ -11,6 +11,12 @@ ADRs prevent repeated investigations of solved problems by documenting:
 - **Decision**: What did we choose and why?
 - **Consequences**: What are the trade-offs?
 
+## Adding or superseding an ADR
+
+- Add a row to the index table below **and** the ADR's id on the dated list at the bottom (the table sat stale at ADR-006 until 2026-09-26).
+- Keep each table column's widest cell at its width: a wider cell, or shortening the cell that was widest, makes Prettier re-align the whole table. This holds for every Markdown table in the repo, the scoped `CLAUDE.md` ownership tables too.
+- A supersession edits the old ADR's `Status:` line **and** its status cell here: two copies.
+
 ## Active ADRs
 
 Every ADR is listed: the five foundational ones in full below, the rest in the table after them. Add a row when you add an ADR.

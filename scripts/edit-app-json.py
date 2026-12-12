@@ -15,6 +15,12 @@ Every step the root CLAUDE.md asks of a bulk edit, done here rather than remembe
    what the transform changed.
 3. Backs the file up (timestamped) before writing, then prints the line diff.
 Run it unsandboxed: the app-data directory is outside the project.
+
+What the transform must check itself: when it picks entries by a key's suffix or prefix, also
+check each match's field shape (allowedVariableTypes / semanticType) is the category you mean
+before mutating it; a string match alone catches unrelated entries.
+Orphaned *.trie.json files (the persisted trie cache was deleted, ADR-075) need no script:
+delete them by hand.
 """
 import argparse
 import difflib
@@ -56,7 +62,7 @@ def find_format(raw, data):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('file')
     parser.add_argument('transform')
     parser.add_argument('--dry-run', action='store_true', help='print the diff, write nothing')
