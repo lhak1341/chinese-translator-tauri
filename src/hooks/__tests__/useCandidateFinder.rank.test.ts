@@ -22,19 +22,19 @@ vi.mock('../../components/BookBindingContext', () => ({
 }));
 vi.mock('../useTransformRules', () => ({ useTransformRules: () => ({ rules }) }));
 
-import { useCandidateFinder } from '../useCandidateFinder';
+import { useCandidateAdder } from '../useCandidateFinder';
 
-describe('useCandidateFinder rank', () => {
+describe('useCandidateAdder rank', () => {
   // An Add hands the hook a new dictionaries object; a new `rank` would make the panel re-rank
   // every survivor (the pattern coverage pass cost about 3 s there before it moved to the run).
   it('keeps its identity when the dictionaries change, as after an Add', () => {
-    const { result, rerender } = renderHook(() => useCandidateFinder('fp'));
-    const before = result.current.adder.rank;
+    const { result, rerender } = renderHook(() => useCandidateAdder(null));
+    const before = result.current.rank;
 
     store.dictionaries = { ...store.dictionaries, properNouns: { 滕青山: 'Đằng Thanh Sơn' } };
     rerender();
 
-    expect(result.current.adder.isAdded('滕青山')).toBe(true);
-    expect(result.current.adder.rank).toBe(before);
+    expect(result.current.isAdded('滕青山')).toBe(true);
+    expect(result.current.rank).toBe(before);
   });
 });

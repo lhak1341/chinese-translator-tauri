@@ -26,6 +26,12 @@ vi.mock(import('../../components/dictionary/DictionaryContext'), () => ({
     }) as unknown as ReturnType<
       typeof import('../../components/dictionary/DictionaryContext').useDictionary
     >,
+  useDictionaryActions: () =>
+    ({
+      getDictionarySnapshot: () => ({ dictionaries: sources.store, unreadDictionaryIds: [] }),
+    }) as unknown as ReturnType<
+      typeof import('../../components/dictionary/DictionaryContext').useDictionaryActions
+    >,
 }));
 const loadQuickAddView = vi.hoisted(() => vi.fn());
 vi.mock(import('../../components/BookBindingContext'), () => ({

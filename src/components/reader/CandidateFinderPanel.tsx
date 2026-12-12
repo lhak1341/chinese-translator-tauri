@@ -14,7 +14,11 @@ import {
 } from '../../utils/reader/CandidateRanking';
 import type { CandidateFinderSnapshot } from '../../utils/reader/CandidateFinderStore';
 import type { CandidateAdder, CandidateAddRow } from '../../utils/reader/CandidateAdd';
-import type { CandidateDismissals } from '../../hooks/useCandidateFinder';
+import {
+  useCandidateAdder,
+  useCandidateDismissals,
+  type CandidateDismissals,
+} from '../../hooks/useCandidateFinder';
 import type { CandidateReading, ClippedContext } from '../../hooks/useCandidateReading';
 import { extractErrorMessage } from '../../utils/errorHelpers';
 import { SemanticTypeToggleCell } from '../dictionary/TableBuildingBlocks';
@@ -23,12 +27,17 @@ import styles from '../../styles/Reader.module.css';
 
 interface CandidateFinderPanelProps {
   snapshot: CandidateFinderSnapshot;
-  adder: CandidateAdder;
-  dismissals: CandidateDismissals;
+  /** The open book's: whose dismissed names the panel lists. */
+  fingerprint: string;
   reading: CandidateReading;
   onRun: () => void;
   onCancel: () => void;
   onClose: () => void;
+}
+
+interface CandidateFinderPanelViewProps extends Omit<CandidateFinderPanelProps, 'fingerprint'> {
+  adder: CandidateAdder;
+  dismissals: CandidateDismissals;
 }
 
 /** Whether `ref`'s element has come into view, and stays true after: a gloss is computed for
@@ -698,9 +707,10 @@ const DismissedList: React.FC<{ dismissals: CandidateDismissals; reading: Candid
 /**
  * Slide-over for the Candidate finder (GLOSSARY.md "Candidate finder"), built like the
  * chapter outline's: not run, running, results, and a clean result. It only reads the
- * finder's snapshot; whether closing cancels is the owner's call.
+ * finder's snapshot; whether closing cancels is the owner's call. The adder and dismissals
+ * come in as props, so the panel tests drive them with fakes.
  */
-const CandidateFinderPanel: React.FC<CandidateFinderPanelProps> = ({
+export const CandidateFinderPanelView: React.FC<CandidateFinderPanelViewProps> = ({
   snapshot,
   adder,
   dismissals,
@@ -790,5 +800,16 @@ const CandidateFinderPanel: React.FC<CandidateFinderPanelProps> = ({
     <DismissedList dismissals={dismissals} reading={reading} />
   </div>
 );
+
+/**
+ * The panel as `BookReader` mounts it: it reads the Dictionary Store and the book's records
+ * itself, so a dictionary write re-renders this panel, only while it is open, and never the
+ * Reader around it (ADR-117 addendum).
+ */
+const CandidateFinderPanel: React.FC<CandidateFinderPanelProps> = ({ fingerprint, ...props }) => {
+  const adder = useCandidateAdder(props.snapshot.status === 'done' ? props.snapshot.view : null);
+  const dismissals = useCandidateDismissals(fingerprint);
+  return <CandidateFinderPanelView {...props} adder={adder} dismissals={dismissals} />;
+};
 
 export default CandidateFinderPanel;

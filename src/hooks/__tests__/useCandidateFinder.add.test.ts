@@ -23,12 +23,12 @@ vi.mock('../../components/BookBindingContext', () => ({
 }));
 vi.mock('../useTransformRules', () => ({ useTransformRules: () => ({ rules: [] }) }));
 
-import { useCandidateFinder } from '../useCandidateFinder';
+import { useCandidateAdder } from '../useCandidateFinder';
 
-describe('useCandidateFinder adder', () => {
+describe('useCandidateAdder', () => {
   it('adds through the Dictionary Store: dictionary first, then source and the edited translation', async () => {
-    const { result } = renderHook(() => useCandidateFinder('fp'));
-    await result.current.adder.add('滕青山', 'properNouns-f_Novel', 'Đằng Thanh Sơn', 'location');
+    const { result } = renderHook(() => useCandidateAdder(null));
+    await result.current.add('滕青山', 'properNouns-f_Novel', 'Đằng Thanh Sơn', 'location');
     expect(addEntry).toHaveBeenCalledWith(
       'properNouns-f_Novel',
       '滕青山',
@@ -38,8 +38,8 @@ describe('useCandidateFinder adder', () => {
   });
 
   it('adds a batch through one addEntries call, each row to its own dictionary', async () => {
-    const { result } = renderHook(() => useCandidateFinder('fp'));
-    await result.current.adder.addAll([
+    const { result } = renderHook(() => useCandidateAdder(null));
+    await result.current.addAll([
       {
         text: '滕青山',
         dictionaryId: 'properNouns',
@@ -71,8 +71,8 @@ describe('useCandidateFinder adder', () => {
   });
 
   it('offers only proper-noun dictionaries, never characters', () => {
-    const { result } = renderHook(() => useCandidateFinder('fp'));
-    expect(result.current.adder.choices).not.toContain('characters');
-    expect(result.current.adder.choices).toContain('properNouns');
+    const { result } = renderHook(() => useCandidateAdder(null));
+    expect(result.current.choices).not.toContain('characters');
+    expect(result.current.choices).toContain('properNouns');
   });
 });

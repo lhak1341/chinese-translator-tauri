@@ -24,8 +24,12 @@ const dictionaries = vi.hoisted(() => ({
   'properNouns-_Cultivation': {},
   'patterns-_Cultivation': {},
 }));
+const dictionaryActions = vi.hoisted(() => ({
+  getDictionarySnapshot: () => ({ dictionaries, unreadDictionaryIds: [] }),
+}));
 vi.mock('../../components/dictionary/DictionaryContext', () => ({
   useDictionary: () => ({ dictionaries, unreadDictionaryIds: [] }),
+  useDictionaryActions: () => dictionaryActions,
 }));
 vi.mock('../../utils/dictionary', () => ({
   requestDictionaryReload: vi.fn(async () => {}),

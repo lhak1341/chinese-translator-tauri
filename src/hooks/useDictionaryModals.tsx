@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useMemo, useRef } from 'react';
 import DictionaryEntry from '../components/dictionary/DictionaryEntry';
 import ModalErrorBoundary from '../components/ModalErrorBoundary';
-import { useDictionary } from '../components/dictionary/DictionaryContext';
+import { useDictionaryActions } from '../components/dictionary/DictionaryContext';
 import { useBookBindingActions } from '../components/BookBindingContext';
 import {
   quickAddTarget,
@@ -73,8 +73,10 @@ export interface DictionaryModalsOptions {
  * the same Adds from one call. The view comes from the binding provider's `loadQuickAddView`:
  * config as the open book's binding implies it while a book is open, config as loaded
  * otherwise. Every opener, Cmd-1..6, goes through it, so no Add can decide over a view that
- * disagrees with the open book. `dictionaries` and `unreadDictionaryIds` come from
- * `DictionaryContext`, for the shortlist and the Cmd-5/6 existence checks.
+ * disagrees with the open book. `dictionaries` and `unreadDictionaryIds` are read from the
+ * Dictionary Store as an opener runs, for the shortlist and the Cmd-5/6 existence checks: the
+ * hook reads no dictionary while rendering, so a write re-renders neither surface (ADR-117
+ * addendum).
  *
  * Cmd-3 and Cmd-4 open with a **quick-add shortlist** (`quickAddShortlist`) the form can switch
  * through, and open on the shortlist entry last picked for that key — `shortlistMemory`, keyed
@@ -88,7 +90,7 @@ export function useDictionaryModals({
   shortlistMemory = sharedShortlistMemory,
   owner,
 }: DictionaryModalsOptions): DictionaryModals {
-  const { dictionaries, unreadDictionaryIds } = useDictionary();
+  const { getDictionarySnapshot } = useDictionaryActions();
   const { engineAccess } = useEngine();
   // One function per surface: `engineAccess` never changes, and a new function would re-ask the
   // engine on every render (`useFullTranslationPreview` re-runs when it changes).
@@ -136,6 +138,7 @@ export function useDictionaryModals({
   const openQuickAddShortlist = useCallback(
     async (kind: QuickAddKind, source = ''): Promise<void> => {
       const view = await loadView();
+      const { dictionaries } = getDictionarySnapshot();
       const shortlist = quickAddShortlist(kind, view, dictionaries);
       const remembered = shortlistMemory.get(kind);
       const dictionaryId =
@@ -144,7 +147,7 @@ export function useDictionaryModals({
           : shortlist.ids[0];
       present(view, dictionaryId, source, shortlist);
     },
-    [dictionaries, loadView, present, shortlistMemory]
+    [getDictionarySnapshot, loadView, present, shortlistMemory]
   );
 
   const openQuickAddCharacter = useCallback<OpenQuickAdd>(
@@ -176,6 +179,7 @@ export function useDictionaryModals({
   const openQuickAddTarget = useCallback(
     async (kind: QuickAddKind, source = ''): Promise<void> => {
       const view = await loadView();
+      const { dictionaries, unreadDictionaryIds } = getDictionarySnapshot();
       const target = quickAddTarget(kind, view, dictionaries, unreadDictionaryIds);
       if (target.kind === 'none') {
         toast.error(quickAddMissMessage(target));
@@ -183,7 +187,7 @@ export function useDictionaryModals({
       }
       present(view, target.dictionaryId, source, null);
     },
-    [dictionaries, loadView, present, unreadDictionaryIds]
+    [getDictionarySnapshot, loadView, present]
   );
 
   const openQuickAddCustomProperNoun = useCallback<OpenQuickAdd>(

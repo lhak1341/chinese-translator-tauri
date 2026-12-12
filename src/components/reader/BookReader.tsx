@@ -422,8 +422,7 @@ const BookReader: React.FC<BookReaderProps> = ({
       {slideOver.kind === 'finder' && (
         <CandidateFinderPanel
           snapshot={finder.snapshot}
-          adder={finder.adder}
-          dismissals={finder.dismissals}
+          fingerprint={book.fingerprint}
           reading={candidateReading}
           onRun={finder.run}
           onCancel={finder.cancel}

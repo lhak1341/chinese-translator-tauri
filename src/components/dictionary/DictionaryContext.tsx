@@ -47,6 +47,22 @@ interface DictionaryProviderProps {
 const DictionaryContext = createContext<DictionaryContextValue | undefined>(undefined);
 
 /**
+ * The Dictionary Store's reads and subscriptions, without its data: what a consumer needs that
+ * reads the dictionaries when it acts, not when it renders. Built from the store alone, so its
+ * value never changes after mount and a write re-renders none of its consumers (ADR-117
+ * addendum). `useDictionary()` carries the same functions beside the data, and a consumer of
+ * it re-renders on every write.
+ */
+export interface DictionaryActions {
+  getDictionaries: DictionaryContextValue['getDictionaries'];
+  getDictionarySnapshot: DictionaryContextValue['getDictionarySnapshot'];
+  subscribeDictionaries: DictionaryContextValue['subscribeDictionaries'];
+  subscribeRenames: DictionaryContextValue['subscribeRenames'];
+}
+
+const DictionaryActionsContext = createContext<DictionaryActions | undefined>(undefined);
+
+/**
  * DictionaryProvider Component
  *
  * Exposes the Dictionary Store (GLOSSARY.md "Dictionary Store", ADR-055) to React: every
@@ -249,7 +265,22 @@ export function DictionaryProvider({ children }: DictionaryProviderProps): React
     ]
   );
 
-  return <DictionaryContext.Provider value={value}>{children}</DictionaryContext.Provider>;
+  // Every member is built from `store` alone, so this value is made once.
+  const actions = useMemo(
+    (): DictionaryActions => ({
+      getDictionaries,
+      getDictionarySnapshot,
+      subscribeDictionaries: store.subscribe,
+      subscribeRenames: store.onRename,
+    }),
+    [getDictionaries, getDictionarySnapshot, store]
+  );
+
+  return (
+    <DictionaryActionsContext.Provider value={actions}>
+      <DictionaryContext.Provider value={value}>{children}</DictionaryContext.Provider>
+    </DictionaryActionsContext.Provider>
+  );
 }
 
 /**
@@ -262,6 +293,21 @@ export function useDictionary(): DictionaryContextValue {
   const context = useContext(DictionaryContext);
   if (!context) {
     throw new Error('useDictionary must be used within a DictionaryProvider');
+  }
+  return context;
+}
+
+/**
+ * The Dictionary Store's reads and subscriptions, stable for the provider's life. Use it where
+ * the dictionaries are read at the moment of use (an opener, a run), so a write does not
+ * re-render the caller; render dictionary contents through `useDictionary()`.
+ *
+ * @throws Error if used outside DictionaryProvider
+ */
+export function useDictionaryActions(): DictionaryActions {
+  const context = useContext(DictionaryActionsContext);
+  if (!context) {
+    throw new Error('useDictionaryActions must be used within a DictionaryProvider');
   }
   return context;
 }

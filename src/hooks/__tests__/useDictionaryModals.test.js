@@ -31,8 +31,13 @@ vi.mock('../../components/dictionary/DictionaryEntry', async () => {
 
 // The hook reads its own providers; each render sets what they hold.
 const providers = vi.hoisted(() => ({ dictionaries: {}, loadView: null }));
+// The openers read the store as they run, through the stable actions.
+const actions = vi.hoisted(() => ({
+  getDictionarySnapshot: () => ({ dictionaries: providers.dictionaries, unreadDictionaryIds: [] }),
+}));
 vi.mock('../../components/dictionary/DictionaryContext', () => ({
   useDictionary: () => ({ dictionaries: providers.dictionaries, unreadDictionaryIds: [] }),
+  useDictionaryActions: () => actions,
 }));
 vi.mock('../../components/BookBindingContext', () => ({
   useBookBindingActions: () => ({ loadQuickAddView: providers.loadView }),

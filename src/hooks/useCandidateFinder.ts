@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useAppFile } from './useAppFile';
 import type { AppFileState } from '../utils/appFile';
-import { useDictionary } from '../components/dictionary/DictionaryContext';
+import { useDictionary, useDictionaryActions } from '../components/dictionary/DictionaryContext';
 import { useBookBindingActions } from '../components/BookBindingContext';
 import { useTransformRules } from './useTransformRules';
 import type { Candidate } from '../types/ReaderTypes';
@@ -11,6 +11,7 @@ import {
   type CandidateAdder,
 } from '../utils/reader/CandidateAdd';
 import { rankCandidates } from '../utils/reader/CandidateRanking';
+import type { QuickAddView } from '../utils/dictionary/QuickAddTarget';
 import {
   bookRecordsFile,
   dismissCandidate,
@@ -38,9 +39,6 @@ export interface CandidateDismissals {
 
 export interface CandidateFinder {
   snapshot: CandidateFinderSnapshot;
-  dismissals: CandidateDismissals;
-  /** What a row's Add reads and writes; follows the Dictionary Store. */
-  adder: CandidateAdder;
   run: () => void;
   /** Stops a running run; a finished list stays. */
   cancel: () => void;
@@ -59,10 +57,13 @@ const selectReason = (state: AppFileState<BookRecords>) => state.reason;
  * book switch, Back, or the encoding prompt — cancels the run and drops the list. The store
  * decides what a run reads (the open book's quick-add view, then the Dictionary Store's own
  * snapshot, then the background); this hook only hands it the two sources React owns.
+ *
+ * It reads no dictionary while rendering, so a Dictionary Store write does not re-render its
+ * caller, the memoized `BookReader`. What a row adds and dismisses is the panel's
+ * (`useCandidateAdder`, `useCandidateDismissals`), which renders only while it is open.
  */
 export function useCandidateFinder(fingerprint: string): CandidateFinder {
-  const { dictionaries, getDictionarySnapshot, addEntry, addEntries } = useDictionary();
-  const { rules } = useTransformRules();
+  const { getDictionarySnapshot } = useDictionaryActions();
   const { loadQuickAddView } = useBookBindingActions();
 
   // Both sources are stable (the Dictionary Store's and the binding store's own methods).
@@ -81,10 +82,21 @@ export function useCandidateFinder(fingerprint: string): CandidateFinder {
     return () => store.dispose();
   }, [store]);
 
-  // Only this book's list is read, so the position writes that land while reading (each a new
-  // record, the same list) do not re-render the reading view.
-  // The load these start is not a spare read: a success is cached, so `getBackground`'s read
-  // costs no IPC.
+  return {
+    snapshot,
+    run: () => void store.run(),
+    cancel: store.cancel,
+  };
+}
+
+/**
+ * The names this book's reader dismissed, read from the book's records.
+ *
+ * Only this book's list is read, so the position writes that land while reading (each a new
+ * record, the same list) do not re-render the panel. The load these start is not a spare read:
+ * a success is cached, so the finder's background read costs no IPC.
+ */
+export function useCandidateDismissals(fingerprint: string): CandidateDismissals {
   const names = useAppFile(
     bookRecordsFile,
     useCallback(
@@ -95,7 +107,7 @@ export function useCandidateFinder(fingerprint: string): CandidateFinder {
   );
   const recordsStatus = useAppFile(bookRecordsFile, selectStatus);
   const unreadable = useAppFile(bookRecordsFile, selectReason);
-  const dismissals = useMemo(
+  return useMemo(
     (): CandidateDismissals => ({
       names,
       unreadable,
@@ -106,9 +118,17 @@ export function useCandidateFinder(fingerprint: string): CandidateFinder {
     }),
     [names, unreadable, recordsStatus, fingerprint]
   );
+}
 
-  // The quick-add view of the run whose list is shown: it says which dictionaries are active.
-  const view = snapshot.status === 'done' ? snapshot.view : null;
+/**
+ * What a row's Add reads and writes; follows the Dictionary Store, so its caller re-renders on
+ * every dictionary write. `view` is the quick-add view of the run whose list is shown (it says
+ * which dictionaries are active), or `null` before a run lands.
+ */
+export function useCandidateAdder(view: QuickAddView | null): CandidateAdder {
+  const { dictionaries, addEntry, addEntries } = useDictionary();
+  const { rules } = useTransformRules();
+
   const addChoices = useMemo(() => candidateAddChoices(view, dictionaries), [view, dictionaries]);
   const { opened } = addChoices;
   // Apart from the adder so adding an entry (new dictionaries) does not re-rank the list: it
@@ -118,7 +138,7 @@ export function useCandidateFinder(fingerprint: string): CandidateFinder {
     [rules, opened]
   );
 
-  const adder = useMemo(
+  return useMemo(
     (): CandidateAdder =>
       createCandidateAdder({
         addChoices,
@@ -129,12 +149,4 @@ export function useCandidateFinder(fingerprint: string): CandidateFinder {
       }),
     [addChoices, dictionaries, rules, rank, addEntry, addEntries]
   );
-
-  return {
-    snapshot,
-    dismissals,
-    adder,
-    run: () => void store.run(),
-    cancel: store.cancel,
-  };
 }

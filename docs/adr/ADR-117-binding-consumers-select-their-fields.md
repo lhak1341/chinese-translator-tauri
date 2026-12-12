@@ -22,3 +22,13 @@ ADR-064 kept `useBookBinding()` as one context value and declined a selector hoo
 ## Consequence
 
 A new binding consumer selects the fields it shows, never the whole snapshot. Pinned in `BookBindingStore.test.ts` ("what an open publishes"), `BookBindingContext.renders.test.tsx` (an `isApplying` change re-renders the dialog and no other consumer) and `useDictionaryConfigManagement.binding.test.tsx` ("Configuration while its tab is hidden"). The timing gate is measured on the last ticket in the #111 chain.
+
+## Addendum (2026-12-12): the Dictionary Store's stable reads
+
+The rule reaches the Dictionary Store too. `useDictionary()` is one context value that changes on every write, so any `useContext` of it re-renders on every edit, even a hook that only takes the stable `getDictionarySnapshot` from it. `BookReader` is memoized and mounted behind the Dictionary tab, and two of its hooks did that (`useCandidateFinder` and `useDictionaryModals`), so every Dictionary-tab edit rendered the Reader's body again. The cost per render was not measured: the change was made for the rule, not for a profile (architecture review 2026-12-12, candidate #2).
+
+- `DictionaryProvider` also publishes `useDictionaryActions()`: `getDictionaries`, `getDictionarySnapshot`, `subscribeDictionaries` and `subscribeRenames`. All four are built from the store alone, so the value never changes after mount. The writers stay out until their stability is checked.
+- A consumer that reads the dictionaries when it acts (an opener, a run) uses `useDictionaryActions()` and reads the snapshot at that moment. A consumer that renders dictionary contents keeps `useDictionary()`, and lives in the subtree that shows them: the Candidate finder's adder and dismissals are read inside `CandidateFinderPanel`, which is mounted only while open.
+- `useDictionary()` stays whole: most of its consumers render the dictionaries anyway. A field selector over the store is not added; reopen that when a consumer needs one field and re-renders too often.
+
+Pinned in `BookReader.dictionaryWrites.test.tsx`: under the real provider, a write does not render `BookReader`'s body, with the Candidate finder closed or open, and renders the open panel again.

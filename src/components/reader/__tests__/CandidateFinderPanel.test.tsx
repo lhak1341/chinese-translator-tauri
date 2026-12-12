@@ -6,7 +6,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import React from 'react';
-import CandidateFinderPanel from '../CandidateFinderPanel';
+import { CandidateFinderPanelView as CandidateFinderPanel } from '../CandidateFinderPanel';
 import type { CandidateFinderSnapshot } from '../../../utils/reader/CandidateFinderStore';
 import { createCandidateAdder, type CandidateAdder } from '../../../utils/reader/CandidateAdd';
 import { rankCandidates } from '../../../utils/reader/CandidateRanking';

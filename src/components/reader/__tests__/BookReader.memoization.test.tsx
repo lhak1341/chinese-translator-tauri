@@ -63,7 +63,7 @@ const fixture = vi.hoisted(() => {
       displayTitle: () => '',
       override: null,
     },
-    finder: { cancel: noop, run: noop, snapshot: null, adder: null, dismissals: null },
+    finder: { cancel: noop, run: noop, snapshot: null },
     commands: {
       actions: {},
       paletteCommands: [],
