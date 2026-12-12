@@ -66,7 +66,6 @@ import {
   choiceAfterRename,
   deriveSurvivor,
   editChoice,
-  NO_CHOICE,
   pickCopy,
   toggleCopy,
   type CardCopy,
@@ -89,8 +88,18 @@ import {
 } from '../../utils/dictionary/FamilyIndex';
 import { createGlossCache } from '../../utils/dictionary/CharacterGloss';
 import {
+  copySetKey,
+  EMPTY_FAMILY_BASKET,
+  filtersCleared,
+  FRESH_CONFLICT,
+  landed,
+  renamed,
+  retargeted,
+  type ConflictState,
+  type FamilyBasket,
+} from './FamilyBasket';
+import {
   buildSearchIndex,
-  NO_BASKET_FILTERS,
   isFiltering,
   searchBasket,
   type BasketFilters,
@@ -400,6 +409,9 @@ export interface WorkspaceSnapshot {
   skipped: ReadonlySet<string>;
   /** The card's consolidation, for the group under the cursor. */
   card: WorklistCard | null;
+  /** The character-only gloss of `source` (GLOSSARY.md "Gloss"), read off the `characters`
+   * this snapshot was derived from, so a view calls it while rendering, as it does `flagsOf`. */
+  gloss: (source: string) => string;
 }
 
 export interface CrossDictionaryWorkspace {
@@ -486,8 +498,6 @@ export interface CrossDictionaryWorkspace {
    * config has loaded: every dictionary then counts as active.
    */
   setActiveProperNouns: (activeProperNouns: readonly string[] | null) => void;
-  /** The character-only gloss of `source`, cached until `characters` changes. */
-  gloss: (source: string) => string;
   /** On the mode's survivor card (the Worklist card, or the Basket's open conflict): ticks or
    * unticks a copy. The target's own copy stays ticked; an unticked copy stays where it is. */
   toggleInclude: (dictionaryId: string) => void;
@@ -504,29 +514,6 @@ export interface CrossDictionaryWorkspace {
    * nothing to commit.
    */
   consolidate: () => Promise<MoveOutcome | null>;
-}
-
-/** What the user did on one conflict's card. Kept per family and source; dropped when the
- * target changes and after a gather. */
-interface ConflictState extends SurvivorChoice {
-  /** The copies (`copySetKey`) the user decided over by picking a survivor or accepting the
-   * card, or `null`. A copy added or gone since reopens the conflict: it was not decided. */
-  decidedOver: string | null;
-}
-
-const FRESH_CONFLICT: ConflictState = { ...NO_CHOICE, decidedOver: null };
-
-/** The copies a conflict decision was made over, as one string. */
-function copySetKey(copies: readonly CardCopy[]): string {
-  return copies.map((copy) => copy.dictionaryId).join('\t');
-}
-
-/** A `copySetKey` over the same copies, under their dictionaries' new ids. */
-function copySetAfterRename(key: string, renames: readonly DictionaryRename[]): string {
-  return key
-    .split('\t')
-    .map((id) => renamedId(id, renames))
-    .join('\t');
 }
 
 /** The card's own state: what the user did on it. Dropped when the card's group changes.
@@ -665,14 +652,10 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   let cardPlan: PlanResult | null = null;
   let consolidating = false;
 
-  // The Basket: one basket and one set of filters per family, one query for both.
-  const baskets: Record<MoveFamily, Map<string, EntryRef>> = {
-    lexical: new Map(),
-    patterns: new Map(),
-  };
-  const basketFilters: Record<MoveFamily, BasketFilters> = {
-    lexical: NO_BASKET_FILTERS,
-    patterns: NO_BASKET_FILTERS,
+  // The Basket: one per family (its refs, filters, target and decisions), one query for both.
+  const baskets: Record<MoveFamily, FamilyBasket> = {
+    lexical: EMPTY_FAMILY_BASKET,
+    patterns: EMPTY_FAMILY_BASKET,
   };
   let searchQuery = '';
   let resultKey: string | null = null;
@@ -683,24 +666,12 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   let searched: SearchResult | null = null;
   let searchedFrom: { index: SearchIndex; query: string; filters: BasketFilters } | null = null;
 
-  // The gather: a target, a "Not in target" filter and conflict decisions per family; the
-  // open card; and the plan the view comes to, with the refs it moves.
-  const basketTargets: Record<MoveFamily, string | null> = { lexical: null, patterns: null };
-  // A target picked through "Create …": the proper-nouns id Gather creates, per family.
-  const pendingCreates: Record<MoveFamily, string | null> = { lexical: null, patterns: null };
-  const notInTarget: Record<MoveFamily, boolean> = { lexical: false, patterns: false };
-  const conflictStates: Record<MoveFamily, Map<string, ConflictState>> = {
-    lexical: new Map(),
-    patterns: new Map(),
-  };
+  // The gather: the open card, and the plan the view comes to, with the refs it moves.
   let choosingTarget = false;
   let openSource: string | null = null;
   let gatherPlan: PlanResult | null = null;
   let gatherMoved: readonly EntryRef[] = [];
   let gathering = false;
-
-  // The Gather's "keep them" tick, per family: back on when the target changes.
-  const keepGather: Record<MoveFamily, boolean> = { lexical: true, patterns: true };
 
   let unsubscribe: (() => void) | null = null;
   // The marks, as keys, rebuilt only when the file's state changes.
@@ -929,8 +900,10 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   function updateConflict(change: (state: ConflictState, card: GatherCard) => ConflictState): void {
     const card = snapshot.basket.gather?.card;
     if (!card) return;
-    const states = conflictStates[family];
-    states.set(card.source, change(states.get(card.source) ?? FRESH_CONFLICT, card));
+    const basket = baskets[family];
+    const conflicts = new Map(basket.conflicts);
+    conflicts.set(card.source, change(conflicts.get(card.source) ?? FRESH_CONFLICT, card));
+    baskets[family] = { ...basket, conflicts };
     publish();
   }
 
@@ -957,7 +930,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       searchIndex = buildSearchIndex(index);
       searchIndexFrom = index;
     }
-    const filters = basketFilters[family];
+    const { filters } = baskets[family];
     if (
       !searched ||
       searchedFrom?.index !== searchIndex ||
@@ -971,38 +944,17 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   }
 
   /**
-   * Carries renamed dictionaries' new ids into everything here that names one: both baskets,
-   * their targets, chips and conflict decisions, and the Worklist card. Publishes nothing: the
-   * store's own publish follows. Runs while the workspace is closed too, since its baskets last
-   * for the session.
+   * Carries renamed dictionaries' new ids into everything here that names one: both baskets
+   * (`FamilyBasket.renamed`) and the Worklist card. Publishes nothing: the store's own publish
+   * follows. Runs while the workspace is closed too, since its baskets last for the session.
    */
   function applyRenames(renames: readonly DictionaryRename[]): void {
-    const renamed = (id: string): string => renamedId(id, renames);
-    for (const of of MOVE_FAMILIES) {
-      const refs = [...baskets[of].values()];
-      baskets[of].clear();
-      for (const ref of refs) {
-        const next = { ...ref, dictionaryId: renamed(ref.dictionaryId) };
-        baskets[of].set(entryRefKey(next), next);
-      }
-      const target = basketTargets[of];
-      if (target !== null) basketTargets[of] = renamed(target);
-      basketFilters[of] = {
-        ...basketFilters[of],
-        dictionaries: new Set([...basketFilters[of].dictionaries].map(renamed)),
-      };
-      for (const [source, state] of conflictStates[of]) {
-        conflictStates[of].set(source, {
-          ...choiceAfterRename(state, renames),
-          decidedOver: state.decidedOver && copySetAfterRename(state.decidedOver, renames),
-        });
-      }
-    }
+    for (const of of MOVE_FAMILIES) baskets[of] = renamed(baskets[of], renames);
     if (cardState) {
       const { targetId } = cardState;
       cardState = {
         ...choiceAfterRename(cardState, renames),
-        targetId: targetId === null ? null : renamed(targetId),
+        targetId: targetId === null ? null : renamedId(targetId, renames),
       };
     }
   }
@@ -1010,7 +962,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   function basketEntries(of: MoveFamily): BasketEntry[] {
     const { dictionaries } = deps.dictionaries.getSnapshot();
     const entries: BasketEntry[] = [];
-    for (const ref of baskets[of].values()) {
+    for (const ref of baskets[of].refs.values()) {
       const value = dictionaries[ref.dictionaryId]?.[ref.key];
       if (value !== undefined) entries.push({ ref, fields: entryFields(value) });
     }
@@ -1020,25 +972,19 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   /** The current family's target as the store holds it, or `null`. A pending target holds
    * nothing until Gather creates it. */
   function currentTarget(): { id: string; entries: Dictionaries[string]; pending: boolean } | null {
-    const id = basketTargets[family];
+    const { target: id, pendingCreate } = baskets[family];
     if (id === null) return null;
     const entries = deps.dictionaries.getSnapshot().dictionaries[id];
     if (entries) return { id, entries, pending: false };
-    return pendingCreates[family] !== null ? { id, entries: {}, pending: true } : null;
+    return pendingCreate !== null ? { id, entries: {}, pending: true } : null;
   }
 
   function setTarget(id: string, pendingCreate: string | null): void {
     choosingTarget = false;
-    pendingCreates[family] = pendingCreate;
-    if (basketTargets[family] !== id) {
-      basketTargets[family] = id;
-      keepGather[family] = true;
-      // A new target hides what it already holds: those sources are merges into it, which
-      // the user opts back into by turning the filter off. Picking the same target again
-      // leaves the filter as the user set it.
-      notInTarget[family] = true;
+    const changed = baskets[family].target !== id;
+    baskets[family] = retargeted(baskets[family], id, pendingCreate);
+    if (changed) {
       restartResultCursor();
-      conflictStates[family].clear();
       openSource = null;
       publish();
       openSource =
@@ -1053,7 +999,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
    * could not, or `null`. Creation is outside the gather's edit, so outside its undo.
    */
   async function createPending(of: MoveFamily, targetId: string): Promise<string | null> {
-    const properNounsId = pendingCreates[of];
+    const properNounsId = baskets[of].pendingCreate;
     const create = deps.createDictionary;
     if (!properNounsId || !create) return `${getDictionaryLabel(targetId)} cannot be created here`;
     const label = getDictionaryLabel(properNounsId);
@@ -1068,7 +1014,9 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     if (!deps.dictionaries.getSnapshot().dictionaries[targetId]) {
       return `${getDictionaryLabel(targetId)} was created but could not be loaded. Nothing was moved`;
     }
-    if (pendingCreates[of] === properNounsId) pendingCreates[of] = null;
+    if (baskets[of].pendingCreate === properNounsId) {
+      baskets[of] = { ...baskets[of], pendingCreate: null };
+    }
     return null;
   }
 
@@ -1103,7 +1051,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     if (!target) return null;
     const targetId = target.id;
     const pending = target.pending;
-    const states = conflictStates[family];
+    const states = baskets[family].conflicts;
 
     const bySource = new Map<string, BasketEntry[]>();
     for (const item of entries) {
@@ -1208,7 +1156,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       moved,
       targetId,
       resolutions: open === 0 ? resolutions : null,
-      keepOn: keepGather[family],
+      keepOn: baskets[family].keep,
     });
     gatherPlan = preview.plan;
     gatherMoved = preview.plan ? moved : [];
@@ -1257,8 +1205,9 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     const search = currentSearch();
     const searchedGroups = search?.groups ?? [];
     const target = currentTarget();
+    const basket = baskets[family];
     const results =
-      target && notInTarget[family]
+      target && basket.notInTarget
         ? searchedGroups.filter((group) => target.entries[group.source] === undefined)
         : searchedGroups;
     let cursor = -1;
@@ -1270,8 +1219,8 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     resultKey = cursor === -1 ? null : results[cursor].key;
     const entries = basketEntries(family);
     // A copy, so a snapshot's flags stay what was published with it.
-    const added: ReadonlySet<string> = new Set(baskets[family].keys());
-    const targetId = basketTargets[family];
+    const added: ReadonlySet<string> = new Set(basket.refs.keys());
+    const targetId = basket.target;
     const flagsOf = (group: SearchGroup): ResultFlags =>
       resultFlags(group, added, targetId, target?.entries);
     const other: MoveFamily = family === 'lexical' ? 'patterns' : 'lexical';
@@ -1282,17 +1231,17 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     return {
       basket: {
         query: searchQuery,
-        filters: basketFilters[family],
+        filters: basket.filters,
         results,
         dictionaryCounts: search?.dictionaryCounts ?? new Map(),
         cursor,
         current: cursor === -1 ? null : results[cursor],
         entries,
-        targetId: basketTargets[family],
+        targetId,
         choosingTarget,
         targets: currentFamilyIndex().dictionaryIds,
-        notInTarget: notInTarget[family],
-        filtering: notInTarget[family] || isFiltering(basketFilters[family]),
+        notInTarget: basket.notInTarget,
+        filtering: basket.notInTarget || isFiltering(basket.filters),
         flagsOf,
         gather: deriveGather(entries, searchedGroups),
       },
@@ -1328,6 +1277,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     cursorKey = cursor === -1 ? null : queue[cursor].key;
     const current = cursor === -1 ? null : queue[cursor];
     const { basket, counts: basketCounts } = deriveBasket();
+    const { characters } = deps.dictionaries.getSnapshot().dictionaries;
     return {
       isOpen,
       mode,
@@ -1343,6 +1293,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       current,
       skipped,
       card: deriveCard(current),
+      gloss: (source) => glossCache(source, characters),
     };
   }
 
@@ -1385,15 +1336,14 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
    * copy living in the target is never added: it would be gathered onto itself. */
   function addToBasket(refs: readonly EntryRef[]): void {
     const basket = baskets[family];
-    const targetId = basketTargets[family];
-    let added = false;
+    const next = new Map(basket.refs);
     for (const ref of refs) {
       const key = entryRefKey(ref);
-      if (basket.has(key) || ref.dictionaryId === targetId) continue;
-      basket.set(key, ref);
-      added = true;
+      if (!next.has(key) && ref.dictionaryId !== basket.target) next.set(key, ref);
     }
-    if (added) publish();
+    if (next.size === basket.refs.size) return;
+    baskets[family] = { ...basket, refs: next };
+    publish();
   }
 
   function refsOf(group: SearchGroup): EntryRef[] {
@@ -1491,15 +1441,15 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     },
 
     setBasketFilters(patch) {
-      basketFilters[family] = { ...basketFilters[family], ...patch };
+      baskets[family] = { ...baskets[family], filters: { ...baskets[family].filters, ...patch } };
       restartResultCursor();
       publish();
     },
 
     clearBasketFilters() {
-      if (!notInTarget[family] && !isFiltering(basketFilters[family])) return;
-      basketFilters[family] = NO_BASKET_FILTERS;
-      notInTarget[family] = false;
+      const basket = baskets[family];
+      if (!basket.notInTarget && !isFiltering(basket.filters)) return;
+      baskets[family] = filtersCleared(basket);
       restartResultCursor();
       publish();
     },
@@ -1520,7 +1470,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
 
     addCurrentFirstCopy() {
       const group = snapshot.basket.current;
-      const targetId = basketTargets[family];
+      const targetId = baskets[family].target;
       const first = group && refsOf(group).find((ref) => ref.dictionaryId !== targetId);
       if (first) addToBasket([first]);
     },
@@ -1534,7 +1484,13 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     },
 
     removeFromBasket(ref) {
-      if (baskets[family].delete(entryRefKey(ref))) publish();
+      const basket = baskets[family];
+      const key = entryRefKey(ref);
+      if (!basket.refs.has(key)) return;
+      const refs = new Map(basket.refs);
+      refs.delete(key);
+      baskets[family] = { ...basket, refs };
+      publish();
     },
 
     setChoosingTarget(open) {
@@ -1556,8 +1512,8 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     },
 
     setNotInTarget(on) {
-      if (notInTarget[family] === on) return;
-      notInTarget[family] = on;
+      if (baskets[family].notInTarget === on) return;
+      baskets[family] = { ...baskets[family], notInTarget: on };
       restartResultCursor();
       publish();
     },
@@ -1601,7 +1557,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
           publish();
           if (
             family !== of ||
-            basketTargets[of] !== targetId ||
+            baskets[of].target !== targetId ||
             movedKeys(gatherMoved) !== confirmed
           ) {
             return notMoved(
@@ -1628,8 +1584,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
             ? (note) => (note ? `${createdNote(targetId)}. ${note}` : createdNote(targetId))
             : undefined,
           onLanded: () => {
-            for (const ref of moved) baskets[of].delete(entryRefKey(ref));
-            conflictStates[of].clear();
+            baskets[of] = landed(baskets[of], moved);
             if (of === family) openSource = null;
           },
         });
@@ -1640,8 +1595,8 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     },
 
     setGatherKeepReading(on) {
-      if (keepGather[family] === on) return;
-      keepGather[family] = on;
+      if (baskets[family].keep === on) return;
+      baskets[family] = { ...baskets[family], keep: on };
       publish();
     },
 
@@ -1715,10 +1670,6 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       if (next === activeProperNouns) return;
       activeProperNouns = next;
       if (isOpen) publish();
-    },
-
-    gloss(source) {
-      return glossCache(source, deps.dictionaries.getSnapshot().dictionaries.characters);
     },
 
     toggleInclude(dictionaryId) {

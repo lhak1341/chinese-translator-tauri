@@ -70,6 +70,8 @@ function SectionList<T>({
 export interface GatherPaneProps {
   workspace: CrossDictionaryWorkspace;
   gather: GatherView;
+  /** The snapshot's gloss. */
+  gloss: (source: string) => string;
   isActive?: boolean;
   /** Gather (the button or Cmd+Enter): commits and reports the outcome. */
   onGather: () => void;
@@ -85,6 +87,7 @@ export interface GatherPaneProps {
 export default function GatherPane({
   workspace,
   gather,
+  gloss,
   isActive,
   onGather,
 }: GatherPaneProps): React.ReactElement {
@@ -107,7 +110,7 @@ export default function GatherPane({
         aria-expanded={card?.source === conflict.source}
       >
         <span className={styles.resultSource}>{conflict.source}</span>
-        <span className={styles.gloss}>{workspace.gloss(conflict.source)}</span>
+        <span className={styles.gloss}>{gloss(conflict.source)}</span>
       </button>
       <span className={styles.copyCount}>×{conflict.copies.length}</span>
       <span className={`${styles.conflictStatus} ${STATUS_CLASS[conflict.status] ?? ''}`}>
@@ -120,7 +123,7 @@ export default function GatherPane({
     <RowShell index={index} className={styles.basketRow}>
       <span className={styles.queueText}>
         <span className={styles.resultSource}>{entry.ref.key}</span>
-        <span className={styles.gloss}>{workspace.gloss(entry.ref.key)}</span>
+        <span className={styles.gloss}>{gloss(entry.ref.key)}</span>
       </span>
       <DictionaryName id={entry.ref.dictionaryId} />
       <span className={styles.translation}>{entry.fields.translation}</span>
@@ -141,7 +144,7 @@ export default function GatherPane({
     <RowShell index={index} className={styles.basketRow}>
       <span className={styles.queueText}>
         <span className={styles.resultSource}>{entry.ref.key}</span>
-        <span className={styles.gloss}>{workspace.gloss(entry.ref.key)}</span>
+        <span className={styles.gloss}>{gloss(entry.ref.key)}</span>
       </span>
       <span className={styles.translation}>{entry.fields.translation}</span>
     </RowShell>
@@ -187,7 +190,7 @@ export default function GatherPane({
         <article className={styles.conflictCard} aria-label={`Conflict ${card.source}`}>
           <div className={styles.cardHead}>
             <span className={styles.cardSource}>{card.source}</span>
-            <span className={styles.cardGloss}>{workspace.gloss(card.source)}</span>
+            <span className={styles.cardGloss}>{gloss(card.source)}</span>
             <button
               type="button"
               className={styles.addButton}

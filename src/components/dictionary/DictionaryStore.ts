@@ -227,7 +227,7 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
           result = await deps.importFiles();
         } catch (error) {
           logger.error('Error importing dictionaries:', error);
-          return { status: 'failed', error: (error as Error).message };
+          return { status: 'failed', error: extractErrorMessage(error) };
         }
         if (!result.success) return { status: 'failed', error: result.error };
         try {

@@ -28,7 +28,6 @@ beforeAll(() => {
 });
 
 const workspace = {
-  gloss: () => '',
   removeFromBasket: vi.fn(),
   openConflict: vi.fn(),
   acceptConflict: vi.fn(),
@@ -68,7 +67,14 @@ function view(overrides: Partial<GatherView>): GatherView {
 describe('GatherPane', () => {
   test('a section longer than six rows scrolls inside its cap', () => {
     const incoming = Array.from({ length: 9 }, (_, i) => entry('源' + i));
-    render(<GatherPane workspace={workspace} gather={view({ incoming })} onGather={vi.fn()} />);
+    render(
+      <GatherPane
+        workspace={workspace}
+        gloss={() => ''}
+        gather={view({ incoming })}
+        onGather={vi.fn()}
+      />
+    );
 
     const table = screen.getByRole('table', { name: 'Incoming' });
     expect(table).toHaveStyle({ height: `${6 * ITEM_HEIGHT}px` });
@@ -76,7 +82,9 @@ describe('GatherPane', () => {
   });
 
   test('Already in target shows its count bare, and says so when it holds nothing', () => {
-    render(<GatherPane workspace={workspace} gather={view({})} onGather={vi.fn()} />);
+    render(
+      <GatherPane workspace={workspace} gloss={() => ''} gather={view({})} onGather={vi.fn()} />
+    );
 
     const fold = screen.getByRole('button', { name: /Already in target/ });
     expect(fold).toHaveTextContent('Already in target 0matching the search');

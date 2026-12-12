@@ -60,7 +60,9 @@ export default tseslint.config(
     },
   },
   {
-    // Enforce logger usage instead of console.*. Scoped to application code only: the rule
+    // Enforce logger usage instead of console.*, and extractErrorMessage over a cast to Error.
+    // Both selectors live in this one block: a second block setting no-restricted-syntax for
+    // the same files would replace this one, not add to it. Scoped to application code only: the rule
     // points at src/utils/logger, a browser-side module, so it cannot apply to Node build
     // scripts under scripts/ (console is their real output channel) or to logger.ts itself,
     // which is where the console calls it wraps have to live.
@@ -81,6 +83,14 @@ export default tseslint.config(
             "CallExpression[callee.object.name='console'][callee.property.name=/^(log|info|debug|warn|error)$/]",
           message:
             'Use logger from src/utils/logger instead of console.* for environment-aware logging. See CLAUDE.md for migration guide.',
+        },
+        {
+          // `(err as Error).message` is undefined for a string or `{ message }` rejection; nine
+          // sites had drifted from the rule in src/components/CLAUDE.md (2026-12-12).
+          selector:
+            "MemberExpression[property.name='message'] > TSAsExpression.object[typeAnnotation.typeName.name='Error']",
+          message:
+            'Use extractErrorMessage(error) from src/utils/errorHelpers, not (error as Error).message.',
         },
       ],
     },

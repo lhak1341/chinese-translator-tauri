@@ -9,6 +9,7 @@ import {
 } from '../utils/dictionary/TransformRuleBackend';
 import { findConflict } from '../utils/dictionary/TransformRuleEngine';
 import toast from '../utils/toast';
+import { extractErrorMessage } from '../utils/errorHelpers';
 import { useAppFile } from './useAppFile';
 
 export function generateTransformRuleId(): string {
@@ -93,7 +94,7 @@ export function useTransformRuleEditor() {
         if (cancelled) return;
         // Saves stay refused until a load succeeds (TransformRuleBackend), so say why the
         // list is empty rather than let an edit fail with no context.
-        toast.error(`Could not load Transform Rules: ${(error as Error).message}`);
+        toast.error(`Could not load Transform Rules: ${extractErrorMessage(error)}`);
       });
     return () => {
       cancelled = true;
@@ -111,7 +112,7 @@ export function useTransformRuleEditor() {
         // before React re-renders.
         change(withPending(getTransformRulesSnapshot() ?? NO_RULES, pendingRef.current));
       } catch (error) {
-        toast.error((error as Error).message);
+        toast.error(extractErrorMessage(error));
         throw error;
       }
       const id = nextIdRef.current++;
@@ -128,7 +129,7 @@ export function useTransformRuleEditor() {
         });
       } catch (error) {
         toast.error(
-          conflictAtTurn ? (error as Error).message : 'Failed to save rule changes — reverted.'
+          conflictAtTurn ? extractErrorMessage(error) : 'Failed to save rule changes — reverted.'
         );
         throw error;
       } finally {

@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { useRowMenu, type RowMenu } from '@lhak/style/react';
 import toast from '../utils/toast';
+import { extractErrorMessage } from '../utils/errorHelpers';
 
 /** The entry a context menu acts on. `dictionaryId` travels with it because the Rules tab's
  * Matches view mixes rows from many dictionaries — a table's selected dictionary is not the owner. */
@@ -62,7 +63,7 @@ export function useContextMenu({ onEdit, onMove, onDelete }: UseContextMenuActio
     try {
       await onDelete(entry);
     } catch (error) {
-      toast.error(`Failed to delete entry: ${(error as Error).message}`, { duration: 6000 });
+      toast.error(`Failed to delete entry: ${extractErrorMessage(error)}`, { duration: 6000 });
     }
     close();
   }, [menu.row, confirmingDelete, onDelete, close]);

@@ -178,7 +178,7 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
         setError(`Open folder failed: ${result.error}`);
       }
     } catch (error) {
-      setError(`Open folder error: ${(error as Error).message}`);
+      setError(`Open folder error: ${extractErrorMessage(error)}`);
       logger.error('Error opening dictionary folder:', error);
     }
   };
@@ -194,7 +194,7 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
         setError(`Export failed: ${result.error}`);
       }
     } catch (error) {
-      setError(`Export error: ${(error as Error).message}`);
+      setError(`Export error: ${extractErrorMessage(error)}`);
       logger.error('Error exporting dictionaries:', error);
     }
   };

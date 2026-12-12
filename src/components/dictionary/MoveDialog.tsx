@@ -4,6 +4,7 @@ import { AlertTriangle, Loader } from 'lucide-react';
 import { Dialog, DialogClose, DialogPopup } from '@lhak/style/react';
 import styles from '../../styles/MoveDialog.module.css';
 import { logger } from '../../utils/logger';
+import { extractErrorMessage } from '../../utils/errorHelpers';
 import { buildEntryMetadata, entryFields } from '../../utils/dictionary';
 import { overwrittenByMove, planMove } from '../../utils/dictionary/DictionaryEdit';
 import { useMoveTargetDictionaries } from '../../hooks/useMoveTargetDictionaries';
@@ -144,7 +145,7 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
       setOpen(false);
     } catch (err) {
       logger.error('Move operation failed:', err);
-      const message = (err as Error)?.message || 'Unknown error';
+      const message = extractErrorMessage(err) || 'Unknown error';
       setError(`Failed to move ${isSingle ? 'entry' : 'entries'}: ${message}`);
       setIsMoving(false);
     }

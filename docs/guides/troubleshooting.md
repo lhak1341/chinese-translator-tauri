@@ -200,7 +200,8 @@ Read each hit's addenda, Consequence and stated objection, and check the root `C
 - **Dead code**: trace indirect and recursive callers, and check every field in an "all unused" bucket on its own. See [Dead-Code Deletion](./development.md#dead-code-deletion).
 - **Behaviour, divergence or an algorithm bug**: follow it to the consumer or build a worked example. One "divergence" was in output nobody rendered; one "bug" was the guard against the regression it was blamed for.
 - **Arithmetic and argument ranges**: check the guard and the argument's real values. "Two callers can disagree" needs a value on which they do.
-- **A list of every place that holds or does X**: treat it as a floor. Sweep for the rest before settling the design, module-level and React state included: a card naming the Basket as the one missed holder of a dictionary id had also missed the tab's selection and the picker's recents.
+- **A list of every place that holds or does X, or one site named for a pattern**: treat it as a floor. Sweep for the rest before settling the scope, module-level and React state included: a card naming the Basket as the one missed id holder had also missed the tab's selection, and a drift note naming `MoveDialog`'s cast to `Error` had eight siblings.
+- **A cited incident**: check that the remedy would have prevented it. bb6b365e, cited for grouping the Basket's per-family fields, had added a missing transition whole, which no grouping catches.
 - **Missing coverage**: grep the test file's own named invariants first.
 - **Severity**: it errs both ways. Run the repro, trace the setter, or read the file's header.
 - **Benefit and cost**: measure with a `bun` script over the real app data ([gotchas.md](./gotchas.md), "Ad-hoc scripts"). One card went from "1,000 guesses per render" to 11 ms, and was declined.

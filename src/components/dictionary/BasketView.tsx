@@ -147,7 +147,7 @@ export default function BasketView({
         <RowShell index={index} isSelected={on} className={styles.resultGroup}>
           <span className={styles.queueText} onClick={() => workspace.selectResult(row.groupIndex)}>
             <span className={styles.resultSource}>{group.source}</span>
-            <span className={styles.gloss}>{workspace.gloss(group.source)}</span>
+            <span className={styles.gloss}>{snapshot.gloss(group.source)}</span>
           </span>
           {group.copies.length > 1 && (
             <span className={styles.dupBadge}>×{group.copies.length} dictionaries</span>
@@ -208,7 +208,7 @@ export default function BasketView({
       <RowShell index={index} className={styles.basketRow}>
         <span className={styles.queueText}>
           <span className={styles.resultSource}>{ref.key}</span>
-          <span className={styles.gloss}>{workspace.gloss(ref.key)}</span>
+          <span className={styles.gloss}>{snapshot.gloss(ref.key)}</span>
         </span>
         <DictionaryName id={ref.dictionaryId} />
         <span className={styles.translation}>{fields.translation}</span>
@@ -366,6 +366,7 @@ export default function BasketView({
           <GatherPane
             workspace={workspace}
             gather={gather}
+            gloss={snapshot.gloss}
             isActive={isActive}
             onGather={onGather}
           />

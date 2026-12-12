@@ -27,7 +27,7 @@ Rules for any component or hook. Read the matching file as well before touching:
 
 A second copy (a re-declared type, a re-derived style, a caller reaching into an owner's state or refs) drifts silently. Use the owner's named operations.
 
-- **Error messages**: `extractErrorMessage(error)` (`src/utils/errorHelpers.ts`). The inline `instanceof Error` ternary misses `string`, `{ message }` and `null`.
+- **Error messages**: `extractErrorMessage(error)` (`src/utils/errorHelpers.ts`). The inline `instanceof Error` ternary misses `string`, `{ message }` and `null`; a `(error as Error).message` fails lint.
 - **Shared types** live in `src/types/` (`UITypes.d.ts`, `DictionaryTypes.ts`): grep there before declaring one.
 - **Search and filter toolbar**: `SearchFilterHeader`, `FilterPanel` and `FilterDimensionRow` (`SearchFilterHeader.tsx`). A new table or list view imports them. `RulesManager` and `useDictionaryEntryFilter` share only this markup and `toggled()`: their dimensions and reset rules differ, so don't merge them into one filter hook.
 

@@ -284,7 +284,7 @@ export default function WorklistView({
                   >
                     <span className={styles.queueText}>
                       <span className={styles.source}>{group.source}</span>
-                      <span className={styles.gloss}>{workspace.gloss(group.source)}</span>
+                      <span className={styles.gloss}>{snapshot.gloss(group.source)}</span>
                     </span>
                     {skipped.has(group.key) && <span className={styles.skippedTag}>skipped</span>}
                     <span className={styles.copyCount}>×{group.copies.length}</span>
@@ -301,7 +301,7 @@ export default function WorklistView({
               key={current.key}
               group={current}
               card={card}
-              gloss={workspace.gloss(current.source)}
+              gloss={snapshot.gloss(current.source)}
               skipped={skipped.has(current.key)}
               onSkip={workspace.skip}
               workspace={workspace}

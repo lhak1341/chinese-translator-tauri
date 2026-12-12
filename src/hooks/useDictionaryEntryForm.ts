@@ -4,6 +4,7 @@ import type { RefObject } from 'react';
 import { DICTIONARY_TYPES } from '../components/dictionary/DictionaryTypes';
 import type { DictionaryTypesCollection } from '../types/ComponentTypes';
 import { logger } from '../utils/logger';
+import { extractErrorMessage } from '../utils/errorHelpers';
 import type { SemanticType, PatternSemanticTypeRef } from '../constants/SemanticTypes';
 import type {
   DictionaryData,
@@ -330,7 +331,7 @@ export function useDictionaryEntryForm(
       return true;
     } catch (err) {
       logger.error('Error details:', err);
-      setError(`Failed to save changes: ${(err as Error).message || 'Unknown error'}`);
+      setError(`Failed to save changes: ${extractErrorMessage(err) || 'Unknown error'}`);
       return false;
     } finally {
       setIsSaving(false);

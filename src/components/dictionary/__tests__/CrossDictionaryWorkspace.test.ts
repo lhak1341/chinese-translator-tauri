@@ -193,8 +193,10 @@ describe('following the Dictionary Store', () => {
 
 describe('the gloss', () => {
   test('reads characters per code point and follows an edit to characters at once', async () => {
-    expect(workspace.gloss('张三')).toBe('trương tam');
+    workspace.open();
+    const gloss = (source: string) => workspace.getSnapshot().gloss(source);
+    expect(gloss('张三')).toBe('trương tam');
     await store.commit((d) => planUpdate(d, 'characters', '三', '三', 'ba'));
-    expect(workspace.gloss('张三')).toBe('trương ba');
+    expect(gloss('张三')).toBe('trương ba');
   });
 });
