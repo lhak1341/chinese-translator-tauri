@@ -770,6 +770,38 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     return { ...impact, line: describeImpact(impact), fictionTarget, keep };
   }
 
+  /**
+   * A commit point's move preview (GLOSSARY.md "Move preview"): `moved` into `targetId`,
+   * planned over `dictionaries` with `resolutions`, or left unplanned when they are `null` (a
+   * Gather with a conflict open still shows its impact). The Worklist card and Gather both read
+   * their plan, problem, whether it can commit and their impact line here, a consolidation being
+   * a gather of one duplicate group.
+   */
+  function previewMove(move: {
+    dictionaries: EditDictionaries;
+    moved: readonly EntryRef[];
+    targetId: string;
+    resolutions: Record<string, GatherResolution> | null;
+    keepOn: boolean;
+  }): {
+    plan: PlanResult | null;
+    problem: string | null;
+    canCommit: boolean;
+    impact: CommitImpact;
+  } {
+    const { dictionaries, moved, targetId, resolutions, keepOn } = move;
+    const plan =
+      resolutions && moved.length > 0
+        ? planGather(dictionaries, moved, targetId, resolutions)
+        : null;
+    return {
+      plan,
+      problem: plan && isInvalidPlan(plan) ? plan.invalid : null,
+      canCommit: plan !== null && !isInvalidPlan(plan) && plan.changes.length > 0,
+      impact: impactOf(movesOf(moved, targetId), targetId, keepOn),
+    };
+  }
+
   /** The "keep them" tick of `impact`, applied once its commit has landed. */
   async function applyKeep(impact: CommitImpact): Promise<KeepOutcome | null> {
     const keep = impact.keep;
@@ -854,38 +886,20 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     } = deriveSurvivor(group.copies, state, targetId);
     const included = cardCopies.filter((copy) => copy.included);
 
-    cardPlan =
-      included.length === 0
-        ? null
-        : planGather(
-            dictionaries,
-            included.map((copy) => ({ dictionaryId: copy.dictionaryId, key: group.source })),
-            targetId,
-            {
-              [group.source]: {
-                kind: 'write',
-                translation: fields.translation,
-                metadata: buildEntryMetadata(fields),
-              },
-            }
-          );
-    const problem = cardPlan && isInvalidPlan(cardPlan) ? cardPlan.invalid : null;
-    const hasChanges = cardPlan !== null && !isInvalidPlan(cardPlan) && cardPlan.changes.length > 0;
-    // Every copy of the family is on the card: before, each holds it; after, the home and the
-    // copies left out do.
-    const moves: MovedSource[] =
-      included.length === 0
-        ? []
-        : [
-            {
-              key: group.source,
-              before: group.copies.map((copy) => copy.dictionaryId),
-              after: [
-                targetId,
-                ...cardCopies.filter((copy) => !copy.included).map((copy) => copy.dictionaryId),
-              ],
-            },
-          ];
+    const preview = previewMove({
+      dictionaries,
+      moved: included.map((copy) => ({ dictionaryId: copy.dictionaryId, key: group.source })),
+      targetId,
+      resolutions: {
+        [group.source]: {
+          kind: 'write',
+          translation: fields.translation,
+          metadata: buildEntryMetadata(fields),
+        },
+      },
+      keepOn: state.keep,
+    });
+    cardPlan = preview.plan;
 
     return {
       copies: cardCopies,
@@ -895,9 +909,9 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       targets: groupsFrom.dictionaryIds,
       fields,
       differs,
-      problem,
-      impact: impactOf(moves, targetId, state.keep),
-      canConsolidate: hasChanges && !consolidating && deps.commit !== undefined,
+      problem: preview.problem,
+      impact: preview.impact,
+      canConsolidate: preview.canCommit && !consolidating && deps.commit !== undefined,
       consolidating,
     };
   }
@@ -1175,19 +1189,22 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       }
     }
 
-    if (open === 0 && moved.length > 0) {
-      const { dictionaries } = deps.dictionaries.getSnapshot();
-      // A pending target is planned as the empty dictionary Gather will create; that plan is
-      // only shown, never committed (Gather plans again once the store holds the dictionary).
-      const planned = pending ? { ...dictionaries, [targetId]: {} } : dictionaries;
-      gatherPlan = planGather(planned as EditDictionaries, moved, targetId, resolutions);
-      gatherMoved = moved;
-    }
-    const plan = gatherPlan;
-    const problem = plan && isInvalidPlan(plan) ? plan.invalid : null;
-    const hasChanges = plan !== null && !isInvalidPlan(plan) && plan.changes.length > 0;
+    const { dictionaries } = deps.dictionaries.getSnapshot();
+    // A pending target is planned as the empty dictionary Gather will create; that plan is
+    // only shown, never committed (Gather plans again once the store holds the dictionary).
+    const planned = pending ? { ...dictionaries, [targetId]: {} } : dictionaries;
+    // An open conflict has no resolution yet: the impact shows, the plan waits.
+    const preview = previewMove({
+      dictionaries: planned as EditDictionaries,
+      moved,
+      targetId,
+      resolutions: open === 0 ? resolutions : null,
+      keepOn: keepGather[family],
+    });
+    gatherPlan = preview.plan;
+    gatherMoved = preview.plan ? moved : [];
     return {
-      impact: impactOf(gatherMoves(moved, targetId), targetId, keepGather[family]),
+      impact: preview.impact,
       targetId,
       pending,
       conflicts,
@@ -1196,9 +1213,9 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       incoming,
       inTarget,
       card,
-      problem,
+      problem: preview.problem,
       canGather:
-        hasChanges &&
+        preview.canCommit &&
         !gathering &&
         deps.commit !== undefined &&
         (!pending || deps.createDictionary !== undefined),
@@ -1206,9 +1223,9 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     };
   }
 
-  /** The basket's moves into `targetId`, per source: every dictionary of the family holding
+  /** The moves of `moved` into `targetId`, per source (a basket's, or a card's ticked copies): every dictionary of the family holding
    * it before, and after, the ones not moved from plus the target. */
-  function gatherMoves(moved: readonly EntryRef[], targetId: string): MovedSource[] {
+  function movesOf(moved: readonly EntryRef[], targetId: string): MovedSource[] {
     if (moved.length === 0) return [];
     const { bySource } = currentFamilyIndex();
     const movedFrom = new Map<string, Set<string>>();

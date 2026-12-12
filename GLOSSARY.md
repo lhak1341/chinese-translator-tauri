@@ -1051,6 +1051,11 @@ _Avoid_: merge, bulk move, collect
 A gather whose selection is one duplicate group: every entry with the same source text across the dictionaries of one move family becomes one surviving entry, with a translation and metadata the user chooses, in one dictionary the user chooses; the other copies are deleted.
 _Avoid_: dedupe, merge duplicates
 
+## Move preview
+
+What a commit point shows before it commits, for a consolidation and a gather alike (`previewMove`, `CrossDictionaryWorkspace.ts`): given the moved copies, the target and each source's resolution, it returns the plan, its problem, whether it can commit, and the Reach impact. The impact's before/after holders come from the family index (`movesOf`), so a consolidation's impact equals that of a gather of its one duplicate group. Each caller decides what it plans over (Gather plans a pending target as an empty dictionary) and what else gates its commit (busy flags, the create). A Gather with a conflict open passes no resolutions: the impact shows and nothing is planned.
+_Avoid_: dry run, move plan
+
 ## Move family
 
 The dictionaries an entry may move between: the lexical family (`phrases` and every proper-noun dictionary) or the pattern family (every patterns dictionary); lookup tables belong to none. A gather, a consolidation and a duplicate group each stay inside one family, so the same source text held as a pattern and as a phrase is not a duplicate.

@@ -28,8 +28,8 @@ Rules for any component or hook. Read the matching file as well before touching:
 A second copy (a re-declared type, a re-derived style, a caller reaching into an owner's state or refs) drifts silently. Use the owner's named operations.
 
 - **Error messages**: `extractErrorMessage(error)` (`src/utils/errorHelpers.ts`). The inline `instanceof Error` ternary misses `string`, `{ message }` and `null`.
-- **Shared types**: `ThrottledStreamingState` is in `UITypes.d.ts`; `DictionaryEntryMetadata`, `MoveEntryData` and `EditingEntryData` in `DictionaryTypes.ts` (`src/types/`).
-- **Search and filter toolbar**: `SearchFilterHeader`, `FilterPanel` and `FilterDimensionRow` (`SearchFilterHeader.tsx`), presentational, with state owned by the caller. A new table or list view imports them (`showFilterButton={false}` for the search box alone). `RulesManager` and `useDictionaryEntryFilter` share only this markup and `toggled()`: their dimensions and reset rules differ, so don't merge them into one filter hook.
+- **Shared types** live in `src/types/` (`UITypes.d.ts`, `DictionaryTypes.ts`): grep there before declaring one.
+- **Search and filter toolbar**: `SearchFilterHeader`, `FilterPanel` and `FilterDimensionRow` (`SearchFilterHeader.tsx`). A new table or list view imports them. `RulesManager` and `useDictionaryEntryFilter` share only this markup and `toggled()`: their dimensions and reset rules differ, so don't merge them into one filter hook.
 
 ## Types that `tsc` lets through
 
@@ -55,9 +55,7 @@ A second copy (a re-declared type, a re-derived style, a caller reaching into an
 - Share a counter only between requests producing the same output. `ChapterOutlineStore`'s mount fetch and `setOverride` both write `headers`, but only the fetch produces `candidates`: guard only the contended output.
 - A queued operation takes the user's choice at the call, saved state at its turn: an earlier copy can undo a write ahead of it (`BookBindingStore`).
 
-**State set inside an effect stays out of that effect's deps**, or it re-triggers itself.
-
-**`exhaustive-deps` only sees what it can read at the call site.** List a ref returned by a custom hook by hand (`useReaderPanel`'s `scrollRef`). For a callback built by a factory use `useMemo(() => factory(...), deps)`, or `useState(() => factory(...))` when it never needs rebuilding (`useReaderEngine`); `useCallback(factory(...), deps)` warns even with correct deps.
+**An effect's deps leave out state it sets (or it re-triggers itself), and `exhaustive-deps` sees only what it can read at the call site.** List a ref returned by a custom hook by hand (`useReaderPanel`'s `scrollRef`). For a callback built by a factory use `useMemo(() => factory(...), deps)`, or `useState(() => factory(...))` when it never needs rebuilding (`useReaderEngine`); `useCallback(factory(...), deps)` warns even with correct deps.
 
 ## React state and context
 
@@ -69,7 +67,7 @@ A second copy (a re-declared type, a re-derived style, a caller reaching into an
 
 **A provider's `value` is `useMemo`'d and every function in it `useCallback`-stable**, including those returned by a wrapped hook, or every consumer re-renders with the provider.
 
-**There is one engine, above the tabs.** Consume it with `useEngine()`; never call `useTranslatorEngine` from a tab (a second engine silently shares the WASM singletons). Each tab shows an init failure itself: `EngineProvider`'s `ErrorBoundary` catches render failures only. Key anything holding translated output on `engineVersion`.
+**There is one engine, above the tabs.** Consume it with `useEngine()`; never call `useTranslatorEngine` from a tab (a second engine silently shares the WASM singletons). Init failures: [translator/CLAUDE.md](translator/CLAUDE.md). Key anything holding translated output on `engineVersion`.
 
 ## Appearance travels as CSS variables, never as state
 
@@ -87,6 +85,6 @@ Each of these passed in jsdom or Chrome and broke in the app:
 
 ## Config is read and written through `appConfig.ts`
 
-Read with `loadAppConfig()`; `window.electronAPI.loadConfiguration()` returns unvalidated data. `transformAppConfig()` (which `saveAppConfig()` wraps) is the only writer: a write that decides from what it read uses `transformAppConfig(current => ({ value, result }))`, never a load then a save. A component renders from `useAppConfig()`, not a mount-time copy. When a save rejects with "Couldn't read config.json; not saving over it", surface it, don't retry (GLOSSARY.md "Unreadable app files").
+Read with `loadAppConfig()`; `window.electronAPI.loadConfiguration()` returns unvalidated data. `transformAppConfig()` (which `saveAppConfig()` wraps) is the only writer: a write that decides from what it read uses `transformAppConfig(current => ({ value, result }))`, never a load then a save. A component renders from `useAppConfig()`, not a mount-time copy. When a save rejects with "Couldn't read config.json; not saving over it", surface it, don't retry.
 
 **A setting reaching `appConfig.ts` is not a setting reaching the engine**: an option the engine never reads is dropped silently. Wire it through a constructor option the receiving module reads, and test that it arrives.

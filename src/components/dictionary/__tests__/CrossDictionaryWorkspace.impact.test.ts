@@ -198,6 +198,32 @@ describe('the impact line at Gather', () => {
   });
 });
 
+describe('a consolidation is a gather of one duplicate group (GLOSSARY.md "Consolidation")', () => {
+  // The same copies into the same target give the Worklist card and Gather the same impact.
+  test.each([
+    { name: 'every copy into a new home', target: TOPIC, unticked: [], basket: [ROOT, NOVEL_A] },
+    { name: 'one copy left behind', target: TOPIC, unticked: [NOVEL_A], basket: [ROOT] },
+    { name: 'into a dictionary already holding it', target: NOVEL_A, unticked: [], basket: [ROOT] },
+  ])('$name', ({ target, unticked, basket }) => {
+    workspace.pickTarget(target);
+    for (const id of unticked) workspace.toggleInclude(id);
+    const consolidation = card().impact;
+
+    workspace.setMode('basket');
+    workspace.setSearchQuery('张三');
+    for (const id of basket) workspace.addCopy({ dictionaryId: id, key: '张三' });
+    workspace.pickBasketTarget(target);
+    if (gatherView().open > 0) {
+      workspace.openConflict('张三');
+      workspace.acceptConflict();
+    }
+    expect(gatherView().open).toBe(0);
+    expect(losing(consolidation).length + consolidation.gaining.length).toBeGreaterThan(0);
+
+    expect(gatherView().impact).toEqual(consolidation);
+  });
+});
+
 describe('a move out of a root dictionary', () => {
   test('offers no tick when every losing book read the entries only in the root', () => {
     workspace.setMode('basket');
