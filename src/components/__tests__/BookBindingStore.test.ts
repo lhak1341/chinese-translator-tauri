@@ -20,6 +20,8 @@ import { dictionaryInUse } from '../../utils/reader/BindingActivation';
 import { quickAddTarget } from '../../utils/dictionary/QuickAddTarget';
 import { invalidateAppConfig, loadAppConfig, saveAppConfig } from '../../utils/appConfig';
 import { installFakeConfigDisk } from '../../test/fakeConfigDisk';
+import type { DictionaryRename } from '../../utils/dictionary/DictionaryIdClassifier';
+import type { CarryResult } from '../../utils/dictionary/DictionaryIdCarry';
 
 const waitFor = vi.waitFor;
 
@@ -74,6 +76,12 @@ const dictionaries = { properNouns: {} };
 const reinitializeEngine = vi.fn();
 const loadDictionary = vi.fn();
 const applyRename = vi.fn();
+/** The Dictionary Store's `onRename` listeners. The fake `applyRename` calls them as the real
+ * store does, in the turn that drops the old ids. */
+const renameListeners = new Set<(renames: readonly DictionaryRename[]) => void>();
+function emitRenames(renames: readonly DictionaryRename[]): void {
+  for (const listener of renameListeners) listener(renames);
+}
 const getDictionaries = vi.fn();
 
 const createFictionDictionaryPair = vi.fn();
@@ -102,7 +110,14 @@ function setup(): BookBindingStore {
     renameDictionary: (oldId, newId) => renameDictionary(oldId, newId, pairOps),
     reinitializeEngine,
     getDictionaries,
+    // A wrapper per call, so a second subscription counts as one even with the same listener.
+    onRename: (listener) => {
+      const subscription = (renames: readonly DictionaryRename[]) => listener(renames);
+      renameListeners.add(subscription);
+      return () => renameListeners.delete(subscription);
+    },
   });
+  current.attach();
   return current;
 }
 const snap = () => current.getSnapshot();
@@ -133,13 +148,17 @@ function deferredSave() {
 // Each test's store gives up its book, so it stops saving into it on the next test's writes.
 afterEach(() => {
   current?.announceClosedBook();
+  current?.detach();
 });
 
 beforeEach(() => {
   vi.clearAllMocks();
   reinitializeEngine.mockResolvedValue({ ok: true });
   loadDictionary.mockResolvedValue(undefined);
-  applyRename.mockResolvedValue(undefined);
+  renameListeners.clear();
+  applyRename.mockImplementation(async (renames: readonly DictionaryRename[]) =>
+    emitRenames(renames)
+  );
   getDictionaries.mockImplementation(() => dictionaries);
   readBookAnswers.mockResolvedValue(null);
   setBookBinding.mockResolvedValue(undefined);
@@ -655,7 +674,118 @@ describe('a bound dictionary that no longer exists', () => {
   });
 });
 
+/** Holds the next carry into the saved files until `release()`, then resolves to `result`. */
+function heldCarry(result: CarryResult = CARRIED) {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  carryDictionaryId.mockImplementationOnce(async () => {
+    await gate;
+    return result;
+  });
+  return { release };
+}
+
+/** The open book's binding as the Dictionary Store's subscribers see it when the next rename
+ * publishes: `seen` fills as it does. */
+function bindingAtPublish(): { seen: unknown[] } {
+  const seen: unknown[] = [];
+  applyRename.mockImplementationOnce(async (renames: readonly DictionaryRename[]) => {
+    emitRenames(renames);
+    seen.push(snap().binding);
+  });
+  return { seen };
+}
+
+describe('following renames', () => {
+  test('attach subscribes once however often it is called, and detach stops it', async () => {
+    const store = setup();
+    store.attach();
+    expect(renameListeners.size).toBe(1);
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
+    await settle();
+    await waitFor(() => expect(inUse()).toBe('properNouns-f_TapDo'));
+
+    store.detach();
+    expect(renameListeners.size).toBe(0);
+    emitRenames([['properNouns-f_TapDo', 'properNouns-f_TapDoMoi']]);
+    expect(inUse()).toBe('properNouns-f_TapDo');
+
+    store.attach();
+    emitRenames([['properNouns-f_TapDo', 'properNouns-f_TapDoMoi']]);
+    expect(inUse()).toBe('properNouns-f_TapDoMoi');
+  });
+
+  test('a rename of another dictionary, or of the patterns half alone, leaves the binding as it is', async () => {
+    const store = setup();
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
+    await settle();
+    await waitFor(() => expect(inUse()).toBe('properNouns-f_TapDo'));
+    const binding = snap().binding;
+    const published = vi.fn();
+    const unsubscribe = store.subscribe(published);
+
+    emitRenames([
+      ['properNouns-f_TruTien', 'properNouns-f_TruTienMoi'],
+      ['patterns-f_TapDo', 'patterns-f_TapDoMoi'],
+    ]);
+    unsubscribe();
+
+    expect(snap().binding).toBe(binding);
+    expect(published).not.toHaveBeenCalled();
+  });
+});
+
 describe('renaming a dictionary', () => {
+  test('the open book follows the rename in the turn that drops the old id, before the saved files are written', async () => {
+    const store = setup();
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
+    await settle();
+    await waitFor(() => expect(inUse()).toBe('properNouns-f_TapDo'));
+    const carry = heldCarry();
+    const atPublish = bindingAtPublish();
+
+    const renamed = store.renameDictionary('properNouns-f_TapDo', 'properNouns-f_TapDoMoi');
+    await waitFor(() => expect(carryDictionaryId).toHaveBeenCalled());
+
+    expect(atPublish.seen).toEqual([{ fictionDictionary: 'properNouns-f_TapDoMoi' }]);
+    expect(inUse()).toBe('properNouns-f_TapDoMoi');
+    carry.release();
+    expect((await renamed).success).toBe(true);
+    expect(inUse()).toBe('properNouns-f_TapDoMoi');
+  });
+
+  test('a failed records rewrite for a dictionary the open book is not bound to leaves it alone', async () => {
+    carryDictionaryId.mockResolvedValueOnce({ ...CARRIED, bookRecords: 'books.json locked' });
+    const store = setup();
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
+    await settle();
+    await waitFor(() => expect(inUse()).toBe('properNouns-f_TapDo'));
+
+    await store.renameDictionary('properNouns-f_TruTien', 'properNouns-f_TruTienMoi');
+
+    expect(snap().binding).toEqual({ fictionDictionary: 'properNouns-f_TapDo' });
+    expect(snap().missingFictionDictionary).toBeNull();
+  });
+
+  test('a book left while its records rewrite fails is not shown missing', async () => {
+    const carry = heldCarry({ ...CARRIED, bookRecords: 'books.json locked' });
+    const store = setup();
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
+    await settle();
+    await waitFor(() => expect(inUse()).toBe('properNouns-f_TapDo'));
+
+    const renamed = store.renameDictionary('properNouns-f_TapDo', 'properNouns-f_TapDoMoi');
+    await waitFor(() => expect(carryDictionaryId).toHaveBeenCalled());
+    store.announceClosedBook();
+    carry.release();
+    await renamed;
+
+    expect(snap().binding).toBeNull();
+    expect(snap().missingFictionDictionary).toBeNull();
+  });
+
   test('carries the new name into the saved files and the open book, without a rebuild', async () => {
     const store = setup();
     store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
@@ -717,13 +847,17 @@ describe('renaming a dictionary', () => {
     store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     await settle();
     await waitFor(() => expect(inUse()).toBe('properNouns-f_TapDo'));
+    const atPublish = bindingAtPublish();
 
     let response: { success: boolean; error?: string } | undefined;
     response = await store.renameDictionary('properNouns-f_TapDo', 'properNouns-f_TapDoMoi');
 
     expect(response?.success).toBe(false);
     expect(response?.error).toContain('books.json locked');
-    // The file did move, so the record now names a dictionary that does not exist.
+    // Memory followed the rename; the record did not, so the binding is put back on what the
+    // record names: a dictionary that no longer exists.
+    expect(atPublish.seen).toEqual([{ fictionDictionary: 'properNouns-f_TapDoMoi' }]);
+    expect(snap().binding).toEqual({ fictionDictionary: 'properNouns-f_TapDo' });
     expect(snap().missingFictionDictionary).toBe('properNouns-f_TapDo');
     expect(inUse()).toBeNull();
   });
@@ -810,14 +944,36 @@ describe('moving a dictionary between fiction and generic', () => {
     expect(snap().missingFictionDictionary).toBeNull();
   });
 
+  test('promoting answers the open book "none" in the turn that drops the old id', async () => {
+    renameLikeRust();
+    const store = setup();
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
+    await settle();
+    await waitFor(() => expect(inUse()).toBe('properNouns-f_TapDo'));
+    const carry = heldCarry();
+    const atPublish = bindingAtPublish();
+
+    const moved = store.moveDictionaryTier('properNouns-f_TapDo');
+    await waitFor(() => expect(carryDictionaryId).toHaveBeenCalled());
+
+    expect(atPublish.seen).toEqual([{ fictionDictionary: null }]);
+    carry.release();
+    await moved;
+    expect(snap().binding).toEqual({ fictionDictionary: null });
+  });
+
   test('a promotion whose records rewrite failed shows the open book its binding missing', async () => {
     renameLikeRust();
     carryDictionaryId.mockResolvedValueOnce({ ...CARRIED, bookRecords: 'books.json locked' });
     const store = setup();
     store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
     await settle();
+    await waitFor(() => expect(inUse()).toBe('properNouns-f_TapDo'));
+    const atPublish = bindingAtPublish();
 
     await store.moveDictionaryTier('properNouns-f_TapDo');
+
+    expect(atPublish.seen).toEqual([{ fictionDictionary: null }]);
 
     expect(snap().binding).toEqual({ fictionDictionary: 'properNouns-f_TapDo' });
     expect(snap().missingFictionDictionary).toBe('properNouns-f_TapDo');

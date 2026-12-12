@@ -108,6 +108,7 @@ export function installRealStores(options: {
       isLoading: false,
       loadDictionary: store.reload,
       applyRename,
+      subscribeRenames: store.onRename,
       getDictionaries,
     };
   };

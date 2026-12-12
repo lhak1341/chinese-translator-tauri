@@ -118,6 +118,7 @@ beforeEach(async () => {
     renameDictionary: vi.fn(),
     reinitializeEngine,
     getDictionaries: () => store.getSnapshot().dictionaries,
+    onRename: store.onRename,
   });
 
   history = [];

@@ -2,6 +2,7 @@ import React, {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -133,13 +134,26 @@ export function BookBindingProvider({
 }: {
   children: React.ReactNode;
 }): React.JSX.Element {
-  const { loadDictionary, applyRename, getDictionaries, dictionaryTypes } = useDictionary();
+  const { loadDictionary, applyRename, getDictionaries, subscribeRenames, dictionaryTypes } =
+    useDictionary();
   const { reinitializeEngine } = useEngine();
 
   // The store is made once; what it needs from other contexts reaches it through this ref,
   // so a changed identity is picked up at the next call instead of needing a new store.
-  const latest = useRef({ loadDictionary, applyRename, getDictionaries, reinitializeEngine });
-  latest.current = { loadDictionary, applyRename, getDictionaries, reinitializeEngine };
+  const latest = useRef({
+    loadDictionary,
+    applyRename,
+    getDictionaries,
+    subscribeRenames,
+    reinitializeEngine,
+  });
+  latest.current = {
+    loadDictionary,
+    applyRename,
+    getDictionaries,
+    subscribeRenames,
+    reinitializeEngine,
+  };
 
   const [store] = useState(() => {
     const pairOps = {
@@ -162,8 +176,15 @@ export function BookBindingProvider({
       reinitializeEngine: (rawDictionaries, options) =>
         latest.current.reinitializeEngine(rawDictionaries, options),
       getDictionaries: () => latest.current.getDictionaries(),
+      onRename: (listener) => latest.current.subscribeRenames(listener),
     });
   });
+  // The open book's binding follows a rename in the Dictionary Store's turn, as every other
+  // dictionary id held in memory does (GLOSSARY.md "Dictionary id holder").
+  useEffect(() => {
+    store.attach();
+    return () => store.detach();
+  }, [store]);
   // The provider reads no field of the store: each consumer subscribes to its own.
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);

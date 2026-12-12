@@ -8,7 +8,7 @@ For tests under any `__tests__` folder that render a component or hook. General 
 
 **Anything on a tab's mount path is a test change too, and its failures point at the wrong file.** Every tab mounts for real in a test rendering `TabbedInterface`, so a new toast or IPC call in a tab's mount effect reaches it: stub the tab.
 
-**A context mock returns every field its consumers destructure and every export they import**; a missing one fails inside the consumer. A new provider needs a mock in every test file rendering a consumer. Keep pure helpers out of a mocked module (the binding's selectors live in `BookBindingStore.ts`).
+**A context mock returns every field its consumers destructure and every export they import**; a missing one fails inside the consumer. A new provider, a field newly read from one, or a dependency added to a store needs every mock and hand-built fake updated (`useDictionary: () =>` mocks, `realStores.tsx`, each `createBookBindingStore(` in a test): grep them first, since a run of the touched files' tests never reaches them. Keep pure helpers out of a mocked module (the binding's selectors live in `BookBindingStore.ts`).
 
 - A mocked binding selector hands `select` a whole snapshot.
 - A mock that reads refs must also notify (`useSyncExternalStore` over a version counter): tabs are memoized, so `rerender` with the same props skips them (`notifyContextChange` in `DictionaryManager.composition.test.tsx`).

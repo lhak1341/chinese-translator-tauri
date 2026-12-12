@@ -8,13 +8,14 @@ import {
   transformAppConfig,
   type AppConfig,
 } from '../utils/appConfig';
-import type { CarryResult } from '../utils/dictionary/DictionaryIdCarry';
+import { bindingAfterRename, type CarryResult } from '../utils/dictionary/DictionaryIdCarry';
 import { extractErrorMessage } from '../utils/errorHelpers';
 import { logger } from '../utils/logger';
 import {
   isFictionProperNounsId,
   otherPairedTierId,
   tierOf,
+  type DictionaryRename,
 } from '../utils/dictionary/DictionaryIdClassifier';
 import {
   activeListChange,
@@ -131,11 +132,19 @@ export interface BookBindingDeps {
   ) => Promise<EngineInitOutcome>;
   /** The Dictionary Store's current map. */
   getDictionaries: () => Record<string, unknown>;
+  /** The Dictionary Store's `onRename`: its listeners run in the turn that drops the old ids,
+   * before any subscriber hears of it. The open book's binding follows it from `attach`. */
+  onRename: (listener: (renames: readonly DictionaryRename[]) => void) => () => void;
 }
 
 export interface BookBindingStore {
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => BookBindingSnapshot;
+  /** From now on the open book's binding follows a rename of its dictionary in the Dictionary
+   * Store's turn (GLOSSARY.md "Dictionary id holder"). Idempotent, so a remount may call it again. */
+  attach: () => void;
+  /** Stops following renames; `attach` resumes. */
+  detach: () => void;
   /** Applies the book's answers: its binding (none yet: no fiction dictionary) and its
    * dictionary set (none yet: `properNouns` only). The ones given show at once; the apply
    * reads the record again at its turn. From then on, until the book closes, every
@@ -382,18 +391,37 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
     });
   }
 
+  /** The open book's binding, moved with a rename of its dictionary (`attach`). */
+  function followRenames(renames: readonly DictionaryRename[]): void {
+    const binding = bindingAfterRename(snapshot.binding, renames);
+    if (binding !== snapshot.binding) set({ binding });
+  }
+  let stopFollowingRenames: (() => void) | null = null;
+
+  /** The opening whose binding names `dictionaryId`, read before a rename moves it. */
+  function openingBoundTo(dictionaryId: string): OpenBookIdentity | null {
+    return snapshot.binding?.fictionDictionary === dictionaryId ? snapshot.openBook : null;
+  }
+
   /**
-   * Carries a renamed or moved dictionary's new id into the saved files, and the open book's
-   * binding with it: `answer` is what its record now says. Returns the failures, for the
-   * message. Only the book records decide the binding: left naming the old id, the record names
-   * a dictionary that no longer exists, which is what "missing" means. A mark or a preset that
-   * could not be rewritten says nothing about the book.
+   * Carries a renamed or moved dictionary's new id into the saved files. Returns the failures,
+   * for the message. The open book's binding already followed the rename in memory
+   * (`followRenames`); only the book records can undo that. Left naming the old id, the record
+   * names a dictionary that no longer exists, which is what "missing" means, so `boundOpening`
+   * (the opening bound to `oldId` when the rename began) shows that again, unless the reader has
+   * left it. A mark or a preset that could not be rewritten says nothing about the book.
    */
-  async function carryNewId(oldId: string, newId: string, answer: BookBinding): Promise<string[]> {
+  async function carryNewId(
+    oldId: string,
+    newId: string,
+    boundOpening: OpenBookIdentity | null
+  ): Promise<string[]> {
     const carried = await deps.carryDictionaryId(oldId, newId);
-    if (snapshot.binding?.fictionDictionary === oldId) {
-      if (carried.bookRecords !== null) set({ missingFictionDictionary: oldId });
-      else set({ binding: answer });
+    if (carried.bookRecords !== null && boundOpening) {
+      setForOpening(boundOpening, {
+        binding: { fictionDictionary: oldId },
+        missingFictionDictionary: oldId,
+      });
     }
     return Object.values(carried).filter((failure) => failure !== null);
   }
@@ -464,6 +492,16 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
   }
 
   return {
+    attach() {
+      if (stopFollowingRenames) return;
+      stopFollowingRenames = deps.onRename(followRenames);
+    },
+
+    detach() {
+      stopFollowingRenames?.();
+      stopFollowingRenames = null;
+    },
+
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {
@@ -627,7 +665,8 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
             filesMoved: false,
           };
         }
-        // Moves both files and brings the in-memory dictionaries along.
+        // Moves both files and brings the in-memory dictionaries along, the binding with them.
+        const boundOpening = openingBoundTo(oldId);
         const result = await deps.renameDictionary(oldId, newId);
         if (!result.success) return { success: false, error: result.error, filesMoved: false };
 
@@ -637,7 +676,7 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
         // then skipped). The open book's own set follows config through the save-on-change
         // subscription. No engine rebuild: config already names the new id, and the data is
         // unchanged.
-        const failures = await carryNewId(oldId, newId, { fictionDictionary: newId });
+        const failures = await carryNewId(oldId, newId, boundOpening);
         return failures.length > 0
           ? {
               success: false,
@@ -663,14 +702,15 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
 
         // Rust moves both halves and substitutes the id in config; a name already taken in
         // the target tier is refused there, before anything moves.
+        const boundOpening = openingBoundTo(dictionaryId);
         const result = await deps.renameDictionary(dictionaryId, newId);
         if (!result.success)
           return { success: false, error: result.error, filesMoved: false, newId };
 
         // Every failure below is reported, not rolled back: the files did move. A book binds only
-        // to fiction, so a promotion leaves the open book answered "none" (a demotion cannot
-        // touch its binding, which never names a generic dictionary).
-        const failures = await carryNewId(dictionaryId, newId, { fictionDictionary: null });
+        // to fiction, so the promotion has already answered the open book "none" in memory (a
+        // demotion cannot touch its binding, which never names a generic dictionary).
+        const failures = await carryNewId(dictionaryId, newId, boundOpening);
 
         try {
           // Rust's rename has already written config; the transform reads what it left.

@@ -39,9 +39,11 @@ vi.mock('../../utils/dictionary/DictionaryBackend', () => ({ listProperNounsDict
 
 // `engine.reinitializeEngine` is swappable: the provider must call whichever the latest render
 // handed it, since its store is made once.
-const { engine, dictionaries, dictionaryContext } = vi.hoisted(() => {
+const { engine, dictionaries, dictionaryContext, renameListeners } = vi.hoisted(() => {
   const dictionaries = { properNouns: {} };
+  const renameListeners = new Set<(renames: readonly (readonly [string, string])[]) => void>();
   return {
+    renameListeners,
     engine: { reinitializeEngine: vi.fn() },
     dictionaries,
     dictionaryContext: {
@@ -50,6 +52,10 @@ const { engine, dictionaries, dictionaryContext } = vi.hoisted(() => {
       loadDictionary: vi.fn().mockResolvedValue(undefined),
       applyRename: vi.fn().mockResolvedValue(undefined),
       getDictionaries: vi.fn(() => dictionaries),
+      subscribeRenames: (listener: (renames: readonly (readonly [string, string])[]) => void) => {
+        renameListeners.add(listener);
+        return () => renameListeners.delete(listener);
+      },
     },
   };
 });
@@ -146,6 +152,26 @@ describe('what consumers read', () => {
     });
 
     expect(result.current.boundFictionDictionary).toBe('properNouns-f_TruTien');
+  });
+
+  test("a rename the Dictionary Store publishes moves the open book's binding with it", async () => {
+    const { result } = setup();
+    await act(async () => {
+      await result.current.announceOpenBook(
+        BOOK,
+        { fictionDictionary: 'properNouns-f_TapDo' },
+        null
+      );
+    });
+    expect(result.current.boundFictionDictionary).toBe('properNouns-f_TapDo');
+
+    act(() => {
+      for (const listener of renameListeners) {
+        listener([['properNouns-f_TapDo', 'properNouns-f_TapDoMoi']]);
+      }
+    });
+
+    expect(result.current.boundFictionDictionary).toBe('properNouns-f_TapDoMoi');
   });
 
   test('a recorded dictionary that no longer exists is named, and not in use', async () => {

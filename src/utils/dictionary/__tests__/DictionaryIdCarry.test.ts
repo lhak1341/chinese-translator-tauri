@@ -4,7 +4,14 @@
  * rename, a promotion and a demotion, written and failing to write.
  */
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { carryDictionaryId, type CarryResult } from '../DictionaryIdCarry';
+import {
+  bindingAfterRename,
+  carryDictionaryId,
+  renameKind,
+  type CarryResult,
+} from '../DictionaryIdCarry';
+import type { DictionaryRename } from '../DictionaryIdClassifier';
+import type { BookBinding } from '../../../types/ReaderTypes';
 import { invalidateIntentionalMarks } from '../IntentionalMarksBackend';
 import { invalidateBookRecords } from '../../reader/BookRecordsBackend';
 import { makeBookRecord } from '../../reader/__tests__/bookRecordFixture';
@@ -166,4 +173,53 @@ describe.each(CHANGES)('$change', (c) => {
       }
     }
   );
+});
+
+describe('what the tiers make of a change of id', () => {
+  test.each([
+    [FICTION, 'properNouns-f_Y', 'rename'],
+    [GENERIC, 'properNouns-_Y', 'rename'],
+    ['properNouns-Foo', 'properNouns-Bar', 'rename'],
+    [FICTION, GENERIC, 'promote'],
+    [GENERIC, FICTION, 'demote'],
+  ] as const)('%s to %s is a %s', (from, to, kind) => {
+    expect(renameKind(from, to)).toBe(kind);
+  });
+});
+
+describe("the open book's binding after a rename", () => {
+  const bound = (id: string | null): BookBinding => ({ fictionDictionary: id });
+  const renames = (...pairs: DictionaryRename[]): DictionaryRename[] => pairs;
+
+  test('follows its dictionary to the new id', () => {
+    expect(
+      bindingAfterRename(
+        bound(FICTION),
+        renames([FICTION, 'properNouns-f_Y'], ['patterns-f_X', 'patterns-f_Y'])
+      )
+    ).toEqual(bound('properNouns-f_Y'));
+  });
+
+  test('is answered "none" when its dictionary is promoted', () => {
+    expect(
+      bindingAfterRename(
+        bound(FICTION),
+        renames([FICTION, GENERIC], ['patterns-f_X', 'patterns-_X'])
+      )
+    ).toEqual(bound(null));
+  });
+
+  test.each([
+    [
+      'another dictionary is renamed',
+      bound(FICTION),
+      renames(['properNouns-f_Z', 'properNouns-f_W']),
+    ],
+    ['only a patterns half is renamed', bound(FICTION), renames(['patterns-f_X', 'patterns-f_Y'])],
+    ['a generic dictionary is demoted', bound(FICTION), renames([GENERIC, 'properNouns-f_Q'])],
+    ['the book is answered "none"', bound(null), renames([FICTION, 'properNouns-f_Y'])],
+    ['the book is unanswered', null, renames([FICTION, 'properNouns-f_Y'])],
+  ])('is the same object when %s', (_, binding, change) => {
+    expect(bindingAfterRename(binding, change)).toBe(binding);
+  });
 });

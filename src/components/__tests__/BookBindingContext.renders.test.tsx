@@ -51,6 +51,7 @@ const dictionaryContext = vi.hoisted(() => {
     dictionaryTypes: { properNouns: {}, 'properNouns-f_TapDo': {}, 'properNouns-f_TruTien': {} },
     loadDictionary: vi.fn().mockResolvedValue(undefined),
     applyRename: vi.fn().mockResolvedValue(undefined),
+    subscribeRenames: () => () => {},
     getDictionaries: () => dictionaries,
   };
 });

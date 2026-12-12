@@ -4,8 +4,10 @@
  * the Book Binding Store's rename and tier move, on its queue, once Rust has moved the files and
  * rewritten `config.json`'s own keys (ADR-060). A new saved holder is one more field here.
  *
- * What holds an id in memory (the Basket, the selection, undo history) is not here: it follows
- * the Dictionary Store's `onRename`, in the turn that drops the old id (ADR-067 addendum).
+ * What holds an id in memory (the Basket, the selection, undo history, the open book's binding)
+ * is not here: it follows the Dictionary Store's `onRename`, in the turn that drops the old id
+ * (ADR-067 addendum). The binding's rule is here all the same (`bindingAfterRename`), since it
+ * reads the tiers as the records' rewrite does.
  */
 
 import { transformAppConfig } from '../appConfig';
@@ -16,7 +18,8 @@ import {
   renameBoundDictionary,
   unbindDictionary,
 } from '../reader/BookRecordsBackend';
-import { tierOf } from './DictionaryIdClassifier';
+import { tierOf, type DictionaryRename } from './DictionaryIdClassifier';
+import type { BookBinding } from '../../types/ReaderTypes';
 import { presetsAfterRename } from './DictionaryPresets';
 import { renameMarkedDictionary } from './IntentionalMarksBackend';
 
@@ -27,15 +30,45 @@ export interface CarryResult {
   presets: string | null;
 }
 
-/** The records, by what the two ids' tiers make of the change. A book binds only to fiction, so
- * a promoted dictionary leaves every binding for its books' sets, and a demoted one leaves
- * every set. */
-function carryIntoBookRecords(oldId: string, newId: string): Promise<void> {
+/** What the two ids' tiers make of a change of id: a promotion (fiction to generic), a demotion
+ * (generic to fiction), or a rename within one tier. */
+export type RenameKind = 'rename' | 'promote' | 'demote';
+
+export function renameKind(oldId: string, newId: string): RenameKind {
   const wasFiction = tierOf(oldId) === 'fiction';
   const isFiction = tierOf(newId) === 'fiction';
-  if (wasFiction && !isFiction) return unbindDictionary(oldId, newId);
-  if (!wasFiction && isFiction) return dropFromDictionarySets(oldId);
-  return renameBoundDictionary(oldId, newId);
+  if (wasFiction && !isFiction) return 'promote';
+  if (!wasFiction && isFiction) return 'demote';
+  return 'rename';
+}
+
+/** The records, by `renameKind`. A book binds only to fiction, so a promoted dictionary leaves
+ * every binding for its books' sets, and a demoted one leaves every set. */
+function carryIntoBookRecords(oldId: string, newId: string): Promise<void> {
+  const carry: Record<RenameKind, () => Promise<void>> = {
+    promote: () => unbindDictionary(oldId, newId),
+    demote: () => dropFromDictionarySets(oldId),
+    rename: () => renameBoundDictionary(oldId, newId),
+  };
+  return carry[renameKind(oldId, newId)]();
+}
+
+/**
+ * The open book's binding after `renames` (one Dictionary Store `onRename`): it follows its
+ * dictionary's new id, and is answered "none" when that dictionary was promoted, as its record
+ * will be. `binding` itself, the same object, when no rename names its dictionary: a demotion
+ * never can, since a binding never names a generic dictionary.
+ */
+export function bindingAfterRename(
+  binding: BookBinding | null,
+  renames: readonly DictionaryRename[]
+): BookBinding | null {
+  const bound = binding?.fictionDictionary;
+  if (!bound) return binding;
+  const rename = renames.find(([from]) => from === bound);
+  if (!rename) return binding;
+  const [, to] = rename;
+  return { fictionDictionary: renameKind(bound, to) === 'promote' ? null : to };
 }
 
 /** A preset never holds fiction, so a demoted dictionary leaves it (`presetsAfterRename`). */
