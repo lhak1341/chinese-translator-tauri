@@ -61,7 +61,7 @@ A second copy (a re-declared type, a re-derived style, a caller reaching into an
 
 **Store the question, derive the answer.** State holds only what the user did; anything computable from it and the live inputs is computed each render (the Add form's existing-entry notice is `findExistingEntry`). A stored decision also records the inputs it was made over and lapses when they change, or it silently covers one added since (a gather conflict's `decidedOver`). That is owed only to a decision that can be committed while its inputs are out of sight: the Worklist card records none, since Enter commits it as shown.
 
-**A render-time "adjust state on prop change" block calls only this component's own setters.** A store operation (`workspace.leave()`) publishes to every subscriber mid-render: run it in an effect keyed on the prop.
+**A render-time "adjust state on prop change" block calls only this component's own setters.** A store operation (`workspace.leave()`) publishes to every subscriber mid-render: call it from the event handler that changed the prop, or failing that in an effect keyed on the prop.
 
 **A state updater is pure**: React may run it twice, so no `throw` and no assigning an outer `let`. Check and compute from the closed-over value before `setState`; undo/redo-style history reads a ref.
 

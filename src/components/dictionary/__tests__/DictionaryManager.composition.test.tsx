@@ -853,17 +853,36 @@ describe('the cross-dictionary workspace', () => {
     );
   });
 
-  test('choosing a dictionary another way leaves it too', async () => {
+  test('choosing a dictionary in the selector leaves it too', async () => {
     await openWorkspace();
 
-    selectedDictionaryRef.current = 'properNouns-Other';
+    const user = userEvent.setup();
+    const trigger = screen.getByRole('combobox', { name: 'Dictionary' });
+    // Not `openSelector()`: the Worklist has a listbox of its own, so its `findByRole('listbox')`
+    // finds two. Not a click: after a Select earlier in this file opened by keyboard, a click no
+    // longer opens one here.
+    act(() => trigger.focus());
+    await user.keyboard(' ');
+    await user.click(await screen.findByRole('option', { name: 'Other' }));
+
+    expect(setSelectedDictionary).toHaveBeenCalledWith('properNouns-Other');
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: 'Move family' })).not.toBeInTheDocument()
+    );
+  });
+
+  // Only a choice leaves: the selection also changes when an import or a reload drops the
+  // selected dictionary, and the workspace stays open through that.
+  test('the selected dictionary vanishing keeps it open, and selects the first that exists', async () => {
+    await openWorkspace();
+
+    selectedDictionaryRef.current = 'properNouns-Gone';
     await act(async () => {
       notifyContextChange();
     });
 
-    await waitFor(() =>
-      expect(screen.queryByRole('group', { name: 'Move family' })).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(setSelectedDictionary).toHaveBeenCalledWith('properNouns-Test'));
+    expect(screen.getByRole('group', { name: 'Move family' })).toBeInTheDocument();
   });
 
   describe('the Basket', () => {

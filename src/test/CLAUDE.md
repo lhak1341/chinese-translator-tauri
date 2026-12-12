@@ -24,6 +24,7 @@ For tests under any `__tests__` folder that render a component or hook. General 
 
 - Missing: `navigator.clipboard`, `window.getSelection`, `Element.isContentEditable` (which every hotkey reads through `isEditableTarget`) and `ResizeObserver`. `setup.ts` does not mock the last: pass `react-resizable-panels`' components through as fragments, and `vi.stubGlobal` a no-op class for `useVirtualScrollRange` (its `containerHeight` stays `600`, so a small list renders fully).
 - Every size and `getBoundingClientRect()` is `0`: stub the getters (`vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')`) and the rects (`DictionaryEntry.test.tsx`). `scrollTop` is settable but fires no scroll event, so a scroll test dispatches the echo itself (`usePanelSync.test.ts`).
+- **Open the kit Select (Base UI) from the keyboard: focus the trigger, then ArrowDown or Space.** Once one Select in a file has opened by keyboard, a click stops opening a later one (cause not traced; `DictionaryManager.composition.test.tsx`).
 
 ## Stores and re-renders
 

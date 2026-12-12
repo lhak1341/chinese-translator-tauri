@@ -6,6 +6,7 @@
 import React from 'react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
 import DictionaryManager from '../DictionaryManager';
 import { DictionaryProvider, useDictionary } from '../DictionaryContext';
 import { VisibleTabProvider } from '../../VisibleTabContext';
@@ -123,9 +124,14 @@ describe('the selected dictionary is renamed', () => {
     expect(dictionary.selectedDictionary).toBe(NEW);
     expect(families()).toBeInTheDocument();
 
-    // Choosing another dictionary still leaves it.
-    await act(async () => dictionary.setSelectedDictionary('properNouns'));
-    expect(families()).not.toBeInTheDocument();
+    // Choosing another dictionary in the selector still leaves it.
+    const trigger = screen.getByRole('combobox', { name: 'Dictionary' });
+    const user = userEvent.setup();
+    act(() => trigger.focus());
+    await user.keyboard('{ArrowDown}');
+    await user.click(await screen.findByRole('option', { name: 'properNouns' }));
+    await waitFor(() => expect(families()).not.toBeInTheDocument());
+    expect(dictionary.selectedDictionary).toBe('properNouns');
   });
 });
 

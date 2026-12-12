@@ -23,7 +23,7 @@ import HotkeyHandler from '../HotkeyHandler';
 import type { DictionaryTypesCollection } from '../../types/ComponentTypes';
 import styles from '../../styles/DictionaryManager.module.css';
 import { logger } from '../../utils/logger';
-import { inDisplayOrder, renamedId } from '../../utils/dictionary/DictionaryIdClassifier';
+import { inDisplayOrder } from '../../utils/dictionary/DictionaryIdClassifier';
 import { quickAddChoices } from '../../utils/dictionary/QuickAddTarget';
 import { useActiveView } from '../../hooks/useActiveView';
 import { bookRecordsFile } from '../../utils/reader/BookRecordsBackend';
@@ -136,25 +136,9 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
   const workspaceSnapshot = useSyncExternalStore(workspace.subscribe, workspace.getSnapshot);
   const workspaceOpen = workspaceSnapshot.isOpen;
 
-  // A dictionary chosen another way (the selector) leaves the workspace too. An effect, not a
-  // render-time adjustment: leaving publishes to the workspace's subscribers. A rename of the
-  // selected dictionary chose nothing: the id it left is renamed too, so nothing changed.
-  const lastSelectedRef = useRef(selectedDictionary);
-  useEffect(
-    () =>
-      subscribeRenames((renames) => {
-        lastSelectedRef.current = renamedId(lastSelectedRef.current, renames);
-      }),
-    [subscribeRenames]
-  );
-  useEffect(() => {
-    if (lastSelectedRef.current === selectedDictionary) return;
-    lastSelectedRef.current = selectedDictionary;
-    workspace.leave();
-  }, [workspace, selectedDictionary]);
-
   // If the selected dictionary no longer exists (an import or a reload without it), switch to
-  // the first one that does. A rename carries the selection along (`DictionaryContext`).
+  // the first one that does. A rename carries the selection along (`DictionaryContext`). Neither
+  // is a choice, so neither leaves the workspace: only the selector and the Cmd digits do.
   useEffect(() => {
     const ids = Object.keys(dictionaryTypes);
     if (ids.length > 0 && !dictionaryTypes[selectedDictionary]) {
@@ -386,7 +370,10 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
           items={dictionaryItems}
           value={selectedDictionary}
           onValueChange={(value) => {
-            if (value !== null) setSelectedDictionary(value);
+            if (value === null) return;
+            // Choosing a dictionary leaves the workspace for it, as a Cmd digit does.
+            workspace.leave();
+            setSelectedDictionary(value);
           }}
           disabled={isLoadingDictionary}
         />

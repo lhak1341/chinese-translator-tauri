@@ -19,7 +19,7 @@ Vocabulary is in GLOSSARY.md (terms in quotes below are its headings). Each modu
 
 **A dictionary that fails to load is absent, never `{}`** ("Unread dictionary", ADR-053). A `dictionaries[id] ?? {}` fallback on any path that can reach a save lets an Add write a one-entry file over the unread one.
 
-**State that holds a dictionary id follows `onRename`** ("Dictionary id holder"; `subscribeRenames` outside the provider), mapped with `renamedId`, or it silently shows nothing. A saved file naming one goes in `DictionaryIdCarry.ts`. An effect keyed on an id holds one too: it reads a rename as a new choice (`lastSelectedRef` in `DictionaryManager.tsx`).
+**State that holds a dictionary id follows `onRename`** ("Dictionary id holder"; `subscribeRenames` outside the provider), mapped with `renamedId`, or it silently shows nothing. A saved file naming one goes in `DictionaryIdCarry.ts`. So an effect keyed on an id is no way to see what the user chose, since a rename, a restore and a fallback change the id too: the choosing handler acts (the selector and the Cmd digits each call `workspace.leave()`).
 
 **Every error is toasted once, worded by `CommitFeedback.ts`.**
 
