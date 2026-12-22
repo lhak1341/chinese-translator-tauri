@@ -98,6 +98,7 @@ import {
   type ConflictState,
   type FamilyBasket,
 } from './FamilyBasket';
+import { CURSOR_AT_START, cursorAt, settle, type KeyedCursor } from './KeyedCursor';
 import {
   buildSearchIndex,
   isFiltering,
@@ -635,9 +636,8 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   let query = '';
   let activeProperNouns: readonly string[] | null = null;
   let skipped: ReadonlySet<string> = new Set();
-  /** The card's group, by key, so it stays on the card when the queue is rebuilt around it. */
-  let cursorKey: string | null = null;
-  let cursorIndex = 0;
+  /** The card's group in the queue. */
+  let queueCursor: KeyedCursor = CURSOR_AT_START;
 
   // The family index both modes read, and what it was read from.
   let familyIndex: FamilyIndex | null = null;
@@ -658,8 +658,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     patterns: EMPTY_FAMILY_BASKET,
   };
   let searchQuery = '';
-  let resultKey: string | null = null;
-  let resultIndex = 0;
+  let resultCursor: KeyedCursor = CURSOR_AT_START;
   // The search index and the last search, and what each was made from.
   let searchIndex: SearchIndex | null = null;
   let searchIndexFrom: FamilyIndex | null = null;
@@ -1210,13 +1209,9 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       target && basket.notInTarget
         ? searchedGroups.filter((group) => target.entries[group.source] === undefined)
         : searchedGroups;
-    let cursor = -1;
-    if (results.length > 0) {
-      const kept = resultKey === null ? -1 : results.findIndex((group) => group.key === resultKey);
-      cursor = kept !== -1 ? kept : Math.min(Math.max(resultIndex, 0), results.length - 1);
-    }
-    resultIndex = Math.max(cursor, 0);
-    resultKey = cursor === -1 ? null : results[cursor].key;
+    // No search ran while the Basket is hidden, so its cursor keeps its place.
+    const settled = settle(resultCursor, search ? results : null);
+    resultCursor = settled.cursor;
     const entries = basketEntries(family);
     // A copy, so a snapshot's flags stay what was published with it.
     const added: ReadonlySet<string> = new Set(basket.refs.keys());
@@ -1234,8 +1229,8 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
         filters: basket.filters,
         results,
         dictionaryCounts: search?.dictionaryCounts ?? new Map(),
-        cursor,
-        current: cursor === -1 ? null : results[cursor],
+        cursor: settled.position,
+        current: settled.current,
         entries,
         targetId,
         choosingTarget,
@@ -1268,14 +1263,9 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     const queue = narrowed.filter((group) =>
       passesWorklistFilter(group, filter, intentional.has(group))
     );
-    let cursor = -1;
-    if (queue.length > 0) {
-      const kept = cursorKey === null ? -1 : queue.findIndex((group) => group.key === cursorKey);
-      cursor = kept !== -1 ? kept : Math.min(Math.max(cursorIndex, 0), queue.length - 1);
-    }
-    cursorIndex = Math.max(cursor, 0);
-    cursorKey = cursor === -1 ? null : queue[cursor].key;
-    const current = cursor === -1 ? null : queue[cursor];
+    const settled = settle(queueCursor, queue);
+    queueCursor = settled.cursor;
+    const { current } = settled;
     const { basket, counts: basketCounts } = deriveBasket();
     const { characters } = deps.dictionaries.getSnapshot().dictionaries;
     return {
@@ -1289,7 +1279,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       queue,
       counts,
       currentIntentional: current !== null && intentional.has(current),
-      cursor,
+      cursor: settled.position,
       current,
       skipped,
       card: deriveCard(current),
@@ -1304,8 +1294,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
 
   /** Puts the card back at the head of a queue that just changed shape. */
   function restartCursor(): void {
-    cursorKey = null;
-    cursorIndex = 0;
+    queueCursor = CURSOR_AT_START;
   }
 
   function setFamily(next: MoveFamily): void {
@@ -1319,16 +1308,13 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   }
 
   function restartResultCursor(): void {
-    resultKey = null;
-    resultIndex = 0;
+    resultCursor = CURSOR_AT_START;
   }
 
   function moveResultTo(index: number): void {
     const { results } = snapshot.basket;
     if (results.length === 0) return;
-    const clamped = Math.min(Math.max(index, 0), results.length - 1);
-    resultIndex = clamped;
-    resultKey = results[clamped].key;
+    resultCursor = cursorAt(results, index);
     publish();
   }
 
@@ -1353,9 +1339,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   function moveTo(index: number): void {
     const { queue } = snapshot;
     if (queue.length === 0) return;
-    const clamped = Math.min(Math.max(index, 0), queue.length - 1);
-    cursorIndex = clamped;
-    cursorKey = queue[clamped].key;
+    queueCursor = cursorAt(queue, index);
     publish();
   }
 
@@ -1648,10 +1632,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       next.add(current.key);
       skipped = next;
       const after = queue.findIndex((group, i) => i > cursor && !next.has(group.key));
-      if (after !== -1) {
-        cursorIndex = after;
-        cursorKey = queue[after].key;
-      }
+      if (after !== -1) queueCursor = cursorAt(queue, after);
       publish();
     },
 

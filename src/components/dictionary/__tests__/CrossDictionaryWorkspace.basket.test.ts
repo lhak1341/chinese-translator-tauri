@@ -122,6 +122,29 @@ describe('searching', () => {
     workspace.setSearchQuery('trương tam');
     expect(basket().cursor).toBe(0);
   });
+
+  test('the cursor keeps its result over a trip to the Worklist, and over closing the workspace', () => {
+    workspace.setSearchQuery('trương');
+    workspace.moveResultCursor(1);
+    workspace.toggleMode();
+    expect(basket().cursor).toBe(-1);
+    workspace.toggleMode();
+    expect(basket().current?.source).toBe('张三丰');
+    workspace.leave();
+    workspace.open();
+    workspace.toggleMode();
+    expect(basket().current?.source).toBe('张三丰');
+  });
+
+  test('a family switch starts the results over, made from the Worklist too', () => {
+    workspace.setSearchQuery('trương');
+    workspace.moveResultCursor(1);
+    workspace.toggleMode();
+    workspace.setFamily('patterns');
+    workspace.setFamily('lexical');
+    workspace.toggleMode();
+    expect(basket().current?.source).toBe('张三');
+  });
 });
 
 describe('the result flags', () => {

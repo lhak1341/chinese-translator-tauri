@@ -294,7 +294,7 @@ vi.mock('../wasm/WasmProcessorLifecycle', () => ({
 
 **Temporary debug instrumentation in huge files (`TranslationEngine.js`, `Translator.jsx`) is easy to leave behind** — grep for `console.error`/`console.log`/whatever debug tag you added before considering a bug hunt finished. File size makes a stray line easy to miss on a final read-through.
 
-**A throwaway probe test reports through a file, not `console.log`** — the setup swallows it (seen 2026-10-04 and 2026-10-09). `appendFileSync` the result to the scratchpad and read it back, or assert with `toEqual` and read the diff. Filter runs with `^ *Tests |^ FAIL`; `Error:` also matches logged noise from deliberate-failure tests. Name probes `Zz*` and confirm `ls src/utils/__tests__ | grep -c '^Zz'` is 0 before you finish.
+**A passing test's `console.log` shows only with `--reporter=verbose`** — the default reporter drops it here (probed 2026-12-22). Run a throwaway probe test with that flag, or assert with `toEqual` and read the diff. Filter runs with `^ *Tests |^ FAIL`; `Error:` also matches logged noise from deliberate-failure tests. Name probes `Zz*` and confirm `ls src/utils/__tests__ | grep -c '^Zz'` is 0 before you finish.
 
 ## `// @ts-check` Coverage
 

@@ -173,7 +173,7 @@ The force reload's `destroyEngine()` destroyed the engine directly. The Reader c
 
 ### What each source gets wrong
 
-- **Explore subagents invent specifics**: method names, counts, paths, quoted comments, commit ages. A saved report card carries the same errors.
+- **Explore subagents invent specifics**: method names, counts, paths, quoted comments, commit ages. A saved report card carries the same errors. **Their "nothing found" covers only what they read**: check the report's unread list against the largest hot files and read those yourself. On 2026-12-22 three explorers found nothing strong, and the round's one bug was in the module one of them had listed as unchecked.
 - **A background review agent reports on the tree as it was when it read it.** Hold edits until every agent reports, or re-check each finding against the current file.
 - **The user's quoted example paraphrases the data.** Grep the real app-data file before designing a rule around it: "covered by `#星卡片`" was `#星X` with X = `卡片`, and the filter built for the literal form missed the case.
 - **ADRs drift in their facts even when the decision holds.** About a third needed a correction in a full audit (2026-07-28): paths, counts, mechanisms. When you delete code an ADR names as a fallback, add a dated addendum to it.
@@ -196,7 +196,7 @@ Read each hit's addenda, Consequence and stated objection, and check the root `C
 
 **Then test what the card claims, by kind of claim:**
 
-- **Duplication or size**: diff the real files. 35 claimed lines were about 10, and "just call the shared function" hid two error shapes that differ on purpose.
+- **Duplication or size**: diff the real files. 35 claimed lines were about 10, and "just call the shared function" hid two error shapes that differ on purpose. Then put both copies through the same actions in a `bun` script: where only one misbehaves, the card is a bug, not a tidy-up (the Basket's copy of the cursor rule lost its place on Tab, the Worklist's did not).
 - **Dead code**: trace indirect and recursive callers, and check every field in an "all unused" bucket on its own. See [Dead-Code Deletion](./development.md#dead-code-deletion).
 - **Behaviour, divergence or an algorithm bug**: follow it to the consumer or build a worked example. One "divergence" was in output nobody rendered; one "bug" was the guard against the regression it was blamed for.
 - **Arithmetic and argument ranges**: check the guard and the argument's real values. "Two callers can disagree" needs a value on which they do.
