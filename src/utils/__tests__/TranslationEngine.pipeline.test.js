@@ -271,6 +271,42 @@ describe('TranslationEngine.translateSinglePass — pipeline', () => {
       });
     });
 
+    describe('a number inside a longer phrase (ADR-120)', () => {
+      const spans = async (text) => {
+        const own = createTranslationEngine();
+        await own.initialize(
+          {
+            characters: { 是: 'là', 人: 'người' },
+            phrases: { 十二生肖: '12 con giáp', 一五一十: 'một năm một mười', 十二: 'mười hai' },
+            patterns: {},
+            properNouns: {},
+            conversion: {},
+          },
+          { activeProperNouns: ['properNouns'] }
+        );
+        const tokens = [...text].map((c, i) => tok(c, i));
+        await own.translateSinglePass(tokens, {});
+        return tokens
+          .filter((t) => t.translated !== null)
+          .map((t) => [t.translated, t.translationSource]);
+      };
+
+      test('the phrase is claimed whole, whether the number starts or ends it', async () => {
+        expect(await spans('是十二生肖')).toEqual([
+          ['là', 'characters'],
+          ['12 con giáp', 'phrases'],
+        ]);
+        expect(await spans('一五一十')).toEqual([['một năm một mười', 'phrases']]);
+      });
+
+      test('the number still wins outside it, over a phrase of the same text too', async () => {
+        expect(await spans('十二人')).toEqual([
+          ['12', 'number_conversion'],
+          ['người', 'characters'],
+        ]);
+      });
+    });
+
     test('proper noun + trailing char: both phases resolve their tokens', async () => {
       const tokens = [tok('张', 0), tok('三', 1), tok('是', 2)];
       await engine.translateSinglePass(tokens, {});

@@ -131,6 +131,7 @@ import { PatternStore } from './pattern/PatternStore.js';
 import { TextChunker, findKeyOccurrences } from './text/TextChunker.js';
 import { ChunkPostProcessor } from './text/ChunkPostProcessor.js';
 import { NumberProcessor } from './NumberProcessor.js';
+import { NUMERAL_CHARS } from './pattern/NumberVariable.js';
 import { fixNumberPlusLiang } from './NumberLiangFix';
 import { cleanupFormatting } from './text/FormattingPasses';
 import { assembleCharOnlyResult } from './text/CharOnlyAssembly';
@@ -138,6 +139,7 @@ import { SemanticArrayBuilder } from './highlighting/SemanticArrayBuilder.js';
 import { emptySemanticArrays } from './highlighting/SegmentPrecomputer.js';
 import { placeSpan, placeGroupedSpan, isClaimed } from './TokenClaim.js';
 import { phraseHoldingName } from './PhraseOverName';
+import { phrasesHoldingNumbers } from './PhraseOverNumber';
 import { characterMatchFor } from './dictionary/CharacterMatch';
 // WasmTranslationAccelerator removed - using pure JavaScript translation
 // Phase 4 conflict resolution — pure JS (the WASM twin was slower, ADR-083)
@@ -1038,6 +1040,35 @@ export class TranslationEngine {
       logger.error('❌ Error in proper noun phase dictionary translation:', error);
       logger.error(
         `🚨 Proper noun phase failed: ${error.message} - continuing with remaining phases`
+      );
+    }
+  }
+
+  /**
+   * Phase 3, before the conversion: a number inside a longer `phrases` entry gives way to it
+   * (ADR-120, `PhraseOverNumber.ts`). Left to Phase 4, the phrase would find its number claimed.
+   * @param {Array<Object>} tokens - Token array, modified in place
+   * @param {Object} options - Translation options (`chunkOffset`)
+   */
+  placePhrasesOverNumbers(tokens, options) {
+    // Every convertible number starts with a numeral; the search itself is too slow to run at each token
+    const numberAt = (pos) =>
+      NUMERAL_CHARS.has(tokens[pos].value)
+        ? this.numberProcessor.findLongestNumberMatch(tokens, pos)
+        : null;
+    const phrasesAt = (tokenList, pos) =>
+      this.dictionaryManager.findMatchesAtToken(tokenList, pos, ['phrases']);
+
+    for (const { startIndex, match } of phrasesHoldingNumbers(tokens, numberAt, phrasesAt)) {
+      placeGroupedSpan(
+        tokens,
+        startIndex,
+        match.tokenLength,
+        'phrases',
+        match.translation,
+        match.word,
+        { builder: this.semanticArrayBuilder, chunkOffset: options.chunkOffset },
+        this.activeProperNouns ?? []
       );
     }
   }
@@ -2124,6 +2155,7 @@ export class TranslationEngine {
         }
         await withTimeout(
           this.phaseProfiler.profile('numbers', async () => {
+            this.placePhrasesOverNumbers(tokens, options);
             this.numberProcessor.processTokens(tokens, {
               semanticArrayBuilder: this.semanticArrayBuilder,
               ...options,

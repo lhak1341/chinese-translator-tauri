@@ -2,6 +2,8 @@
 
 This repo uses **GitHub Issues** as its tracker (`gh` CLI, repo `lhak1341/chinese-translator-tauri`).
 
+**The repo is public, so every issue and comment is too.** Post totals and short matched spans; keep book passages, book titles and judging sheets in the gitignored `temp/`.
+
 ## Wayfinding operations (wayfinder / to-tickets / to-spec)
 
 - **Sub-issues**: native GitHub sub-issues via the `addSubIssue` GraphQL mutation (`issueId` = parent, `subIssueId` = child).

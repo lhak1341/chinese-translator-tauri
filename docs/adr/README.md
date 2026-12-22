@@ -189,6 +189,7 @@ Every ADR is listed: the five foundational ones in full below, the rest in the t
 | [ADR-117](./ADR-117-binding-consumers-select-their-fields.md)                       | Binding consumers select their fields                        | Decided                           | A publish re-renders only its changed fields' consumers; hidden Configuration is frozen.                                                             |
 | [ADR-118](./ADR-118-one-module-opens-a-book.md)                                     | One module opens a book                                      | Decided                           | One claim for open, reload, cancel and Back; it tracks Rust's one decoded book, and decodes run one at a time.                                       |
 | [ADR-119](./ADR-119-a-name-never-wins-inside-a-longer-phrase.md)                    | A name never wins inside a longer phrase                     | Decided                           | A `phrases` entry that holds a whole shorter name takes its place in Phase 2.                                                                        |
+| [ADR-120](./ADR-120-a-number-never-wins-inside-a-longer-phrase.md)                  | A number never wins inside a longer phrase                   | Decided                           | A `phrases` entry that holds a whole shorter number takes its place in Phase 3.                                                                      |
 
 ## ADR Format
 
@@ -259,4 +260,5 @@ Write an ADR when making decisions about:
 - **2026-12-01**: ADR-115; ADR-116
 - **2026-12-09**: ADR-117
 - **2026-12-10**: ADR-118; ADR-119
+- **2026-12-22**: ADR-120
 - **Future ADRs**: WASM memory configuration, new phase addition, `useTranslatorEngine` hook scope

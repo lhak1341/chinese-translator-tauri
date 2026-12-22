@@ -13,6 +13,8 @@ Deleted symbols live separately, in [deleted-symbols.md](deleted-symbols.md) —
 - `sed -i ''` once changed nothing and exited cleanly (2026-09-07).
 - A file holding a literal NUL byte (`DictionaryEntrySanitizer.test.ts`, `configValidation.ts`; `grep -rlP '\x00' src` lists them) is binary to Edit and `git diff`: edit with `perl -i -pe`, read the change with `git diff --text`.
 
+**macOS text tools compare by locale, and in `en_US.UTF-8` different Chinese words count as equal, with no error.** `awk '$1=="出"'` also matches `现在` and `三人`; `uniq` and `sort -u` drop distinct words (2026-12-22). Prefix `LC_ALL=C`, or count and compare Chinese text in `python3`. `grep -F` is safe.
+
 **Rust dependency checks:** `cargo-outdated` and `cargo-audit` aren't installed. `cargo update --dry-run --verbose --manifest-path <crate>/Cargo.toml` lists what would move and the majors it holds back. For advisories: `cargo install cargo-audit --locked --root <scratchpad>` (150 s), then `cargo-audit audit --db <scratchpad>/db --file <crate>/Cargo.lock` per crate; `bun audit` covers npm only.
 
 **Reclaim disk space with `cargo sweep --time <days> <crate-dir>` (a positional path, no `--manifest-path`), not `cargo clean`**, which forces a full rebuild. `bun run deploy` already sweeps at 7 days.
@@ -99,7 +101,7 @@ Check what a non-ASCII character-class range matches against a real fixture befo
 - **A lone failure in a file you didn't touch is load flake** (a 5000 ms timeout, "Unable to find an element"): rerun that file alone, where a real failure reproduces. `DictionaryScalability` asserts wall-clock ratios, so it is flaky by construction.
 - **A hang is most likely an infinite render loop**: a dep on a whole hook-return object (`useVirtualScrollRange` builds a new one each render) instead of the stable field it reads (`scroll.scrollToTop`).
 
-**A throwaway probe test goes under `src/`** (vitest's `include` is `src/**/*.{test,spec}.*`; elsewhere it finds "No test files"). Name it `Zz*`, run it with `--reporter=verbose` (the default reporter drops a passing test's `console.log`), and delete it.
+**A throwaway probe test goes under `src/`** (vitest's `include` is `src/**/*.{test,spec}.*`; elsewhere it finds "No test files"). Name it `Zz*`, run it with `--reporter=verbose` (the default reporter drops a passing test's `console.log`), and delete it. A prototype that has to outlive the session goes in `temp/<name>/` instead, with its own vitest config that imports the root one and sets `test.include` to that folder, run with `vitest --run --config`; `scripts/explain/` is the tracked example.
 
 **A script's test lives under `src/` too, and cannot import a script that runs on import** (`scripts/profile-reader.mjs` calls `main()`): put the logic in a pure module beside it (`scripts/profile-gate.mjs` and `scripts/profile-summary.mjs`, tested in `src/profiling/__tests__/`).
 
@@ -125,7 +127,7 @@ Check what a non-ASCII character-class range matches against a real fixture befo
 **Break what a new or moved test guards, once, and watch that test fail** for the reason it names; the `test-pins` skill has the procedure. Ways a check here passed whether or not the behaviour worked:
 
 - **The wait was already satisfied.** `waitFor(() => !loading)` resolves at once, since it retries only when the callback throws: put an `expect` inside. A loose `findByText` matches the state before the input took effect, and resolves at commit, before passive effects run: wait for exactly what the next assertion reads.
-- **Something else gives the same answer**, above all when asserting an absence. A "no tick for a fiction target" test never failed because its books earned no tick in any target (2026-12-22); the Dictionary table's switch test passed without the `key` until its two dictionaries shared their sources.
+- **Something else gives the same answer**, above all when asserting an absence. A "no tick for a fiction target" test never failed because its books earned no tick in any target (2026-12-22); the Dictionary table's switch test passed without the `key` until its two dictionaries shared their sources. An ADR's example does it too once its dictionary entry is gone: ADR-116's `吸血鬼的祭品` read the same with the guard off, so run each example with the rule off first (2026-12-22).
 - **The input went missing.** `--gate` judged "no frame over 50 ms" and still passed after the probe's event was renamed. Require evidence that something was recorded (`framesRecorded` in `scripts/profile-gate.mjs`), and assert that an external fixture exists, with an explicit opt-out (`SKIP_READER_CORPUS_TESTS`).
 - **The fixture never reached the case**: `《“你` merges into one chunk, so a test written for two empty chunks ran on none. Assertions inside an `if`, or in arms that assert opposite things, hide the same gap.
 - **The test ran a path production doesn't.** Pass the options the production caller passes, not `{}` or the defaults, and test an injected dependency's default once. A branch only tests reach is dead code.

@@ -450,6 +450,10 @@ The order stands, but phase order is no longer the only conflict rule between Ph
 
 The order stands, with one more exception, between Phases 2 and 4: a `phrases` entry that is longer than a name and holds all of it is placed by Phase 2 in the name's stead (ADR-119). At equal length, or when the two only overlap, the name still wins.
 
+## Addendum 2026-12-22: a number never wins inside a longer phrase
+
+The order stands, with one more exception, between Phases 3 and 4: a `phrases` entry that is longer than a number and holds all of it is placed by Phase 3 in the number's stead (ADR-120). At equal length, or when the two only overlap, the number still wins.
+
 ## Related ADRs
 
 - ADR-002: Dual-Path Clickable Highlighting (position mapping depends on phase order)

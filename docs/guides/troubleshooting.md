@@ -32,6 +32,8 @@ A proper noun's `allowAsPatternVariable` is never one of them: every active prop
 - **The name should win**: add the longer text to a proper-noun dictionary; at equal length the name wins.
 - **The phrase should win but only overlaps the name**: add the phrase's text with the name's remaining characters, so that one entry holds both.
 
+**A number and a phrase compete for the same text** (`十二` inside `十二生肖`): the same rule, the phrase wins only when it is longer and holds the whole number (ADR-120).
+
 ### Step 1: Rule Out Stale Dictionary/Config State
 
 ```bash
