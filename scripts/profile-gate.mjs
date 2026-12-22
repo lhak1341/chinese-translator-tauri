@@ -1,12 +1,14 @@
 /**
  * `bun run profile:reader open --gate`'s judgement: whether the open and the reopen of the
- * measured book meet their target (#133), and the summary rows it judges, which
- * `profile-reader.mjs` also prints. Pure functions of the probe's events and the options,
- * tested without the app in `src/profiling/__tests__/profileGate.test.ts`.
+ * measured book meet their target (#133). It judges the step rows of `profile-summary.mjs`.
+ * Pure functions of the probe's events and the options, tested without the app in
+ * `src/profiling/__tests__/profileGate.test.ts`.
  *
  * Frames after text are printed and not judged. `openVia` is printed and not judged either: it
  * is the session's first open from the shelf, which the target does not cover (#136).
  */
+
+import { FRAME_LIMIT_MS, ofKind, summarize } from './profile-summary.mjs';
 
 /** The book the target is about, and the one opened before it. */
 export const MEASURED_BOOK = '大唐双龙传';
@@ -20,7 +22,6 @@ const FULL_RUNS = 24;
 
 const JUDGED_STEPS = ['open', 'reopen'];
 const TEXT_LIMIT_MS = 1000;
-const FRAME_LIMIT_MS = 50;
 /** The full gate allows one run per step over `FRAME_LIMIT_MS`, up to this. */
 const FULL_FRAME_CAP_MS = 60;
 const FULL_ALLOWED_MISSES = 1;
@@ -82,70 +83,6 @@ export function gateRefusal(options) {
     return `--gate takes ${SCREEN_RUNS} or ${FULL_RUNS} runs, not --runs ${options.runs}`;
   }
   return null;
-}
-
-/**
- * One row per timed step: its own events and those of its `-after` window. A `scroll` step
- * has no "shown" time; its row counts the frames that still showed Chinese instead.
- * @param {LoggedEvent[]} events
- */
-export function summarize(events) {
-  return events
-    .filter((event) => event.kind === 'shown' || event.kind === 'scrolled')
-    .map((end) => {
-      const label = end.kind === 'shown' ? end.label : end.step;
-      const inStep = events.filter(
-        (event) => event.step === label || event.step === `${label}-after`
-      );
-      const longFrames = ofKind(inStep, 'longFrame');
-      const frames = longFrames.map((event) => event.ms);
-      const framesBeforeShown = longFrames
-        .filter((event) => event.t <= end.t)
-        .map((event) => event.ms);
-      const commitsOf = (/** @type {string} */ id) =>
-        ofKind(inStep, 'commit')
-          .filter((event) => event.id === id)
-          .map((event) => event.ms);
-      const commits = commitsOf('reader');
-      const chapterRenders = commitsOf('chapterPanel');
-      const chunks = ofKind(inStep, 'chunk');
-      const outlines = ofKind(inStep, 'outline');
-      const sum = (/** @type {number[]} */ values) =>
-        Math.round(values.reduce((total, value) => total + value, 0));
-      return {
-        step: label,
-        shownMs: end.kind === 'shown' ? end.ms : null,
-        timedOut: end.kind === 'shown' && end.timedOut,
-        chineseFrames: end.kind === 'scrolled' ? `${end.pendingFrames}/${end.frames}` : '',
-        mountedMs: ofKind(events, 'mounted').find((event) => event.step === label)?.ms ?? null,
-        framesOver34: frames.length,
-        framesOver50: frames.filter((ms) => ms > FRAME_LIMIT_MS).length,
-        framesOver50BeforeShown: framesBeforeShown.filter((ms) => ms > FRAME_LIMIT_MS).length,
-        maxFrameBeforeShownMs: Math.max(0, ...framesBeforeShown),
-        maxFrameMs: Math.max(0, ...frames),
-        commits: commits.length,
-        maxCommitMs: Math.max(0, ...commits),
-        chapterRenders: chapterRenders.length,
-        chapterRenderMs: sum(chapterRenders),
-        chunks: chunks.length,
-        chunkRunMs: sum(chunks.map((event) => event.runMs)),
-        glossRunMs: sum(ofKind(inStep, 'gloss').map((event) => event.runMs)),
-        outlineCalls: outlines.length,
-        outlineRunMs: sum(outlines.map((event) => event.runMs)),
-      };
-    });
-}
-
-/**
- * @template {keyof import('../src/profiling/ProbeEvents').SummarizedFields} K
- * @param {LoggedEvent[]} events
- * @param {K} kind
- * @returns {Extract<LoggedEvent, { kind: K }>[]}
- */
-function ofKind(events, kind) {
-  return /** @type {Extract<LoggedEvent, { kind: K }>[]} */ (
-    events.filter((event) => event.kind === kind)
-  );
 }
 
 /**

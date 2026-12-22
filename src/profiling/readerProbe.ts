@@ -16,7 +16,7 @@
  * "Translated text shown" is the first frame in which the Translation panel's visible rows
  * hold Vietnamese and none of them still holds Chinese (`lang="zh"` with text).
  */
-import type { OtherKind, SummarizedFields } from './ProbeEvents';
+import type { EventFields, OtherKind } from './ProbeEvents';
 import type { EngineCallTiming, ReaderProbe } from './ProfilingHooks';
 import readerStyles from '../styles/Reader.module.css';
 import { textOnFill } from '../utils/ui/textOnFill';
@@ -80,7 +80,7 @@ const pending: string[] = [];
 /** Kinds also marked on a Web Inspector Timeline, to line a recording up with the NDJSON. */
 const MARKED_KINDS = new Set<string>(['click', 'mounted', 'longFrame', 'shown']);
 
-function log<K extends keyof SummarizedFields>(kind: K, data: SummarizedFields[K]): void;
+function log<K extends keyof EventFields>(kind: K, data: EventFields[K]): void;
 function log(kind: OtherKind, data?: ProbeEvent): void;
 function log(kind: string, data: object = {}): void {
   // A no-op unless a Timeline is recording.

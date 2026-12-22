@@ -19,9 +19,10 @@
  *   the front (so the inspector can be used; keep it undocked and beside the window, never over
  *   it), waits for a click on the probe's banner before the measured open, and leaves the app
  *   running at the end until it is quit, so the recording can be exported first.
- * --forced-reads: time every DOM read that can force style or layout, and print each one over
- *   1 ms with the source of its caller (mapped through dist-profile's source maps), marking
- *   those between a step's click and its mount. The wrappers add their own small cost.
+ * --forced-reads: time every DOM read that can force style or layout, and print each one of
+ *   2 ms or more with the source of its caller (mapped through dist-profile's source maps),
+ *   marking those between a step's click and its mount. The summary .json has every logged one
+ *   (1 ms or more). The wrappers add their own small cost.
  * --gate: judge the open against its target (`scripts/profile-gate.mjs`) and exit 1 on a
  *   failure. `open` scenario only. 12 runs by default, the screen: every `open` and `reopen`
  *   shows text in under 1 s with no frame over 50 ms before it. `--runs 24` is the full gate:
@@ -51,8 +52,13 @@ import {
   formatVerdict,
   gateRefusal,
   judgeOpens,
-  summarize,
 } from './profile-gate.mjs';
+import {
+  mapForcedReads,
+  summarize,
+  summarizeForcedReads,
+  summarizePanels,
+} from './profile-summary.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 5174;
@@ -337,55 +343,6 @@ async function runOnce(options, logPath, consolePath) {
   return readEvents(logPath);
 }
 
-/** Which step each timed step's events belong to, as `summarize` reads them. */
-function stepLabels(events) {
-  return events
-    .filter((event) => event.kind === 'shown' || event.kind === 'scrolled')
-    .map((event) => (event.kind === 'shown' ? event.label : event.step));
-}
-
-/**
- * One row per timed step and Reader panel: the virtualizer's row-position rebuilds (rows
- * walked, from the first changed row to the end of the book) and the ResizeObserver
- * deliveries to that panel, with the rebuilds that ran inside them.
- */
-function summarizePanels(events) {
-  const rows = [];
-  const round = (value) => Math.round(value * 10) / 10;
-  for (const label of stepLabels(events)) {
-    const inStep = events.filter(
-      (event) => event.step === label || event.step === `${label}-after`
-    );
-    const panels = [
-      ...new Set(
-        inStep
-          .filter((event) => event.kind === 'rebuild' || event.kind === 'resize')
-          .map((event) => event.panel)
-      ),
-    ];
-    for (const panel of panels) {
-      const rebuilds = inStep.filter((event) => event.kind === 'rebuild' && event.panel === panel);
-      const resizes = inStep.filter((event) => event.kind === 'resize' && event.panel === panel);
-      const total = (list, field) => round(list.reduce((sum, event) => sum + event[field], 0));
-      const max = (list, field) => (list.length ? Math.max(...list.map((e) => e[field])) : 0);
-      rows.push({
-        step: label,
-        panel,
-        rebuilds: rebuilds.length,
-        rebuildsInResize: rebuilds.filter((event) => event.inResize).length,
-        rowsWalked: total(rebuilds, 'rows'),
-        rebuildMs: total(rebuilds, 'ms'),
-        maxRebuildMs: max(rebuilds, 'ms'),
-        resizes: resizes.length,
-        resizeMs: total(resizes, 'ms'),
-        maxResizeMs: max(resizes, 'ms'),
-        resizesOver50: resizes.filter((event) => event.ms > 50).length,
-      });
-    }
-  }
-  return rows;
-}
-
 const traceMaps = new Map();
 
 /** A JavaScriptCore stack frame (`name@url:line:column`) as `source:line name`, through the bundle's map. */
@@ -406,41 +363,6 @@ function mapFrame(frame) {
   if (!position.source) return frame;
   const source = position.source.replace(/^(\.\.\/)+/, '');
   return `${source}:${position.line} ${position.name ?? name ?? ''}`.trim();
-}
-
-/**
- * One row per forced read of 1 ms or more in a timed step: when (from the step's click), how
- * long, whether it fell between the click and the mount, and its caller in `src/` (the first
- * frame outside node_modules and the probe) beside the frame that made the read.
- */
-function summarizeForcedReads(events) {
-  const rows = [];
-  for (const label of stepLabels(events)) {
-    const click = events.find((event) => event.kind === 'click' && event.step === label);
-    const mounted = events.find((event) => event.kind === 'mounted' && event.step === label);
-    for (const event of events.filter(
-      (e) => e.kind === 'forcedRead' && (e.step === label || e.step === `${label}-after`)
-    )) {
-      const frames = event.stack.map(mapFrame);
-      event.mappedStack = frames;
-      const own = frames.find(
-        (frame) => frame.startsWith('src/') && !frame.startsWith('src/profiling/')
-      );
-      rows.push({
-        step: label,
-        atMs: click ? event.t - click.t : event.t,
-        inMount: Boolean(click && mounted && event.t <= click.t + mounted.ms),
-        api: event.api,
-        ms: event.ms,
-        caller: own ?? '',
-        reader: frames[0] ?? '',
-        target: event.target ?? '',
-        panel: event.panel ?? '',
-        nodes: event.nodes,
-      });
-    }
-  }
-  return rows;
 }
 
 async function main() {
@@ -495,7 +417,7 @@ async function main() {
       }
       const rows = summarize(events);
       const panels = summarizePanels(events);
-      const forcedReads = options.forcedReads ? summarizeForcedReads(events) : [];
+      const forcedReads = options.forcedReads ? summarizeForcedReads(events, mapFrame) : [];
       results.push({ run: runIndex, log: `${base}.ndjson`, rows, panels, forcedReads });
       if (options.gate) gateRuns.push({ run: runIndex, events });
       console.table(rows);
@@ -504,11 +426,7 @@ async function main() {
         console.table(forcedReads.filter((row) => row.ms >= 2));
         fs.writeFileSync(
           `${base}.forced-reads.json`,
-          JSON.stringify(
-            events.filter((event) => event.kind === 'forcedRead'),
-            null,
-            1
-          )
+          JSON.stringify(mapForcedReads(events, mapFrame), null, 1)
         );
       }
       console.log(`Events: ${base}.ndjson`);

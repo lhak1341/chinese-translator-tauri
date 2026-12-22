@@ -1,9 +1,10 @@
 /**
- * The probe events that `summarize` (`scripts/profile-gate.mjs`) turns into the rows
- * `--gate` judges. A frame event the gate does not recognise would read as "no long frame",
- * which is a pass, so a rename on one side alone has to fail: in the probe it is a type error
- * (`type-check`); in the gate it fails `profileGate.test.ts`, whose events are built from
- * these types (the type ratchet does not count errors in `scripts/`).
+ * The probe events that `scripts/profile-summary.mjs` turns into the rows `profile:reader`
+ * prints and `--gate` judges. An event or field the summary does not recognise reads as "no
+ * long frame", a pass, or as a wrong figure, so a rename on one side alone has to fail: in the
+ * probe it is a type error (`type-check`); in the summary it fails `profileGate.test.ts` or
+ * `profileSummary.test.ts`, whose events are built from these types (the type ratchet does not
+ * count errors in `scripts/`).
  */
 
 interface EngineCallFields {
@@ -12,8 +13,8 @@ interface EngineCallFields {
   runMs: number;
 }
 
-/** The fields `summarize` reads, and those logged beside them, by event kind. */
-export interface SummarizedFields {
+/** The fields of every kind `profile:reader` reads, and those logged beside them. */
+export interface EventFields {
   /** A step's text showed, or (`ms: null`) never did. */
   shown: { label: string; ms: number | null; timedOut: boolean };
   scrolled: { px: number; frames: number; pendingFrames: number };
@@ -23,25 +24,53 @@ export interface SummarizedFields {
   chunk: EngineCallFields;
   gloss: EngineCallFields;
   outline: EngineCallFields;
+  click: { label: string; book: string };
+  /** One walk of a panel's row positions, `rows` long: from row `from` to the last. */
+  rebuild: {
+    panel: string;
+    rows: number;
+    from: number;
+    count: number;
+    ms: number;
+    inResize: boolean;
+  };
+  /** One ResizeObserver delivery, with the rebuilds that ran inside it. */
+  resize: {
+    /** `other` outside the Reader's panels. */
+    panel: string;
+    target?: string;
+    entries: number;
+    ms: number;
+    rebuilds: number;
+    rebuildRows: number;
+    rebuildMs: number;
+  };
+  forcedRead: {
+    api: string;
+    ms: number;
+    styleMs: number;
+    layoutMs: number;
+    nodes: number;
+    /** JavaScriptCore frames, `name@url:line:column`, the read itself first. */
+    stack: string[];
+    target?: string;
+    panel?: string | null;
+    /** The rest describe what dirtied the style (`--watch`); no table reads them. */
+    previous?: string;
+    staged?: unknown;
+    side?: unknown;
+    rootAfterMs?: number;
+    writes?: unknown;
+  };
+  error: { message: string };
+  bootSkipped: { reason: string; open: string | null };
 }
 
 /**
  * Every other kind the probe logs. A closed list, so a renamed kind above cannot pass as one
  * of these.
  */
-export type OtherKind =
-  | 'bootSkipped'
-  | 'click'
-  | 'config'
-  | 'done'
-  | 'error'
-  | 'forcedRead'
-  | 'forcedReadTotal'
-  | 'pageError'
-  | 'rebuild'
-  | 'resize'
-  | 'rowInsert'
-  | 'warm';
+export type OtherKind = 'config' | 'done' | 'forcedReadTotal' | 'pageError' | 'rowInsert' | 'warm';
 
 interface Logged<K extends string> {
   /** Whole ms since page load, when the event was logged. */
@@ -53,5 +82,4 @@ interface Logged<K extends string> {
 
 /** One line of a run's `.ndjson`. */
 export type LoggedEvent =
-  | { [K in keyof SummarizedFields]: Logged<K> & SummarizedFields[K] }[keyof SummarizedFields]
-  | Logged<OtherKind>;
+  { [K in keyof EventFields]: Logged<K> & EventFields[K] }[keyof EventFields] | Logged<OtherKind>;

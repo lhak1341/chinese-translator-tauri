@@ -31,7 +31,7 @@ function eventsOf(steps: Steps): LoggedEvent[] {
     const frames = (list: number[], t: number, name = label): LoggedEvent[] =>
       list.map((ms) => ({ t, step: name, kind: 'longFrame', ms }));
     return [
-      { t: clickedAt, step: label, kind: 'click' },
+      { t: clickedAt, step: label, kind: 'click', label, book: '' },
       { t: clickedAt + 90, step: label, kind: 'mounted', ms: 90 },
       ...frames(before, shownAt - 1),
       ...frames(atText, shownAt),

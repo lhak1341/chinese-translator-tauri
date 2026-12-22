@@ -101,7 +101,7 @@ Check what a non-ASCII character-class range matches against a real fixture befo
 
 **A throwaway probe test goes under `src/`** (vitest's `include` is `src/**/*.{test,spec}.*`; elsewhere it finds "No test files"). Name it `Zz*`, run it with `--reporter=verbose` (the default reporter drops a passing test's `console.log`), and delete it.
 
-**A script's test lives under `src/` too, and cannot import a script that runs on import** (`scripts/profile-reader.mjs` calls `main()`): put the logic in a pure module beside it (`scripts/profile-gate.mjs`, tested in `src/profiling/__tests__/profileGate.test.ts`).
+**A script's test lives under `src/` too, and cannot import a script that runs on import** (`scripts/profile-reader.mjs` calls `main()`): put the logic in a pure module beside it (`scripts/profile-gate.mjs` and `scripts/profile-summary.mjs`, tested in `src/profiling/__tests__/`).
 
 ### Type and lint checks
 
@@ -135,7 +135,7 @@ Check what a non-ASCII character-class range matches against a real fixture befo
 
 **Before rewriting a refactored module's tests, run the old suite unchanged against the new code**: that pass is the proof that behaviour held, and moving cases first throws it away.
 
-**Prove a refactor of a pure function by diffing it against `HEAD` on generated input:** `git show HEAD:<file> > <dir>/<Name>Old.ts` beside it, then a `bun` script feeding both the same output of the real producer (random strings through `TextChunker.chunkText`, not hand-built chunks) or its recorded output where that exists (the `.ndjson` logs in `temp/profile-reader/` for `summarize`: 783 compared in seconds, 2026-12-10), and classify every differing case before calling the change intended — the capitalization merge widened 1,943 of 300k as designed and narrowed 29 unexpectedly (2026-10-24). Delete the `Old` file afterwards.
+**Prove a refactor of a pure function by diffing it against `HEAD` on generated input:** `git show HEAD:<file> > <dir>/<Name>Old.ts` beside it, then a `bun` script feeding both the same output of the real producer (random strings through `TextChunker.chunkText`, not hand-built chunks) or its recorded output where that exists (the `.ndjson` logs in `temp/profile-reader/`, for `scripts/profile-summary.mjs`), and classify every differing case before calling the change intended — the capitalization merge widened 1,943 of 300k as designed and narrowed 29 unexpectedly (2026-10-24). **Zero differences prove only the branches the input reached, so count the non-empty values in each output field**: 29,201 forced-read rows matched with every `caller` blank, since those runs' source maps were gone, until a stand-in for `mapFrame` filled them (2026-12-22). Delete the `Old` file afterwards.
 
 **Grep for your debug tag before calling a bug hunt finished**: a stray `console.log` is easy to miss in `TranslationEngine.js` or `Translator.jsx`.
 
