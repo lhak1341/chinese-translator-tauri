@@ -5,7 +5,7 @@ import {
   describeReplayFailure,
   describeMove,
 } from '../CommitFeedback';
-import type { MoveOutcome } from '../CrossDictionaryWorkspace';
+import type { MoveOutcome } from '../CommitPoint';
 import type { CommitResult } from '../EditCommitter';
 import { SaveError, ValidationError } from '../../../utils/errors';
 

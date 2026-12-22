@@ -1,6 +1,6 @@
 import React from 'react';
 import { getDictionaryLabel } from '../../utils/dictionary/DictionaryLabels';
-import type { CommitImpact } from './CrossDictionaryWorkspace';
+import type { CommitImpact } from './CommitPoint';
 import styles from '../../styles/CrossDictionaryWorkspace.module.css';
 
 const entries = (n: number): string => `${n} ${n === 1 ? 'entry' : 'entries'}`;

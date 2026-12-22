@@ -25,6 +25,17 @@ For tests under any `__tests__` folder that render a component or hook. General 
 - Missing: `navigator.clipboard`, `window.getSelection`, `Element.isContentEditable` (which every hotkey reads through `isEditableTarget`) and `ResizeObserver`. `setup.ts` does not mock the last: pass `react-resizable-panels`' components through as fragments, and `vi.stubGlobal` a no-op class for `useVirtualScrollRange` (its `containerHeight` stays `600`, so a small list renders fully).
 - Every size and `getBoundingClientRect()` is `0`: stub the getters (`vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')`) and the rects (`DictionaryEntry.test.tsx`). `scrollTop` is settable but fires no scroll event, so a scroll test dispatches the echo itself (`usePanelSync.test.ts`).
 - **Open the kit Select (Base UI) from the keyboard: focus the trigger, then ArrowDown or Space.** Once one Select in a file has opened by keyboard, a click stops opening a later one (cause not traced; `DictionaryManager.composition.test.tsx`).
+- Inline styles read back normalized: hex as `rgb(…)`, `'0'` as `'0px'`, `border: 'none'` split into its parts (assert `borderStyle`). CSS Modules give real hashed names, so `getElementsByClassName(styles.x)` can assert that two elements share a class.
+- Read-only sizes (`scrollHeight`) need `Object.defineProperty(node, 'scrollHeight', { get: () => 8000 })`.
+
+## Rendering and events
+
+- **`renderHook` dep objects are stable `const`s outside the callback**; an inline one is new each render and loops until out of memory. No DOM node is attached, so an effect that returns early on `!ref.current` never runs its body.
+- **A key event's `target` is what the test dispatches on, not the focused element**: a guard reading `event.target` (`isEditableTarget`) sees focus only if you fire on that element; it still bubbles to `window`.
+- An event on any descendant's text bubbles to its row's handler (`fireEvent.contextMenu`), with no `.closest()` walk. For a ref-callback node, capture it in the callback and fire on it.
+- Set a fixture's final state before `render()`: mutating it later keeps the reference, so `useMemo` never sees it.
+- To test a closure passed to a hook, mock the hook, capture the argument and call it (`VirtualRowComponent.test.tsx`). Test a plain function returning JSX inside a fragment.
+- RTL adds an outer `div`: `div > div` also matches the component's own container.
 
 ## Stores and re-renders
 

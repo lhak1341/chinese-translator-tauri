@@ -9,9 +9,9 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import React from 'react';
 import GatherPane from '../GatherPane';
 import { ITEM_HEIGHT } from '../TableBuildingBlocks';
+import type { CommitImpact } from '../CommitPoint';
 import type {
   BasketEntry,
-  CommitImpact,
   CrossDictionaryWorkspace,
   GatherView,
 } from '../CrossDictionaryWorkspace';

@@ -1,7 +1,8 @@
 /**
  * The impact line and "keep them" at both commit points (GLOSSARY.md "Reach"): which books a
  * Consolidation or a Gather takes entries from or gives them to, and the tick that keeps the
- * losing books reading the target. Run without React over the real Dictionary Store (fake
+ * losing books reading the target. The impact's own figures are in `CommitPoint.test.ts`; here is
+ * what the two modes do with them. Run without React over the real Dictionary Store (fake
  * dictionary disk), the real Book Binding Store (fake config disk) and the real book records
  * (fake `books.json`).
  */
@@ -143,61 +144,6 @@ afterEach(() => {
   binding.announceClosedBook();
 });
 
-describe('the impact line on the Worklist card', () => {
-  test('names the books that lose the entry, a never-opened one included; "keep them" covers only the book that read it outside the root', () => {
-    workspace.pickTarget(TOPIC);
-
-    const { impact } = card();
-    expect(losing(impact)).toEqual(['Closed:1', 'Fresh:1', 'Open:1']);
-    expect(impact.line).toBe('3 books lose 1 entry');
-    // Closed and Fresh read 张三 only in the root, which every book reads: keeping them would
-    // hand the target to the whole library. Open read it in novel A too.
-    expect(impact.keep).toEqual({
-      dictionaryId: TOPIC,
-      on: true,
-      fingerprints: ['open'],
-      otherEntries: 1,
-    });
-  });
-
-  test('a fiction target gets no tick, and its line says the other books lose the entry', () => {
-    workspace.pickTarget(NOVEL_A);
-
-    const { impact } = card();
-    expect(losing(impact)).toEqual(['Closed:1', 'Fresh:1']);
-    expect(impact.keep).toBeNull();
-    expect(impact.fictionTarget).toBe(true);
-  });
-
-  test('shows nothing when no book changes', () => {
-    // Every book reads the root, which already holds the entry.
-    workspace.pickTarget(ROOT);
-
-    expect(card().impact.line).toBeNull();
-    expect(card().impact.keep).toBeNull();
-  });
-});
-
-describe('the impact line at Gather', () => {
-  test('is computed over the basket, against every copy the family holds', () => {
-    workspace.setMode('basket');
-    workspace.setSearchQuery('张三');
-    // Only novel A's copy: the root's stays, so only the books reading A's lose it.
-    workspace.addCopy({ dictionaryId: NOVEL_A, key: '张三' });
-    workspace.pickBasketTarget(TOPIC);
-
-    const { impact } = gatherView();
-    expect(losing(impact)).toEqual([]);
-    expect(impact.line).toBeNull();
-
-    workspace.addCopy({ dictionaryId: ROOT, key: '张三' });
-    workspace.openConflict('张三');
-    workspace.acceptConflict();
-    expect(gatherView().impact.line).toBe('3 books lose 1 entry');
-    expect(gatherView().impact.keep?.on).toBe(true);
-  });
-});
-
 describe('a consolidation is a gather of one duplicate group (GLOSSARY.md "Consolidation")', () => {
   // The same copies into the same target give the Worklist card and Gather the same impact.
   test.each([
@@ -225,17 +171,6 @@ describe('a consolidation is a gather of one duplicate group (GLOSSARY.md "Conso
 });
 
 describe('a move out of a root dictionary', () => {
-  test('offers no tick when every losing book read the entries only in the root', () => {
-    workspace.setMode('basket');
-    workspace.setSearchQuery('王五');
-    workspace.addCopy({ dictionaryId: ROOT, key: '王五' });
-    workspace.pickBasketTarget(TOPIC);
-
-    const { impact } = gatherView();
-    expect(impact.line).toBe('3 books lose 1 entry');
-    expect(impact.keep).toBeNull();
-  });
-
   test('gives no book the target when the gather lands', async () => {
     workspace.setMode('basket');
     workspace.setSearchQuery('王五');

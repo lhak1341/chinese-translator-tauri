@@ -2,7 +2,7 @@ import { isSaveError, isValidationError } from '../../utils/errors';
 import { extractErrorMessage } from '../../utils/errorHelpers';
 import type { CommitResult } from './EditCommitter';
 import { getDictionaryLabel } from '../../utils/dictionary/DictionaryLabels';
-import type { KeepOutcome, MoveOutcome } from './CrossDictionaryWorkspace';
+import type { KeepOutcome, MoveOutcome } from './CommitPoint';
 
 /**
  * What the user is told when a Dictionary Edit does not land — the one place the wording

@@ -308,6 +308,46 @@ describe('Gather into a pending target', () => {
     expect(dicts()[ROOT].李四).toEqual(entry('Lý Tứ'));
   });
 
+  test.each([
+    [
+      'an entry edited during the create',
+      async () => {
+        fake.files[ROOT] = { 李四: entry('Edited') };
+        await store.reload(ROOT);
+      },
+    ],
+    [
+      'a survivor edited during the create',
+      async () => workspace.editSurvivor({ translation: 'Edited' }),
+    ],
+  ])('%s is not moved unseen', async (_, change) => {
+    const created = creating();
+    setup(
+      vi.fn<Create>(async (id) => {
+        await change();
+        return created(id);
+      })
+    );
+    fake.files[NOVEL] = { 李四: entry('Lý Tư') };
+    await store.reload(NOVEL);
+    workspace.setSearchQuery('李四');
+    workspace.addCurrentGroup();
+    workspace.pickNewBasketTarget(NEW_CUSTOM);
+    workspace.openConflict('李四');
+    workspace.pickSurvivor(ROOT);
+    expect(gatherView().canGather).toBe(true);
+
+    const outcome = await workspace.gather();
+
+    expect(outcome?.result).toEqual({
+      status: 'invalid',
+      reason: expect.stringContaining('changed'),
+    });
+    expect(history).toHaveLength(0);
+    expect(dicts()[NEW_CUSTOM]).toEqual({});
+    expect(dicts()[NOVEL].李四).toEqual(entry('Lý Tư'));
+  });
+
   test('a create the Dictionary Store never loads moves nothing', async () => {
     setup(vi.fn<Create>(async () => ({ success: true })));
     fillBasket();

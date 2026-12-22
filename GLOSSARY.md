@@ -1051,14 +1051,19 @@ _Avoid_: merge, bulk move, collect
 A gather whose selection is one duplicate group: every entry with the same source text across the dictionaries of one move family becomes one surviving entry, with a translation and metadata the user chooses, in one dictionary the user chooses; the other copies are deleted.
 _Avoid_: dedupe, merge duplicates
 
+## Commit point
+
+Where a consolidation or a gather is shown before it commits, and then committed: the Worklist card's Consolidate and the Basket's Gather (`createCommitPoint`, `src/components/dictionary/CommitPoint.ts`). It previews the move and commits that same preview; what the user chose, and what else holds the commit back (busy flags, the create), stays with the cross-dictionary workspace. The table's own Move is not one.
+_Avoid_: move module, commit step
+
 ## Move preview
 
-What a commit point shows before it commits, for a consolidation and a gather alike (`previewMove`, `CrossDictionaryWorkspace.ts`): given the moved copies, the target and each source's resolution, it returns the plan, its problem, whether it can commit, and the Reach impact. The impact's before/after holders come from the family index (`movesOf`), so a consolidation's impact equals that of a gather of its one duplicate group. Each caller decides what it plans over (Gather plans a pending target as an empty dictionary) and what else gates its commit (busy flags, the create). A Gather with a conflict open passes no resolutions: the impact shows and nothing is planned.
+What a commit point shows before it commits, for a consolidation and a gather alike (`MovePreview`, `CommitPoint.ts`): the moved copies, the target, the plan, its problem, whether it can commit, and the Reach impact. All of it is read from the one family index the view shows, so a consolidation's impact equals that of a gather of its one duplicate group. A pending target is planned as an empty dictionary. A Gather with a conflict open passes no resolutions: the impact shows and nothing is planned. Two previews are the same move when they make the same edit (`sameMove`), "keep them" aside.
 _Avoid_: dry run, move plan
 
 ## Move outcome
 
-What a commit point's commit came to, for a consolidation and a gather alike (`MoveOutcome`, `CrossDictionaryWorkspace.ts`): the commit result, what "keep them" did, how many unticked copies a consolidation left where they are, and the mark it wrote over them. A gather that stopped before its commit (its create failed, or its basket changed meanwhile) is an `invalid` result with nothing else. `describeMove` (`CommitFeedback.ts`) words it for either kind.
+What a consolidation or a gather came to (`MoveOutcome`, `CommitPoint.ts`): the commit result, what "keep them" did, how many unticked copies a consolidation left where they are, and the mark it wrote over them. A gather that stopped before its commit (its create failed, or its basket or an entry in it changed meanwhile) is an `invalid` result with nothing else. `describeMove` (`CommitFeedback.ts`) words it for either kind.
 _Avoid_: consolidation result, gather result
 
 ## Move family

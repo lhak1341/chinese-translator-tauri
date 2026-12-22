@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import ImpactLine from '../ImpactLine';
-import type { CommitImpact } from '../CrossDictionaryWorkspace';
+import type { CommitImpact } from '../CommitPoint';
 
 const book = (title: string, entries: number) => ({ fingerprint: title, title, entries });
 const impact = (patch: Partial<CommitImpact>): CommitImpact => ({

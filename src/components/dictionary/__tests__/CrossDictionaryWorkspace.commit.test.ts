@@ -1,7 +1,6 @@
 /**
- * The commit both moves end in (`commitMove`): a consolidation is a gather of one duplicate
- * group (GLOSSARY.md "Consolidation"), so the two commit points share what happens around the
- * commit. Run for each over the real Dictionary Store (fake dictionary disk) and the real book
+ * A commit that throws, at both commit points: the workspace's own part of a commit is its busy
+ * flag. What a landed or refused commit does is in `CommitPoint.test.ts`. Run for each over the real Dictionary Store (fake dictionary disk) and the real book
  * records (fake `books.json`), with the commit dep swappable to play a refusal or a throw.
  */
 import { beforeEach, describe, expect, test, vi, type Mock } from 'vitest';
@@ -9,9 +8,9 @@ import { createDictionaryStore, type DictionaryStore } from '../DictionaryStore'
 import {
   createCrossDictionaryWorkspace,
   type CrossDictionaryWorkspace,
-  type MoveOutcome,
   type WorkspaceDeps,
 } from '../CrossDictionaryWorkspace';
+import type { MoveOutcome } from '../CommitPoint';
 import { fakeDictionaryDisk } from './fakeDictionaryDisk';
 import { installFakeAppFile } from '../../../test/fakeAppFile';
 import { bookRecordsFile, invalidateBookRecords } from '../../../utils/reader/BookRecordsBackend';
@@ -114,28 +113,6 @@ beforeEach(async () => {
 });
 
 describe.each(KINDS)('$name', (kind) => {
-  test('a landed commit remembers its target as a recent move target and keeps the books reading it', async () => {
-    kind.setUp();
-
-    const outcome = await kind.run();
-
-    expect(outcome?.result.status).toBe('ok');
-    expect(getRecentMoveTargets()).toEqual([TOPIC]);
-    expect(keepReading).toHaveBeenCalledTimes(1);
-    expect(keepReading).toHaveBeenCalledWith(TOPIC, ['reader']);
-  });
-
-  test('a refused commit remembers no target and gives no book the target', async () => {
-    kind.setUp();
-    commit = async () => ({ status: 'refused', changedKeys: ['张三'] });
-
-    const outcome = await kind.run();
-
-    expect(outcome?.result.status).toBe('refused');
-    expect(getRecentMoveTargets()).toEqual([]);
-    expect(keepReading).not.toHaveBeenCalled();
-  });
-
   test('a commit that throws is rethrown, and leaves the commit offered again', async () => {
     kind.setUp();
     commit = () => Promise.reject(new Error('disk gone'));
