@@ -7,6 +7,6 @@ The rules for these hooks are written beside the feature each one serves. Read t
 - **Engine, reload, streaming, highlighting** (`useTranslatorEngine`, `useForceReload`, `useReloadRetranslate`, `useAutoTranslateTrigger`, `useStreamingTranslation`, `useTranslationResults`, `useHighlightInteraction`): [`src/components/translator/CLAUDE.md`](../components/translator/CLAUDE.md).
 - **Hotkeys** (`useHotkeyHandler`, `useReaderCommands`): [`src/utils/ui/CLAUDE.md`](../utils/ui/CLAUDE.md).
 - **Tests of any hook**: [`src/test/CLAUDE.md`](../test/CLAUDE.md).
-- **Dictionary** (`useDictionaryCRUD`, `useDictionaryEntryFilter`, `useEntryEditAndMove`, `useContextMenu`, `useMoveTargetDictionaries`): [`src/components/dictionary/CLAUDE.md`](../components/dictionary/CLAUDE.md).
+- **Dictionary** (`useDictionaryCRUD`, `useDictionaryEntryFilter`, `useEntryEditAndMove`, `useContextMenu`, `useMoveTargetDictionaries`, `useEngineIndex`): [`src/components/dictionary/CLAUDE.md`](../components/dictionary/CLAUDE.md).
 - **Transform rules** (`useTransformRules`): [`src/components/rules/CLAUDE.md`](../components/rules/CLAUDE.md), "Saving".
 - **App files** (`useAppFile`): [`src/utils/CLAUDE.md`](../utils/CLAUDE.md) §5.

@@ -15,6 +15,10 @@ The Rust engine being built to replace `TranslationEngine` (ADR-121, `src-tauri/
 - **Reading of a pattern**: one way patterns fit a stretch of text: which goes outside, and what fills each variable. `Rank` in `src-tauri/src/engine/patterns.rs` holds the five steps that choose between them (spec #153, section 2).
 - **Title pattern**: one variable at the start, then fixed text without 的 or 地, and a translation that also starts with the variable (`X先生`). It stays next to its name.
 
+- **Index**: the active dictionaries as the running app's engine looks them up (`EngineIndex` in `src-tauri/src/engine_index.rs`). Built whole from the saved files, about 25 ms in a release build, and only replaced, never patched. Rust holds nothing else of the dictionaries: the Dictionary Store owns them.
+- **Index version**: a number each rebuild takes, higher than every earlier one's. A translation carries the version of the index it was made with (`indexVersion`), so one made before an edit can be dropped.
+- **When it is rebuilt**: `createEngineIndexSync` (`src/utils/dictionary/EngineIndexSync.ts`) asks once after each saved change (the Dictionary Store's `onSaved`), Cmd-R's reload included, and when the active list changes. `useEngineIndex` hands it that list as the open book's binding implies it, and waits while a book's answers are being applied.
+
 Entry point: `Engine` in `src-tauri/src/engine/mod.rs`.
 
 ## ChunkPostProcessor
@@ -386,7 +390,8 @@ Operations, each one turn of the queue: `loadAll(options?)` (startup and force r
 - **Memory is the source of truth.** Selecting a dictionary reads nothing from disk; opening the cross-dictionary workspace reloads nothing.
 - **The snapshot's `lastLoad` is how the last full load went** — startup, force reload or an import's re-read, classified by `classifyLoadResult` (`ok`, `warning` naming the unread ids, `critical` when none read or the load threw), `null` before the first. `DictionaryProvider` derives `loadError` (the Translator's banner) from it and toasts each new one, so a good force reload clears the banner and a partial one warns as startup does; a critical force reload leaves the engine down. A reload or rename of one dictionary leaves it alone (ADR-072 addendum 2026-10-21).
 - **A reload of one dictionary keeps history.** An undo whose keys the reload changed is refused by the changed-key check, like any stale undo.
-- **No operation reaches the running engine** (ADR-106). Its lookups are fixed at `initialize`, so an edit, reload, rename or import shows in translations only after the engine is rebuilt from the store's dictionaries: a force reload (Cmd/Ctrl-R, `reloadAllDictionaries` resolves to what the engine is built from, with the load's outcome) or a binding change.
+- **Every operation that saved or re-read the files tells the native engine once, inside its turn** (`onSaved`): a commit over several dictionaries is one, and one that failed, rolled back or changed nothing is none. The caller does not wait for the listener; the next operation does, so the files the index is built from hold no half of an edit. A reader no save set off (a dictionary turned on) takes a turn of its own with `betweenWrites(read)`.
+- **No operation reaches today's running engine** (ADR-106). Its lookups are fixed at `initialize`, so an edit, reload, rename or import shows in translations only after the engine is rebuilt from the store's dictionaries: a force reload (Cmd/Ctrl-R, `reloadAllDictionaries` resolves to what the engine is built from, with the load's outcome) or a binding change.
 
 Deps: `listDictionaries` (`getDictionaryTypes`), `load` (`loadAllDictionaries`), `save`, `importFiles`. Tested without React over a fake disk (`DictionaryStore.test.ts`, `EditCommitter.test.ts`, `__tests__/fakeDictionaryDisk.ts`).
 

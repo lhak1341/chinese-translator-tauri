@@ -42,3 +42,7 @@ Decision 1 listed import as an operation on the queue, but only the reload after
 ## Addendum (2026-10-20)
 
 Decision 5 is reversed by ADR-106: no store operation invalidates the engine. The engine's lookups are fixed at load, so the invalidation changed no output; an edit, reload, rename or import reaches translations only through a rebuild. The rest of this ADR (one store, one queue for every write) is unchanged.
+
+## Addendum (2026-12-23)
+
+The native engine's index is built from the saved files (#163), so the queue has a reader too. `onSaved` listeners are told once inside each operation that saved something, and the next operation starts only when they are done. `betweenWrites` gives a turn to a reader that no save set off (a dictionary turned on or off). Without the wait, a rebuild could read one file of a commit that then rolls back, and nothing would tell it to read again. Passing the dictionaries from memory instead was not taken: about 9 MB over IPC per edit, where reading and rebuilding takes about 25 ms.

@@ -6,33 +6,27 @@
 
 use std::{env, fs, path::Path, process::exit};
 
-use chinese_translator_tauri_lib::engine::{Engine, Explanation, Kind, Range, Reading, Span, Step};
+use chinese_translator_tauri_lib::engine::{
+    read_with, Engine, Explanation, Kind, Range, Reading, Span, Step,
+};
 use chinese_translator_tauri_lib::word_counts;
 use serde_json::{Map, Value};
 
-/// The dictionaries every text is read with, beside the active name dictionaries and the pattern
-/// dictionaries paired with them.
-const DICTIONARIES: [&str; 4] = ["patterns", "phrases", "characters", "punctuation"];
-
 fn load(app: &Path, active: &[&str]) -> Result<Map<String, Value>, String> {
     let mut dictionaries = Map::new();
-    let file = |id: &str| app.join("dictionaries").join(format!("{id}.json"));
-    // Most name dictionaries have no patterns of their own.
-    let paired: Vec<String> = active
-        .iter()
-        .filter(|id| id.starts_with("properNouns-"))
-        .map(|id| id.replacen("properNouns", "patterns", 1))
-        .filter(|id| file(id).exists())
-        .collect();
-    for id in DICTIONARIES.iter().chain(active).copied().chain(paired.iter().map(String::as_str)) {
-        let path = file(id);
-        if active.contains(&id) && !path.exists() {
+    for id in read_with(active) {
+        let path = app.join("dictionaries").join(format!("{id}.json"));
+        // Most name dictionaries have no patterns of their own.
+        if id.starts_with("patterns-") && !path.exists() {
+            continue;
+        }
+        if active.contains(&id.as_str()) && !path.exists() {
             println!("(no file for the active dictionary {id})");
             continue;
         }
         let json = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let value = serde_json::from_str(&json).map_err(|e| format!("{}: {e}", path.display()))?;
-        dictionaries.insert(id.to_string(), value);
+        dictionaries.insert(id, value);
     }
     Ok(dictionaries)
 }

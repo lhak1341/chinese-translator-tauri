@@ -3,6 +3,7 @@ import TabbedInterface from './components/TabbedInterface';
 import { DictionaryProvider } from './components/dictionary/DictionaryContext';
 import { EngineProvider } from './components/EngineContext';
 import { BookBindingProvider } from './components/BookBindingContext';
+import { useEngineIndex } from './hooks/useEngineIndex';
 import { VisibleTabProvider } from './components/VisibleTabContext';
 import { ToastProvider, useToast, setGlobalToast } from './components/ToastContext';
 import { logger } from './utils/logger';
@@ -79,6 +80,13 @@ function App() {
   );
 }
 
+// The native engine's index follows the saved dictionaries and the active list. Its own
+// component, so what it subscribes to re-renders nothing else.
+function EngineIndex() {
+  useEngineIndex();
+  return null;
+}
+
 // Inner component to register global toast API
 function AppContent() {
   const toast = useToast();
@@ -96,6 +104,7 @@ function AppContent() {
               binding is the authority on the fiction slice of activeProperNouns for every
               tab, not just the Reader — so it lives above the tab container too. */}
           <BookBindingProvider>
+            <EngineIndex />
             <TabbedInterface />
           </BookBindingProvider>
         </EngineProvider>

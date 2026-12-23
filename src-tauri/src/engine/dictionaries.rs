@@ -106,6 +106,15 @@ fn name_rank(id: &str) -> Option<u8> {
     }
 }
 
+/// Every dictionary a text is read with when `active` are the active name dictionaries: what
+/// `Engine::new` looks up, whether or not it exists.
+pub fn read_with(active: &[&str]) -> Vec<String> {
+    let names = active.iter().filter(|id| name_rank(id).is_some()).map(|id| id.to_string());
+    let paired = active.iter().filter_map(|id| paired_patterns(id)).map(|(_, id)| id);
+    let always = [PATTERNS, PHRASES, CHARACTERS, PUNCTUATION].map(str::to_string);
+    always.into_iter().chain(names).chain(paired).collect()
+}
+
 /// The pattern dictionary paired with a name dictionary, and its rank. Only a book's own and the
 /// general ones have one.
 pub fn paired_patterns(id: &str) -> Option<(u8, String)> {

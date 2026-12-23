@@ -5,7 +5,7 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { createDictionaryStore } from '../DictionaryStore';
 import type { DictionaryStore } from '../DictionaryStore';
-import { planAdd } from '../../../utils/dictionary/DictionaryEdit';
+import { invert, planAdd, planDelete, planMove } from '../../../utils/dictionary/DictionaryEdit';
 import type { Dictionaries } from '../../../utils/dictionary/DictionaryEdit';
 import type { DictionaryData } from '../../../types/DictionaryTypes';
 import { fakeDictionaryDisk } from './fakeDictionaryDisk';
@@ -388,6 +388,150 @@ describe('the outcome of the last full load (lastLoad)', () => {
     await store.rename([[A, 'properNouns-A2']]);
 
     expect(lastLoad()).toBe(critical);
+  });
+});
+
+describe('telling the engine what was saved (onSaved)', () => {
+  /** A fake engine: every time it is told, it reads the files. */
+  let told: Dictionaries[];
+  let stop: () => void;
+  const commit = (plan: Parameters<DictionaryStore['commit']>[0]) => store.commit(plan);
+
+  beforeEach(() => {
+    told = [];
+    stop = store.onSaved(() => {
+      told.push(structuredClone(fake.files));
+    });
+  });
+
+  /** A save that fails for `id` while `failing` is on. */
+  function failSavesOf(id: string) {
+    fake.deps.save.mockImplementation(async (saved, data) => {
+      if (saved === id) return { success: false };
+      fake.files[saved] = structuredClone(data);
+      return { success: true };
+    });
+  }
+
+  test('an add, an edit, a delete, an undo and a redo each tell it once, with the saved files', async () => {
+    const steps: Array<[Parameters<DictionaryStore['commit']>[0], string | undefined]> = [];
+    const added = await commit((d) => planAdd(d, A, '王五', 'Vương Ngũ'));
+    if (added.status !== 'ok') throw new Error('the add did not commit');
+    steps.push(
+      [(d) => planAdd(d, A, '王五', 'Vương Năm'), 'Vương Năm'],
+      [(d) => planAdd(d, A, '王五', 'Vương Ngũ'), 'Vương Ngũ'],
+      [() => invert(added.edit), undefined],
+      [() => added.edit, 'Vương Ngũ'],
+      [(d) => planDelete(d, [{ dictionaryId: A, key: '王五' }]), undefined]
+    );
+    expect(told).toHaveLength(1);
+    expect(told[0][A]['王五']).toEqual(entry('Vương Ngũ'));
+
+    for (const [index, [plan, translation]] of steps.entries()) {
+      expect((await commit(plan)).status).toBe('ok');
+      expect(told).toHaveLength(index + 2);
+      expect(told[index + 1][A]['王五']).toEqual(translation && entry(translation));
+    }
+  });
+
+  test('a move across two dictionaries tells it once, when both are saved', async () => {
+    await commit((d) => planMove(d, A, B, ['张三']));
+
+    expect(told).toHaveLength(1);
+    expect(told[0][A]).not.toHaveProperty('张三');
+    expect(told[0][B]).toHaveProperty('张三');
+  });
+
+  test('an edit that fails to save, or changes nothing, or is refused, tells it nothing', async () => {
+    failSavesOf(B);
+    expect((await commit((d) => planMove(d, A, B, ['张三']))).status).toBe('saveFailed');
+    await commit((d) => planDelete(d, [{ dictionaryId: A, key: '无' }]));
+    await commit((d) => planAdd(d, 'properNouns-X', 'k', 'v'));
+
+    expect(told).toEqual([]);
+  });
+
+  test('an import, a full reload, a reload of one dictionary and a rename each tell it once', async () => {
+    await store.importAll();
+    expect(told).toHaveLength(1);
+    await store.loadAll();
+    expect(told).toHaveLength(2);
+    await store.reload(A);
+    expect(told).toHaveLength(3);
+    fake.files['properNouns-A2'] = fake.files[A];
+    delete fake.files[A];
+    await store.rename([[A, 'properNouns-A2']]);
+    expect(told).toHaveLength(4);
+  });
+
+  test('an import that wrote the files tells it even when memory could not be re-read', async () => {
+    fake.deps.load.mockRejectedValue(new Error('disk gone'));
+    await store.importAll();
+    expect(told).toHaveLength(1);
+  });
+
+  test('a cancelled import, and a load that throws, tell it nothing', async () => {
+    fake.deps.importFiles.mockResolvedValue({ success: false, error: 'No file selected' });
+    await store.importAll();
+    fake.deps.load.mockRejectedValue(new Error('disk gone'));
+    await store.loadAll().catch(() => undefined);
+    await store.reload(A);
+
+    expect(told).toEqual([]);
+  });
+
+  test('the next save waits until the engine has read the files, but the edit itself does not', async () => {
+    let finishReading!: () => void;
+    stop();
+    store.onSaved(() => new Promise<void>((resolve) => (finishReading = resolve)));
+
+    await commit((d) => planAdd(d, A, '王五', 'Vương Ngũ'));
+    fake.deps.save.mockClear();
+    const next = commit((d) => planAdd(d, A, '赵六', 'Triệu Lục'));
+    await flush();
+    expect(fake.deps.save).not.toHaveBeenCalled();
+
+    finishReading();
+    await next;
+    expect(fake.files[A]).toHaveProperty('赵六');
+  });
+
+  test('an engine that fails does not fail the edit or stop the queue', async () => {
+    stop();
+    store.onSaved(() => Promise.reject(new Error('ipc down')));
+    store.onSaved(() => {
+      throw new Error('broken');
+    });
+
+    expect((await commit((d) => planAdd(d, A, '王五', 'x'))).status).toBe('ok');
+    expect((await commit((d) => planAdd(d, A, '赵六', 'y'))).status).toBe('ok');
+  });
+
+  test('a listener that left hears nothing', async () => {
+    stop();
+    await commit((d) => planAdd(d, A, '王五', 'x'));
+    expect(told).toEqual([]);
+  });
+
+  test('betweenWrites reads no edit that is still saving and then rolls back', async () => {
+    let failB!: () => void;
+    fake.deps.save.mockImplementation(async (id, data) => {
+      if (id === B) {
+        await new Promise<void>((resolve) => (failB = resolve));
+        return { success: false };
+      }
+      fake.files[id] = structuredClone(data);
+      return { success: true };
+    });
+    const moving = commit((d) => planMove(d, A, B, ['张三']));
+    await flush();
+    expect(fake.files[A]).not.toHaveProperty('张三'); // Half of the move is on disk.
+    const reading = store.betweenWrites(async () => structuredClone(fake.files));
+    await flush();
+    failB();
+
+    expect((await moving).status).toBe('saveFailed');
+    expect((await reading)[A]).toHaveProperty('张三');
   });
 });
 

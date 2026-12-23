@@ -40,6 +40,11 @@ import type {
   OpenBookResult,
 } from './types/ReaderTypes';
 import type { TransformRule } from './types/TransformRuleTypes';
+import type {
+  EngineIndexRebuilt,
+  NativeReadings,
+  NativeTranslation,
+} from './types/NativeEngineTypes';
 
 // ── Rust command name constants ───────────────────────────────────────────────
 // Exported for src/__tests__/IpcCommands.parity.test.ts, which ties this list to the Rust handler list.
@@ -77,6 +82,8 @@ export const CMD = {
   SAVE_BOOK_RECORDS: 'save_book_records',
   LOAD_INTENTIONAL_MARKS: 'load_intentional_marks',
   SAVE_INTENTIONAL_MARKS: 'save_intentional_marks',
+  REBUILD_ENGINE_INDEX: 'rebuild_engine_index',
+  TRANSLATE_WITH_INDEX: 'translate_with_index',
 } as const;
 
 // ── Tauri-specific types ──────────────────────────────────────────────────────
@@ -263,6 +270,26 @@ const tauriAPI = {
   /** Progress of every run, tagged with its run id. Resolves to the unsubscribe function. */
   onCandidateProgress: (handler: (progress: CandidateProgress) => void): Promise<() => void> =>
     listen<CandidateProgress>('candidate-finder-progress', (event) => handler(event.payload)),
+
+  // ── Native engine ───────────────────────────────────────────────────────────
+
+  /** Rebuild the native engine's index from the dictionary files, with `active` as the active
+   * name dictionaries. Only `EngineIndexSync` calls it: reading the files outside a turn of the
+   * Dictionary Store's queue could index half of an edit. */
+  rebuildEngineIndex: async (active: string[]): Promise<EngineIndexRebuilt> =>
+    callReaderCommand<EngineIndexRebuilt>(
+      CMD.REBUILD_ENGINE_INDEX,
+      { active },
+      'rebuildEngineIndex'
+    ),
+
+  /** Translate a text with the native engine. Rejects before the first index is built. */
+  translateWithIndex: async (text: string, readings: NativeReadings): Promise<NativeTranslation> =>
+    callReaderCommand<NativeTranslation>(
+      CMD.TRANSLATE_WITH_INDEX,
+      { text, readings },
+      'translateWithIndex'
+    ),
 
   readClipboard: async (): Promise<string> => {
     try {

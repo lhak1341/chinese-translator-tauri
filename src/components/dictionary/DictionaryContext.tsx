@@ -23,7 +23,7 @@ import type { DictionaryContextInterface } from '../../types/DictionaryTypes';
 import { useDictionaryHistory } from './useDictionaryHistory';
 import { useDictionaryCRUD } from '../../hooks/useDictionaryCRUD';
 import { createDictionaryStore } from './DictionaryStore';
-import type { ImportOutcome } from './DictionaryStore';
+import type { DictionaryStore, ImportOutcome } from './DictionaryStore';
 import { loadAllDictionaries } from '../../utils/dictionary/DictionaryBackend';
 import { renamedId } from '../../utils/dictionary/DictionaryIdClassifier';
 import { renameRecentMoveTargets } from '../../utils/dictionary/RecentMoveTargets';
@@ -58,6 +58,9 @@ export interface DictionaryActions {
   getDictionarySnapshot: DictionaryContextValue['getDictionarySnapshot'];
   subscribeDictionaries: DictionaryContextValue['subscribeDictionaries'];
   subscribeRenames: DictionaryContextValue['subscribeRenames'];
+  /** For whoever reads the dictionary files, not memory: the native engine's index. */
+  onSaved: DictionaryStore['onSaved'];
+  betweenWrites: DictionaryStore['betweenWrites'];
 }
 
 const DictionaryActionsContext = createContext<DictionaryActions | undefined>(undefined);
@@ -79,7 +82,8 @@ export function DictionaryProvider({ children }: DictionaryProviderProps): React
 
   // The one writer of the in-memory dictionaries; its queue orders every write (ADR-055).
   // The running engine never sees a write: an edit reaches translations only when the engine
-  // is rebuilt from the store's dictionaries (ADR-106).
+  // is rebuilt from the store's dictionaries (ADR-106). The native engine's index does follow
+  // every save (`useEngineIndex`), but no screen shows it yet.
   const [store] = useState(() =>
     createDictionaryStore({
       listDictionaries: () => getDictionaryTypes() as Promise<DictionaryTypesCollection>,
@@ -272,6 +276,8 @@ export function DictionaryProvider({ children }: DictionaryProviderProps): React
       getDictionarySnapshot,
       subscribeDictionaries: store.subscribe,
       subscribeRenames: store.onRename,
+      onSaved: store.onSaved,
+      betweenWrites: store.betweenWrites,
     }),
     [getDictionaries, getDictionarySnapshot, store]
   );

@@ -26,7 +26,7 @@ const MAX_DICTIONARY_ID_LENGTH: usize = 100;
 /// - Null byte injection
 /// - Non-alphanumeric characters (except hyphen)
 /// - Excessively long IDs
-fn validate_dictionary_id(dictionary_id: &str) -> Result<(), String> {
+pub(crate) fn validate_dictionary_id(dictionary_id: &str) -> Result<(), String> {
     // Must not be empty
     if dictionary_id.is_empty() {
         return Err("Invalid dictionary ID: cannot be empty".to_string());

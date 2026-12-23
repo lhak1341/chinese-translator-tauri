@@ -27,6 +27,7 @@ mod split;
 
 pub use counting::Counter;
 pub use counts::Counts;
+pub use dictionaries::read_with;
 use dictionaries::Dictionaries;
 pub use explain::{Explanation, LostEntry, LostSplit, ReadingScore, ReadingScores, Score, Step};
 use serde::{Deserialize, Serialize};
@@ -41,7 +42,8 @@ pub struct Engine {
 }
 
 /// Which readings a request asks for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Readings {
     Both,
     CharacterOnly,

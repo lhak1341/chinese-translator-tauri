@@ -10,12 +10,14 @@ pub mod book_loader;
 pub mod candidate_finder;
 pub mod chapter_outline;
 pub mod engine;
+pub mod engine_index;
 mod webview_diagnostics;
 pub mod word_counts;
 
 use book_commands::BookCache;
 use candidate_finder_commands::CandidateRuns;
 use dictionary_commands::DictionaryCache;
+use engine_index::EngineIndex;
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 // Clipboard command - read text from clipboard
@@ -41,6 +43,8 @@ pub fn run() {
         .manage(BookCache::new())
         // Candidate finder: cancel flags of the runs in flight
         .manage(CandidateRuns::new())
+        // Native engine: the index every translation reads (see engine_index.rs)
+        .manage(std::sync::Arc::new(EngineIndex::default()))
         // CODE REVIEW FIX (CRITICAL-2): Setup hook to initialize AppHandle for event emission
         .setup(|app| {
             poison_report::init_app_handle(app.handle().clone());
@@ -82,6 +86,8 @@ pub fn run() {
             candidate_finder_commands::candidate_context,
             candidate_finder_commands::index_open_book,
             candidate_finder_commands::prune_book_index,
+            engine_index::rebuild_engine_index,
+            engine_index::translate_with_index,
         ]);
 
     // macOS only: Tauri reloads the page when WebKit kills its web-content process. Our handler

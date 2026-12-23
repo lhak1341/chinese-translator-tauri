@@ -9,7 +9,7 @@ Vocabulary is in GLOSSARY.md (terms in quotes below are its headings). Each modu
 - No `setState` beside the store, no second loader, no re-read from disk on selection. A new IPC command that changes dictionary files becomes a store operation; a component never calls `importDictionaries` and then reloads.
 - One user action is one commit. A plan may span dictionaries, so never loop commits per dictionary: that splits undo and can leave part of the action on disk (ADR-052 addendum).
 - Loads go through `loadAllDictionaries()`. `window.electronAPI.loadDictionariesParallel` has no retry (ADR-014). `loadError` and its toast are rendered from the snapshot's `lastLoad`, never set by a caller.
-- An edit never reaches the running engine; it shows after a rebuild. Do not add a cache invalidation after a commit (ADR-106).
+- An edit never reaches today's running engine; it shows after a rebuild. Do not add a cache invalidation after a commit (ADR-106). The native engine's index follows every save by `onSaved`. Anything else that reads the dictionary files goes through `betweenWrites`, or it can read half of an edit that then rolls back.
 
 **Read entries at the moment they are used.**
 

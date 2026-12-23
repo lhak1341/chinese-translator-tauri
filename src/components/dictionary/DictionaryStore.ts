@@ -112,6 +112,17 @@ export interface DictionaryStore extends EditCommitter {
    * reads the new dictionaries through an old id. Returns the unsubscribe.
    */
   onRename: (listener: (renames: readonly DictionaryRename[]) => void) => () => void;
+  /**
+   * Calls `listener` once after each operation that left new files for the native engine to read:
+   * a saved commit however many dictionaries it touched, an import, a load, a reload, a rename. A
+   * commit that saved nothing, or rolled back, calls nothing. The operation's caller does not wait
+   * for the listener, but the next operation does: until its promise settles, the files hold what
+   * was saved and no half of the next edit. A failure is logged. Returns the unsubscribe.
+   */
+  onSaved: (listener: () => void | Promise<void>) => () => void;
+  /** Runs `read` in a turn of its own, for a reader of the files that no save set off (a
+   * dictionary turned on): it never sees half of an edit, or one that then rolls back. */
+  betweenWrites: <T>(read: () => Promise<T>) => Promise<T>;
 }
 
 function sorted(data: DictionaryData): DictionaryData {
@@ -134,18 +145,34 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
   };
   const listeners = new Set<() => void>();
   const renameListeners = new Set<(renames: readonly DictionaryRename[]) => void>();
+  const savedListeners = new Set<() => void | Promise<void>>();
   let tail: Promise<unknown> = Promise.resolve();
+  /** Settles when the `onSaved` listeners are done with the last operation's files. */
+  let filesRead: Promise<unknown> = Promise.resolve();
 
   function set(next: Partial<DictionarySnapshot>): void {
     snapshot = { ...snapshot, ...next };
     for (const listener of listeners) listener();
   }
 
-  /** Runs `op` after every operation queued before it has finished. */
+  /** Runs `op` after every operation queued before it has finished, and its files were read. */
   function enqueue<T>(op: () => Promise<T>): Promise<T> {
     const result = tail.then(op);
-    tail = result.catch(() => undefined);
+    tail = result.catch(() => undefined).then(() => filesRead);
     return result;
+  }
+
+  /** Called inside an operation's turn, once, when the files are as it leaves them. */
+  function tellSaved(): void {
+    filesRead = Promise.all(
+      [...savedListeners].map(async (listener) => {
+        try {
+          await listener();
+        } catch (error) {
+          logger.error('A reader of the saved dictionaries failed:', error);
+        }
+      })
+    );
   }
 
   /** Puts one load's outcome for `id` into memory. */
@@ -213,11 +240,19 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
       plan: (dicts: Dictionaries) => PlanResult,
       onCommitted?: (edit: DictionaryEdit) => void
     ): Promise<CommitResult> {
-      return enqueue(() => commitEdit(commitDeps, plan, onCommitted));
+      return enqueue(async () => {
+        const result = await commitEdit(commitDeps, plan, onCommitted);
+        if (result.status === 'ok' && result.edit.changes.length > 0) tellSaved();
+        return result;
+      });
     },
 
     loadAll(options) {
-      return enqueue(() => loadAllNow(options));
+      return enqueue(async () => {
+        const result = await loadAllNow(options);
+        tellSaved();
+        return result;
+      });
     },
 
     importAll(onApplied) {
@@ -235,6 +270,9 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
         } catch (error) {
           logger.error('Failed to reload dictionaries after import:', error);
           return { status: 'reload-failed', message: result.message };
+        } finally {
+          // The files are new, whether or not memory could be read from them.
+          tellSaved();
         }
         return { status: 'imported', message: result.message };
       });
@@ -244,6 +282,7 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
       return enqueue(async () => {
         try {
           applyLoad(dictionaryId, await deps.load([dictionaryId]));
+          tellSaved();
           if (!(dictionaryId in snapshot.dictionaryTypes)) {
             set({ dictionaryTypes: await deps.listDictionaries() });
           }
@@ -288,6 +327,7 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
         };
         for (const listener of renameListeners) listener(renames);
         for (const listener of listeners) listener();
+        tellSaved();
       });
     },
 
@@ -295,5 +335,12 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
       renameListeners.add(listener);
       return () => renameListeners.delete(listener);
     },
+
+    onSaved(listener) {
+      savedListeners.add(listener);
+      return () => savedListeners.delete(listener);
+    },
+
+    betweenWrites: enqueue,
   };
 }
