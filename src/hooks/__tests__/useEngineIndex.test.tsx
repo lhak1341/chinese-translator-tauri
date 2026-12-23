@@ -42,6 +42,7 @@ const [ROOT, GENERIC, OWN, OTHER] = [
 
 let h: StoresHarness;
 const rebuild = vi.fn();
+const recountAtLaunch = vi.fn();
 const lists = () => rebuild.mock.calls.map(([active]) => active as string[]);
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
 
@@ -52,6 +53,7 @@ async function mount(active: string[]) {
     config: { activeProperNouns: active },
   });
   h.api.rebuildEngineIndex = rebuild;
+  h.api.recountWordsAtLaunch = recountAtLaunch;
   holder.useDictionary = h.useDictionary;
   holder.actions = {
     onSaved: h.store.onSaved,
@@ -72,7 +74,8 @@ async function mount(active: string[]) {
 }
 
 beforeEach(() => {
-  rebuild.mockReset().mockResolvedValue({ indexVersion: 1, unread: [] });
+  rebuild.mockReset().mockResolvedValue({ indexVersion: 1, unread: [], countError: null });
+  recountAtLaunch.mockReset().mockResolvedValue(undefined);
   engine.reinitializeEngine.mockReset().mockResolvedValue({ ok: true });
 });
 
@@ -107,4 +110,6 @@ test('a saved edit rebuilds with the open book’s list', async () => {
   await act(() => h.store.commit((d) => planAdd(d, OWN, '张三', 'Trương Tam')));
   await settle();
   expect(lists()).toEqual([[ROOT, OWN]]);
+  expect(rebuild).toHaveBeenLastCalledWith([ROOT, OWN], ['张三']);
+  expect(recountAtLaunch).toHaveBeenCalledTimes(1);
 });

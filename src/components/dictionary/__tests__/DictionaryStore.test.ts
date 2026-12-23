@@ -394,12 +394,16 @@ describe('the outcome of the last full load (lastLoad)', () => {
 describe('telling the engine what was saved (onSaved)', () => {
   /** A fake engine: every time it is told, it reads the files. */
   let told: Dictionaries[];
+  /** The new keys it was told of, each time. */
+  let added: string[][];
   let stop: () => void;
   const commit = (plan: Parameters<DictionaryStore['commit']>[0]) => store.commit(plan);
 
   beforeEach(() => {
     told = [];
-    stop = store.onSaved(() => {
+    added = [];
+    stop = store.onSaved((keys) => {
+      added.push(keys);
       told.push(structuredClone(fake.files));
     });
   });
@@ -462,6 +466,54 @@ describe('telling the engine what was saved (onSaved)', () => {
     delete fake.files[A];
     await store.rename([[A, 'properNouns-A2']]);
     expect(told).toHaveLength(4);
+  });
+
+  test('it is told which keys are new, and none for a changed translation or type', async () => {
+    const add = await commit((d) => planAdd(d, A, '王五', 'Vương Ngũ'));
+    if (add.status !== 'ok') throw new Error('the add did not commit');
+    await commit((d) => planAdd(d, A, '王五', 'Vương Năm', { semanticType: 'character' }));
+    await commit(() => ({ ...add.edit, changes: [] }));
+    await commit((d) => planDelete(d, [{ dictionaryId: A, key: '王五' }]));
+    await commit((d) => planMove(d, A, B, ['张三']));
+    expect(added).toEqual([['王五'], [], [], ['张三']]);
+  });
+
+  test('an import and a reload tell it what the files gained, in new dictionaries too', async () => {
+    fake.deps.importFiles.mockImplementation(async () => {
+      fake.files[A] = { 张三: entry('changed'), 王五: entry('x') };
+      fake.files['properNouns-New'] = { 赵六: entry('x'), 王五: entry('y') };
+      return { success: true };
+    });
+    await store.importAll();
+    fake.files[B] = { 孙七: entry('x') };
+    await store.reload(B);
+    await store.loadAll();
+    expect(added.map((keys) => keys.sort())).toEqual([['王五', '赵六'].sort(), ['孙七'], []]);
+  });
+
+  test('an import over an unread file tells it of every key there', async () => {
+    fake.unreadable.add(B);
+    await store.reload(B);
+    fake.deps.importFiles.mockImplementation(async () => {
+      fake.unreadable.delete(B);
+      fake.files[B] = { 孙七: entry('x') };
+      return { success: true };
+    });
+    await store.importAll();
+    expect(added).toEqual([[], ['孙七']]);
+  });
+
+  test('the first load, a file readable again and a rename bring nothing new', async () => {
+    const other = createDictionaryStore(fake.deps);
+    other.onSaved((keys) => void added.push(keys));
+    fake.unreadable.add(A);
+    await other.loadAll();
+    fake.unreadable.delete(A);
+    await other.loadAll();
+    fake.files['properNouns-A2'] = fake.files[A];
+    delete fake.files[A];
+    await other.rename([[A, 'properNouns-A2']]);
+    expect(added).toEqual([[], [], []]);
   });
 
   test('an import that wrote the files tells it even when memory could not be re-read', async () => {

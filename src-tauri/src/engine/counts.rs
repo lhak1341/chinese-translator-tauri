@@ -1,6 +1,6 @@
 //! How often each entry appears in the user's own novels, and what that makes it cost to choose one.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -53,6 +53,15 @@ impl Counts {
             return 0.0;
         }
         -((count as f64 + 0.5) / self.total as f64).ln()
+    }
+
+    /// Gives these texts the counts just made of them, and no other text a new one.
+    pub fn replace(&mut self, texts: &BTreeSet<String>, counted: &Counts) {
+        for text in texts {
+            self.total -= self.entries.remove(text).unwrap_or(0);
+            self.pattern_text.remove(text);
+        }
+        self.add(counted.clone());
     }
 
     /// Adds another novel's counts to these.

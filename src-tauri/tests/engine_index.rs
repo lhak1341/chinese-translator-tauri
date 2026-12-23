@@ -9,6 +9,7 @@ use std::path::PathBuf;
 
 use chinese_translator_tauri_lib::engine::Readings;
 use chinese_translator_tauri_lib::engine_index::EngineIndex;
+use chinese_translator_tauri_lib::word_counts::{recount, Library, Novel};
 use serde_json::{json, Value};
 
 /// An app data folder, deleted at the end.
@@ -62,6 +63,27 @@ fn a_rebuild_reads_the_files_again_and_a_result_names_the_index_it_was_made_with
     let second = app.rebuild(&index, &["properNouns"]);
     assert!(second > first);
     assert_eq!(read(&index, "出现"), ("Hiện ra".to_string(), second));
+}
+
+/// 出现在 can be split two ways with as many entries, and the longer first word leads.
+#[test]
+fn a_rebuild_translates_with_the_count_a_new_entry_was_just_given() {
+    let app = App::new("counted");
+    app.save("characters", json!({ "出": "xuất", "在": "tại" }));
+    app.save("phrases", json!({ "出现": "xuất hiện" }));
+    let text = "出现".to_string() + &"，出".repeat(10) + &"，现在".repeat(100);
+    fs::write(app.0.join("a.txt"), text).unwrap();
+    let novel = Novel { file_name: "a.txt".to_string(), encoding_label: None, active: vec![] };
+    let library = Library { folder: app.0.clone(), novels: vec![novel] };
+    recount(&app.0, &library).unwrap().unwrap();
+    let index = EngineIndex::default();
+
+    app.save("phrases", json!({ "出现": "xuất hiện", "现在": "hiện nay" }));
+    app.rebuild(&index, &[]);
+    assert_eq!(read(&index, "出现在").0, "Xuất hiện tại");
+    index.counts.count_added(&app.0, library, &["现在".to_string()]).unwrap();
+    app.rebuild(&index, &[]);
+    assert_eq!(read(&index, "出现在").0, "Xuất hiện nay");
 }
 
 #[test]

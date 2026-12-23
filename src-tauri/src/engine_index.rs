@@ -7,7 +7,7 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rayon::prelude::*;
 use serde::Serialize;
@@ -17,8 +17,9 @@ use tauri::{AppHandle, State};
 use crate::dictionary_commands::{
     get_app_data_dir, read_dictionary_uncached, validate_dictionary_id,
 };
-use crate::engine::{read_with, Counts, Engine, Readings, Translation};
-use crate::word_counts;
+use crate::engine::{read_with, Engine, Readings, Translation};
+use crate::book_commands::default_library_path;
+use crate::word_counts::{Library, WordCounts};
 
 #[derive(Default)]
 pub struct EngineIndex {
@@ -26,8 +27,10 @@ pub struct EngineIndex {
     current: Mutex<Option<Arc<Indexed>>>,
     /// The version of the rebuild that started last.
     started: AtomicU64,
-    /// Read once: counts made while the app runs are for the next launch (spec #153, section 2).
-    counts: OnceLock<Counts>,
+    pub counts: WordCounts,
+    /// Held while the files are read and what they give is put in place. The store's queue orders
+    /// these jobs already, but a page that reloads starts a new queue beside a job still running.
+    turn: Mutex<()>,
 }
 
 struct Indexed {
@@ -44,6 +47,9 @@ pub struct Rebuilt {
     /// Dictionaries whose file exists but cannot be read. The index does without them, as the
     /// Dictionary Store does.
     pub unread: Vec<String>,
+    /// Why the new entries have no word counts, when they could not be counted: they are to be sent
+    /// again.
+    pub count_error: Option<String>,
 }
 
 /// A translation and the index it was made with, so that one made before an edit can be dropped.
@@ -83,13 +89,12 @@ impl EngineIndex {
             return Err("No dictionary could be read for the engine".to_string());
         }
 
-        let counts = self.counts.get_or_init(|| word_counts::load(app_dir).unwrap_or_default());
-        let engine = Engine::new(&dictionaries, &active, counts.clone());
+        let engine = Engine::new(&dictionaries, &active, self.counts.current(app_dir));
         let mut current = self.lock();
         if current.as_ref().is_none_or(|index| index.version < index_version) {
             *current = Some(Arc::new(Indexed { version: index_version, engine }));
         }
-        Ok(Rebuilt { index_version, unread })
+        Ok(Rebuilt { index_version, unread, count_error: None })
     }
 
     pub fn translate(&self, text: &str, readings: Readings) -> Result<Translated, String> {
@@ -114,16 +119,53 @@ async fn blocking<T: Send + 'static>(
         .map_err(|_| "The engine stopped unexpectedly".to_string())?
 }
 
-/// Rebuilds the index from the files. `active` lists the active name dictionaries.
+/// Rebuilds the index from the files. `active` lists the active name dictionaries, `added` the keys
+/// new in any dictionary since the last rebuild, which are counted first.
 #[tauri::command]
 pub async fn rebuild_engine_index(
     app: AppHandle,
     index: State<'_, Arc<EngineIndex>>,
     active: Vec<String>,
+    added: Vec<String>,
 ) -> Result<Rebuilt, String> {
     let app_dir = get_app_data_dir(&app)?;
+    let default_folder = default_library_path(&app)?;
     let index = Arc::clone(&index);
-    blocking(move || index.rebuild(&app_dir, &active)).await
+    blocking(move || {
+        let _turn = index.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        // An entry without its count still translates, so the rebuild goes on.
+        let counted = Library::read(&app_dir, &default_folder)
+            .and_then(|library| index.counts.count_added(&app_dir, library, &added));
+        Ok(Rebuilt { count_error: counted.err(), ..index.rebuild(&app_dir, &active)? })
+    })
+    .await
+}
+
+/// Starts the word recount of this launch, if dictionaries or novels changed since the last one.
+/// Answers once the files are read; the count goes on by itself, for the next launch.
+#[tauri::command]
+pub async fn recount_words_at_launch(
+    app: AppHandle,
+    index: State<'_, Arc<EngineIndex>>,
+) -> Result<(), String> {
+    let app_dir = get_app_data_dir(&app)?;
+    let default_folder = default_library_path(&app)?;
+    let index = Arc::clone(&index);
+    blocking(move || {
+        let turn = index.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        let library = Library::read(&app_dir, &default_folder)?;
+        let recount = index.counts.prepare_launch_recount(&app_dir, library)?;
+        drop(turn);
+        if let Some(recount) = recount {
+            tauri::async_runtime::spawn_blocking(move || {
+                if let Err(error) = index.counts.finish_launch_recount(&app_dir, recount) {
+                    eprintln!("The word recount failed: {error}");
+                }
+            });
+        }
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]

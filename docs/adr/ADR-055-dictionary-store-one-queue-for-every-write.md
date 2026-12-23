@@ -46,3 +46,5 @@ Decision 5 is reversed by ADR-106: no store operation invalidates the engine. Th
 ## Addendum (2026-12-23)
 
 The native engine's index is built from the saved files (#163), so the queue has a reader too. `onSaved` listeners are told once inside each operation that saved something, and the next operation starts only when they are done. `betweenWrites` gives a turn to a reader that no save set off (a dictionary turned on or off). Without the wait, a rebuild could read one file of a commit that then rolls back, and nothing would tell it to read again. Passing the dictionaries from memory instead was not taken: about 9 MB over IPC per edit, where reading and rebuilding takes about 25 ms.
+
+New entries are also counted over the novels in that turn, before the rebuild (#164). So the operation after an add waits about 0.15 s more (0.6 s for a very common word), and the one after an import of over 1,000 new entries about 8 s. Accepted, so that the text refreshes once, with the real counts.

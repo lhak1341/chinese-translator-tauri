@@ -137,11 +137,15 @@ impl Pattern {
     }
 }
 
-/// The fixed text of every pattern there is, active or not.
-pub fn all_fixed_text(dictionaries: &Map<String, Value>) -> BTreeSet<String> {
+/// The fixed text of every pattern there is, active or not, whose key is `wanted`.
+pub fn fixed_text_of(
+    dictionaries: &Map<String, Value>,
+    wanted: impl Fn(&str) -> bool,
+) -> BTreeSet<String> {
     let ids = dictionaries.keys().filter(|id| id.starts_with(PATTERNS));
     let patterns = ids.flat_map(|id| dictionaries::entries(dictionaries, id));
     patterns
+        .filter(|(entry, _)| wanted(&entry.key))
         .map(|(entry, value)| Pattern::new(entry, value))
         .flat_map(|pattern| pattern.fixed_text().map(str::to_string).collect::<Vec<_>>())
         .collect()

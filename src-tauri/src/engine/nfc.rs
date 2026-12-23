@@ -17,6 +17,23 @@ pub fn nfc(text: &str) -> Cow<'_, str> {
     ComposingNormalizerBorrowed::new_nfc().normalize(text)
 }
 
+pub fn is_nfc(text: &str) -> bool {
+    text.chars().all(is_common) || ComposingNormalizerBorrowed::new_nfc().is_normalized(text)
+}
+
+/// Characters nearly every line is made of, none of which NFC changes or joins to another. Asking
+/// this first is several times faster than the normalizer, over a whole library.
+fn is_common(c: char) -> bool {
+    matches!(
+        c,
+        '\0'..='\u{2ff}'
+            | '\u{2010}'..='\u{2027}'
+            | '\u{3000}'..='\u{3029}'
+            | '\u{3400}'..='\u{9fff}'
+            | '\u{ff01}'..='\u{ff5e}'
+    )
+}
+
 /// A text as sent, read in NFC.
 pub struct Sent<'a> {
     pub text: Cow<'a, str>,
@@ -35,7 +52,7 @@ struct Changed {
 
 impl<'a> Sent<'a> {
     pub fn new(sent: &'a str) -> Self {
-        if ComposingNormalizerBorrowed::new_nfc().is_normalized(sent) {
+        if is_nfc(sent) {
             return Sent { text: Cow::Borrowed(sent), changed: vec![] };
         }
         let mut text = String::with_capacity(sent.len());
@@ -99,4 +116,20 @@ fn unit_len(text: &str) -> usize {
         first.is_some_and(|first| class.get_u8(first) != 0) || nfc(with) != nfc(before) + nfc(own)
     };
     text.char_indices().skip(1).find(|next| !joins(next)).map_or(text.len(), |(at, _)| at)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_common_character_is_never_changed_and_never_joins_another() {
+        let class = CanonicalCombiningClassMapBorrowed::new();
+        let normalizer = ComposingNormalizerBorrowed::new_nfc();
+        for c in ('\0'..=char::MAX).filter(|c| is_common(*c)) {
+            assert!(normalizer.is_normalized(c.encode_utf8(&mut [0; 4])), "{c:?}");
+            assert_eq!(class.get_u8(c), 0, "{c:?}");
+        }
+        assert!(!is_nfc("e\u{301}") && !is_nfc("\u{f90a}"));
+    }
 }

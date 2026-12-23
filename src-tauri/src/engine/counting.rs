@@ -7,13 +7,13 @@
 //! dictionary has that entry's count; the rest is counted wherever it stands. Both are as in the
 //! prototype the scoring was judged with (#139, #143).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde_json::{Map, Value};
 
 use super::counts::Counts;
 use super::dictionaries::{self, Entry, Trie, CHARACTERS, PHRASES, PUNCTUATION};
-use super::nfc::Sent;
+use super::nfc::{is_nfc, Sent};
 use super::patterns;
 use super::pieces::{self, Piece, PieceKind};
 use super::split::{each_match, each_number, in_name, in_phrase, is_entry_alone};
@@ -21,11 +21,48 @@ use super::split::{each_match, each_number, in_name, in_phrase, is_entry_alone};
 /// What every novel is counted with. Only the names differ between novels.
 pub struct Counter<'a> {
     dictionaries: &'a Map<String, Value>,
+    /// Every entry a count is kept for, whichever dictionary holds it.
+    words: HashSet<&'a String>,
     punctuation: Trie,
     phrases: Trie,
     characters: HashSet<char>,
     /// The fixed text of patterns that is no entry itself.
     pattern_text: Trie,
+}
+
+/// The texts whose counts new entries change, and a way to pass over the lines that hold none.
+pub struct Sought {
+    pub texts: BTreeSet<String>,
+    found: Trie,
+    /// Whether a text can start with a character, by its last 16 bits: nearly every one stops here.
+    starts: Vec<bool>,
+}
+
+impl Sought {
+    /// Whether the line can hold one of the texts. A word reads through the spaces in it, and a line
+    /// that is not in NFC may hold one only once it is.
+    fn may_be_in(&self, line: &str) -> bool {
+        let starts = |(at, c): (usize, char)| {
+            self.starts[c as usize & 0xffff] && self.starts_with_one(&line[at..])
+        };
+        line.char_indices().any(starts) || !is_nfc(line)
+    }
+
+    fn starts_with_one(&self, line: &str) -> bool {
+        let mut walk = self.found.walk();
+        for (at, c) in line.char_indices() {
+            if at > 0 && c.is_whitespace() {
+                continue;
+            }
+            if !walk.read(&line[at..at + c.len_utf8()]) {
+                return false;
+            }
+            if walk.entry().is_some() {
+                return true;
+            }
+        }
+        false
+    }
 }
 
 /// A stretch of text from one piece on, and what is there.
@@ -65,11 +102,12 @@ impl<'a> Counter<'a> {
             .filter_map(|(_, dictionary)| dictionary.as_object())
             .flat_map(Map::keys)
             .collect();
-        let mut pattern_text = patterns::all_fixed_text(dictionaries);
+        let mut pattern_text = patterns::fixed_text_of(dictionaries, |_| true);
         pattern_text.retain(|text| !words.contains(text));
         let characters = dictionaries::entries(dictionaries, CHARACTERS);
         Counter {
             dictionaries,
+            words,
             punctuation: dictionaries::trie(dictionaries, PUNCTUATION),
             phrases: dictionaries::trie(dictionaries, PHRASES),
             characters: characters.filter_map(|(entry, _)| dictionaries::only_character(&entry.key)).collect(),
@@ -106,6 +144,49 @@ impl<'a> Counter<'a> {
             entries,
             pattern_text: by_text(&self.pattern_text, &tally.pattern_text).collect(),
         }
+    }
+
+    /// The texts whose counts change when entries with these keys are added: the keys themselves,
+    /// and the fixed text of those that are patterns.
+    pub fn sought(&self, added: &[String]) -> Sought {
+        let added: HashSet<&str> = added.iter().map(String::as_str).collect();
+        let mut texts = patterns::fixed_text_of(self.dictionaries, |key| added.contains(key));
+        texts.retain(|text| !self.words.contains(text));
+        texts.extend(added.into_iter().map(str::to_string).filter(|key| self.words.contains(key)));
+        let mut starts = vec![false; 0x10000];
+        for first in texts.iter().filter_map(|text| text.chars().next()) {
+            starts[first as usize & 0xffff] = true;
+        }
+        Sought { found: Trie::new(texts.iter().cloned().map(Entry::text)), starts, texts }
+    }
+
+    /// Whether a novel read with these names can add to the count of any text sought.
+    pub fn may_count(&self, sought: &Sought, active: &[&str]) -> bool {
+        let holds = |id: &str, text: &String| {
+            self.dictionaries.get(id).and_then(Value::as_object).is_some_and(|d| d.contains_key(text))
+        };
+        sought.texts.iter().any(|text| {
+            !self.words.contains(text)
+                || [PHRASES, CHARACTERS].iter().chain(active).any(|id| holds(id, text))
+        })
+    }
+
+    /// Counts the texts sought in one novel, each as `count` would: a line's splits depend on
+    /// nothing outside it, so only the lines that can hold one are read.
+    pub fn count_only<'t>(
+        &self,
+        sought: &Sought,
+        lines: impl IntoIterator<Item = &'t str>,
+        active: &[&str],
+    ) -> Counts {
+        let lines: Vec<&str> = lines.into_iter().filter(|line| sought.may_be_in(line)).collect();
+        if lines.is_empty() {
+            return Counts::default();
+        }
+        let mut counts = self.count(lines, active);
+        counts.entries.retain(|text, _| sought.texts.contains(text));
+        counts.pattern_text.retain(|text, _| sought.texts.contains(text));
+        Counts { total: counts.entries.values().sum(), numbers: 0, ..counts }
     }
 
     fn count_line(&self, line: &str, names: &Trie, tally: &mut Tally) {

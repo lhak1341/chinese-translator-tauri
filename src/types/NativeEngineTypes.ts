@@ -65,4 +65,6 @@ export interface EngineIndexRebuilt {
   indexVersion: number;
   /** Dictionaries whose file cannot be read; the index does without them. */
   unread: string[];
+  /** Why the new entries have no word counts, when they could not be counted. */
+  countError: string | null;
 }

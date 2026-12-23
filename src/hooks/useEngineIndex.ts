@@ -17,7 +17,8 @@ export function useEngineIndex(): void {
       onSaved,
       onRename: subscribeRenames,
       betweenWrites,
-      rebuild: (active) => window.electronAPI.rebuildEngineIndex(active),
+      rebuild: (active, added) => window.electronAPI.rebuildEngineIndex(active, added),
+      recountAtLaunch: () => window.electronAPI.recountWordsAtLaunch(),
     })
   );
   const view = useActiveView();

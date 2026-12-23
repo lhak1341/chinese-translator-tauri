@@ -87,6 +87,7 @@ pub fn run() {
             candidate_finder_commands::index_open_book,
             candidate_finder_commands::prune_book_index,
             engine_index::rebuild_engine_index,
+            engine_index::recount_words_at_launch,
             engine_index::translate_with_index,
         ]);
 

@@ -25,7 +25,7 @@ mod patterns;
 mod pieces;
 mod split;
 
-pub use counting::Counter;
+pub use counting::{Counter, Sought};
 pub use counts::Counts;
 pub use dictionaries::read_with;
 use dictionaries::Dictionaries;

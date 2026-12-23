@@ -83,6 +83,7 @@ export const CMD = {
   LOAD_INTENTIONAL_MARKS: 'load_intentional_marks',
   SAVE_INTENTIONAL_MARKS: 'save_intentional_marks',
   REBUILD_ENGINE_INDEX: 'rebuild_engine_index',
+  RECOUNT_WORDS_AT_LAUNCH: 'recount_words_at_launch',
   TRANSLATE_WITH_INDEX: 'translate_with_index',
 } as const;
 
@@ -274,14 +275,20 @@ const tauriAPI = {
   // ── Native engine ───────────────────────────────────────────────────────────
 
   /** Rebuild the native engine's index from the dictionary files, with `active` as the active
-   * name dictionaries. Only `EngineIndexSync` calls it: reading the files outside a turn of the
-   * Dictionary Store's queue could index half of an edit. */
-  rebuildEngineIndex: async (active: string[]): Promise<EngineIndexRebuilt> =>
+   * name dictionaries, after counting the `added` keys over the library. Only
+   * `EngineIndexSync` calls it: reading the files outside a turn of the Dictionary Store's queue
+   * could index half of an edit. */
+  rebuildEngineIndex: async (active: string[], added: string[]): Promise<EngineIndexRebuilt> =>
     callReaderCommand<EngineIndexRebuilt>(
       CMD.REBUILD_ENGINE_INDEX,
-      { active },
+      { active, added },
       'rebuildEngineIndex'
     ),
+
+  /** Start the word recount of this launch, if dictionaries or novels changed. Resolves once the
+   * files are read, so it too belongs in a turn of the queue; the counts are for the next launch. */
+  recountWordsAtLaunch: async (): Promise<void> =>
+    callReaderCommand<void>(CMD.RECOUNT_WORDS_AT_LAUNCH, {}, 'recountWordsAtLaunch'),
 
   /** Translate a text with the native engine. Rejects before the first index is built. */
   translateWithIndex: async (text: string, readings: NativeReadings): Promise<NativeTranslation> =>

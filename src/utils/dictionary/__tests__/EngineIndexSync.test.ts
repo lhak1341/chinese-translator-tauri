@@ -27,6 +27,7 @@ let sync: EngineIndexSync;
 /** Each index built: the active list, and the files it read. */
 let indexes: Array<{ active: string[]; files: Dictionaries }>;
 const rebuild = vi.fn();
+const recountAtLaunch = vi.fn();
 
 beforeEach(async () => {
   fake = fakeDictionaryDisk({ [A]: { 张三: entry('Trương Tam') }, [B]: {} });
@@ -35,13 +36,15 @@ beforeEach(async () => {
   indexes = [];
   rebuild.mockReset().mockImplementation(async (active: string[]) => {
     indexes.push({ active, files: structuredClone(fake.files) });
-    return { indexVersion: indexes.length, unread: [] };
+    return { indexVersion: indexes.length, unread: [], countError: null };
   });
+  recountAtLaunch.mockReset().mockResolvedValue(undefined);
   sync = createEngineIndexSync({
     onSaved: store.onSaved,
     onRename: store.onRename,
     betweenWrites: store.betweenWrites,
     rebuild,
+    recountAtLaunch,
   });
   sync.open();
 });
@@ -102,6 +105,79 @@ test('a rename rebuilds once, under the new id', async () => {
     [A, B],
     [`${A}2`, B],
   ]);
+});
+
+describe('the new keys, for Rust to count', () => {
+  const added = () => rebuild.mock.calls.map(([, keys]) => keys as string[]);
+  const add = (key: string) => store.commit((d) => planAdd(d, A, key, 'x'));
+
+  test('go with the rebuild of the save that brought them, and once', async () => {
+    sync.setActive([A]);
+    await add('王五');
+    await store.commit((d) => planAdd(d, A, '王五', 'another translation'));
+    await flush();
+    expect(added()).toEqual([[], ['王五'], []]);
+  });
+
+  test('wait for the first list, and for a rebuild that succeeds', async () => {
+    await add('王五');
+    rebuild.mockRejectedValueOnce(new Error('disk gone'));
+    sync.setActive([A]);
+    await flush();
+    await add('赵六');
+    await flush();
+    expect(added()).toEqual([['王五'], ['王五', '赵六']]);
+  });
+});
+
+test('new keys that could not be counted go with the next rebuild too', async () => {
+  sync.setActive([A]);
+  await flush();
+  rebuild.mockResolvedValueOnce({ indexVersion: 2, unread: [B], countError: 'unreadable' });
+  for (const key of ['王五', '赵六', '孙七']) {
+    await store.commit((d) => planAdd(d, A, key, 'x'));
+    await flush();
+  }
+  expect(rebuild.mock.calls.map(([, keys]) => keys as string[])).toEqual([
+    [],
+    ['王五'],
+    ['王五', '赵六'],
+    ['孙七'],
+  ]);
+});
+
+describe('the word recount of a launch', () => {
+  test('starts once, after the first index, and an edit waits until its files are read', async () => {
+    let read!: () => void;
+    recountAtLaunch.mockReturnValue(new Promise<void>((resolve) => (read = resolve)));
+    rebuild.mockRejectedValueOnce(new Error('disk gone'));
+    sync.setActive([A]);
+    await flush();
+    expect(recountAtLaunch).not.toHaveBeenCalled();
+
+    sync.setActive([A, B]);
+    await flush();
+    expect(indexes).toHaveLength(1);
+    expect(recountAtLaunch).toHaveBeenCalledTimes(1);
+    const editing = store.commit((d) => planAdd(d, A, '王五', 'x'));
+    await flush();
+    expect(fake.files[A]).not.toHaveProperty('王五');
+
+    read();
+    await editing;
+    await flush();
+    expect(indexes).toHaveLength(2);
+    expect(recountAtLaunch).toHaveBeenCalledTimes(1);
+  });
+
+  test('that cannot start stops nothing', async () => {
+    recountAtLaunch.mockRejectedValue(new Error('ipc down'));
+    sync.setActive([A]);
+    await flush();
+    await store.commit((d) => planAdd(d, A, '王五', 'x'));
+    await flush();
+    expect(indexes).toHaveLength(2);
+  });
 });
 
 describe('a dictionary turned on or off', () => {
@@ -169,8 +245,9 @@ test('stopped, it hears no more saves', async () => {
     betweenWrites: store.betweenWrites,
     rebuild: async (active) => {
       indexes.push({ active: ['other', ...active], files: {} });
-      return { indexVersion: 1, unread: [] };
+      return { indexVersion: 1, unread: [], countError: null };
     },
+    recountAtLaunch,
   });
   const stop = other.open();
   other.setActive([B]);

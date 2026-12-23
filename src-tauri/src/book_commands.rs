@@ -174,7 +174,7 @@ pub struct BookLines {
 // ============================================================================
 
 /// The default library root: `~/Downloads/_FICTION`.
-fn default_library_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn default_library_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
     let home = app_handle
         .path()
         .home_dir()
@@ -238,7 +238,7 @@ fn is_text_file(path: &Path) -> bool {
 /// platform without mtime support or a clock set before the epoch — either way, `0` is a
 /// safe "unknown" sentinel that simply forces a re-fingerprint on the next scan, rather
 /// than a hard error over a cosmetic field.
-fn modified_ms(metadata: &std::fs::Metadata) -> u64 {
+pub(crate) fn modified_ms(metadata: &std::fs::Metadata) -> u64 {
     metadata
         .modified()
         .ok()

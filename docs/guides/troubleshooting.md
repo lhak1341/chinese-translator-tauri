@@ -28,7 +28,7 @@ An entry in none of them was never a candidate. The usual causes:
 - The text does not hold it as written, or it is a phrase with a mark in its key: a mark cuts the text for phrases, not for names.
 - For a pattern: what should fill a variable has a type the variable does not allow, or is a phrase or pattern without `allowAsPatternVariable`. The losers come from a request of their own (`Engine::explain` in `src-tauri/src/engine/mod.rs`); a translation never carries them.
 
-The native engine settles ties with `word-counts.json` in the app data folder; without that file it says so, and a tie goes to the longer first word. `src-tauri/examples/count_words.rs` makes the file. Its first run compiles `src-tauri`.
+The native engine settles ties with `word-counts.json` in the app data folder; without that file it says so, and a tie goes to the longer first word. The app makes and updates the file itself; `src-tauri/examples/count_words.rs` makes one in a copy of the app data. Its first run compiles `src-tauri`.
 
 **Run it before reading code, and never answer from a hand-built fixture first.** On 2026-12-01 a hand-copied `X的Y` without its `allowedVariableTypes` "explained" 我们的珍珠港 by an inactive dictionary, which was false; the real dictionaries reproduced it at once.
 

@@ -83,6 +83,8 @@ export interface LoadAllResult {
   outcome: LoadOutcome;
 }
 
+export type SavedListener = (added: string[]) => void | Promise<void>;
+
 export interface DictionaryStore extends EditCommitter {
   getSnapshot: () => DictionarySnapshot;
   subscribe: (listener: () => void) => () => void;
@@ -118,8 +120,11 @@ export interface DictionaryStore extends EditCommitter {
    * commit that saved nothing, or rolled back, calls nothing. The operation's caller does not wait
    * for the listener, but the next operation does: until its promise settles, the files hold what
    * was saved and no half of the next edit. A failure is logged. Returns the unsubscribe.
+   *
+   * `added` lists the keys that are new in some dictionary: what the engine has to count. A changed
+   * translation or type adds none, nor does the first load or a file that is readable again.
    */
-  onSaved: (listener: () => void | Promise<void>) => () => void;
+  onSaved: (listener: SavedListener) => () => void;
   /** Runs `read` in a turn of its own, for a reader of the files that no save set off (a
    * dictionary turned on): it never sees half of an edit, or one that then rolls back. */
   betweenWrites: <T>(read: () => Promise<T>) => Promise<T>;
@@ -136,6 +141,21 @@ function without<T>(record: Record<string, T>, id: string): Record<string, T> {
   return next;
 }
 
+/** Every key that some dictionary holds now and did not before. */
+function addedKeys(before: DictionarySnapshot, after: DictionarySnapshot): string[] {
+  // Nothing was known yet, so nothing is new.
+  if (Object.keys(before.dictionaryTypes).length === 0) return [];
+  const added = new Set<string>();
+  for (const [id, data] of Object.entries(after.dictionaries)) {
+    const old = before.dictionaries[id];
+    if (old === data || before.unreadDictionaryIds.includes(id)) continue;
+    for (const key of Object.keys(data)) {
+      if (!old || !Object.prototype.hasOwnProperty.call(old, key)) added.add(key);
+    }
+  }
+  return [...added];
+}
+
 export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStore {
   let snapshot: DictionarySnapshot = {
     dictionaries: {},
@@ -145,7 +165,7 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
   };
   const listeners = new Set<() => void>();
   const renameListeners = new Set<(renames: readonly DictionaryRename[]) => void>();
-  const savedListeners = new Set<() => void | Promise<void>>();
+  const savedListeners = new Set<SavedListener>();
   let tail: Promise<unknown> = Promise.resolve();
   /** Settles when the `onSaved` listeners are done with the last operation's files. */
   let filesRead: Promise<unknown> = Promise.resolve();
@@ -163,11 +183,11 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
   }
 
   /** Called inside an operation's turn, once, when the files are as it leaves them. */
-  function tellSaved(): void {
+  function tellSaved(added: string[]): void {
     filesRead = Promise.all(
       [...savedListeners].map(async (listener) => {
         try {
-          await listener();
+          await listener(added);
         } catch (error) {
           logger.error('A reader of the saved dictionaries failed:', error);
         }
@@ -241,22 +261,27 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
       onCommitted?: (edit: DictionaryEdit) => void
     ): Promise<CommitResult> {
       return enqueue(async () => {
+        const before = snapshot;
         const result = await commitEdit(commitDeps, plan, onCommitted);
-        if (result.status === 'ok' && result.edit.changes.length > 0) tellSaved();
+        if (result.status === 'ok' && result.edit.changes.length > 0) {
+          tellSaved(addedKeys(before, snapshot));
+        }
         return result;
       });
     },
 
     loadAll(options) {
       return enqueue(async () => {
+        const before = snapshot;
         const result = await loadAllNow(options);
-        tellSaved();
+        tellSaved(addedKeys(before, snapshot));
         return result;
       });
     },
 
     importAll(onApplied) {
       return enqueue(async (): Promise<ImportOutcome> => {
+        const before = snapshot;
         let result: DictionaryOperationResult;
         try {
           result = await deps.importFiles();
@@ -271,8 +296,9 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
           logger.error('Failed to reload dictionaries after import:', error);
           return { status: 'reload-failed', message: result.message };
         } finally {
-          // The files are new, whether or not memory could be read from them.
-          tellSaved();
+          // The files are new, whether or not memory could be read from them. One that was unread is
+          // not the old file readable again: whatever it holds may be new.
+          tellSaved(addedKeys({ ...before, unreadDictionaryIds: [] }, snapshot));
         }
         return { status: 'imported', message: result.message };
       });
@@ -280,9 +306,10 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
 
     reload(dictionaryId) {
       return enqueue(async () => {
+        const before = snapshot;
         try {
           applyLoad(dictionaryId, await deps.load([dictionaryId]));
-          tellSaved();
+          tellSaved(addedKeys(before, snapshot));
           if (!(dictionaryId in snapshot.dictionaryTypes)) {
             set({ dictionaryTypes: await deps.listDictionaries() });
           }
@@ -327,7 +354,7 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
         };
         for (const listener of renameListeners) listener(renames);
         for (const listener of listeners) listener();
-        tellSaved();
+        tellSaved([]); // The same entries under another id.
       });
     },
 

@@ -1,38 +1,25 @@
 //! Counts the words of the user's novels for the native engine and writes the word counts file into
 //! an app-data folder (src-tauri/src/word_counts.rs). Reads the dictionaries, the book records and
-//! the novels; prints numbers only. Until a screen uses the engine, this is what makes the file that
-//! `bun run explain` reads.
+//! the novels; prints numbers only. The app keeps its own file; this makes one in a copy of the app
+//! data, for `bun run explain --app`.
 //!
 //!   cargo run --release --example count_words -- <app data dir> [<library dir>]
 
-use std::{env, fs, path::Path, path::PathBuf, process::exit, time::Instant};
+use std::{env, path::Path, path::PathBuf, process::exit, time::Instant};
 
-use chinese_translator_tauri_lib::word_counts::{novels, recount};
-use serde_json::{Map, Value};
-
-fn read(path: &Path) -> Result<Map<String, Value>, String> {
-    let json = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    serde_json::from_str(&json).map_err(|e| format!("{}: {e}", path.display()))
-}
-
-/// The library the Reader uses: the one in the configuration, else its default folder.
-fn library(app: &Path) -> Result<PathBuf, String> {
-    let config = read(&app.join("config.json"))?;
-    let chosen = config.get("libraryPath").and_then(Value::as_str).filter(|path| !path.is_empty());
-    match chosen {
-        Some(path) => Ok(PathBuf::from(path)),
-        None => Ok(PathBuf::from(env::var("HOME").map_err(|e| e.to_string())?).join("Downloads/_FICTION")),
-    }
-}
+use chinese_translator_tauri_lib::word_counts::{recount, Library};
 
 fn run(app: &Path, library_dir: Option<&String>) -> Result<(), String> {
-    let library = library_dir.map_or_else(|| library(app), |path| Ok(PathBuf::from(path)))?;
-    let novels = novels(&read(&app.join("books.json"))?);
+    let home = env::var("HOME").map_err(|e| e.to_string())?;
+    let mut library = Library::read(app, &Path::new(&home).join("Downloads/_FICTION"))?;
+    if let Some(folder) = library_dir {
+        library.folder = PathBuf::from(folder);
+    }
     let start = Instant::now();
-    match recount(app, &library, &novels)? {
+    match recount(app, &library)? {
         Some(counts) => println!(
             "{} novels listed: {} counted in all, {} of them numbers; {} entries, {} texts of patterns; {:.1} s",
-            novels.len(),
+            library.novels.len(),
             counts.total,
             counts.numbers,
             counts.entries.len(),

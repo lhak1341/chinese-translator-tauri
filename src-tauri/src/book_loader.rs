@@ -33,7 +33,7 @@ pub const CANDIDATE_ENCODINGS: [&str; 3] = ["GBK", "UTF-8", "Big5"];
 /// FNV-1a, 64-bit. The existing content-hash helper is unusable here: it is a 32-bit
 /// hash over *decoded text*, and the fingerprint has to exist before the encoding is
 /// trusted. This one takes raw bytes and never decodes.
-fn fnv1a64(bytes: &[u8]) -> u64 {
+pub(crate) fn fnv1a64(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in bytes {
         hash ^= u64::from(*byte);
@@ -380,8 +380,18 @@ pub enum LoadOutcome {
     NeedsEncodingChoice(EncodingReport),
 }
 
-/// Decode a whole file. `override_label` bypasses detection entirely.
-pub fn load_book(bytes: &[u8], override_label: Option<&str>) -> Result<LoadOutcome, String> {
+/// A decoded file before anything is asked of its text.
+struct Decoded {
+    text: String,
+    had_errors: bool,
+    report: EncodingReport,
+}
+
+/// `Err` holds the report of a file whose encoding could not be established.
+fn decode(
+    bytes: &[u8],
+    override_label: Option<&str>,
+) -> Result<Result<Decoded, EncodingReport>, String> {
     let prefix_len = bytes.len().min(PREFIX_BYTES);
     let report = match override_label {
         Some(label) => report_for_override(&bytes[..prefix_len], label)?,
@@ -389,18 +399,31 @@ pub fn load_book(bytes: &[u8], override_label: Option<&str>) -> Result<LoadOutco
     };
 
     if report.needs_manual_choice() {
-        return Ok(LoadOutcome::NeedsEncodingChoice(report));
+        return Ok(Err(report));
     }
 
     let encoding = encoding_for_label(&report.label)
         .ok_or_else(|| format!("Unknown encoding label: {}", report.label))?;
     let (text, _, had_errors) = encoding.decode(bytes);
-    let text = text.into_owned();
+    Ok(Ok(Decoded { text: text.into_owned(), had_errors, report }))
+}
+
+/// Only the text, as `load_book` decodes it, for a job that reads the whole library: judging the
+/// encoding over a whole file takes longer than decoding it. `None` when it could not be decoded.
+pub fn load_text(bytes: &[u8], label: Option<&str>) -> Option<String> {
+    Some(decode(bytes, label).ok()?.ok()?.text)
+}
+
+/// Decode a whole file. `override_label` bypasses detection entirely.
+pub fn load_book(bytes: &[u8], override_label: Option<&str>) -> Result<LoadOutcome, String> {
+    let Decoded { text, had_errors, mut report } = match decode(bytes, override_label)? {
+        Ok(decoded) => decoded,
+        Err(report) => return Ok(LoadOutcome::NeedsEncodingChoice(report)),
+    };
 
     // Both reports above judged strictness from the 64 KiB prefix, because that is all
     // detection reads. Now that the whole file is decoded, re-decide it from the whole
     // file — reusing this decode rather than paying for a second one.
-    let mut report = report;
     if report.label == "GBK" {
         report.strictly_clean = !had_errors
             && !has_gb18030_four_byte_sequence(bytes)
