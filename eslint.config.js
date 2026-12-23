@@ -23,6 +23,9 @@ export default tseslint.config(
       'src-tauri/target/',
       'coverage/',
 
+      // Gitignored prototypes and reports
+      'temp/',
+
       // Node modules
       'node_modules/',
     ],

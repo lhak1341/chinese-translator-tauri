@@ -2,14 +2,17 @@
 /**
  * Why did this text translate this way? Runs the real engine, the real WASM binary and the
  * production dictionaries on one text and prints who claimed each span and how Phase 1 bound each
- * pattern variable, including longer candidates a variable's allowed types refused.
+ * pattern variable, including longer candidates a variable's allowed types refused. Below that it
+ * prints what the native engine (src-tauri/src/engine, ADR-121) makes of the same text; that engine
+ * does not read names, numbers or patterns yet, so --book changes nothing there.
  *
  *   bun run explain "我们的珍珠港"
  *   bun run explain "我们的珍珠港" --book 最佳导演     # that book's dictionary set + fiction dictionary
  *   bun run explain "..." --app <dir>                 # a snapshot of app data instead of the live one
  *
  * Without --book it uses config.json's activeProperNouns. Reads app data only, never writes it.
- * The harness is scripts/explain/explain.harness.js, run by vitest with its own config.
+ * The harness is scripts/explain/explain.harness.js, run by vitest with its own config; the native
+ * part is src-tauri/examples/explain_engine.rs.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -64,6 +67,20 @@ try {
     process.exit(1);
   }
   process.stdout.write(report);
+
+  console.log('\nThe native engine (phrases, characters and punctuation only):');
+  const native = spawnSync(
+    'cargo',
+    [
+      ...['run', '--quiet', '--manifest-path', 'src-tauri/Cargo.toml'],
+      ...['--example', 'explain_engine', '--', path.resolve(app), text],
+    ],
+    { cwd: root, stdio: 'inherit' }
+  );
+  if (native.status !== 0) {
+    console.error('explain: the native engine did not run (output above)');
+    process.exitCode = 1;
+  }
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

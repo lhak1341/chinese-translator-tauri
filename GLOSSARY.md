@@ -1,5 +1,16 @@
 # Domain Glossary
 
+## Native engine
+
+The Rust engine being built to replace `TranslationEngine` (ADR-121, `src-tauri/src/engine`). No screen uses it yet; `bun run explain` prints its result.
+
+- **Reading**: finished text plus its spans. One request returns two: the full translation, and character-only (every character by itself).
+- **Span**: a stretch of the source, what it became, and where it sits in both texts. The spans of a reading cover every source character exactly once.
+- **Entry**: what a split is counted in. A name, phrase, number, whole pattern or single character is one entry; so is a run of Latin letters or digits that none of them holds.
+- **Split**: one way of covering a text with entries. The engine picks the split with the fewest.
+
+Entry point: `Engine` in `src-tauri/src/engine/mod.rs`.
+
 ## ChunkPostProcessor
 
 Phase 5 post-processing over `TextChunk[]` arrays: punctuation translation and text reconstruction. Separated from `TextChunker` so that post-processing bugs have a single locality and the methods are testable with a `TextChunk[]` fixture without constructing a `TextChunker`.

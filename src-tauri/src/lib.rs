@@ -9,6 +9,7 @@ mod poison_report;
 pub mod book_loader;
 pub mod candidate_finder;
 pub mod chapter_outline;
+pub mod engine;
 mod webview_diagnostics;
 
 use book_commands::BookCache;

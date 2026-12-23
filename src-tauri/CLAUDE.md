@@ -42,6 +42,14 @@ Rules for `wasm-core/` are in [`wasm-core/CLAUDE.md`](../wasm-core/CLAUDE.md).
 - **Local and CI share `-D warnings` (`.cargo/config.toml`) but not the OS** (nor the Rust version: `wasm-core/CLAUDE.md` § Toolchain posture). An item whose only caller sits behind `#[cfg(target_os = "macos")]` is dead code on CI's Linux and fails there alone — gate the item with the same cfg. Hit once: `webview_diagnostics.rs`'s `TERMINATIONS` and `on_web_content_terminated`.
 - **A `tauriAPI` wrapper proves nothing about use: `IpcCommands.parity.test.ts` demands one for every registered command.** Count callers excluding `tauriAPI.ts`, `lib.rs`, the command's own tests and `.d.ts` (one sat with none for months).
 
+## Native engine
+
+`src/engine` is the engine that will replace `TranslationEngine.js` and `wasm-core` (ADR-121). No screen uses it. It is pure: dictionaries and text in, finished text and spans out, no Tauri and no filesystem.
+
+- **A rule starts as a case in `src/test/fixtures/engine-cases.json`**, which today's engine runs too (`EngineCases.test.js`). Where that engine should answer differently, put its answer and the reason in the case's `today` block; do not fix today's engine to match.
+- **Test it with `cargo test --manifest-path src-tauri/Cargo.toml --test engine_cases`**, through the request. The runner checks on every case that the spans cover the source once.
+- **Only `finish.rs` writes output text.** A pass over the finished text would put the ranges out of step.
+
 ## Reader Corpus Tests
 
 **Matching a `read_dir`-returned file name against a literal string is normalization-sensitive on macOS.** `read_dir().file_name()` comes back NFD (diacritics decomposed); a Vietnamese-titled literal typed in source is NFC — byte `==` silently fails even though `Path::join(literal)` + `is_file()`/`read()` succeed fine (APFS path lookups are normalization-insensitive, string equality isn't). Match on a CJK-only substring instead — CJK characters have no decomposition, so they compare equal in both forms. Hits any corpus test keyed by filename (`book_loader.rs`, `chapter_outline.rs`) and a shell `ls | grep` of the library alike — search it by the Chinese title.

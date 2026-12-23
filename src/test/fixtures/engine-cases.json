@@ -1,0 +1,578 @@
+{
+  "_comment": "Shared case list for the two translation engines (ADR-121). The native engine runs it in src-tauri/tests/engine_cases.rs, today's engine in src/utils/__tests__/EngineCases.test.js. A case is a text, the dictionaries it needs and the expected full and character-only readings: the finished text and the spans as [source text, kind, text in the output, or null when it has none]. Where today's engine should answer differently, `today` holds its answer for that reading and `why` says the reason; everything outside `today` is the new engine's contract. The new engine's finishing rules are not written yet (#159), so an entry that starts a sentence here is written with its capital. A rule change edits this file first.",
+  "cases": [
+    {
+      "name": "a phrase among single characters",
+      "text": "我喜欢书",
+      "dictionaries": {
+        "phrases": {
+          "喜欢": "yêu thích"
+        },
+        "characters": {
+          "我": "Ngã",
+          "喜": "hỉ",
+          "欢": "hoan",
+          "书": "thư"
+        }
+      },
+      "full": {
+        "text": "Ngã yêu thích thư",
+        "spans": [
+          ["我", "character", "Ngã"],
+          ["喜欢", "phrase", "yêu thích"],
+          ["书", "character", "thư"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Ngã hỉ hoan thư",
+        "spans": [
+          ["我", "character", "Ngã"],
+          ["喜", "character", "hỉ"],
+          ["欢", "character", "hoan"],
+          ["书", "character", "thư"]
+        ]
+      }
+    },
+    {
+      "name": "the fewest entries win, not the longest entry",
+      "text": "甲乙丙丁戊己",
+      "dictionaries": {
+        "phrases": {
+          "甲乙丙": "Một",
+          "丁戊己": "hai",
+          "乙丙丁戊": "dài"
+        },
+        "characters": {
+          "甲": "Giáp",
+          "乙": "ất",
+          "丙": "bính",
+          "丁": "đinh",
+          "戊": "mậu",
+          "己": "kỷ"
+        }
+      },
+      "full": {
+        "text": "Một hai",
+        "spans": [
+          ["甲乙丙", "phrase", "Một"],
+          ["丁戊己", "phrase", "hai"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Giáp ất bính đinh mậu kỷ",
+        "spans": [
+          ["甲", "character", "Giáp"],
+          ["乙", "character", "ất"],
+          ["丙", "character", "bính"],
+          ["丁", "character", "đinh"],
+          ["戊", "character", "mậu"],
+          ["己", "character", "kỷ"]
+        ]
+      },
+      "today": {
+        "why": "Today's phrase phase takes the longest phrase first (乙丙丁戊) and leaves a character on each side; the new rule counts entries, two against three.",
+        "full": {
+          "text": "Giáp dài kỷ",
+          "spans": [
+            ["甲", "character", "Giáp"],
+            ["乙丙丁戊", "phrase", "dài"],
+            ["己", "character", "kỷ"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "with as many entries, the longer first entry wins",
+      "text": "研究生命",
+      "dictionaries": {
+        "phrases": {
+          "研究": "Nghiên cứu",
+          "研究生": "Nghiên cứu sinh",
+          "生命": "sinh mệnh"
+        },
+        "characters": {
+          "研": "Nghiên",
+          "究": "cứu",
+          "生": "sinh",
+          "命": "mệnh"
+        }
+      },
+      "full": {
+        "text": "Nghiên cứu sinh mệnh",
+        "spans": [
+          ["研究生", "phrase", "Nghiên cứu sinh"],
+          ["命", "character", "mệnh"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nghiên cứu sinh mệnh",
+        "spans": [
+          ["研", "character", "Nghiên"],
+          ["究", "character", "cứu"],
+          ["生", "character", "sinh"],
+          ["命", "character", "mệnh"]
+        ]
+      }
+    },
+    {
+      "name": "a phrase of one character wins over the character",
+      "text": "他的",
+      "dictionaries": {
+        "phrases": {
+          "的": "của"
+        },
+        "characters": {
+          "他": "Hắn",
+          "的": "đích"
+        }
+      },
+      "full": {
+        "text": "Hắn của",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["的", "phrase", "của"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hắn đích",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["的", "character", "đích"]
+        ]
+      }
+    },
+    {
+      "name": "a character with no entry is shown unchanged",
+      "text": "龘好龘龘",
+      "dictionaries": {
+        "characters": {
+          "好": "tốt"
+        }
+      },
+      "full": {
+        "text": "龘 tốt 龘 龘",
+        "spans": [
+          ["龘", "untranslated", "龘"],
+          ["好", "character", "tốt"],
+          ["龘", "untranslated", "龘"],
+          ["龘", "untranslated", "龘"]
+        ]
+      },
+      "characterOnly": {
+        "text": "龘 tốt 龘 龘",
+        "spans": [
+          ["龘", "untranslated", "龘"],
+          ["好", "character", "tốt"],
+          ["龘", "untranslated", "龘"],
+          ["龘", "untranslated", "龘"]
+        ]
+      }
+    },
+    {
+      "name": "punctuation cuts the text and carries its translated mark",
+      "text": "你好，“世界”！",
+      "dictionaries": {
+        "phrases": {
+          "你好": "Xin chào",
+          "世界": "thế giới",
+          "好世": "sai"
+        },
+        "characters": {
+          "你": "Nhĩ",
+          "好": "hảo",
+          "世": "thế",
+          "界": "giới"
+        },
+        "punctuation": {
+          "，": ",",
+          "！": "!"
+        }
+      },
+      "full": {
+        "text": "Xin chào, “thế giới”!",
+        "spans": [
+          ["你好", "phrase", "Xin chào"],
+          ["，", "punctuation", ","],
+          ["“", "punctuation", "“"],
+          ["世界", "phrase", "thế giới"],
+          ["”", "punctuation", "”"],
+          ["！", "punctuation", "!"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ hảo, “thế giới”!",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["，", "punctuation", ","],
+          ["“", "punctuation", "“"],
+          ["世", "character", "thế"],
+          ["界", "character", "giới"],
+          ["”", "punctuation", "”"],
+          ["！", "punctuation", "!"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading puts a stray space between a closing quote and the mark after it. The new engine joins both readings by one rule.",
+        "characterOnly": {
+          "text": "Nhĩ hảo, “thế giới” !",
+          "spans": [
+            ["你", "character", "Nhĩ"],
+            ["好", "character", "hảo"],
+            ["，", "punctuation", ","],
+            ["“", "punctuation", "“"],
+            ["世", "character", "thế"],
+            ["界", "character", "giới"],
+            ["”", "punctuation", "”"],
+            ["！", "punctuation", "!"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "the longest punctuation key is applied once",
+      "text": "你——我",
+      "dictionaries": {
+        "characters": {
+          "你": "Nhĩ",
+          "我": "ngã"
+        },
+        "punctuation": {
+          "—": "-",
+          "——": "—"
+        }
+      },
+      "full": {
+        "text": "Nhĩ— ngã",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["——", "punctuation", "—"],
+          ["我", "character", "ngã"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ— ngã",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["——", "punctuation", "—"],
+          ["我", "character", "ngã"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading puts no space after a dash, full translation does. The new engine joins both readings by one rule.",
+        "characterOnly": {
+          "text": "Nhĩ—ngã",
+          "spans": [
+            ["你", "character", "Nhĩ"],
+            ["——", "punctuation", "—"],
+            ["我", "character", "ngã"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "every line break is kept and cuts the text",
+      "text": "你好\n世界\n",
+      "dictionaries": {
+        "phrases": {
+          "你好": "Xin chào",
+          "世界": "Thế giới",
+          "好世": "sai"
+        },
+        "characters": {
+          "你": "Nhĩ",
+          "好": "hảo",
+          "世": "Thế",
+          "界": "giới"
+        }
+      },
+      "full": {
+        "text": "Xin chào\nThế giới\n",
+        "spans": [
+          ["你好", "phrase", "Xin chào"],
+          ["\n", "plain", "\n"],
+          ["世界", "phrase", "Thế giới"],
+          ["\n", "plain", "\n"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ hảo\nThế giới\n",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["\n", "plain", "\n"],
+          ["世", "character", "Thế"],
+          ["界", "character", "giới"],
+          ["\n", "plain", "\n"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading trims the whole text, which drops a final line break. The new engine keeps every line break in both readings.",
+        "characterOnly": {
+          "text": "Nhĩ hảo\nThế giới",
+          "spans": [
+            ["你", "character", "Nhĩ"],
+            ["好", "character", "hảo"],
+            ["\n", "plain", "\n"],
+            ["世", "character", "Thế"],
+            ["界", "character", "giới"],
+            ["\n", "plain", "\n"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a phrase reads through a space",
+      "text": "你 好 我",
+      "dictionaries": {
+        "phrases": {
+          "你好": "Xin chào"
+        },
+        "characters": {
+          "你": "Nhĩ",
+          "好": "hảo",
+          "我": "ngã"
+        }
+      },
+      "full": {
+        "text": "Xin chào ngã",
+        "spans": [
+          ["你 好", "phrase", "Xin chào"],
+          [" ", "plain", " "],
+          ["我", "character", "ngã"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ hảo ngã",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          [" ", "plain", " "],
+          ["好", "character", "hảo"],
+          [" ", "plain", " "],
+          ["我", "character", "ngã"]
+        ]
+      }
+    },
+    {
+      "name": "Latin text and digits no entry claims are plain",
+      "text": "你好ABC 123我",
+      "dictionaries": {
+        "phrases": {
+          "你好": "Xin chào"
+        },
+        "characters": {
+          "你": "Nhĩ",
+          "好": "hảo",
+          "我": "ngã"
+        }
+      },
+      "full": {
+        "text": "Xin chào ABC 123 ngã",
+        "spans": [
+          ["你好", "phrase", "Xin chào"],
+          ["ABC", "plain", "ABC"],
+          [" ", "plain", " "],
+          ["123", "plain", "123"],
+          ["我", "character", "ngã"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ hảo ABC 123 ngã",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["ABC", "plain", "ABC"],
+          [" ", "plain", " "],
+          ["123", "plain", "123"],
+          ["我", "character", "ngã"]
+        ]
+      }
+    },
+    {
+      "name": "a phrase holds a run of Latin letters whole, never part of one",
+      "text": "T恤和AT恤",
+      "dictionaries": {
+        "phrases": {
+          "T恤": "Áo thun"
+        },
+        "characters": {
+          "恤": "tuất",
+          "和": "và"
+        }
+      },
+      "full": {
+        "text": "Áo thun và AT tuất",
+        "spans": [
+          ["T恤", "phrase", "Áo thun"],
+          ["和", "character", "và"],
+          ["AT", "plain", "AT"],
+          ["恤", "character", "tuất"]
+        ]
+      },
+      "characterOnly": {
+        "text": "T tuất và AT tuất",
+        "spans": [
+          ["T", "plain", "T"],
+          ["恤", "character", "tuất"],
+          ["和", "character", "và"],
+          ["AT", "plain", "AT"],
+          ["恤", "character", "tuất"]
+        ]
+      }
+    },
+    {
+      "name": "a letter that is neither Han nor ASCII is plain",
+      "text": "甲α乙",
+      "dictionaries": {
+        "characters": {
+          "甲": "Giáp",
+          "乙": "ất"
+        }
+      },
+      "full": {
+        "text": "Giáp α ất",
+        "spans": [
+          ["甲", "character", "Giáp"],
+          ["α", "plain", "α"],
+          ["乙", "character", "ất"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Giáp α ất",
+        "spans": [
+          ["甲", "character", "Giáp"],
+          ["α", "plain", "α"],
+          ["乙", "character", "ất"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading types such a letter as punctuation and puts no space after it, full translation does. The new engine joins both readings by one rule.",
+        "characterOnly": {
+          "text": "Giáp αất",
+          "spans": [
+            ["甲", "character", "Giáp"],
+            ["α", "plain", "α"],
+            ["乙", "character", "ất"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a Windows line break is one break",
+      "text": "甲\r\n乙",
+      "dictionaries": {
+        "characters": {
+          "甲": "Giáp",
+          "乙": "Ất"
+        }
+      },
+      "full": {
+        "text": "Giáp\r\nẤt",
+        "spans": [
+          ["甲", "character", "Giáp"],
+          ["\r\n", "plain", "\r\n"],
+          ["乙", "character", "Ất"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Giáp\r\nẤt",
+        "spans": [
+          ["甲", "character", "Giáp"],
+          ["\r\n", "plain", "\r\n"],
+          ["乙", "character", "Ất"]
+        ]
+      }
+    },
+    {
+      "name": "the book's own Latin text keeps its marks",
+      "text": "长3.1cm",
+      "dictionaries": {
+        "characters": {
+          "长": "Trường"
+        }
+      },
+      "full": {
+        "text": "Trường 3.1cm",
+        "spans": [
+          ["长", "character", "Trường"],
+          ["3", "plain", "3"],
+          [".", "punctuation", "."],
+          ["1", "plain", "1"],
+          ["cm", "plain", "cm"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Trường 3.1cm",
+        "spans": [
+          ["长", "character", "Trường"],
+          ["3", "plain", "3"],
+          [".", "punctuation", "."],
+          ["1", "plain", "1"],
+          ["cm", "plain", "cm"]
+        ]
+      },
+      "today": {
+        "why": "Today's full translation spaces the decimal point, because a mark ends one chunk and starts the next, and its character-only reading spaces a digit from the letter after it. The new engine leaves a run of Latin text, digits and ASCII marks as the book has it.",
+        "full": {
+          "text": "Trường 3. 1cm",
+          "spans": [
+            ["长", "character", "Trường"],
+            ["3", "plain", "3"],
+            [".", "punctuation", "."],
+            ["1", "plain", "1"],
+            ["cm", "plain", "cm"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Trường 3.1 cm",
+          "spans": [
+            ["长", "character", "Trường"],
+            ["3", "plain", "3"],
+            [".", "punctuation", "."],
+            ["1", "plain", "1"],
+            ["cm", "plain", "cm"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "ranges count UTF-16 units",
+      "text": "好𠮷😀好",
+      "dictionaries": {
+        "characters": {
+          "好": "Hảo"
+        }
+      },
+      "full": {
+        "text": "Hảo 𠮷😀 Hảo",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["𠮷", "untranslated", "𠮷"],
+          ["😀", "punctuation", "😀"],
+          ["好", "character", "Hảo"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hảo 𠮷😀 Hảo",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["𠮷", "untranslated", "𠮷"],
+          ["😀", "punctuation", "😀"],
+          ["好", "character", "Hảo"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading puts no space between a symbol and the word after it, full translation does. The new engine joins both readings by one rule.",
+        "characterOnly": {
+          "text": "Hảo 𠮷😀Hảo",
+          "spans": [
+            ["好", "character", "Hảo"],
+            ["𠮷", "untranslated", "𠮷"],
+            ["😀", "punctuation", "😀"],
+            ["好", "character", "Hảo"]
+          ]
+        }
+      }
+    }
+  ]
+}
