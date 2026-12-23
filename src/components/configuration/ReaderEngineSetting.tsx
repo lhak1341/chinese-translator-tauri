@@ -22,7 +22,7 @@ const ReaderEngineSetting: React.FC = () => {
     <div className={styles.dictionariesSection}>
       <label
         className={styles.dictionaryLabel}
-        title="Book text only. Chapter titles, the Candidate finder and the Translator keep today's engine."
+        title="Everything the Reader translates. The Translator keeps today's engine."
       >
         <Checkbox
           checked={config.reader.nativeEngine}

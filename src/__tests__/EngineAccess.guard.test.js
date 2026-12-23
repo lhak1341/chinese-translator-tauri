@@ -5,7 +5,7 @@
  * `translateWithSegments` resets engine-wide segment state on entry, so two callers at once
  * corrupt each other (GLOSSARY.md "EngineAccess"). `Translator.jsx` is JavaScript, so a type
  * brand cannot police it the way `EngineCall` polices the Reader's hooks; a scan can. The
- * callers below are the whole list: the Reader's three mappers, the Translator's two sites and
+ * callers below are the whole list: the Reader's four mappers, the Translator's two sites and
  * the Add form's Full Translation preview (`translatePreviewOn`, run as the opening surface's
  * owner), each inside an access `run(...)` callback that receives the engine as a parameter.
  */

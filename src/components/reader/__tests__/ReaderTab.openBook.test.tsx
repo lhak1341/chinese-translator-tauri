@@ -123,7 +123,8 @@ const readerEngine = vi.hoisted(() => ({
   translateChunk: vi.fn(),
   translateGloss: vi.fn(),
   translateOutlineBatch: vi.fn(),
-  translateWindow: vi.fn(),
+  glossCandidate: vi.fn(),
+  native: { translateWindow: vi.fn(), previewAt: vi.fn() },
 }));
 vi.mock('../../../hooks/useReaderEngine', () => ({ useReaderEngine: () => readerEngine }));
 vi.mock(import('../../EngineContext'), () => ({

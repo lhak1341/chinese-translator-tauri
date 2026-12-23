@@ -7,6 +7,7 @@ import { buildPaletteCommands } from '../utils/reader/PaletteCommands';
 import type { PaletteCommand, ShelfNavigation } from '../utils/reader/PaletteCommands';
 import type { ReaderActions } from '../utils/reader/ReaderActions';
 import { useDictionaryModals } from './useDictionaryModals';
+import type { TranslatePreview } from './useFullTranslationPreview';
 import type { HotkeyHandlerOptions } from './useHotkeyHandler';
 
 const EMPTY_SOURCE: QuickAddSource = { kind: 'source', text: '' };
@@ -22,6 +23,8 @@ export interface UseReaderCommandsOptions {
   openBindingDialog: () => void;
   /** Open the book's Omissions dialog, seeded with the palette's source text. */
   openOmissions: (seed: string) => void;
+  /** The Add form's "Full" line while the Reader reads with the native engine. Stable. */
+  nativePreview?: TranslatePreview;
 }
 
 export interface ReaderCommands {
@@ -48,6 +51,7 @@ export function useReaderCommands({
   pageBy,
   openBindingDialog,
   openOmissions,
+  nativePreview,
 }: UseReaderCommandsOptions): ReaderCommands {
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   /** What the palette's Add rows start from, resolved as the palette opens — the same
@@ -65,6 +69,7 @@ export function useReaderCommands({
   // open is config as its binding implies it (`quickAddViewForBinding` says why).
   const { handlers: quickAddHandlers, dialog: quickAddDialog } = useDictionaryModals({
     owner: 'reader',
+    nativePreview,
   });
 
   const openPalette = useCallback((): void => {

@@ -15,7 +15,7 @@ import toast from '../utils/toast';
 import type { QuickAddAction } from '../utils/ui/HotkeyDispatchTable';
 import { useEngine } from '../components/EngineContext';
 import type { EngineOwner } from '../utils/EngineAccess';
-import { translatePreviewOn } from './useFullTranslationPreview';
+import { translatePreviewOn, type TranslatePreview } from './useFullTranslationPreview';
 
 /** What the open Add was opened on. Private: the dialog is the hook's only output of it. */
 interface QuickAddModalState {
@@ -59,6 +59,9 @@ export interface DictionaryModalsOptions {
   /** The surface that opens the Add: the form's "Full" line asks the engine as this
    * `EngineAccess` owner. */
   owner: EngineOwner;
+  /** What the "Full" line asks instead, when the surface does not read with today's engine. Must
+   * be stable: another function asks again. */
+  nativePreview?: TranslatePreview;
 }
 
 /**
@@ -89,14 +92,15 @@ export interface DictionaryModalsOptions {
 export function useDictionaryModals({
   shortlistMemory = sharedShortlistMemory,
   owner,
+  nativePreview,
 }: DictionaryModalsOptions): DictionaryModals {
   const { getDictionarySnapshot } = useDictionaryActions();
   const { engineAccess } = useEngine();
   // One function per surface: `engineAccess` never changes, and a new function would re-ask the
   // engine on every render (`useFullTranslationPreview` re-runs when it changes).
   const translatePreview = useMemo(
-    () => translatePreviewOn(engineAccess, owner),
-    [engineAccess, owner]
+    () => nativePreview ?? translatePreviewOn(engineAccess, owner),
+    [engineAccess, owner, nativePreview]
   );
   const { loadQuickAddView: loadView } = useBookBindingActions();
   const [modalState, setModalState] = useState<QuickAddModalState>(CLOSED);

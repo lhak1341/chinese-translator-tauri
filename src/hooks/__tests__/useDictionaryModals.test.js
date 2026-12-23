@@ -88,13 +88,20 @@ beforeEach(() => {
  * @param {any} loadView
  * @param {any} [shortlistMemory]
  * @param {import('../../utils/EngineAccess').EngineOwner} [owner]
+ * @param {import('../useFullTranslationPreview').TranslatePreview} [nativePreview]
  */
-function renderModals(dictionaries, loadView, shortlistMemory, owner = 'translator') {
+function renderModals(
+  dictionaries,
+  loadView,
+  shortlistMemory,
+  owner = 'translator',
+  nativePreview
+) {
   const result = { current: null };
   providers.loadView = loadView;
   function Surface({ dictionaries: dicts }) {
     providers.dictionaries = dicts;
-    const modals = useDictionaryModals({ shortlistMemory, owner });
+    const modals = useDictionaryModals({ shortlistMemory, owner, nativePreview });
     result.current = modals;
     form.props = null; // set again by the stub only if the dialog renders it
     return modals.dialog;
@@ -165,6 +172,22 @@ describe('useDictionaryModals — fixed-dictionary openers', () => {
     );
     await expect(props.translatePreview('一')).resolves.toBe('full:一');
     expect(run).toHaveBeenCalledWith('reader', expect.any(Function));
+    run.mockRestore();
+  });
+
+  test("a surface on the native engine gives its own preview, and today's engine is not asked", async () => {
+    const run = vi.spyOn(engine.access, 'run');
+    const nativePreview = vi.fn(async () => 'native');
+    const { result } = renderModals({}, loadQuickAddConfig, undefined, 'reader', nativePreview);
+    const modals = /** @type {import('../useDictionaryModals').DictionaryModals} */ (
+      /** @type {unknown} */ (result.current)
+    );
+    await act(() => modals.handlers.quickAddPhrase('一'));
+    const props = /** @type {{ translatePreview: (text: string) => Promise<string> }} */ (
+      /** @type {unknown} */ (form.props)
+    );
+    await expect(props.translatePreview('一')).resolves.toBe('native');
+    expect(run).not.toHaveBeenCalled();
     run.mockRestore();
   });
 

@@ -5,7 +5,7 @@ import type {
   ChapterPatternCandidate,
   ChapterPatternId,
 } from '../types/ReaderTypes';
-import type { OutlineBatchCall } from '../utils/reader/ReaderEngine';
+import type { OutlineBatchCall, TranslationVersion } from '../utils/reader/ReaderEngine';
 import { currentChapterIndex, stepChapter } from '../utils/reader/ChapterNavigation';
 import { useChapterOutline } from './useChapterOutline';
 import { useOutlineTranslations } from './useOutlineTranslations';
@@ -24,8 +24,8 @@ export interface UseChaptersOptions {
   anchor: Pick<UseReadingAnchorResult, 'anchorLine' | 'readLine' | 'scrollToLine'>;
   /** The Reader queue's title-batch call — see `useOutlineTranslations`. */
   translateBatch: OutlineBatchCall;
-  /** Bumped on every engine reinitialization. */
-  dictionaryVersion: number;
+  /** See `useOutlineTranslations`. */
+  dictionaryVersion: TranslationVersion;
   /** When title translation may run. The caller composes it (tab visible, engine ready, the
    * Window Filler settled) — this module does not know the viewport fill exists. */
   titleGate: OutlineGate;

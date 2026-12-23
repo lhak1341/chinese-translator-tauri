@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { clipAroundMatch, glossParts, splitAroundMatches } from '../CandidateHighlight';
+import {
+  clipAroundMatch,
+  glossOfArrays,
+  glossParts,
+  splitAroundMatches,
+} from '../CandidateHighlight';
 
 describe('splitAroundMatches', () => {
   it('marks every occurrence and keeps the text between them', () => {
@@ -83,13 +88,15 @@ describe('glossParts', () => {
   const text = 'anh nói Đằng Thanh Sơn đến rồi';
 
   it('marks the stretch of units that spell the candidate', () => {
-    const parts = glossParts(text, arrays, '滕青山');
+    const parts = glossParts(glossOfArrays(text, arrays), '滕青山');
     expect(parts.filter((part) => part.match).map((part) => part.text)).toEqual(['Đằng Thanh Sơn']);
     expect(parts.map((part) => part.text).join('')).toBe(text);
   });
 
   it('is one plain part with no units or no match', () => {
-    expect(glossParts(text, null, '滕青山')).toEqual([{ text, match: false }]);
-    expect(glossParts(text, arrays, '云梦泽').every((part) => !part.match)).toBe(true);
+    expect(glossParts(glossOfArrays(text, null), '滕青山')).toEqual([{ text, match: false }]);
+    expect(glossParts(glossOfArrays(text, arrays), '云梦泽').every((part) => !part.match)).toBe(
+      true
+    );
   });
 });

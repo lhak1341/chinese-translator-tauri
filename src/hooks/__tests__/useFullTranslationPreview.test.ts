@@ -40,6 +40,16 @@ describe('useFullTranslationPreview', () => {
     expect(result.current).toBeNull();
   });
 
+  it('drops the last answer when asking again fails', async () => {
+    const { result, rerender } = renderHook(
+      ({ translate }) => useFullTranslationPreview(translate, '乔斯'),
+      { initialProps: { translate: async () => 'old' } }
+    );
+    await waitFor(() => expect(result.current).toBe('old'));
+    rerender({ translate: () => Promise.reject(new Error('no index')) });
+    await waitFor(() => expect(result.current).toBeNull());
+  });
+
   it('never shows an answer for an earlier source', async () => {
     const calls = new Map<string, ReturnType<typeof deferred<string>>>();
     const translate = (text: string) => {

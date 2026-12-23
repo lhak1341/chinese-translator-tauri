@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
-import type { EngineCall } from '../utils/reader/ReaderEngine';
+import type { EngineCall, TranslationVersion } from '../utils/reader/ReaderEngine';
 import {
   clipAroundMatch,
   glossParts,
+  type CandidateGloss,
   type ClippedLine,
   type LinePart,
 } from '../utils/reader/CandidateHighlight';
-import type { GlossResult } from '../utils/reader/WindowedTranslationFill';
 
 /** Context lines an unfolded row shows. */
 const CONTEXT_LINES = 3;
@@ -37,11 +37,12 @@ export interface CandidateReading {
 
 interface UseCandidateReadingOptions {
   fingerprint: string;
-  translateGloss: EngineCall<GlossResult>;
+  /** The character-only reading, from the engine the Reader reads with. */
+  glossCandidate: EngineCall<CandidateGloss>;
   /** The Reader is visible and the engine is up; a gloss not yet cached is refused otherwise. */
   canTranslate: boolean;
   /** A new value means new dictionaries, so cached glosses are stale. */
-  dictionaryVersion: number;
+  dictionaryVersion: TranslationVersion;
   scrollToLine: (line: number) => void;
   /** Called with the jumped-to line, to light it in the three panels. */
   onLit: (line: number) => void;
@@ -63,7 +64,7 @@ interface UseCandidateReadingOptions {
  */
 export function useCandidateReading({
   fingerprint,
-  translateGloss,
+  glossCandidate,
   canTranslate,
   dictionaryVersion,
   scrollToLine,
@@ -71,7 +72,7 @@ export function useCandidateReading({
 }: UseCandidateReadingOptions): CandidateReading {
   const [cache, setCache] = useState(() => ({
     version: dictionaryVersion,
-    glosses: new Map<string, Promise<GlossResult>>(),
+    glosses: new Map<string, Promise<CandidateGloss>>(),
   }));
   const [contexts] = useState(() => new Map<string, Promise<ClippedContext>>());
   let glosses = cache.glosses;
@@ -82,11 +83,11 @@ export function useCandidateReading({
   }
 
   return useMemo((): CandidateReading => {
-    const ask = (text: string): Promise<GlossResult> => {
+    const ask = (text: string): Promise<CandidateGloss> => {
       let gloss = glosses.get(text);
       if (gloss) return gloss;
       if (!canTranslate) return Promise.reject(new Error('The engine is not ready'));
-      gloss = translateGloss(text);
+      gloss = glossCandidate(text);
       // A failed gloss is not kept: the next ask tries again.
       gloss.catch(() => glosses.delete(text));
       glosses.set(text, gloss);
@@ -109,15 +110,12 @@ export function useCandidateReading({
         contexts.set(text, found);
         return found;
       },
-      gloss: (text) => ask(text).then((result) => result.translatedText),
-      glossParts: (text, needle) =>
-        ask(text).then((result) =>
-          glossParts(result.translatedText, result.semanticArrays, needle)
-        ),
+      gloss: (text) => ask(text).then((result) => result.text),
+      glossParts: (text, needle) => ask(text).then((result) => glossParts(result, needle)),
       jump: (line) => {
         scrollToLine(line);
         onLit(line);
       },
     };
-  }, [fingerprint, translateGloss, canTranslate, glosses, contexts, scrollToLine, onLit]);
+  }, [fingerprint, glossCandidate, canTranslate, glosses, contexts, scrollToLine, onLit]);
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChapterHeader } from '../types/ReaderTypes';
 import { EngineTurnDeclinedError } from '../utils/reader/ReaderEngine';
-import type { OutlineBatchCall } from '../utils/reader/ReaderEngine';
+import type { OutlineBatchCall, TranslationVersion } from '../utils/reader/ReaderEngine';
 import { logger } from '../utils/logger';
 
 /** Characters aimed at per batch — titles are short, so this still covers a dozen or more of
@@ -36,10 +36,10 @@ export interface UseOutlineTranslationsOptions {
    * — this hook makes no serialization guarantee of its own, and relies on the `EngineCall`
    * brand to make wiring a callback that bypasses the Reader's engine queue a compile error. */
   translateBatch: OutlineBatchCall;
-  /** Bumped on every engine reinitialization; a change makes every cached title stale,
+  /** Changes with the dictionaries and with the engine the Reader reads with; a change makes every cached title stale,
    * since each was translated against dictionaries that no longer apply. Stale titles keep
    * showing until their replacement lands — see the cache note in the hook body. */
-  dictionaryVersion: number;
+  dictionaryVersion: TranslationVersion;
   /** Only translate while this is open, checked when a pass starts and again at each
    * batch's turn — so the outline never delays the text actually on screen. */
   gate: OutlineGate;
@@ -131,15 +131,15 @@ export function useOutlineTranslations({
   /**
    * Line → its translated title, stamped with the dictionary version that produced it.
    *
-   * A version below the current one is stale: re-translated at the next opportunity, and
+   * Any version but the current one is stale: re-translated at the next opportunity, and
    * shown meanwhile. Clearing the map on a reload instead — which is what this did — turned
    * every chapter title, and the chapter-strip button the reader is looking at, back into
    * Chinese until the whole list had been re-translated.
    */
-  const cacheRef = useRef<Map<number, { title: string; version: number }>>(new Map());
+  const cacheRef = useRef<Map<number, { title: string; version: TranslationVersion }>>(new Map());
   /** Line → the dictionary version a sent-but-unanswered batch is translating it against.
    * A re-plan skips these rather than asking the engine for the same titles twice. */
-  const inFlightRef = useRef<Map<number, number>>(new Map());
+  const inFlightRef = useRef<Map<number, TranslationVersion>>(new Map());
   /** Read after an `await`, so it must reflect the latest render, not the latest effect. */
   const latestDictionaryVersionRef = useRef(dictionaryVersion);
   latestDictionaryVersionRef.current = dictionaryVersion;

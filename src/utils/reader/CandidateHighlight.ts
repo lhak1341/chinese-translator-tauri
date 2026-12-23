@@ -2,6 +2,7 @@ import {
   matchWordSegments,
   type WordSegmentSemanticArrays,
 } from '../highlighting/WordSegmentMatcher';
+import type { NativeReading } from '../../types/NativeEngineTypes';
 
 /** One stretch of a context line: `match` marks the candidate's own occurrences. */
 export interface LinePart {
@@ -63,26 +64,56 @@ export function clipAroundMatch(
   };
 }
 
-/** The candidate's span in a character-only gloss: the stretch of translated text whose units,
- * read in source order, spell `needle` exactly. Each unit's `originalText` is what it
- * translated, so this follows the engine's own units rather than guessing from the Vietnamese.
- * Returns one plain part when the gloss has no units or they do not cover `needle`. */
-export function glossParts(
+/** A stretch of a gloss and the Chinese it translates. */
+export interface GlossUnit {
+  original: string;
+  /** Where it sits in the gloss's text. */
+  start: number;
+  end: number;
+}
+
+/** A character-only gloss of one string, whichever engine made it. */
+export interface CandidateGloss {
+  text: string;
+  /** In source order. */
+  units: readonly GlossUnit[];
+}
+
+/** Today's engine's gloss: its units are found by matching its semantic arrays to the text. */
+export function glossOfArrays(
   translatedText: string,
-  arrays: WordSegmentSemanticArrays | null,
-  needle: string
-): LinePart[] {
+  arrays: WordSegmentSemanticArrays | null
+): CandidateGloss {
   const text = translatedText.normalize('NFC');
-  if (!arrays || !needle) return [{ text, match: false }];
-  const units = matchWordSegments(arrays, text).filter((segment) => segment.type === 'semantic');
+  const units: GlossUnit[] = [];
+  for (const segment of arrays ? matchWordSegments(arrays, text) : []) {
+    if (segment.type !== 'semantic') continue;
+    units.push({ original: segment.originalText, start: segment.start, end: segment.end });
+  }
+  return { text, units };
+}
+
+/** The native engine's gloss of `source`: its spans already say where each piece sits. */
+export function glossOfReading(source: string, { text, spans }: NativeReading): CandidateGloss {
+  const units: GlossUnit[] = [];
+  for (const { source: from, output } of spans) {
+    if (output) units.push({ original: source.slice(from.start, from.end), ...output });
+  }
+  return { text, units };
+}
+
+/** Splits a gloss around the candidate: the stretch whose units, read in source order, spell
+ * `needle` exactly. This follows the engine's own units rather than guessing from the Vietnamese.
+ * Returns one plain part when the units do not cover `needle`. */
+export function glossParts({ text, units }: CandidateGloss, needle: string): LinePart[] {
+  if (!needle) return [{ text, match: false }];
   const parts: LinePart[] = [];
   let from = 0;
   for (let first = 0; first < units.length; first++) {
     let spelled = '';
     let last = first;
     for (; last < units.length && spelled.length < needle.length; last++) {
-      const unit = units[last];
-      spelled += unit.type === 'semantic' ? unit.originalText : '';
+      spelled += units[last].original;
     }
     if (spelled !== needle) continue;
     const start = units[first].start;

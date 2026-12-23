@@ -50,10 +50,10 @@ interface BookReaderProps {
   record: BookRecord;
   /** Whether the Reader is the visible tab — see `useReadingAnchor`. */
   isActive: boolean;
-  /** Every engine call the Reader makes, serialized onto one queue — see
-   * `createReaderEngine`. Owned by `ReaderTab` so the queue outlives this component. */
+  /** Every engine call the Reader makes: today's engine's serialized onto one queue, the native
+   * one's beside it — see `createReaderEngine`. Owned by `ReaderTab` so the queue outlives this component. */
   engine: ReaderEngineCalls;
-  /** Read with the native engine: the text only, until #166 (`config.reader.nativeEngine`). */
+  /** Every engine call goes to the native engine (`config.reader.nativeEngine`). */
   isNativeEngineOn: boolean;
   /** This open's lines, the first pages already fetched — `ReaderTab` makes one store per
    * open, with the record's Omissions, and waits for page 0 and the saved position's page
@@ -178,9 +178,16 @@ const BookReader: React.FC<BookReaderProps> = ({
   }, [rememberViewport, viewportLines]);
 
   // The engine is only asked while the Reader is the visible tab and the engine is up.
-  const canTranslate = isActive && enginePhase === 'ready';
+  const canTranslate = isActive && (isNativeEngineOn ? indexVersion > 0 : enginePhase === 'ready');
 
-  const { translateChunk, translateGloss, translateOutlineBatch, translateWindow } = engine;
+  const { translateChunk, translateGloss, native } = engine;
+  const { translateOutlineBatch, glossCandidate } = isNativeEngineOn ? native : engine;
+  // Each engine counts by itself, so the number alone could match across a change of engine.
+  const translationVersion = isNativeEngineOn ? `native ${indexVersion}` : engineVersion;
+  const nativePreview = useMemo(
+    () => (isNativeEngineOn ? native.previewAt(indexVersion) : undefined),
+    [isNativeEngineOn, native, indexVersion]
+  );
 
   const { getRow, contentVersion, isTranslating, settle, isSettledNow } = useWindowedTranslation({
     lineCount: book.lineCount,
@@ -193,7 +200,12 @@ const BookReader: React.FC<BookReaderProps> = ({
     translateGloss,
     dictionaryVersion: engineVersion,
     isEnabled: canTranslate,
-    native: { isOn: isNativeEngineOn, translateWindow, indexVersion, isVisible: isActive },
+    native: {
+      isOn: isNativeEngineOn,
+      translateWindow: native.translateWindow,
+      indexVersion,
+      isVisible: isActive,
+    },
     startingCache: warmCache,
   });
   isRefillingRef.current = isTranslating;
@@ -220,7 +232,7 @@ const BookReader: React.FC<BookReaderProps> = ({
     cachedManualPattern: record.manualChapterPattern,
     anchor: { anchorLine, readLine, scrollToLine },
     translateBatch: translateOutlineBatch,
-    dictionaryVersion: engineVersion,
+    dictionaryVersion: translationVersion,
     titleGate,
   });
 
@@ -230,9 +242,9 @@ const BookReader: React.FC<BookReaderProps> = ({
 
   const candidateReading = useCandidateReading({
     fingerprint: book.fingerprint,
-    translateGloss,
+    glossCandidate,
     canTranslate,
-    dictionaryVersion: engineVersion,
+    dictionaryVersion: translationVersion,
     scrollToLine,
     onLit: lightLine,
   });
@@ -259,6 +271,7 @@ const BookReader: React.FC<BookReaderProps> = ({
     pageBy,
     openBindingDialog,
     openOmissions: setOmissionsSeed,
+    nativePreview,
   });
 
   const syncFollowers = panels.translation.onScroll;
@@ -358,7 +371,7 @@ const BookReader: React.FC<BookReaderProps> = ({
 
       <BindingNotices fileName={book.fileName} />
 
-      <ReaderEngineErrorBanner />
+      {!isNativeEngineOn && <ReaderEngineErrorBanner />}
 
       {error && (
         <div className={styles.error}>

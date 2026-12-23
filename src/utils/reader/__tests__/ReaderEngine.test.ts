@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import {
   createReaderEngine,
   EngineTurnDeclinedError,
@@ -7,7 +7,10 @@ import {
   type FramePacing,
 } from '../ReaderEngine';
 import { createEngineAccess } from '../../EngineAccess';
+import type { NativeReadings } from '../../../types/NativeEngineTypes';
 import type { TranslationEngine } from '../../../types/TranslationEngineTypes';
+import { glossParts } from '../CandidateHighlight';
+import { fakeNativeEngine, WORDS } from './fakeNativeEngine';
 
 /** A promise the test resolves or rejects by hand, to hold a call in flight. */
 function deferred<T>() {
@@ -194,6 +197,50 @@ describe('createReaderEngine — result mapping', () => {
     engine.translateWithSegments.mockResolvedValueOnce(undefined);
     const calls = readerOn(() => engine);
     expect(await calls.translateOutlineBatch('第一章', ALWAYS)).toBe('');
+  });
+});
+
+describe('createReaderEngine — the native engine', () => {
+  const translateWithIndex = vi.fn(async (text: string, readings: NativeReadings) => {
+    const answer = fakeNativeEngine(WORDS)(text);
+    return readings === 'both' ? answer : { ...answer, full: null };
+  });
+  /** With no engine of today's: a call that reached for it would reject. */
+  const calls = readerOn(() => null).native;
+
+  beforeEach(() => {
+    translateWithIndex.mockClear();
+    window.electronAPI = { translateWithIndex } as unknown as typeof window.electronAPI;
+  });
+  afterEach(() => {
+    window.electronAPI = undefined as unknown as typeof window.electronAPI;
+  });
+
+  it('reads chapter titles in full, a line for each', async () => {
+    expect(await calls.translateOutlineBatch('张三\n说', ALWAYS)).toBe('Trương Tam\nnói');
+  });
+
+  it('declines a title batch that may not start, without asking the engine', async () => {
+    await expect(
+      calls.translateOutlineBatch('张三', { mayStart: () => false })
+    ).rejects.toBeInstanceOf(EngineTurnDeclinedError);
+    expect(translateWithIndex).not.toHaveBeenCalled();
+  });
+
+  it('asks for character-only by itself for a candidate, and marks the name in it', async () => {
+    const gloss = await calls.glossCandidate('说张三。');
+    expect(translateWithIndex).toHaveBeenCalledWith('说张三。', 'characterOnly');
+    expect(glossParts(gloss, '张三')).toEqual([
+      { text: 'nói ', match: false },
+      { text: 'trương tam', match: true },
+      { text: '.', match: false },
+    ]);
+  });
+
+  it('previews the full reading, with a new function for each index', async () => {
+    const preview = calls.previewAt(1);
+    expect(await preview('张三说')).toBe('Trương Tam nói');
+    expect(calls.previewAt(2)).not.toBe(preview);
   });
 });
 

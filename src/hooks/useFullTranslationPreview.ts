@@ -3,9 +3,10 @@ import type { EngineAccess, EngineOwner } from '../utils/EngineAccess';
 import { logger } from '../utils/logger';
 
 /**
- * Full Translation of one string on the running engine, through the opening surface's
- * `EngineAccess` owner (the Translator's or the Reader's). It sees the dictionaries the engine
- * was last built with, so an entry added since shows only after a rebuild (Cmd/Ctrl-R).
+ * Full Translation of one string, by the engine the opening surface reads with: today's, through
+ * the surface's `EngineAccess` owner (`translatePreviewOn`), or the native one
+ * (`NativeReaderCalls.previewAt`). Today's sees the dictionaries it was last built with, so an
+ * entry added since shows only after a rebuild (Cmd/Ctrl-R).
  */
 export type TranslatePreview = (text: string) => Promise<string>;
 
@@ -44,6 +45,7 @@ export function useFullTranslationPreview(
       },
       (error: unknown) => {
         logger.log('Add form: no Full Translation preview:', error);
+        if (current) setPreview(null);
       }
     );
     return () => {

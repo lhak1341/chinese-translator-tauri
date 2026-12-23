@@ -79,6 +79,13 @@ describe('useReaderCommands', () => {
     expect(modalsOptions.at(-1)).toEqual({ owner: 'reader' });
   });
 
+  it("hands its Adds the native engine's preview", () => {
+    modalsOptions.length = 0;
+    const nativePreview = vi.fn(async () => '');
+    setup({ nativePreview });
+    expect(modalsOptions.at(-1)).toEqual({ owner: 'reader', nativePreview });
+  });
+
   it('fires the same function from a palette row and from the key its hint names', () => {
     // "One action, one call site", as a test: the palette row, the hotkey and (for the
     // chapter keys) the strip button all reach `actions[id]`, never a copy of it.

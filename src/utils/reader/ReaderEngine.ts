@@ -3,6 +3,7 @@ import type { TranslationEngine } from '../../types/TranslationEngineTypes';
 import type { EngineAccess } from '../EngineAccess';
 import { reportEngineCall, type EngineCallTiming } from '../../profiling/ProfilingHooks';
 import { yieldFrame } from '../frameYield';
+import { glossOfArrays, glossOfReading, type CandidateGloss } from './CandidateHighlight';
 import type { ChunkTranslationResult, GlossResult } from './WindowedTranslationFill';
 
 /**
@@ -12,8 +13,8 @@ import type { ChunkTranslationResult, GlossResult } from './WindowedTranslationF
 declare const ENGINE_CALL_BRAND: unique symbol;
 
 /**
- * A `(text: string) => Promise<T>` proven to route through `EngineAccess` —
- * constructible only by `createReaderEngine`.
+ * A `(text: string) => Promise<T>` proven to route through `EngineAccess`, or to ask the native
+ * engine, which needs no queue — constructible only in this module.
  *
  * `useWindowedTranslation`/`useOutlineTranslations` type their engine-call options as this
  * rather than a plain function type, so a future Reader hook reaching the engine directly
@@ -32,8 +33,8 @@ export type EngineCall<T, Args extends unknown[] = []> = ((
 
 /**
  * How a chunk or gloss call asks to be run. Passed only by the Window Filler
- * (`useWindowedTranslation`); the warm-up (`ReaderWarmUp.ts`) and the candidate reading pass
- * nothing, and the outline's batches cannot take it.
+ * (`useWindowedTranslation`); the warm-up (`ReaderWarmUp.ts`) passes nothing, and the candidate
+ * reading's and the outline's calls cannot take it.
  */
 export interface ReaderCallOptions {
   /** Hold the frame budget at the turn (`FRAME_BUDGET_MS`, src/utils/reader/CLAUDE.md). */
@@ -108,6 +109,24 @@ export class EngineTurnDeclinedError extends Error {
 /** A chunk or gloss call: the Window Filler passes `PACED`, every other caller nothing. */
 export type PaceableCall<T> = EngineCall<T, [options?: ReaderCallOptions]>;
 
+/** What a cached translation was made with: a different value means it is stale. The two engines
+ * count apart, so a value names its engine too (`BookReader`). */
+export type TranslationVersion = number | string;
+
+/** The native engine's calls (`config.reader.nativeEngine`). None is on the queue: that engine
+ * holds no state between calls and runs off the page's thread. */
+export interface NativeReaderCalls {
+  /** Whole lines of the book, both readings at once. */
+  translateWindow: (text: string) => Promise<NativeTranslation>;
+  /** As today's. With no queue its turn is the call, so `mayStart` is checked there. */
+  translateOutlineBatch: OutlineBatchCall;
+  /** Asks for the character-only reading by itself. */
+  glossCandidate: EngineCall<CandidateGloss>;
+  /** The Add form's "Full" line. A new function for each index, so that an open form, which asks
+   * again when it is given another one, follows an edit as the Reader does. */
+  previewAt: (indexVersion: number) => (text: string) => Promise<string>;
+}
+
 /** Every engine call the Reader makes. */
 export interface ReaderEngineCalls {
   /** One chunk of book text, through the progressive path. */
@@ -117,10 +136,31 @@ export interface ReaderEngineCalls {
   /** A batch of chapter titles joined by `\n`; only the text comes back. Checks
    * `mayStart` at its turn (`OutlineBatchOptions`). */
   translateOutlineBatch: OutlineBatchCall;
-  /** Whole lines of the book through the native engine, both readings at once. Not on the queue:
-   * that engine holds no state between calls and runs off the page's thread. */
-  translateWindow: (text: string) => Promise<NativeTranslation>;
+  /** One string of the Candidate finder through the character-only pass. */
+  glossCandidate: EngineCall<CandidateGloss>;
+  /** The same needs on the native engine. */
+  native: NativeReaderCalls;
 }
+
+/** The full reading's text. */
+async function readInFull(text: string): Promise<string> {
+  const { full } = await window.electronAPI.translateWithIndex(text, 'both');
+  if (full === null) throw new Error('The engine returned no full reading');
+  return full.text;
+}
+
+const nativeCalls: NativeReaderCalls = {
+  translateWindow: (text) => window.electronAPI.translateWithIndex(text, 'both'),
+  translateOutlineBatch: (async (text: string, { mayStart }: OutlineBatchOptions) => {
+    if (!mayStart()) throw new EngineTurnDeclinedError();
+    return readInFull(text);
+  }) as OutlineBatchCall,
+  glossCandidate: (async (text: string) => {
+    const { characterOnly } = await window.electronAPI.translateWithIndex(text, 'characterOnly');
+    return glossOfReading(text, characterOnly);
+  }) as EngineCall<CandidateGloss>,
+  previewAt: () => (text) => readInFull(text),
+};
 
 /** What a call checks when its turn comes on `EngineAccess`, from the arguments it was given. */
 interface TurnChecks<Args extends unknown[]> {
@@ -228,6 +268,11 @@ export function createReaderEngine(
       { mayStart: (options) => options.mayStart() }
     ),
 
-    translateWindow: (text) => window.electronAPI.translateWithIndex(text, 'both'),
+    glossCandidate: enqueue<CandidateGloss>('gloss', async (engine, text) => {
+      const result = await engine.translateWithCharactersOnly(text);
+      return glossOfArrays(result?.translatedText ?? '', result?.semanticArrays ?? null);
+    }),
+
+    native: nativeCalls,
   };
 }
