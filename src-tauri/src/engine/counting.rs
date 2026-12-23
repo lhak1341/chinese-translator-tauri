@@ -13,6 +13,7 @@ use serde_json::{Map, Value};
 
 use super::counts::Counts;
 use super::dictionaries::{self, Entry, Trie, CHARACTERS, PHRASES, PUNCTUATION};
+use super::nfc::Sent;
 use super::patterns;
 use super::pieces::{self, Piece, PieceKind};
 use super::split::{each_match, each_number, in_name, in_phrase, is_entry_alone};
@@ -108,7 +109,11 @@ impl<'a> Counter<'a> {
     }
 
     fn count_line(&self, line: &str, names: &Trie, tally: &mut Tally) {
-        let pieces = pieces::cut(line, &self.punctuation);
+        // As a translation reads it.
+        let sent = Sent::new(line);
+        let line = &*sent.text;
+        let mut pieces = pieces::cut(line, &self.punctuation);
+        sent.join(&mut pieces);
         let stretches = self.stretches(line, &pieces, names);
 
         // The fewest entries before each piece, and from each piece on.

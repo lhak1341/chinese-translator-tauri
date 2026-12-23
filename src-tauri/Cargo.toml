@@ -34,3 +34,4 @@ chrono = { version = "0.4", features = ["clock"] }  # "clock" feature required f
 encoding_rs = "0.8"  # Reader: decodes GBK/GB18030/UTF-8 novel files
 chardetng = "1"    # Reader: encoding detection over a 64 KiB prefix
 regex = "1"          # Reader: deterministic chapter-header pattern matching
+icu_normalizer = { version = "2.2", default-features = false, features = ["compiled_data"] }  # Engine: NFC, with the way back to the text as sent (already here through url)

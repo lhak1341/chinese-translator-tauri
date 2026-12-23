@@ -522,6 +522,7 @@ dependencies = [
  "chardetng",
  "chrono",
  "encoding_rs",
+ "icu_normalizer",
  "once_cell",
  "rayon",
  "regex",

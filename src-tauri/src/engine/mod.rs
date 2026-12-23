@@ -10,13 +10,14 @@
 //! `counting` makes the counts, by the same candidates, from novels it is handed (`word_counts.rs`
 //! reads them and keeps the file).
 //!
-//! It knows patterns, names, numbers, phrases, single characters and punctuation. The full finishing
-//! rules have their own ticket (#159).
+//! It knows patterns, names, numbers, phrases, single characters and punctuation. It reads and
+//! writes NFC; `nfc` leads the source ranges back to the text as sent.
 
 mod counting;
 mod counts;
 mod dictionaries;
 mod finish;
+mod nfc;
 mod numbers;
 mod patterns;
 mod pieces;
@@ -27,6 +28,7 @@ pub use counts::Counts;
 use dictionaries::Dictionaries;
 use serde::Serialize;
 use serde_json::{Map, Value};
+use split::Chosen;
 
 /// The dictionaries, indexed once and read by every request, and the word counts.
 pub struct Engine {
@@ -60,7 +62,7 @@ pub struct Reading {
 pub struct Span {
     /// Where it is in the text exactly as sent.
     pub source: Range,
-    /// Where it is in the finished text; `None` when the translation drops it.
+    /// Where it is in the finished text; `None` when it is dropped, as an indent is.
     pub output: Option<Range>,
     pub kind: Kind,
     /// As written in the dictionary, or what the number rule wrote. A pattern's still holds its
@@ -119,12 +121,18 @@ impl Engine {
     }
 
     pub fn translate(&self, text: &str, readings: Readings) -> Translation {
-        let pieces = pieces::cut(text, &self.dictionaries.punctuation);
+        let sent = nfc::Sent::new(text);
+        let text = &*sent.text;
+        let mut pieces = pieces::cut(text, &self.dictionaries.punctuation);
+        sent.join(&mut pieces);
+        let finish = |split: Vec<Chosen>| {
+            let mut reading = finish::finish(&split);
+            sent.restore(&mut reading);
+            reading
+        };
         let full = (readings == Readings::Both)
-            .then(|| split::best(text, &pieces, &self.dictionaries, &self.counts))
-            .map(|split| finish::finish(&split));
-        let character_only =
-            finish::finish(&split::one_by_one(text, &pieces, &self.dictionaries));
+            .then(|| finish(split::best(text, &pieces, &self.dictionaries, &self.counts)));
+        let character_only = finish(split::one_by_one(text, &pieces, &self.dictionaries));
         Translation { full, character_only }
     }
 }

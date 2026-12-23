@@ -116,6 +116,14 @@ fn a_novel_is_counted_with_its_own_active_names() {
     );
 }
 
+/// As a translation reads it, so the counts are of entries it can choose.
+#[test]
+fn a_character_that_is_not_nfc_counts_as_its_nfc_form() {
+    let app = App::new("nfc", json!({ "characters": { "金": "kim" } }));
+    let novel = app.novel("a.txt", "金\u{f90a}");
+    assert_eq!(app.recount(&[novel]), counts(json!({ "total": 2, "entries": { "金": 2 } })));
+}
+
 #[test]
 fn a_novel_that_cannot_be_read_is_left_out() {
     let app = App::new("missing", json!({ "characters": { "好": "tốt" } }));

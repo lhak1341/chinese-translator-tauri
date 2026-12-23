@@ -1,56 +1,250 @@
-//! Writes the finished text in one walk over the chosen entries, and records where each one landed.
+//! Writes the finished text in one walk over the chosen entries, and records where each one landed:
+//! spacing, capitals and marks, by one set of rules for both readings (spec #153, section 4).
 //! Nothing edits or searches the text afterwards, so the ranges cannot drift.
-//!
-//! This fills in a pattern's variables and joins the words. Capitals, indents and the other rules of
-//! spec #153's section 4 are ticket #159.
 
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+use super::nfc::nfc;
 use super::patterns::{is_variable, Filling, Match, NUMBER};
 use super::split::{Chosen, Wording};
 use super::{numbers, Kind, Origin, Range, Reading, Span, Variable};
 
 /// Marks the text after which stays attached to: brackets and quotes, as the punctuation
-/// dictionary writes them and as the book does.
-const OPENING: &str = "([{<«“‘（［｛【〔〖《〈「『﹁";
+/// dictionary writes them and as the book does. A straight quote has one shape for both ends and
+/// counts as opening, as in today's engine.
+const OPENING: &str = "([{<«“‘\"（［｛【〔〖《〈「『﹁";
+/// Marks that join what is on both sides: a range or a division.
+const JOINING: &str = "~～/";
+/// ASCII punctuation that Latin text after it is spaced from. Any other stays on it (#1, @a).
+const SPACED_AFTER: &str = ",.!?:;)]}";
+/// The word after one of these starts with a capital.
+const SENTENCE_STARTERS: &str = "。．！？：.!?:";
+/// What ends speech, for the capital of a quote after a comma.
+const SPEECH_ENDS: &str = "。．！？….!?";
+/// The quotes that hold speech, each with the mark that closes it.
+const SPEECH_QUOTES: [(&str, &str); 6] =
+    [("“", "”"), ("‘", "’"), ("「", "」"), ("『", "』"), ("﹁", "﹂"), ("\"", "\"")];
 
 pub fn finish(split: &[Chosen]) -> Reading {
+    let book_text = book_text(split);
     let mut text = String::new();
     let mut spans: Vec<Span> = Vec::with_capacity(split.len());
     let (mut source_at, mut output_at) = (0, 0);
-    // Whether the last text written is the book's own, letter for letter.
-    let mut was_verbatim = false;
+    // The last entry written, a dropped space left out.
+    let mut before: Option<usize> = None;
+    // Whether the next word starts a sentence.
+    let mut starts_sentence = true;
 
-    for chosen in split {
+    for (at, chosen) in split.iter().enumerate() {
         let source = Range { start: source_at, end: source_at + utf16_len(chosen.source) };
         source_at = source.end;
+        // Within the book's own text a mark stands as it is, whatever the punctuation dictionary has.
+        let wording = if book_text[at] { &Wording::Unchanged } else { &chosen.wording };
+        let mut span = Span {
+            source,
+            output: None,
+            kind: chosen.kind,
+            translation: wording.translation().map(str::to_string),
+            origin: origin(wording),
+            variables: vec![],
+        };
+        if is_space(chosen) {
+            // Written when what comes next needs a space; at either end of a line nothing does.
+            spans.push(span);
+            continue;
+        }
 
-        let translation = chosen.wording.translation();
-        let Written { text: written, fillings } = write(&chosen.wording, chosen.source);
-        let verbatim = translation.is_none() && chosen.kind != Kind::Untranslated;
-        if !(was_verbatim && verbatim) && needs_space(&text, &written) {
+        let Written { text: mut written, fillings } = write(wording, chosen.source);
+        // Only a space of the book can be between the two.
+        let has_space = before.is_some_and(|before| before + 1 < at);
+        let is_spaced = before.is_some_and(|before| {
+            if book_text[before] && book_text[at] {
+                has_space
+            } else {
+                needs_space(split, before, at, &text, &written)
+            }
+        });
+        if is_spaced {
             text.push(' ');
+            if has_space {
+                // The book's own space: it belongs to its span.
+                spans[at - 1].output = Some(Range { start: output_at, end: output_at + 1 });
+            }
             output_at += 1;
         }
-        was_verbatim = verbatim;
+
+        if let Some((place, first)) = written.char_indices().find(|(_, c)| c.is_alphanumeric()) {
+            if starts_sentence && wording.translation().is_some() {
+                capitalize(&mut written, place, first);
+            }
+            starts_sentence = false;
+        }
+        if is_break(chosen) {
+            starts_sentence = true;
+        } else if chosen.kind == Kind::Punctuation && !book_text[at] {
+            starts_sentence |= starts_a_sentence(split, at) || is_speech_after_comma(split, at);
+        }
+
         text.push_str(&written);
         let output = Range { start: output_at, end: output_at + utf16_len(&written) };
         output_at = output.end;
-
-        spans.push(Span {
-            source,
-            output: Some(output),
-            kind: chosen.kind,
-            translation: translation.map(str::to_string),
-            origin: origin(&chosen.wording),
-            variables: fillings
-                .into_iter()
-                .map(|(filling, place)| variable(filling, place, source.start, output.start))
-                .collect(),
-        });
+        span.output = Some(output);
+        span.variables = fillings
+            .into_iter()
+            .map(|(filling, place)| variable(filling, place, source.start, output.start))
+            .collect();
+        spans.push(span);
+        before = Some(at);
     }
     Reading { text, spans }
 }
 
-/// What one entry writes.
+/// Which entries are the book's own text, to stand as it has them: letters and digits no entry
+/// claims (Latin, mostly), and the ASCII marks and spaces between two of them (3.1cm). A curly
+/// apostrophe inside a word is one of those marks (don’t).
+fn book_text(split: &[Chosen]) -> Vec<bool> {
+    let mut is_book_text = vec![false; split.len()];
+    let mut last_word = None;
+    for (at, chosen) in split.iter().enumerate() {
+        if is_word(chosen) {
+            is_book_text[last_word.unwrap_or(at)..=at].fill(true);
+            last_word = Some(at);
+        } else if !(is_space(chosen) || is_ascii_mark(chosen) || is_apostrophe(split, at)) {
+            last_word = None;
+        }
+    }
+    is_book_text
+}
+
+/// Latin text or digits that no entry claims.
+fn is_word(chosen: &Chosen) -> bool {
+    chosen.kind == Kind::Plain && chosen.source.starts_with(char::is_alphanumeric)
+}
+
+fn is_ascii_mark(chosen: &Chosen) -> bool {
+    chosen.kind == Kind::Punctuation && chosen.source.is_ascii()
+}
+
+fn is_apostrophe(split: &[Chosen], at: usize) -> bool {
+    let is_word_at = |at: usize| split.get(at).is_some_and(is_word);
+    split[at].source == "’" && at > 0 && is_word_at(at - 1) && is_word_at(at + 1)
+}
+
+fn is_break(chosen: &Chosen) -> bool {
+    chosen.kind == Kind::Plain && chosen.source.starts_with(['\n', '\r'])
+}
+
+fn is_space(chosen: &Chosen) -> bool {
+    chosen.kind == Kind::Plain && !is_break(chosen) && chosen.source.starts_with(char::is_whitespace)
+}
+
+/// Whether this is a mark that is no punctuation (★, 😀, $): it stands in a sentence as a word does.
+/// A percent sign is part of its number, so it is one too.
+fn is_symbol(chosen: &Chosen) -> bool {
+    static PUNCTUATION: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^[\p{P}--%％]").expect("a class is a valid pattern"));
+    chosen.kind == Kind::Punctuation && !PUNCTUATION.is_match(chosen.source)
+}
+
+/// Whether this mark belongs to the Latin text or number right after it (#1, $5).
+fn is_sign(split: &[Chosen], at: usize) -> bool {
+    let is_attaching = is_symbol(&split[at])
+        || is_ascii_mark(&split[at]) && !split[at].source.contains(|c| SPACED_AFTER.contains(c));
+    is_attaching && split.get(at + 1).is_some_and(is_word)
+}
+
+/// Whether a space goes between what is written, up to the entry `before`, and the entry at `at`:
+/// before a word or an opening mark, and before a symbol or a sign where punctuation or a space of
+/// the book precedes it.
+fn needs_space(split: &[Chosen], before: usize, at: usize, text: &str, next: &str) -> bool {
+    let (Some(last), Some(first)) = (text.chars().next_back(), next.chars().next()) else {
+        return false;
+    };
+    let joins = |c: char| JOINING.contains(c);
+    if last.is_whitespace() || OPENING.contains(last) || joins(last) {
+        return false;
+    }
+    let is_mark = |at: usize| split[at].kind == Kind::Punctuation;
+    let has_space = before + 1 < at;
+    if !first.is_alphanumeric() {
+        let follows_punctuation = is_mark(before) && !is_symbol(&split[before]);
+        return OPENING.contains(first)
+            || (follows_punctuation || has_space && !joins(first))
+                && (is_symbol(&split[at]) || is_sign(split, at));
+    }
+    // 〇〇 is 00.
+    let is_one_number = last.is_ascii_digit()
+        && first.is_ascii_digit()
+        && (is_mark(before) || is_mark(at));
+    has_space || !(is_one_number || is_sign(split, before))
+}
+
+/// Writes the first letter or digit, at `place`, as a capital. A letter whose capital is two (ß)
+/// stays, so that no place inside the word moves.
+fn capitalize(word: &mut String, place: usize, first: char) {
+    let mut upper = first.to_uppercase();
+    if let (Some(upper), None) = (upper.next(), upper.next()) {
+        word.replace_range(place..place + first.len_utf8(), upper.encode_utf8(&mut [0; 4]));
+    }
+}
+
+/// Whether the word after this mark starts a sentence. Dots side by side are an ellipsis, which
+/// starts none; it does not take away a capital that something before it calls for either (。……).
+fn starts_a_sentence(split: &[Chosen], at: usize) -> bool {
+    let is_dot = |at: usize| split.get(at).is_some_and(|other| other.source == ".");
+    if split[at].source == "..." || is_dot(at) && (at > 0 && is_dot(at - 1) || is_dot(at + 1)) {
+        return false;
+    }
+    split[at].source.contains(|c| SENTENCE_STARTERS.contains(c))
+}
+
+/// Whether this mark opens speech after a comma: a quote that ends as a sentence does. A quoted term
+/// does not, and a quote the line leaves open is not known to.
+fn is_speech_after_comma(split: &[Chosen], at: usize) -> bool {
+    let is_quote = |(open, _): &&(&str, &str)| *open == split[at].source;
+    let Some((open, close)) = SPEECH_QUOTES.iter().find(is_quote) else {
+        return false;
+    };
+    let previous = split[..at].iter().rev().find(|chosen| !is_space(chosen));
+    if !previous.is_some_and(|chosen| matches!(chosen.source, "，" | ",")) {
+        return false;
+    }
+    if open == close {
+        // A straight quote opens when those before it on its line are paired.
+        let line = split[..at].iter().rev().take_while(|chosen| !is_break(chosen));
+        if line.filter(|chosen| chosen.source == *open).count() % 2 == 1 {
+            return false;
+        }
+    }
+    let mut inside = 0;
+    for (end, chosen) in split.iter().enumerate().skip(at + 1) {
+        if is_break(chosen) {
+            return false;
+        }
+        if chosen.source == *close {
+            if inside == 0 {
+                return ends_as_speech(&split[at + 1..end]);
+            }
+            inside -= 1;
+        } else if chosen.source == *open {
+            inside += 1;
+        }
+    }
+    false
+}
+
+/// Whether a quote's text ends with `。！？…`, a quote inside it that closes there left out.
+fn ends_as_speech(quote: &[Chosen]) -> bool {
+    let is_closing = |chosen: &Chosen| SPEECH_QUOTES.iter().any(|(_, close)| chosen.source == *close);
+    let last = quote.iter().rev().find(|chosen| !is_space(chosen) && !is_closing(chosen));
+    last.is_some_and(|last| {
+        last.kind == Kind::Punctuation && last.source.ends_with(|c| SPEECH_ENDS.contains(c))
+    })
+}
+
+/// What one entry writes: its translation exactly as written, in NFC.
 struct Written<'a> {
     text: String,
     /// What fills each variable of a pattern, and the word it left in `text` with its place there;
@@ -62,14 +256,14 @@ fn write<'a>(wording: &'a Wording, source: &str) -> Written<'a> {
     if let Wording::Pattern(found) = wording {
         return fill(found);
     }
-    let text = wording.translation().unwrap_or(source).to_string();
+    let text = nfc(wording.translation().unwrap_or(source)).into_owned();
     Written { text, fillings: vec![] }
 }
 
 /// Writes a pattern's translation with its variables filled in. A letter the pattern does not have
 /// stands as it is. A letter the translation holds twice has the place where it comes first.
 fn fill<'a>(found: &'a Match) -> Written<'a> {
-    let template: Vec<char> = found.pattern.entry.translation.chars().collect();
+    let template: Vec<char> = nfc(&found.pattern.entry.translation).chars().collect();
     let mut text = String::new();
     let mut fillings: Vec<_> = found.fillings.iter().map(|filling| (filling, None)).collect();
     let mut at = 0;
@@ -128,16 +322,6 @@ fn origin(wording: &Wording) -> Option<Origin> {
     })
 }
 
-fn utf16_len(text: &str) -> usize {
+pub fn utf16_len(text: &str) -> usize {
     text.encode_utf16().count()
-}
-
-/// Whether a space goes between what is written and what comes next: before a word or an opening
-/// mark, unless a space, a line break or an opening mark is already there.
-fn needs_space(written: &str, next: &str) -> bool {
-    let (Some(last), Some(first)) = (written.chars().next_back(), next.chars().next()) else {
-        return false;
-    };
-    let starts = first.is_alphanumeric() || OPENING.contains(first);
-    starts && !last.is_whitespace() && !OPENING.contains(last)
 }

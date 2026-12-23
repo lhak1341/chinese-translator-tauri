@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared case list for the two translation engines (ADR-121). The native engine runs it in src-tauri/tests/engine_cases.rs, today's engine in src/utils/__tests__/EngineCases.test.js. A case is a text, the dictionaries it needs, the active name dictionaries (`active`, `properNouns` alone when left out), the word counts (`counts`, in the shape of the word counts file; none when left out; today's engine has none) and the expected full and character-only readings: the finished text and the spans as [source text, kind, text in the output, or null when it has none]; a pattern's span has a fourth part, its variables as [letter, source text, text in the output or null]. Where today's engine should answer differently, `today` holds its answer for that reading and `why` says the reason; everything outside `today` is the new engine's contract. The new engine's finishing rules are not written yet (#159), so an entry that starts a sentence here is written with its capital. A rule change edits this file first.",
+  "_comment": "Shared case list for the two translation engines (ADR-121). The native engine runs it in src-tauri/tests/engine_cases.rs, today's engine in src/utils/__tests__/EngineCases.test.js. A case is a text, the dictionaries it needs, the active name dictionaries (`active`, `properNouns` alone when left out), the word counts (`counts`, in the shape of the word counts file; none when left out; today's engine has none) and the expected full and character-only readings: the finished text and the spans as [source text, kind, text in the output, or null when it has none]; a pattern's span has a fourth part, its variables as [letter, source text, text in the output or null]. Where today's engine should answer differently, `today` holds its answer for that reading and `why` says the reason; everything outside `today` is the new engine's contract. The rules that finish the text (spacing, capitals, marks) are the cases that start with `finishing`; in the others an entry that starts a sentence is written with its capital. A rule change edits this file first.",
   "cases": [
     {
       "name": "a phrase among single characters",
@@ -4982,6 +4982,2575 @@
           ["肉", "character", "nhục"],
           ["汤", "character", "thang"]
         ]
+      }
+    },
+    {
+      "name": "finishing: a text and each line start with a capital",
+      "text": "你好\n世界",
+      "dictionaries": {
+        "phrases": {
+          "你好": "xin chào",
+          "世界": "thế giới"
+        },
+        "characters": {
+          "你": "nhĩ",
+          "好": "hảo",
+          "世": "thế",
+          "界": "giới"
+        }
+      },
+      "full": {
+        "text": "Xin chào\nThế giới",
+        "spans": [
+          ["你好", "phrase", "Xin chào"],
+          ["\n", "plain", "\n"],
+          ["世界", "phrase", "Thế giới"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ hảo\nThế giới",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["\n", "plain", "\n"],
+          ["世", "character", "Thế"],
+          ["界", "character", "giới"]
+        ]
+      }
+    },
+    {
+      "name": "finishing: a capital follows a full stop, an exclamation and a question mark",
+      "text": "我。他！你好？世界",
+      "dictionaries": {
+        "phrases": {
+          "你好": "xin chào",
+          "世界": "thế giới"
+        },
+        "characters": {
+          "我": "ngã",
+          "你": "nhĩ",
+          "他": "hắn",
+          "好": "hảo",
+          "世": "thế",
+          "界": "giới"
+        },
+        "punctuation": {
+          "。": ".",
+          "！": "!",
+          "？": "?"
+        }
+      },
+      "full": {
+        "text": "Ngã. Hắn! Xin chào? Thế giới",
+        "spans": [
+          ["我", "character", "Ngã"],
+          ["。", "punctuation", "."],
+          ["他", "character", "Hắn"],
+          ["！", "punctuation", "!"],
+          ["你好", "phrase", "Xin chào"],
+          ["？", "punctuation", "?"],
+          ["世界", "phrase", "Thế giới"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Ngã. Hắn! Nhĩ hảo? Thế giới",
+        "spans": [
+          ["我", "character", "Ngã"],
+          ["。", "punctuation", "."],
+          ["他", "character", "Hắn"],
+          ["！", "punctuation", "!"],
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["？", "punctuation", "?"],
+          ["世", "character", "Thế"],
+          ["界", "character", "giới"]
+        ]
+      }
+    },
+    {
+      "name": "finishing: a capital follows a sentence that ends inside a quote",
+      "text": "“你好！”他说",
+      "dictionaries": {
+        "phrases": {
+          "你好": "xin chào"
+        },
+        "characters": {
+          "你": "nhĩ",
+          "他": "hắn",
+          "好": "hảo",
+          "说": "thuyết"
+        },
+        "punctuation": {
+          "！": "!"
+        }
+      },
+      "full": {
+        "text": "“Xin chào!” Hắn thuyết",
+        "spans": [
+          ["“", "punctuation", "“"],
+          ["你好", "phrase", "Xin chào"],
+          ["！", "punctuation", "!"],
+          ["”", "punctuation", "”"],
+          ["他", "character", "Hắn"],
+          ["说", "character", "thuyết"]
+        ]
+      },
+      "characterOnly": {
+        "text": "“Nhĩ hảo!” Hắn thuyết",
+        "spans": [
+          ["“", "punctuation", "“"],
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["！", "punctuation", "!"],
+          ["”", "punctuation", "”"],
+          ["他", "character", "Hắn"],
+          ["说", "character", "thuyết"]
+        ]
+      }
+    },
+    {
+      "name": "finishing: a capital follows a colon, through an opening quote",
+      "text": "他说：“你好",
+      "dictionaries": {
+        "phrases": {
+          "你好": "xin chào"
+        },
+        "characters": {
+          "你": "nhĩ",
+          "他": "hắn",
+          "好": "hảo",
+          "说": "thuyết"
+        },
+        "punctuation": {
+          "：": ":"
+        }
+      },
+      "full": {
+        "text": "Hắn thuyết: “Xin chào",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["说", "character", "thuyết"],
+          ["：", "punctuation", ":"],
+          ["“", "punctuation", "“"],
+          ["你好", "phrase", "Xin chào"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hắn thuyết: “Nhĩ hảo",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["说", "character", "thuyết"],
+          ["：", "punctuation", ":"],
+          ["“", "punctuation", "“"],
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"]
+        ]
+      }
+    },
+    {
+      "name": "finishing: no capital follows a comma or a semicolon",
+      "text": "我，他、你好；世界",
+      "dictionaries": {
+        "phrases": {
+          "你好": "xin chào",
+          "世界": "thế giới"
+        },
+        "characters": {
+          "我": "ngã",
+          "你": "nhĩ",
+          "他": "hắn",
+          "好": "hảo",
+          "世": "thế",
+          "界": "giới"
+        },
+        "punctuation": {
+          "，": ",",
+          "；": ";",
+          "、": ","
+        }
+      },
+      "full": {
+        "text": "Ngã, hắn, xin chào; thế giới",
+        "spans": [
+          ["我", "character", "Ngã"],
+          ["，", "punctuation", ","],
+          ["他", "character", "hắn"],
+          ["、", "punctuation", ","],
+          ["你好", "phrase", "xin chào"],
+          ["；", "punctuation", ";"],
+          ["世界", "phrase", "thế giới"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Ngã, hắn, nhĩ hảo; thế giới",
+        "spans": [
+          ["我", "character", "Ngã"],
+          ["，", "punctuation", ","],
+          ["他", "character", "hắn"],
+          ["、", "punctuation", ","],
+          ["你", "character", "nhĩ"],
+          ["好", "character", "hảo"],
+          ["；", "punctuation", ";"],
+          ["世", "character", "thế"],
+          ["界", "character", "giới"]
+        ]
+      }
+    },
+    {
+      "name": "finishing: no capital on a word after a leading number",
+      "text": "五百年。五百年",
+      "dictionaries": {
+        "characters": {
+          "年": "niên",
+          "五": "ngũ",
+          "百": "bách"
+        },
+        "punctuation": {
+          "。": "."
+        }
+      },
+      "full": {
+        "text": "500 niên. 500 niên",
+        "spans": [
+          ["五百", "number", "500"],
+          ["年", "character", "niên"],
+          ["。", "punctuation", "."],
+          ["五百", "number", "500"],
+          ["年", "character", "niên"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Ngũ bách niên. Ngũ bách niên",
+        "spans": [
+          ["五", "character", "Ngũ"],
+          ["百", "character", "bách"],
+          ["年", "character", "niên"],
+          ["。", "punctuation", "."],
+          ["五", "character", "Ngũ"],
+          ["百", "character", "bách"],
+          ["年", "character", "niên"]
+        ]
+      }
+    },
+    {
+      "name": "finishing: a mark is no word, so the capital goes to the word after it",
+      "text": "★你好",
+      "dictionaries": {
+        "phrases": {
+          "你好": "xin chào"
+        },
+        "characters": {
+          "你": "nhĩ",
+          "好": "hảo"
+        },
+        "punctuation": {
+          "★": "*"
+        }
+      },
+      "full": {
+        "text": "* Xin chào",
+        "spans": [
+          ["★", "punctuation", "*"],
+          ["你好", "phrase", "Xin chào"]
+        ]
+      },
+      "characterOnly": {
+        "text": "* Nhĩ hảo",
+        "spans": [
+          ["★", "punctuation", "*"],
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading puts no space after a symbol, full translation does.",
+        "characterOnly": {
+          "text": "*Nhĩ hảo",
+          "spans": [
+            ["★", "punctuation", "*"],
+            ["你", "character", "Nhĩ"],
+            ["好", "character", "hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: a capital goes to the first letter of a translation that starts with a mark",
+      "text": "你好。你好",
+      "dictionaries": {
+        "phrases": {
+          "你好": "(à) chào"
+        },
+        "characters": {
+          "你": "nhĩ",
+          "好": "hảo"
+        },
+        "punctuation": {
+          "。": "."
+        }
+      },
+      "full": {
+        "text": "(À) chào. (À) chào",
+        "spans": [
+          ["你好", "phrase", "(À) chào"],
+          ["。", "punctuation", "."],
+          ["你好", "phrase", "(À) chào"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ hảo. Nhĩ hảo",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["。", "punctuation", "."],
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"]
+        ]
+      }
+    },
+    {
+      "name": "finishing: a name starts a sentence with a capital too",
+      "text": "小明说。小明",
+      "dictionaries": {
+        "properNouns": {
+          "小明": "tiểu Minh"
+        },
+        "characters": {
+          "说": "thuyết",
+          "小": "tiểu",
+          "明": "minh"
+        },
+        "punctuation": {
+          "。": "."
+        }
+      },
+      "full": {
+        "text": "Tiểu Minh thuyết. Tiểu Minh",
+        "spans": [
+          ["小明", "name", "Tiểu Minh"],
+          ["说", "character", "thuyết"],
+          ["。", "punctuation", "."],
+          ["小明", "name", "Tiểu Minh"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Tiểu minh thuyết. Tiểu minh",
+        "spans": [
+          ["小", "character", "Tiểu"],
+          ["明", "character", "minh"],
+          ["说", "character", "thuyết"],
+          ["。", "punctuation", "."],
+          ["小", "character", "Tiểu"],
+          ["明", "character", "minh"]
+        ]
+      }
+    },
+    {
+      "name": "finishing: a pattern starts a sentence with a capital, in what fills it too",
+      "text": "这世界",
+      "dictionaries": {
+        "patterns": {
+          "这X": "X này"
+        },
+        "phrases": {
+          "世界": {
+            "translation": "thế giới",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "世": "thế",
+          "界": "giới",
+          "这": "giá"
+        }
+      },
+      "full": {
+        "text": "Thế giới này",
+        "spans": [["这世界", "pattern", "Thế giới này", [["X", "世界", "Thế giới"]]]]
+      },
+      "characterOnly": {
+        "text": "Giá thế giới",
+        "spans": [
+          ["这", "character", "Giá"],
+          ["世", "character", "thế"],
+          ["界", "character", "giới"]
+        ]
+      }
+    },
+    {
+      "name": "finishing: brackets and quotes stay on what they hold and are spaced outside",
+      "text": "你（好）我【他】“我”“他”，《好》",
+      "dictionaries": {
+        "characters": {
+          "我": "ngã",
+          "你": "nhĩ",
+          "他": "hắn",
+          "好": "hảo"
+        },
+        "punctuation": {
+          "，": ",",
+          "（": "(",
+          "）": ")",
+          "【": "[",
+          "】": "]",
+          "《": "«",
+          "》": "»"
+        }
+      },
+      "full": {
+        "text": "Nhĩ (hảo) ngã [hắn] “ngã” “hắn”, «hảo»",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["（", "punctuation", "("],
+          ["好", "character", "hảo"],
+          ["）", "punctuation", ")"],
+          ["我", "character", "ngã"],
+          ["【", "punctuation", "["],
+          ["他", "character", "hắn"],
+          ["】", "punctuation", "]"],
+          ["“", "punctuation", "“"],
+          ["我", "character", "ngã"],
+          ["”", "punctuation", "”"],
+          ["“", "punctuation", "“"],
+          ["他", "character", "hắn"],
+          ["”", "punctuation", "”"],
+          ["，", "punctuation", ","],
+          ["《", "punctuation", "«"],
+          ["好", "character", "hảo"],
+          ["》", "punctuation", "»"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ (hảo) ngã [hắn] “ngã” “hắn”, «hảo»",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["（", "punctuation", "("],
+          ["好", "character", "hảo"],
+          ["）", "punctuation", ")"],
+          ["我", "character", "ngã"],
+          ["【", "punctuation", "["],
+          ["他", "character", "hắn"],
+          ["】", "punctuation", "]"],
+          ["“", "punctuation", "“"],
+          ["我", "character", "ngã"],
+          ["”", "punctuation", "”"],
+          ["“", "punctuation", "“"],
+          ["他", "character", "hắn"],
+          ["”", "punctuation", "”"],
+          ["，", "punctuation", ","],
+          ["《", "punctuation", "«"],
+          ["好", "character", "hảo"],
+          ["》", "punctuation", "»"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading puts no space after a closing bracket and one between a closing quote and the mark after it, where full translation does neither.",
+        "characterOnly": {
+          "text": "Nhĩ (hảo)ngã [hắn] “ngã” “hắn” , «hảo»",
+          "spans": [
+            ["你", "character", "Nhĩ"],
+            ["（", "punctuation", "("],
+            ["好", "character", "hảo"],
+            ["）", "punctuation", ")"],
+            ["我", "character", "ngã"],
+            ["【", "punctuation", "["],
+            ["他", "character", "hắn"],
+            ["】", "punctuation", "]"],
+            ["“", "punctuation", "“"],
+            ["我", "character", "ngã"],
+            ["”", "punctuation", "”"],
+            ["“", "punctuation", "“"],
+            ["他", "character", "hắn"],
+            ["”", "punctuation", "”"],
+            ["，", "punctuation", ","],
+            ["《", "punctuation", "«"],
+            ["好", "character", "hảo"],
+            ["》", "punctuation", "»"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: a space of the book goes where a word meets a mark that has none",
+      "text": "“ 你好 ” ，\u3000我 。",
+      "dictionaries": {
+        "phrases": {
+          "你好": "xin chào"
+        },
+        "characters": {
+          "我": "ngã",
+          "你": "nhĩ",
+          "好": "hảo"
+        },
+        "punctuation": {
+          "，": ",",
+          "。": "."
+        }
+      },
+      "full": {
+        "text": "“Xin chào”, ngã.",
+        "spans": [
+          ["“", "punctuation", "“"],
+          [" ", "plain", null],
+          ["你好", "phrase", "Xin chào"],
+          [" ", "plain", null],
+          ["”", "punctuation", "”"],
+          [" ", "plain", null],
+          ["，", "punctuation", ","],
+          ["\u3000", "plain", " "],
+          ["我", "character", "ngã"],
+          [" ", "plain", null],
+          ["。", "punctuation", "."]
+        ]
+      },
+      "characterOnly": {
+        "text": "“Nhĩ hảo”, ngã.",
+        "spans": [
+          ["“", "punctuation", "“"],
+          [" ", "plain", null],
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          [" ", "plain", null],
+          ["”", "punctuation", "”"],
+          [" ", "plain", null],
+          ["，", "punctuation", ","],
+          ["\u3000", "plain", " "],
+          ["我", "character", "ngã"],
+          [" ", "plain", null],
+          ["。", "punctuation", "."]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading keeps the book's spaces next to marks, where full translation drops them.",
+        "characterOnly": {
+          "text": "“ Nhĩ hảo ” ,\u3000ngã .",
+          "spans": [
+            ["“", "punctuation", "“"],
+            [" ", "plain", null],
+            ["你", "character", "Nhĩ"],
+            ["好", "character", "hảo"],
+            [" ", "plain", null],
+            ["”", "punctuation", "”"],
+            [" ", "plain", null],
+            ["，", "punctuation", ","],
+            ["\u3000", "plain", " "],
+            ["我", "character", "ngã"],
+            [" ", "plain", null],
+            ["。", "punctuation", "."]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: a range and a division join both sides",
+      "text": "你 ～ 我/他",
+      "dictionaries": {
+        "characters": {
+          "我": "ngã",
+          "你": "nhĩ",
+          "他": "hắn"
+        },
+        "punctuation": {
+          "～": "~"
+        }
+      },
+      "full": {
+        "text": "Nhĩ~ngã/hắn",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          [" ", "plain", null],
+          ["～", "punctuation", "~"],
+          [" ", "plain", null],
+          ["我", "character", "ngã"],
+          ["/", "punctuation", "/"],
+          ["他", "character", "hắn"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ~ngã/hắn",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          [" ", "plain", null],
+          ["～", "punctuation", "~"],
+          [" ", "plain", null],
+          ["我", "character", "ngã"],
+          ["/", "punctuation", "/"],
+          ["他", "character", "hắn"]
+        ]
+      }
+    },
+    {
+      "name": "finishing: a thousands separator has no space, a comma between two numbers has",
+      "text": "你2,700！我1，2好",
+      "dictionaries": {
+        "characters": {
+          "我": "ngã",
+          "你": "nhĩ",
+          "好": "hảo"
+        },
+        "punctuation": {
+          "，": ",",
+          "！": "!"
+        }
+      },
+      "full": {
+        "text": "Nhĩ 2,700! Ngã 1, 2 hảo",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["2", "plain", "2"],
+          [",", "punctuation", ","],
+          ["700", "plain", "700"],
+          ["！", "punctuation", "!"],
+          ["我", "character", "Ngã"],
+          ["1", "plain", "1"],
+          ["，", "punctuation", ","],
+          ["2", "plain", "2"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ 2,700! Ngã 1, 2 hảo",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["2", "plain", "2"],
+          [",", "punctuation", ","],
+          ["700", "plain", "700"],
+          ["！", "punctuation", "!"],
+          ["我", "character", "Ngã"],
+          ["1", "plain", "1"],
+          ["，", "punctuation", ","],
+          ["2", "plain", "2"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading puts no space after a comma between two digits, full-width or not; full translation asks for the ASCII comma.",
+        "characterOnly": {
+          "text": "Nhĩ 2,700! Ngã 1,2 hảo",
+          "spans": [
+            ["你", "character", "Nhĩ"],
+            ["2", "plain", "2"],
+            [",", "punctuation", ","],
+            ["700", "plain", "700"],
+            ["！", "punctuation", "!"],
+            ["我", "character", "Ngã"],
+            ["1", "plain", "1"],
+            ["，", "punctuation", ","],
+            ["2", "plain", "2"],
+            ["好", "character", "hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: a mark that the dictionary makes another key is read once",
+      "text": "「你",
+      "dictionaries": {
+        "characters": {
+          "你": "nhĩ"
+        },
+        "punctuation": {
+          "「": "“",
+          "“": "\""
+        }
+      },
+      "full": {
+        "text": "“Nhĩ",
+        "spans": [
+          ["「", "punctuation", "“"],
+          ["你", "character", "Nhĩ"]
+        ]
+      },
+      "characterOnly": {
+        "text": "“Nhĩ",
+        "spans": [
+          ["「", "punctuation", "“"],
+          ["你", "character", "Nhĩ"]
+        ]
+      }
+    },
+    {
+      "name": "finishing: zeros side by side are one number",
+      "text": "五〇〇年",
+      "dictionaries": {
+        "characters": {
+          "年": "niên",
+          "五": "ngũ"
+        },
+        "punctuation": {
+          "〇": "0"
+        }
+      },
+      "full": {
+        "text": "Ngũ 00 niên",
+        "spans": [
+          ["五", "character", "Ngũ"],
+          ["〇", "punctuation", "0"],
+          ["〇", "punctuation", "0"],
+          ["年", "character", "niên"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Ngũ 00 niên",
+        "spans": [
+          ["五", "character", "Ngũ"],
+          ["〇", "punctuation", "0"],
+          ["〇", "punctuation", "0"],
+          ["年", "character", "niên"]
+        ]
+      }
+    },
+    {
+      "name": "finishing: a straight quote counts as opening at both ends",
+      "text": "说：\"你好\"",
+      "dictionaries": {
+        "phrases": {
+          "你好": "xin chào"
+        },
+        "characters": {
+          "你": "nhĩ",
+          "好": "hảo",
+          "说": "thuyết"
+        },
+        "punctuation": {
+          "：": ":"
+        }
+      },
+      "full": {
+        "text": "Thuyết: \"Xin chào \"",
+        "spans": [
+          ["说", "character", "Thuyết"],
+          ["：", "punctuation", ":"],
+          ["\"", "punctuation", "\""],
+          ["你好", "phrase", "Xin chào"],
+          ["\"", "punctuation", "\""]
+        ]
+      },
+      "characterOnly": {
+        "text": "Thuyết: \"Nhĩ hảo \"",
+        "spans": [
+          ["说", "character", "Thuyết"],
+          ["：", "punctuation", ":"],
+          ["\"", "punctuation", "\""],
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["\"", "punctuation", "\""]
+        ]
+      }
+    },
+    {
+      "name": "finishing: a dash before an opening quote is spaced from it only",
+      "text": "你——“好”",
+      "dictionaries": {
+        "characters": {
+          "你": "nhĩ",
+          "好": "hảo"
+        }
+      },
+      "full": {
+        "text": "Nhĩ—— “hảo”",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["—", "punctuation", "—"],
+          ["—", "punctuation", "—"],
+          ["“", "punctuation", "“"],
+          ["好", "character", "hảo"],
+          ["”", "punctuation", "”"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ—— “hảo”",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["—", "punctuation", "—"],
+          ["—", "punctuation", "—"],
+          ["“", "punctuation", "“"],
+          ["好", "character", "hảo"],
+          ["”", "punctuation", "”"]
+        ]
+      },
+      "today": {
+        "why": "Today's full translation spaces a whole run of marks from the word before it when the run holds an opening quote, the dash included. The character-only reading does not.",
+        "full": {
+          "text": "Nhĩ —— “hảo”",
+          "spans": [
+            ["你", "character", "Nhĩ"],
+            ["—", "punctuation", "—"],
+            ["—", "punctuation", "—"],
+            ["“", "punctuation", "“"],
+            ["好", "character", "hảo"],
+            ["”", "punctuation", "”"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: a closing bracket is spaced from an opening one",
+      "text": "你（好）（我）",
+      "dictionaries": {
+        "characters": {
+          "我": "ngã",
+          "你": "nhĩ",
+          "好": "hảo"
+        },
+        "punctuation": {
+          "（": "(",
+          "）": ")"
+        }
+      },
+      "full": {
+        "text": "Nhĩ (hảo) (ngã)",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["（", "punctuation", "("],
+          ["好", "character", "hảo"],
+          ["）", "punctuation", ")"],
+          ["（", "punctuation", "("],
+          ["我", "character", "ngã"],
+          ["）", "punctuation", ")"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ (hảo) (ngã)",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["（", "punctuation", "("],
+          ["好", "character", "hảo"],
+          ["）", "punctuation", ")"],
+          ["（", "punctuation", "("],
+          ["我", "character", "ngã"],
+          ["）", "punctuation", ")"]
+        ]
+      },
+      "today": {
+        "why": "Today's full translation puts no space between two marks when the first closes and the second is an opening bracket. The character-only reading does.",
+        "full": {
+          "text": "Nhĩ (hảo)(ngã)",
+          "spans": [
+            ["你", "character", "Nhĩ"],
+            ["（", "punctuation", "("],
+            ["好", "character", "hảo"],
+            ["）", "punctuation", ")"],
+            ["（", "punctuation", "("],
+            ["我", "character", "ngã"],
+            ["）", "punctuation", ")"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: a translation that is not NFC is written in NFC",
+      "text": "你好好",
+      "dictionaries": {
+        "phrases": {
+          "你好": "ma\u0300u sa\u0306\u0301c"
+        },
+        "characters": {
+          "你": "ma\u0300u",
+          "好": "hảo"
+        }
+      },
+      "full": {
+        "text": "Màu sắc hảo",
+        "spans": [
+          ["你好", "phrase", "Màu sắc"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Màu hảo hảo",
+        "spans": [
+          ["你", "character", "Màu"],
+          ["好", "character", "hảo"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "today": {
+        "why": "The finished text is the same, but today's engine reports such a word as the dictionary has it: not in NFC, and without its capital.",
+        "full": {
+          "text": "Màu sắc hảo",
+          "spans": [
+            ["你好", "phrase", "ma\u0300u sa\u0306\u0301c"],
+            ["好", "character", "hảo"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Màu hảo hảo",
+          "spans": [
+            ["你", "character", "ma\u0300u"],
+            ["好", "character", "hảo"],
+            ["好", "character", "hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: a character that is not NFC finds the entry of its NFC form",
+      "text": "我\uF90A好",
+      "dictionaries": {
+        "phrases": {
+          "金好": "vàng tốt"
+        },
+        "characters": {
+          "我": "ngã",
+          "好": "hảo",
+          "金": "kim"
+        }
+      },
+      "full": {
+        "text": "Ngã vàng tốt",
+        "spans": [
+          ["我", "character", "Ngã"],
+          ["\uF90A好", "phrase", "vàng tốt"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Ngã kim hảo",
+        "spans": [
+          ["我", "character", "Ngã"],
+          ["\uF90A", "character", "kim"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "today": {
+        "why": "The finished text is the same, but today's engine reports the characters it matched in NFC, not as sent.",
+        "full": {
+          "text": "Ngã vàng tốt",
+          "spans": [
+            ["我", "character", "Ngã"],
+            ["金好", "phrase", "vàng tốt"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Ngã kim hảo",
+          "spans": [
+            ["我", "character", "Ngã"],
+            ["金", "character", "kim"],
+            ["好", "character", "hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 1: no space before a mark, in both readings",
+      "text": "《你》，他！！",
+      "dictionaries": {
+        "characters": {
+          "你": "nhĩ",
+          "他": "hắn"
+        },
+        "punctuation": {
+          "，": ",",
+          "！": "!",
+          "《": "«",
+          "》": "»"
+        }
+      },
+      "full": {
+        "text": "«Nhĩ», hắn!!",
+        "spans": [
+          ["《", "punctuation", "«"],
+          ["你", "character", "Nhĩ"],
+          ["》", "punctuation", "»"],
+          ["，", "punctuation", ","],
+          ["他", "character", "hắn"],
+          ["！", "punctuation", "!"],
+          ["！", "punctuation", "!"]
+        ]
+      },
+      "characterOnly": {
+        "text": "«Nhĩ», hắn!!",
+        "spans": [
+          ["《", "punctuation", "«"],
+          ["你", "character", "Nhĩ"],
+          ["》", "punctuation", "»"],
+          ["，", "punctuation", ","],
+          ["他", "character", "hắn"],
+          ["！", "punctuation", "!"],
+          ["！", "punctuation", "!"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading spaces a closing quote from the mark after it, and each of two marks side by side. Full translation does not.",
+        "characterOnly": {
+          "text": "«Nhĩ» , hắn! !",
+          "spans": [
+            ["《", "punctuation", "«"],
+            ["你", "character", "Nhĩ"],
+            ["》", "punctuation", "»"],
+            ["，", "punctuation", ","],
+            ["他", "character", "hắn"],
+            ["！", "punctuation", "!"],
+            ["！", "punctuation", "!"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 1: a space follows an ellipsis, in both readings",
+      "text": "你……他",
+      "dictionaries": {
+        "characters": {
+          "你": "nhĩ",
+          "他": "hắn"
+        }
+      },
+      "full": {
+        "text": "Nhĩ…… hắn",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["他", "character", "hắn"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ…… hắn",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["他", "character", "hắn"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading has no space after an ellipsis. Full translation has it, with a capital after it (change 3).",
+        "full": {
+          "text": "Nhĩ…… Hắn",
+          "spans": [
+            ["你", "character", "Nhĩ"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["他", "character", "Hắn"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Nhĩ……hắn",
+          "spans": [
+            ["你", "character", "Nhĩ"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["他", "character", "hắn"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 2: an indent is dropped and every line break stays",
+      "text": "\u3000\u3000你好。 \n\u3000\u3000\n\u3000\u3000世界\n\n",
+      "dictionaries": {
+        "phrases": {
+          "你好": "xin chào",
+          "世界": "thế giới"
+        },
+        "characters": {
+          "你": "nhĩ",
+          "好": "hảo",
+          "世": "thế",
+          "界": "giới"
+        },
+        "punctuation": {
+          "。": "."
+        }
+      },
+      "full": {
+        "text": "Xin chào.\n\nThế giới\n\n",
+        "spans": [
+          ["\u3000\u3000", "plain", null],
+          ["你好", "phrase", "Xin chào"],
+          ["。", "punctuation", "."],
+          [" ", "plain", null],
+          ["\n", "plain", "\n"],
+          ["\u3000\u3000", "plain", null],
+          ["\n", "plain", "\n"],
+          ["\u3000\u3000", "plain", null],
+          ["世界", "phrase", "Thế giới"],
+          ["\n", "plain", "\n"],
+          ["\n", "plain", "\n"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ hảo.\n\nThế giới\n\n",
+        "spans": [
+          ["\u3000\u3000", "plain", null],
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["。", "punctuation", "."],
+          [" ", "plain", null],
+          ["\n", "plain", "\n"],
+          ["\u3000\u3000", "plain", null],
+          ["\n", "plain", "\n"],
+          ["\u3000\u3000", "plain", null],
+          ["世", "character", "Thế"],
+          ["界", "character", "giới"],
+          ["\n", "plain", "\n"],
+          ["\n", "plain", "\n"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading keeps an indent and trims the end of the whole text, which drops the final line breaks. Full translation does neither.",
+        "characterOnly": {
+          "text": "Nhĩ hảo. \n\u3000\u3000\n\u3000\u3000Thế giới",
+          "spans": [
+            ["\u3000\u3000", "plain", null],
+            ["你", "character", "Nhĩ"],
+            ["好", "character", "hảo"],
+            ["。", "punctuation", "."],
+            [" ", "plain", null],
+            ["\n", "plain", "\n"],
+            ["\u3000\u3000", "plain", null],
+            ["\n", "plain", "\n"],
+            ["\u3000\u3000", "plain", null],
+            ["世", "character", "Thế"],
+            ["界", "character", "giới"],
+            ["\n", "plain", "\n"],
+            ["\n", "plain", "\n"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 3: no capital follows an ellipsis, after a quote neither",
+      "text": "“你好……”他说……我",
+      "dictionaries": {
+        "phrases": {
+          "你好": "xin chào"
+        },
+        "characters": {
+          "我": "ngã",
+          "你": "nhĩ",
+          "他": "hắn",
+          "好": "hảo",
+          "说": "thuyết"
+        }
+      },
+      "full": {
+        "text": "“Xin chào……” hắn thuyết…… ngã",
+        "spans": [
+          ["“", "punctuation", "“"],
+          ["你好", "phrase", "Xin chào"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["”", "punctuation", "”"],
+          ["他", "character", "hắn"],
+          ["说", "character", "thuyết"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["我", "character", "ngã"]
+        ]
+      },
+      "characterOnly": {
+        "text": "“Nhĩ hảo……” hắn thuyết…… ngã",
+        "spans": [
+          ["“", "punctuation", "“"],
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["”", "punctuation", "”"],
+          ["他", "character", "hắn"],
+          ["说", "character", "thuyết"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["我", "character", "ngã"]
+        ]
+      },
+      "today": {
+        "why": "Today's full translation starts a sentence after an ellipsis; its character-only reading does not, and puts no space there.",
+        "full": {
+          "text": "“Xin chào……” Hắn thuyết…… Ngã",
+          "spans": [
+            ["“", "punctuation", "“"],
+            ["你好", "phrase", "Xin chào"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["”", "punctuation", "”"],
+            ["他", "character", "Hắn"],
+            ["说", "character", "thuyết"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["我", "character", "Ngã"]
+          ]
+        },
+        "characterOnly": {
+          "text": "“Nhĩ hảo……” hắn thuyết……ngã",
+          "spans": [
+            ["“", "punctuation", "“"],
+            ["你", "character", "Nhĩ"],
+            ["好", "character", "hảo"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["”", "punctuation", "”"],
+            ["他", "character", "hắn"],
+            ["说", "character", "thuyết"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["我", "character", "ngã"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 3: a name keeps its capital after an ellipsis",
+      "text": "他……王五",
+      "dictionaries": {
+        "properNouns": {
+          "王五": "Vương Ngũ"
+        },
+        "characters": {
+          "他": "hắn",
+          "五": "ngũ",
+          "王": "vương"
+        }
+      },
+      "full": {
+        "text": "Hắn…… Vương Ngũ",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["王五", "name", "Vương Ngũ"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hắn…… vương ngũ",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["王", "character", "vương"],
+          ["五", "character", "ngũ"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading has no space after an ellipsis.",
+        "characterOnly": {
+          "text": "Hắn……vương ngũ",
+          "spans": [
+            ["他", "character", "Hắn"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["王", "character", "vương"],
+            ["五", "character", "ngũ"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 3: a word after an ellipsis that starts a line has a capital",
+      "text": "你好\n……世界",
+      "dictionaries": {
+        "phrases": {
+          "你好": "xin chào",
+          "世界": "thế giới"
+        },
+        "characters": {
+          "你": "nhĩ",
+          "好": "hảo",
+          "世": "thế",
+          "界": "giới"
+        }
+      },
+      "full": {
+        "text": "Xin chào\n…… Thế giới",
+        "spans": [
+          ["你好", "phrase", "Xin chào"],
+          ["\n", "plain", "\n"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["世界", "phrase", "Thế giới"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ hảo\n…… Thế giới",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["\n", "plain", "\n"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["世", "character", "Thế"],
+          ["界", "character", "giới"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading has no space after an ellipsis.",
+        "characterOnly": {
+          "text": "Nhĩ hảo\n……Thế giới",
+          "spans": [
+            ["你", "character", "Nhĩ"],
+            ["好", "character", "hảo"],
+            ["\n", "plain", "\n"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["世", "character", "Thế"],
+            ["界", "character", "giới"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 3: an ellipsis does not take away the capital of a full stop or a colon",
+      "text": "你。……我：……他",
+      "dictionaries": {
+        "characters": {
+          "我": "ngã",
+          "你": "nhĩ",
+          "他": "hắn"
+        },
+        "punctuation": {
+          "。": ".",
+          "：": ":"
+        }
+      },
+      "full": {
+        "text": "Nhĩ.…… Ngã:…… Hắn",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["。", "punctuation", "."],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["我", "character", "Ngã"],
+          ["：", "punctuation", ":"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["他", "character", "Hắn"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ.…… Ngã:…… Hắn",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["。", "punctuation", "."],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["我", "character", "Ngã"],
+          ["：", "punctuation", ":"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["他", "character", "Hắn"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading puts the space of a full stop or a colon before the ellipsis, not after it.",
+        "characterOnly": {
+          "text": "Nhĩ. ……Ngã: ……Hắn",
+          "spans": [
+            ["你", "character", "Nhĩ"],
+            ["。", "punctuation", "."],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["我", "character", "Ngã"],
+            ["：", "punctuation", ":"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["他", "character", "Hắn"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 3: dots side by side are an ellipsis",
+      "text": "你好...世界.好",
+      "dictionaries": {
+        "phrases": {
+          "你好": "xin chào",
+          "世界": "thế giới"
+        },
+        "characters": {
+          "你": "nhĩ",
+          "好": "hảo",
+          "世": "thế",
+          "界": "giới"
+        }
+      },
+      "full": {
+        "text": "Xin chào... thế giới. Hảo",
+        "spans": [
+          ["你好", "phrase", "Xin chào"],
+          [".", "punctuation", "."],
+          [".", "punctuation", "."],
+          [".", "punctuation", "."],
+          ["世界", "phrase", "thế giới"],
+          [".", "punctuation", "."],
+          ["好", "character", "Hảo"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ hảo... thế giới. Hảo",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          [".", "punctuation", "."],
+          [".", "punctuation", "."],
+          [".", "punctuation", "."],
+          ["世", "character", "thế"],
+          ["界", "character", "giới"],
+          [".", "punctuation", "."],
+          ["好", "character", "Hảo"]
+        ]
+      },
+      "today": {
+        "why": "Today both readings take each dot for a full stop, so the word after the last has a capital, and character-only spaces each dot.",
+        "full": {
+          "text": "Xin chào... Thế giới. Hảo",
+          "spans": [
+            ["你好", "phrase", "Xin chào"],
+            [".", "punctuation", "."],
+            [".", "punctuation", "."],
+            [".", "punctuation", "."],
+            ["世界", "phrase", "Thế giới"],
+            [".", "punctuation", "."],
+            ["好", "character", "Hảo"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Nhĩ hảo. . . Thế giới. Hảo",
+          "spans": [
+            ["你", "character", "Nhĩ"],
+            ["好", "character", "hảo"],
+            [".", "punctuation", "."],
+            [".", "punctuation", "."],
+            [".", "punctuation", "."],
+            ["世", "character", "Thế"],
+            ["界", "character", "giới"],
+            [".", "punctuation", "."],
+            ["好", "character", "Hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 4: speech after a comma starts with a capital",
+      "text": "他说，“你好。”我说，“世界……”",
+      "dictionaries": {
+        "phrases": {
+          "你好": "xin chào",
+          "世界": "thế giới"
+        },
+        "characters": {
+          "我": "ngã",
+          "你": "nhĩ",
+          "他": "hắn",
+          "好": "hảo",
+          "说": "thuyết",
+          "世": "thế",
+          "界": "giới"
+        },
+        "punctuation": {
+          "，": ",",
+          "。": "."
+        }
+      },
+      "full": {
+        "text": "Hắn thuyết, “Xin chào.” Ngã thuyết, “Thế giới……”",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["说", "character", "thuyết"],
+          ["，", "punctuation", ","],
+          ["“", "punctuation", "“"],
+          ["你好", "phrase", "Xin chào"],
+          ["。", "punctuation", "."],
+          ["”", "punctuation", "”"],
+          ["我", "character", "Ngã"],
+          ["说", "character", "thuyết"],
+          ["，", "punctuation", ","],
+          ["“", "punctuation", "“"],
+          ["世界", "phrase", "Thế giới"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["”", "punctuation", "”"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hắn thuyết, “Nhĩ hảo.” Ngã thuyết, “Thế giới……”",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["说", "character", "thuyết"],
+          ["，", "punctuation", ","],
+          ["“", "punctuation", "“"],
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["。", "punctuation", "."],
+          ["”", "punctuation", "”"],
+          ["我", "character", "Ngã"],
+          ["说", "character", "thuyết"],
+          ["，", "punctuation", ","],
+          ["“", "punctuation", "“"],
+          ["世", "character", "Thế"],
+          ["界", "character", "giới"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["”", "punctuation", "”"]
+        ]
+      },
+      "today": {
+        "why": "Today no quote after a comma starts with a capital, speech or not.",
+        "full": {
+          "text": "Hắn thuyết, “xin chào.” Ngã thuyết, “thế giới……”",
+          "spans": [
+            ["他", "character", "Hắn"],
+            ["说", "character", "thuyết"],
+            ["，", "punctuation", ","],
+            ["“", "punctuation", "“"],
+            ["你好", "phrase", "xin chào"],
+            ["。", "punctuation", "."],
+            ["”", "punctuation", "”"],
+            ["我", "character", "Ngã"],
+            ["说", "character", "thuyết"],
+            ["，", "punctuation", ","],
+            ["“", "punctuation", "“"],
+            ["世界", "phrase", "thế giới"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["”", "punctuation", "”"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Hắn thuyết, “nhĩ hảo.” Ngã thuyết, “thế giới……”",
+          "spans": [
+            ["他", "character", "Hắn"],
+            ["说", "character", "thuyết"],
+            ["，", "punctuation", ","],
+            ["“", "punctuation", "“"],
+            ["你", "character", "nhĩ"],
+            ["好", "character", "hảo"],
+            ["。", "punctuation", "."],
+            ["”", "punctuation", "”"],
+            ["我", "character", "Ngã"],
+            ["说", "character", "thuyết"],
+            ["，", "punctuation", ","],
+            ["“", "punctuation", "“"],
+            ["世", "character", "thế"],
+            ["界", "character", "giới"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["”", "punctuation", "”"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 4: speech that ends in a quote of its own is speech",
+      "text": "他说，“我说‘你好！’”",
+      "dictionaries": {
+        "phrases": {
+          "你好": "xin chào"
+        },
+        "characters": {
+          "我": "ngã",
+          "你": "nhĩ",
+          "他": "hắn",
+          "好": "hảo",
+          "说": "thuyết"
+        },
+        "punctuation": {
+          "，": ",",
+          "！": "!"
+        }
+      },
+      "full": {
+        "text": "Hắn thuyết, “Ngã thuyết ‘xin chào!’”",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["说", "character", "thuyết"],
+          ["，", "punctuation", ","],
+          ["“", "punctuation", "“"],
+          ["我", "character", "Ngã"],
+          ["说", "character", "thuyết"],
+          ["‘", "punctuation", "‘"],
+          ["你好", "phrase", "xin chào"],
+          ["！", "punctuation", "!"],
+          ["’", "punctuation", "’"],
+          ["”", "punctuation", "”"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hắn thuyết, “Ngã thuyết ‘nhĩ hảo!’”",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["说", "character", "thuyết"],
+          ["，", "punctuation", ","],
+          ["“", "punctuation", "“"],
+          ["我", "character", "Ngã"],
+          ["说", "character", "thuyết"],
+          ["‘", "punctuation", "‘"],
+          ["你", "character", "nhĩ"],
+          ["好", "character", "hảo"],
+          ["！", "punctuation", "!"],
+          ["’", "punctuation", "’"],
+          ["”", "punctuation", "”"]
+        ]
+      },
+      "today": {
+        "why": "Today no quote after a comma starts with a capital, speech or not. The character-only reading also spaces the two closing quotes.",
+        "full": {
+          "text": "Hắn thuyết, “ngã thuyết ‘xin chào!’”",
+          "spans": [
+            ["他", "character", "Hắn"],
+            ["说", "character", "thuyết"],
+            ["，", "punctuation", ","],
+            ["“", "punctuation", "“"],
+            ["我", "character", "ngã"],
+            ["说", "character", "thuyết"],
+            ["‘", "punctuation", "‘"],
+            ["你好", "phrase", "xin chào"],
+            ["！", "punctuation", "!"],
+            ["’", "punctuation", "’"],
+            ["”", "punctuation", "”"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Hắn thuyết, “ngã thuyết ‘nhĩ hảo!’ ”",
+          "spans": [
+            ["他", "character", "Hắn"],
+            ["说", "character", "thuyết"],
+            ["，", "punctuation", ","],
+            ["“", "punctuation", "“"],
+            ["我", "character", "ngã"],
+            ["说", "character", "thuyết"],
+            ["‘", "punctuation", "‘"],
+            ["你", "character", "nhĩ"],
+            ["好", "character", "hảo"],
+            ["！", "punctuation", "!"],
+            ["’", "punctuation", "’"],
+            ["”", "punctuation", "”"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 4: another quote after a comma stays lowercase",
+      "text": "他，“世界”，《好？》",
+      "dictionaries": {
+        "phrases": {
+          "世界": "thế giới"
+        },
+        "characters": {
+          "他": "hắn",
+          "好": "hảo",
+          "世": "thế",
+          "界": "giới"
+        },
+        "punctuation": {
+          "，": ",",
+          "？": "?",
+          "《": "«",
+          "》": "»"
+        }
+      },
+      "full": {
+        "text": "Hắn, “thế giới”, «hảo?»",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["，", "punctuation", ","],
+          ["“", "punctuation", "“"],
+          ["世界", "phrase", "thế giới"],
+          ["”", "punctuation", "”"],
+          ["，", "punctuation", ","],
+          ["《", "punctuation", "«"],
+          ["好", "character", "hảo"],
+          ["？", "punctuation", "?"],
+          ["》", "punctuation", "»"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hắn, “thế giới”, «hảo?»",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["，", "punctuation", ","],
+          ["“", "punctuation", "“"],
+          ["世", "character", "thế"],
+          ["界", "character", "giới"],
+          ["”", "punctuation", "”"],
+          ["，", "punctuation", ","],
+          ["《", "punctuation", "«"],
+          ["好", "character", "hảo"],
+          ["？", "punctuation", "?"],
+          ["》", "punctuation", "»"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading puts a space between a closing quote and the mark after it.",
+        "characterOnly": {
+          "text": "Hắn, “thế giới” , «hảo?»",
+          "spans": [
+            ["他", "character", "Hắn"],
+            ["，", "punctuation", ","],
+            ["“", "punctuation", "“"],
+            ["世", "character", "thế"],
+            ["界", "character", "giới"],
+            ["”", "punctuation", "”"],
+            ["，", "punctuation", ","],
+            ["《", "punctuation", "«"],
+            ["好", "character", "hảo"],
+            ["？", "punctuation", "?"],
+            ["》", "punctuation", "»"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 4: a quote after an enumeration comma or a word stays lowercase",
+      "text": "他、“好。”他说“好。”",
+      "dictionaries": {
+        "characters": {
+          "他": "hắn",
+          "好": "hảo",
+          "说": "thuyết"
+        },
+        "punctuation": {
+          "。": ".",
+          "、": ","
+        }
+      },
+      "full": {
+        "text": "Hắn, “hảo.” Hắn thuyết “hảo.”",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["、", "punctuation", ","],
+          ["“", "punctuation", "“"],
+          ["好", "character", "hảo"],
+          ["。", "punctuation", "."],
+          ["”", "punctuation", "”"],
+          ["他", "character", "Hắn"],
+          ["说", "character", "thuyết"],
+          ["“", "punctuation", "“"],
+          ["好", "character", "hảo"],
+          ["。", "punctuation", "."],
+          ["”", "punctuation", "”"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hắn, “hảo.” Hắn thuyết “hảo.”",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["、", "punctuation", ","],
+          ["“", "punctuation", "“"],
+          ["好", "character", "hảo"],
+          ["。", "punctuation", "."],
+          ["”", "punctuation", "”"],
+          ["他", "character", "Hắn"],
+          ["说", "character", "thuyết"],
+          ["“", "punctuation", "“"],
+          ["好", "character", "hảo"],
+          ["。", "punctuation", "."],
+          ["”", "punctuation", "”"]
+        ]
+      }
+    },
+    {
+      "name": "finishing, change 4: a quote its line leaves open stays lowercase",
+      "text": "他，“好。\n我。”",
+      "dictionaries": {
+        "characters": {
+          "我": "ngã",
+          "他": "hắn",
+          "好": "hảo"
+        },
+        "punctuation": {
+          "，": ",",
+          "。": "."
+        }
+      },
+      "full": {
+        "text": "Hắn, “hảo.\nNgã.”",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["，", "punctuation", ","],
+          ["“", "punctuation", "“"],
+          ["好", "character", "hảo"],
+          ["。", "punctuation", "."],
+          ["\n", "plain", "\n"],
+          ["我", "character", "Ngã"],
+          ["。", "punctuation", "."],
+          ["”", "punctuation", "”"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hắn, “hảo.\nNgã.”",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["，", "punctuation", ","],
+          ["“", "punctuation", "“"],
+          ["好", "character", "hảo"],
+          ["。", "punctuation", "."],
+          ["\n", "plain", "\n"],
+          ["我", "character", "Ngã"],
+          ["。", "punctuation", "."],
+          ["”", "punctuation", "”"]
+        ]
+      }
+    },
+    {
+      "name": "finishing, change 5: a translation is written as the dictionary has it",
+      "text": "三维。特警",
+      "dictionaries": {
+        "phrases": {
+          "三维": "3D",
+          "特警": "a.b,c"
+        },
+        "characters": {
+          "三": "tam",
+          "维": "duy",
+          "特": "đặc",
+          "警": "cảnh"
+        },
+        "punctuation": {
+          "。": "."
+        }
+      },
+      "full": {
+        "text": "3D. A.b,c",
+        "spans": [
+          ["三维", "phrase", "3D"],
+          ["。", "punctuation", "."],
+          ["特警", "phrase", "A.b,c"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Tam duy. Đặc cảnh",
+        "spans": [
+          ["三", "character", "Tam"],
+          ["维", "character", "duy"],
+          ["。", "punctuation", "."],
+          ["特", "character", "Đặc"],
+          ["警", "character", "cảnh"]
+        ]
+      },
+      "today": {
+        "why": "Today only a name is protected from the cleanup, which spaces a letter from a digit and a mark from the word after it inside any other translation.",
+        "full": {
+          "text": "3 D. A. b, c",
+          "spans": [
+            ["三维", "phrase", "3D"],
+            ["。", "punctuation", "."],
+            ["特警", "phrase", "a.b,c"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 6: a unit stays on its number, a mark inside included",
+      "text": "我3.1cm好",
+      "dictionaries": {
+        "characters": {
+          "我": "ngã",
+          "好": "hảo"
+        }
+      },
+      "full": {
+        "text": "Ngã 3.1cm hảo",
+        "spans": [
+          ["我", "character", "Ngã"],
+          ["3", "plain", "3"],
+          [".", "punctuation", "."],
+          ["1", "plain", "1"],
+          ["cm", "plain", "cm"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Ngã 3.1cm hảo",
+        "spans": [
+          ["我", "character", "Ngã"],
+          ["3", "plain", "3"],
+          [".", "punctuation", "."],
+          ["1", "plain", "1"],
+          ["cm", "plain", "cm"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "today": {
+        "why": "Today a digit is spaced from the letter after it, and in full translation a mark ends one chunk and starts the next, so the decimal point is spaced too.",
+        "full": {
+          "text": "Ngã 3. 1 cm hảo",
+          "spans": [
+            ["我", "character", "Ngã"],
+            ["3", "plain", "3"],
+            [".", "punctuation", "."],
+            ["1", "plain", "1"],
+            ["cm", "plain", "cm"],
+            ["好", "character", "hảo"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Ngã 3.1 cm hảo",
+          "spans": [
+            ["我", "character", "Ngã"],
+            ["3", "plain", "3"],
+            [".", "punctuation", "."],
+            ["1", "plain", "1"],
+            ["cm", "plain", "cm"],
+            ["好", "character", "hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 6: a link stays as the book has it",
+      "text": "你https://a.com/x?y=1好",
+      "dictionaries": {
+        "characters": {
+          "你": "nhĩ",
+          "好": "hảo"
+        }
+      },
+      "full": {
+        "text": "Nhĩ https://a.com/x?y=1 hảo",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["https", "plain", "https"],
+          [":", "punctuation", ":"],
+          ["/", "punctuation", "/"],
+          ["/", "punctuation", "/"],
+          ["a", "plain", "a"],
+          [".", "punctuation", "."],
+          ["com", "plain", "com"],
+          ["/", "punctuation", "/"],
+          ["x", "plain", "x"],
+          ["?", "punctuation", "?"],
+          ["y", "plain", "y"],
+          ["=", "punctuation", "="],
+          ["1", "plain", "1"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ https://a.com/x?y=1 hảo",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["https", "plain", "https"],
+          [":", "punctuation", ":"],
+          ["/", "punctuation", "/"],
+          ["/", "punctuation", "/"],
+          ["a", "plain", "a"],
+          [".", "punctuation", "."],
+          ["com", "plain", "com"],
+          ["/", "punctuation", "/"],
+          ["x", "plain", "x"],
+          ["?", "punctuation", "?"],
+          ["y", "plain", "y"],
+          ["=", "punctuation", "="],
+          ["1", "plain", "1"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "today": {
+        "why": "Today each mark in a link is spaced from what follows, and the word after a question mark or a full stop has a capital.",
+        "full": {
+          "text": "Nhĩ https:// a. com/x? Y=1 hảo",
+          "spans": [
+            ["你", "character", "Nhĩ"],
+            ["https", "plain", "https"],
+            [":", "punctuation", ":"],
+            ["/", "punctuation", "/"],
+            ["/", "punctuation", "/"],
+            ["a", "plain", "a"],
+            [".", "punctuation", "."],
+            ["com", "plain", "com"],
+            ["/", "punctuation", "/"],
+            ["x", "plain", "x"],
+            ["?", "punctuation", "?"],
+            ["y", "plain", "y"],
+            ["=", "punctuation", "="],
+            ["1", "plain", "1"],
+            ["好", "character", "hảo"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Nhĩ https: //A. Com/x? Y=1 hảo",
+          "spans": [
+            ["你", "character", "Nhĩ"],
+            ["https", "plain", "https"],
+            [":", "punctuation", ":"],
+            ["/", "punctuation", "/"],
+            ["/", "punctuation", "/"],
+            ["a", "plain", "a"],
+            [".", "punctuation", "."],
+            ["com", "plain", "com"],
+            ["/", "punctuation", "/"],
+            ["x", "plain", "x"],
+            ["?", "punctuation", "?"],
+            ["y", "plain", "y"],
+            ["=", "punctuation", "="],
+            ["1", "plain", "1"],
+            ["好", "character", "hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 6: a sentence of Latin text keeps its case, spaces and marks",
+      "text": "abc - x. y。don’t好",
+      "dictionaries": {
+        "characters": {
+          "好": "hảo"
+        },
+        "punctuation": {
+          "。": "."
+        }
+      },
+      "full": {
+        "text": "abc - x. y. don’t hảo",
+        "spans": [
+          ["abc", "plain", "abc"],
+          [" ", "plain", " "],
+          ["-", "punctuation", "-"],
+          [" ", "plain", " "],
+          ["x", "plain", "x"],
+          [".", "punctuation", "."],
+          [" ", "plain", " "],
+          ["y", "plain", "y"],
+          ["。", "punctuation", "."],
+          ["don", "plain", "don"],
+          ["’", "punctuation", "’"],
+          ["t", "plain", "t"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "characterOnly": {
+        "text": "abc - x. y. don’t hảo",
+        "spans": [
+          ["abc", "plain", "abc"],
+          [" ", "plain", " "],
+          ["-", "punctuation", "-"],
+          [" ", "plain", " "],
+          ["x", "plain", "x"],
+          [".", "punctuation", "."],
+          [" ", "plain", " "],
+          ["y", "plain", "y"],
+          ["。", "punctuation", "."],
+          ["don", "plain", "don"],
+          ["’", "punctuation", "’"],
+          ["t", "plain", "t"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "today": {
+        "why": "Today Latin text is finished as translated words are: spaced after each mark, an apostrophe included, and with a capital where a sentence starts.",
+        "full": {
+          "text": "abc- x. y. don’ t hảo",
+          "spans": [
+            ["abc", "plain", "abc"],
+            [" ", "plain", " "],
+            ["-", "punctuation", "-"],
+            [" ", "plain", " "],
+            ["x", "plain", "x"],
+            [".", "punctuation", "."],
+            [" ", "plain", " "],
+            ["y", "plain", "y"],
+            ["。", "punctuation", "."],
+            ["don", "plain", "don"],
+            ["’", "punctuation", "’"],
+            ["t", "plain", "t"],
+            ["好", "character", "hảo"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Abc - x. Y. Don’ t hảo",
+          "spans": [
+            ["abc", "plain", "abc"],
+            [" ", "plain", " "],
+            ["-", "punctuation", "-"],
+            [" ", "plain", " "],
+            ["x", "plain", "x"],
+            [".", "punctuation", "."],
+            [" ", "plain", " "],
+            ["y", "plain", "y"],
+            ["。", "punctuation", "."],
+            ["don", "plain", "don"],
+            ["’", "punctuation", "’"],
+            ["t", "plain", "t"],
+            ["好", "character", "hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 6: the punctuation dictionary does not reach inside Latin text",
+      "text": "好a-b好-好",
+      "dictionaries": {
+        "characters": {
+          "好": "hảo"
+        },
+        "punctuation": {
+          "-": "–"
+        }
+      },
+      "full": {
+        "text": "Hảo a-b hảo– hảo",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["a", "plain", "a"],
+          ["-", "punctuation", "-"],
+          ["b", "plain", "b"],
+          ["好", "character", "hảo"],
+          ["-", "punctuation", "–"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hảo a-b hảo– hảo",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["a", "plain", "a"],
+          ["-", "punctuation", "-"],
+          ["b", "plain", "b"],
+          ["好", "character", "hảo"],
+          ["-", "punctuation", "–"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "today": {
+        "why": "Today the punctuation dictionary applies to every mark, inside Latin text too, and full translation then spaces it.",
+        "full": {
+          "text": "Hảo a– b hảo– hảo",
+          "spans": [
+            ["好", "character", "Hảo"],
+            ["a", "plain", "a"],
+            ["-", "punctuation", "-"],
+            ["b", "plain", "b"],
+            ["好", "character", "hảo"],
+            ["-", "punctuation", "–"],
+            ["好", "character", "hảo"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Hảo a–b hảo–hảo",
+          "spans": [
+            ["好", "character", "Hảo"],
+            ["a", "plain", "a"],
+            ["-", "punctuation", "-"],
+            ["b", "plain", "b"],
+            ["好", "character", "hảo"],
+            ["-", "punctuation", "–"],
+            ["好", "character", "hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: a symbol after punctuation is spaced as a word is, after a word it is not",
+      "text": "你★我，★他！😀😀",
+      "dictionaries": {
+        "characters": {
+          "我": "ngã",
+          "你": "nhĩ",
+          "他": "hắn"
+        },
+        "punctuation": {
+          "，": ",",
+          "！": "!",
+          "★": "*"
+        }
+      },
+      "full": {
+        "text": "Nhĩ* ngã, * hắn! 😀😀",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["★", "punctuation", "*"],
+          ["我", "character", "ngã"],
+          ["，", "punctuation", ","],
+          ["★", "punctuation", "*"],
+          ["他", "character", "hắn"],
+          ["！", "punctuation", "!"],
+          ["😀", "punctuation", "😀"],
+          ["😀", "punctuation", "😀"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ* ngã, * hắn! 😀😀",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["★", "punctuation", "*"],
+          ["我", "character", "ngã"],
+          ["，", "punctuation", ","],
+          ["★", "punctuation", "*"],
+          ["他", "character", "hắn"],
+          ["！", "punctuation", "!"],
+          ["😀", "punctuation", "😀"],
+          ["😀", "punctuation", "😀"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading puts no space between a symbol and the word after it, full translation does.",
+        "characterOnly": {
+          "text": "Nhĩ*ngã, *hắn! 😀😀",
+          "spans": [
+            ["你", "character", "Nhĩ"],
+            ["★", "punctuation", "*"],
+            ["我", "character", "ngã"],
+            ["，", "punctuation", ","],
+            ["★", "punctuation", "*"],
+            ["他", "character", "hắn"],
+            ["！", "punctuation", "!"],
+            ["😀", "punctuation", "😀"],
+            ["😀", "punctuation", "😀"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 6: a sign stays on the number after it",
+      "text": "好$5，#1",
+      "dictionaries": {
+        "characters": {
+          "好": "hảo"
+        },
+        "punctuation": {
+          "，": ","
+        }
+      },
+      "full": {
+        "text": "Hảo$5, #1",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["$", "punctuation", "$"],
+          ["5", "plain", "5"],
+          ["，", "punctuation", ","],
+          ["#", "punctuation", "#"],
+          ["1", "plain", "1"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hảo$5, #1",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["$", "punctuation", "$"],
+          ["5", "plain", "5"],
+          ["，", "punctuation", ","],
+          ["#", "punctuation", "#"],
+          ["1", "plain", "1"]
+        ]
+      },
+      "today": {
+        "why": "Today's full translation takes # for the end of a chunk, so the space goes after it, not before.",
+        "full": {
+          "text": "Hảo$5,# 1",
+          "spans": [
+            ["好", "character", "Hảo"],
+            ["$", "punctuation", "$"],
+            ["5", "plain", "5"],
+            ["，", "punctuation", ","],
+            ["#", "punctuation", "#"],
+            ["1", "plain", "1"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: a space of the book before a symbol stays",
+      "text": "你 ★好，～",
+      "dictionaries": {
+        "characters": {
+          "你": "nhĩ",
+          "好": "hảo"
+        },
+        "punctuation": {
+          "，": ",",
+          "～": "~",
+          "★": "*"
+        }
+      },
+      "full": {
+        "text": "Nhĩ * hảo, ~",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          [" ", "plain", " "],
+          ["★", "punctuation", "*"],
+          ["好", "character", "hảo"],
+          ["，", "punctuation", ","],
+          ["～", "punctuation", "~"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ * hảo, ~",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          [" ", "plain", " "],
+          ["★", "punctuation", "*"],
+          ["好", "character", "hảo"],
+          ["，", "punctuation", ","],
+          ["～", "punctuation", "~"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading puts no space between a symbol and the word after it, full translation does.",
+        "characterOnly": {
+          "text": "Nhĩ *hảo, ~",
+          "spans": [
+            ["你", "character", "Nhĩ"],
+            [" ", "plain", " "],
+            ["★", "punctuation", "*"],
+            ["好", "character", "hảo"],
+            ["，", "punctuation", ","],
+            ["～", "punctuation", "~"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: a letter whose capital is two letters stays",
+      "text": "好",
+      "dictionaries": {
+        "characters": {
+          "好": "ßa"
+        }
+      },
+      "full": {
+        "text": "ßa",
+        "spans": [["好", "character", "ßa"]]
+      },
+      "characterOnly": {
+        "text": "ßa",
+        "spans": [["好", "character", "ßa"]]
+      },
+      "today": {
+        "why": "Today such a letter becomes two capitals (SS), and the word's place, found by searching for it, no longer has its own text. The new engine records places as it writes and leaves the letter.",
+        "full": {
+          "text": "SSa",
+          "spans": [["好", "character", "ßa"]]
+        },
+        "characterOnly": {
+          "text": "SSa",
+          "spans": [["好", "character", "ßa"]]
+        }
+      }
+    },
+    {
+      "name": "finishing: a range between percentages joins them",
+      "text": "好5％～10％",
+      "dictionaries": {
+        "characters": {
+          "好": "hảo"
+        },
+        "punctuation": {
+          "～": "~",
+          "％": "%"
+        }
+      },
+      "full": {
+        "text": "Hảo 5%~10%",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["5", "plain", "5"],
+          ["％", "punctuation", "%"],
+          ["～", "punctuation", "~"],
+          ["10", "plain", "10"],
+          ["％", "punctuation", "%"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hảo 5%~10%",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["5", "plain", "5"],
+          ["％", "punctuation", "%"],
+          ["～", "punctuation", "~"],
+          ["10", "plain", "10"],
+          ["％", "punctuation", "%"]
+        ]
+      },
+      "today": {
+        "why": "Today's full translation takes the percent sign for the end of a chunk and spaces it from the range mark. The character-only reading does not.",
+        "full": {
+          "text": "Hảo 5% ~10%",
+          "spans": [
+            ["好", "character", "Hảo"],
+            ["5", "plain", "5"],
+            ["％", "punctuation", "%"],
+            ["～", "punctuation", "~"],
+            ["10", "plain", "10"],
+            ["％", "punctuation", "%"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 3: dots that the dictionary reads as one mark are an ellipsis",
+      "text": "你好...世界",
+      "dictionaries": {
+        "phrases": {
+          "你好": "xin chào",
+          "世界": "thế giới"
+        },
+        "characters": {
+          "你": "nhĩ",
+          "好": "hảo",
+          "世": "thế",
+          "界": "giới"
+        },
+        "punctuation": {
+          "...": "…"
+        }
+      },
+      "full": {
+        "text": "Xin chào… thế giới",
+        "spans": [
+          ["你好", "phrase", "Xin chào"],
+          ["...", "punctuation", "…"],
+          ["世界", "phrase", "thế giới"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ hảo… thế giới",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["...", "punctuation", "…"],
+          ["世", "character", "thế"],
+          ["界", "character", "giới"]
+        ]
+      },
+      "today": {
+        "why": "Today both readings take each dot for a full stop, so the word after the last has a capital, and character-only spaces each dot.",
+        "full": {
+          "text": "Xin chào… Thế giới",
+          "spans": [
+            ["你好", "phrase", "Xin chào"],
+            ["...", "punctuation", "…"],
+            ["世界", "phrase", "Thế giới"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Nhĩ hảo…thế giới",
+          "spans": [
+            ["你", "character", "Nhĩ"],
+            ["好", "character", "hảo"],
+            ["...", "punctuation", "…"],
+            ["世", "character", "thế"],
+            ["界", "character", "giới"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 4: a straight quote that closes after a comma opens no speech",
+      "text": "\"你好，\"他说。\"世界。\"",
+      "dictionaries": {
+        "phrases": {
+          "你好": "xin chào",
+          "世界": "thế giới"
+        },
+        "characters": {
+          "你": "nhĩ",
+          "他": "hắn",
+          "好": "hảo",
+          "说": "thuyết",
+          "世": "thế",
+          "界": "giới"
+        },
+        "punctuation": {
+          "，": ",",
+          "。": "."
+        }
+      },
+      "full": {
+        "text": "\"Xin chào, \"hắn thuyết. \"Thế giới. \"",
+        "spans": [
+          ["\"", "punctuation", "\""],
+          ["你好", "phrase", "Xin chào"],
+          ["，", "punctuation", ","],
+          ["\"", "punctuation", "\""],
+          ["他", "character", "hắn"],
+          ["说", "character", "thuyết"],
+          ["。", "punctuation", "."],
+          ["\"", "punctuation", "\""],
+          ["世界", "phrase", "Thế giới"],
+          ["。", "punctuation", "."],
+          ["\"", "punctuation", "\""]
+        ]
+      },
+      "characterOnly": {
+        "text": "\"Nhĩ hảo, \"hắn thuyết. \"Thế giới. \"",
+        "spans": [
+          ["\"", "punctuation", "\""],
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["，", "punctuation", ","],
+          ["\"", "punctuation", "\""],
+          ["他", "character", "hắn"],
+          ["说", "character", "thuyết"],
+          ["。", "punctuation", "."],
+          ["\"", "punctuation", "\""],
+          ["世", "character", "Thế"],
+          ["界", "character", "giới"],
+          ["。", "punctuation", "."],
+          ["\"", "punctuation", "\""]
+        ]
+      }
+    },
+    {
+      "name": "finishing, change 4: speech in straight quotes after a comma starts with a capital",
+      "text": "他说，\"你好。\"",
+      "dictionaries": {
+        "phrases": {
+          "你好": "xin chào"
+        },
+        "characters": {
+          "你": "nhĩ",
+          "他": "hắn",
+          "好": "hảo",
+          "说": "thuyết"
+        },
+        "punctuation": {
+          "，": ",",
+          "。": "."
+        }
+      },
+      "full": {
+        "text": "Hắn thuyết, \"Xin chào. \"",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["说", "character", "thuyết"],
+          ["，", "punctuation", ","],
+          ["\"", "punctuation", "\""],
+          ["你好", "phrase", "Xin chào"],
+          ["。", "punctuation", "."],
+          ["\"", "punctuation", "\""]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hắn thuyết, \"Nhĩ hảo. \"",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["说", "character", "thuyết"],
+          ["，", "punctuation", ","],
+          ["\"", "punctuation", "\""],
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["。", "punctuation", "."],
+          ["\"", "punctuation", "\""]
+        ]
+      },
+      "today": {
+        "why": "Today no quote after a comma starts with a capital, speech or not.",
+        "full": {
+          "text": "Hắn thuyết, \"xin chào. \"",
+          "spans": [
+            ["他", "character", "Hắn"],
+            ["说", "character", "thuyết"],
+            ["，", "punctuation", ","],
+            ["\"", "punctuation", "\""],
+            ["你好", "phrase", "xin chào"],
+            ["。", "punctuation", "."],
+            ["\"", "punctuation", "\""]
+          ]
+        },
+        "characterOnly": {
+          "text": "Hắn thuyết, \"nhĩ hảo. \"",
+          "spans": [
+            ["他", "character", "Hắn"],
+            ["说", "character", "thuyết"],
+            ["，", "punctuation", ","],
+            ["\"", "punctuation", "\""],
+            ["你", "character", "nhĩ"],
+            ["好", "character", "hảo"],
+            ["。", "punctuation", "."],
+            ["\"", "punctuation", "\""]
+          ]
+        }
       }
     }
   ]
