@@ -56,4 +56,4 @@ Ranges count UTF-16 units, as JavaScript strings do. Spaces the engine adds belo
 - A phrase that only overlaps a number may win too, where ADR-120 kept the number: with `十分钟` in `phrases` and no `分钟`, `三十分钟` reads as `三` and `十分钟`. Accepted on 2026-12-23 rather than adding a guard against cutting a number.
 - Two engines exist until the trial ends, and today's is not fixed meanwhile.
 - The ADRs this replaces are marked superseded in the deletion step, not here.
-- Not proven yet: that one walk reproduces today's finished text outside the changes the spec lists (#160).
+- One walk reproduces today's finished text outside the changes the spec lists: `bun run finishing-check` compares the two on passages from every book (#160). It compares patterns with their variables already filled in, so how the walk fills them is left to the shared cases.

@@ -7202,6 +7202,392 @@
       }
     },
     {
+      "name": "finishing, change 6: signs side by side stay together on the number after them",
+      "text": "好&#8226;好",
+      "dictionaries": {
+        "characters": {
+          "好": "hảo"
+        }
+      },
+      "full": {
+        "text": "Hảo&#8226; hảo",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["&", "punctuation", "&"],
+          ["#", "punctuation", "#"],
+          ["8226", "plain", "8226"],
+          [";", "punctuation", ";"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hảo&#8226; hảo",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["&", "punctuation", "&"],
+          ["#", "punctuation", "#"],
+          ["8226", "plain", "8226"],
+          [";", "punctuation", ";"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "today": {
+        "why": "Today's full translation takes the marks for the end of a chunk, so a space goes after them.",
+        "full": {
+          "text": "Hảo&# 8226; hảo",
+          "spans": [
+            ["好", "character", "Hảo"],
+            ["&", "punctuation", "&"],
+            ["#", "punctuation", "#"],
+            ["8226", "plain", "8226"],
+            [";", "punctuation", ";"],
+            ["好", "character", "hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: a percent sign stays on the mark before it",
+      "text": "好＃％好",
+      "dictionaries": {
+        "characters": {
+          "好": "hảo"
+        },
+        "punctuation": {
+          "％": "%"
+        }
+      },
+      "full": {
+        "text": "Hảo＃% hảo",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["＃", "punctuation", "＃"],
+          ["％", "punctuation", "%"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hảo＃% hảo",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["＃", "punctuation", "＃"],
+          ["％", "punctuation", "%"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading puts no space between a symbol and the word after it, full translation does.",
+        "characterOnly": {
+          "text": "Hảo＃%hảo",
+          "spans": [
+            ["好", "character", "Hảo"],
+            ["＃", "punctuation", "＃"],
+            ["％", "punctuation", "%"],
+            ["好", "character", "hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 6: full-width digits are digits",
+      "text": "好４：２０好",
+      "dictionaries": {
+        "characters": {
+          "好": "hảo"
+        },
+        "punctuation": {
+          "：": ":"
+        }
+      },
+      "full": {
+        "text": "Hảo ４: ２０ hảo",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["４", "plain", "４"],
+          ["：", "punctuation", ":"],
+          ["２", "plain", "２"],
+          ["０", "plain", "０"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hảo ４: ２０ hảo",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["４", "plain", "４"],
+          ["：", "punctuation", ":"],
+          ["２", "plain", "２"],
+          ["０", "plain", "０"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "today": {
+        "why": "Today only ASCII digits are digits: a full-width one is a mark, so it stays on the word before it and the word after it takes the capital of the colon.",
+        "full": {
+          "text": "Hảo４: ２０ Hảo",
+          "spans": [
+            ["好", "character", "Hảo"],
+            ["４", "plain", "４"],
+            ["：", "punctuation", ":"],
+            ["２", "plain", "２"],
+            ["０", "plain", "０"],
+            ["好", "character", "Hảo"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Hảo４: ２０Hảo",
+          "spans": [
+            ["好", "character", "Hảo"],
+            ["４", "plain", "４"],
+            ["：", "punctuation", ":"],
+            ["２", "plain", "２"],
+            ["０", "plain", "０"],
+            ["好", "character", "Hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: a mark inside a quote after a colon is spaced from the word after it",
+      "text": "好：“＠好",
+      "dictionaries": {
+        "characters": {
+          "好": "hảo"
+        },
+        "punctuation": {
+          "：": ":"
+        }
+      },
+      "full": {
+        "text": "Hảo: “＠ Hảo",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["：", "punctuation", ":"],
+          ["“", "punctuation", "“"],
+          ["＠", "punctuation", "＠"],
+          ["好", "character", "Hảo"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hảo: “＠ Hảo",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["：", "punctuation", ":"],
+          ["“", "punctuation", "“"],
+          ["＠", "punctuation", "＠"],
+          ["好", "character", "Hảo"]
+        ]
+      },
+      "today": {
+        "why": "Today's full translation leaves this space out only where a colon comes before the quote (“＠好 has it). The character-only reading never has it.",
+        "full": {
+          "text": "Hảo: “＠Hảo",
+          "spans": [
+            ["好", "character", "Hảo"],
+            ["：", "punctuation", ":"],
+            ["“", "punctuation", "“"],
+            ["＠", "punctuation", "＠"],
+            ["好", "character", "Hảo"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Hảo: “＠Hảo",
+          "spans": [
+            ["好", "character", "Hảo"],
+            ["：", "punctuation", ":"],
+            ["“", "punctuation", "“"],
+            ["＠", "punctuation", "＠"],
+            ["好", "character", "Hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: brackets that hold only marks are spaced from the word after them",
+      "text": "好(**)好",
+      "dictionaries": {
+        "characters": {
+          "好": "hảo"
+        }
+      },
+      "full": {
+        "text": "Hảo (**) hảo",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["(", "punctuation", "("],
+          ["*", "punctuation", "*"],
+          ["*", "punctuation", "*"],
+          [")", "punctuation", ")"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hảo (**) hảo",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["(", "punctuation", "("],
+          ["*", "punctuation", "*"],
+          ["*", "punctuation", "*"],
+          [")", "punctuation", ")"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "today": {
+        "why": "Today both readings leave out this space, which full translation has after a bracket that holds a word.",
+        "full": {
+          "text": "Hảo (**)hảo",
+          "spans": [
+            ["好", "character", "Hảo"],
+            ["(", "punctuation", "("],
+            ["*", "punctuation", "*"],
+            ["*", "punctuation", "*"],
+            [")", "punctuation", ")"],
+            ["好", "character", "hảo"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Hảo (**)hảo",
+          "spans": [
+            ["好", "character", "Hảo"],
+            ["(", "punctuation", "("],
+            ["*", "punctuation", "*"],
+            ["*", "punctuation", "*"],
+            [")", "punctuation", ")"],
+            ["好", "character", "hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 7: a sign is spaced from a straight quote that closes before it",
+      "text": "好\"好\"#1好",
+      "dictionaries": {
+        "characters": {
+          "好": "hảo"
+        }
+      },
+      "full": {
+        "text": "Hảo \"hảo\" #1 hảo",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["\"", "punctuation", "\""],
+          ["好", "character", "hảo"],
+          ["\"", "punctuation", "\""],
+          ["#", "punctuation", "#"],
+          ["1", "plain", "1"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hảo \"hảo\" #1 hảo",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["\"", "punctuation", "\""],
+          ["好", "character", "hảo"],
+          ["\"", "punctuation", "\""],
+          ["#", "punctuation", "#"],
+          ["1", "plain", "1"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "today": {
+        "why": "Today a straight quote counts as opening at both ends, so the one that closes is spaced from what it holds and not from the sign after it.",
+        "full": {
+          "text": "Hảo \"hảo \"# 1 hảo",
+          "spans": [
+            ["好", "character", "Hảo"],
+            ["\"", "punctuation", "\""],
+            ["好", "character", "hảo"],
+            ["\"", "punctuation", "\""],
+            ["#", "punctuation", "#"],
+            ["1", "plain", "1"],
+            ["好", "character", "hảo"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Hảo \"hảo \"#1 hảo",
+          "spans": [
+            ["好", "character", "Hảo"],
+            ["\"", "punctuation", "\""],
+            ["好", "character", "hảo"],
+            ["\"", "punctuation", "\""],
+            ["#", "punctuation", "#"],
+            ["1", "plain", "1"],
+            ["好", "character", "hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: a translation that starts with a mark is spaced as a word is",
+      "text": "好你",
+      "dictionaries": {
+        "characters": {
+          "好": "hảo",
+          "你": "¡nhĩ"
+        }
+      },
+      "full": {
+        "text": "Hảo ¡nhĩ",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["你", "character", "¡nhĩ"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hảo ¡nhĩ",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["你", "character", "¡nhĩ"]
+        ]
+      }
+    },
+    {
+      "name": "finishing: an entry that starts with a digit is spaced from Latin text before it",
+      "text": "F9好",
+      "dictionaries": {
+        "characters": {
+          "好": "hảo"
+        },
+        "properNouns": {
+          "9好": "hảo chín"
+        }
+      },
+      "full": {
+        "text": "F hảo chín",
+        "spans": [
+          ["F", "plain", "F"],
+          ["9好", "name", "hảo chín"]
+        ]
+      },
+      "characterOnly": {
+        "text": "F9 hảo",
+        "spans": [
+          ["F", "plain", "F"],
+          ["9", "plain", "9"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "today": {
+        "why": "Today such an entry is spaced as the digit it starts with, which stays on Latin text; any other entry is spaced from it. The character-only reading spaces a letter from a digit (change 6).",
+        "characterOnly": {
+          "text": "F 9 hảo",
+          "spans": [
+            ["F", "plain", "F"],
+            ["9", "plain", "9"],
+            ["好", "character", "hảo"]
+          ]
+        },
+        "full": {
+          "text": "Fhảo chín",
+          "spans": [
+            ["F", "plain", "F"],
+            ["9好", "name", "hảo chín"]
+          ]
+        }
+      }
+    },
+    {
       "name": "finishing: a space of the book before a symbol stays",
       "text": "你 ★好，～",
       "dictionaries": {

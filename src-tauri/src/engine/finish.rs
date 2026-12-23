@@ -17,8 +17,9 @@ use super::{numbers, Kind, Origin, Range, Reading, Span, Variable};
 const OPENING: &str = "([{<«“‘\"（［｛【〔〖《〈「『﹁";
 /// Marks that join what is on both sides: a range or a division.
 const JOINING: &str = "~～/";
-/// ASCII punctuation that Latin text after it is spaced from. Any other stays on it (#1, @a).
-const SPACED_AFTER: &str = ",.!?:;)]}";
+/// ASCII punctuation that Latin text after it is spaced from. Any other stays on it (#1, @a). A
+/// straight quote is here for the one that closes; an opening one is asked for first.
+const SPACED_AFTER: &str = ",.!?:;)]}\"";
 /// The word after one of these starts with a capital.
 const SENTENCE_STARTERS: &str = "。．！？：.!?:";
 /// What ends speech, for the capital of a quote after a comma.
@@ -161,16 +162,27 @@ fn is_space(chosen: &Chosen) -> bool {
 /// Whether this is a mark that is no punctuation (★, 😀, $): it stands in a sentence as a word does.
 /// A percent sign is part of its number, so it is one too.
 fn is_symbol(chosen: &Chosen) -> bool {
+    if is_percent(chosen) {
+        return true;
+    }
     static PUNCTUATION: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^[\p{P}--%％]").expect("a class is a valid pattern"));
+        LazyLock::new(|| Regex::new(r"^\p{P}").expect("a class is a valid pattern"));
     chosen.kind == Kind::Punctuation && !PUNCTUATION.is_match(chosen.source)
 }
 
-/// Whether this mark belongs to the Latin text or number right after it (#1, $5).
+fn is_percent(chosen: &Chosen) -> bool {
+    matches!(chosen.source, "%" | "％")
+}
+
+/// Whether this mark belongs to the Latin text or number right after it (#1, $5), by itself or with
+/// other such marks between them (&#8226).
 fn is_sign(split: &[Chosen], at: usize) -> bool {
-    let is_attaching = is_symbol(&split[at])
-        || is_ascii_mark(&split[at]) && !split[at].source.contains(|c| SPACED_AFTER.contains(c));
-    is_attaching && split.get(at + 1).is_some_and(is_word)
+    let is_attaching = |chosen: &&Chosen| {
+        is_symbol(chosen)
+            || is_ascii_mark(chosen) && !chosen.source.contains(|c| SPACED_AFTER.contains(c))
+    };
+    let marks = split[at..].iter().take_while(is_attaching).count();
+    marks > 0 && split.get(at + marks).is_some_and(is_word)
 }
 
 /// Whether a space goes between what is written, up to the entry `before`, and the entry at `at`:
@@ -194,8 +206,14 @@ fn needs_space(
     }
     let is_mark = |at: usize| split[at].kind == Kind::Punctuation;
     let has_space = before + 1 < at;
-    if !first.is_alphanumeric() {
-        let follows_punctuation = is_mark(before) && !is_symbol(&split[before]);
+    // What an entry writes for Chinese text is a word, whatever it starts with.
+    let is_entry = !is_mark(at) && split[at].wording.translation().is_some();
+    if !first.is_alphanumeric() && !is_entry {
+        // Between two marks of one sign there is no space, nor before a percent sign.
+        let follows_punctuation = is_mark(before)
+            && !is_symbol(&split[before])
+            && !is_sign(split, before)
+            && !is_percent(&split[at]);
         return OPENING.contains(first)
             || (follows_punctuation || has_space && !joins(first))
                 && (is_symbol(&split[at]) || is_sign(split, at));
