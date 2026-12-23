@@ -20,6 +20,8 @@ export interface NativeVariable {
   output: NativeRange | null;
   translation: string;
   origin: NativeOrigin | null;
+  /** The entries inside a pattern that fills this variable; left out when there are none. */
+  within?: NativeOrigin[];
 }
 
 export interface NativeSpan {

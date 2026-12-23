@@ -135,7 +135,7 @@ describe('useReaderCommands', () => {
     act(() =>
       view.result.current.paletteCommands.find((command) => command.id === 'add-character')?.run()
     );
-    expect(modals.handlers.quickAddCharacter).toHaveBeenCalledWith('萧炎');
+    expect(modals.handlers.quickAddCharacter).toHaveBeenCalledWith('萧炎', undefined);
   });
 
   it('steps chapters and pages through the functions it was given', () => {

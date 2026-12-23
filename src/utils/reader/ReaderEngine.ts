@@ -1,8 +1,11 @@
-import type { NativeTranslation } from '../../types/NativeEngineTypes';
+import type { SavedEntry } from '../../types/DictionaryTypes';
+import type { NativeReading, NativeTranslation } from '../../types/NativeEngineTypes';
 import type { TranslationEngine } from '../../types/TranslationEngineTypes';
 import type { EngineAccess } from '../EngineAccess';
 import { reportEngineCall, type EngineCallTiming } from '../../profiling/ProfilingHooks';
 import { yieldFrame } from '../frameYield';
+import type { SelectedPlace } from '../highlighting/SelectionMapping';
+import { unusedEntryMessage } from './AddedEntryUse';
 import { glossOfArrays, glossOfReading, type CandidateGloss } from './CandidateHighlight';
 import type { ChunkTranslationResult, GlossResult } from './WindowedTranslationFill';
 
@@ -125,7 +128,12 @@ export interface NativeReaderCalls {
   /** The Add form's "Full" line. A new function for each index, so that an open form, which asks
    * again when it is given another one, follows an edit as the Reader does. */
   previewAt: (indexVersion: number) => (text: string) => Promise<string>;
+  /** What to tell the reader about an entry saved from selected text, once the index holds it:
+   * what won there, or `null` when it is used. */
+  whatWon: WhatWon;
 }
+
+export type WhatWon = (saved: SavedEntry, place: SelectedPlace) => Promise<string | null>;
 
 /** Every engine call the Reader makes. */
 export interface ReaderEngineCalls {
@@ -142,24 +150,26 @@ export interface ReaderEngineCalls {
   native: NativeReaderCalls;
 }
 
-/** The full reading's text. */
-async function readInFull(text: string): Promise<string> {
+async function readInFull(text: string): Promise<NativeReading> {
   const { full } = await window.electronAPI.translateWithIndex(text, 'both');
   if (full === null) throw new Error('The engine returned no full reading');
-  return full.text;
+  return full;
 }
 
 const nativeCalls: NativeReaderCalls = {
   translateWindow: (text) => window.electronAPI.translateWithIndex(text, 'both'),
   translateOutlineBatch: (async (text: string, { mayStart }: OutlineBatchOptions) => {
     if (!mayStart()) throw new EngineTurnDeclinedError();
-    return readInFull(text);
+    return (await readInFull(text)).text;
   }) as OutlineBatchCall,
   glossCandidate: (async (text: string) => {
     const { characterOnly } = await window.electronAPI.translateWithIndex(text, 'characterOnly');
     return glossOfReading(text, characterOnly);
   }) as EngineCall<CandidateGloss>,
-  previewAt: () => (text) => readInFull(text),
+  previewAt: () => async (text) => (await readInFull(text)).text,
+  // The whole line, which reads the same alone as in its window (`NativeLines.ts`).
+  whatWon: async (saved, place) =>
+    unusedEntryMessage(saved, place, (await readInFull(place.text)).spans),
 };
 
 /** What a call checks when its turn comes on `EngineAccess`, from the arguments it was given. */

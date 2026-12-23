@@ -7,6 +7,7 @@ import {
   type ReadingAnchorSnapshot,
 } from '../utils/reader/ReadingAnchor';
 import type { ReadingPosition } from '../types/ReaderTypes';
+import type { TranslationVersion } from '../utils/reader/ReaderEngine';
 import { useAppearanceVersion } from './useAppearanceVersion';
 
 export interface UseReadingAnchorOptions extends ReadingAnchorInputs {
@@ -15,8 +16,9 @@ export interface UseReadingAnchorOptions extends ReadingAnchorInputs {
   initialPosition: ReadingPosition | null;
   /** Whether the Reader is the visible tab. */
   isActive: boolean;
-  /** Increments once per constructed engine — a dictionary reload having landed. */
-  engineVersion: number;
+  /** Changes when every row is about to be translated again: a reload of today's engine, a new
+   * index of the native one, or a change between the two. */
+  translationVersion: TranslationVersion;
 }
 
 export interface UseReadingAnchorResult extends ReadingAnchorSnapshot {
@@ -40,7 +42,7 @@ export function useReadingAnchor({
   fingerprint,
   initialPosition,
   isActive,
-  engineVersion,
+  translationVersion,
   master,
   relayout,
   lineCount,
@@ -64,12 +66,12 @@ export function useReadingAnchor({
     anchor.setActive(isActive);
   }, [anchor, isActive]);
 
-  const previousEngineVersionRef = useRef(engineVersion);
+  const previousVersionRef = useRef(translationVersion);
   useEffect(() => {
-    if (previousEngineVersionRef.current === engineVersion) return;
-    previousEngineVersionRef.current = engineVersion;
+    if (previousVersionRef.current === translationVersion) return;
+    previousVersionRef.current = translationVersion;
     anchor.engineReloaded();
-  }, [anchor, engineVersion]);
+  }, [anchor, translationVersion]);
 
   const appearanceVersion = useAppearanceVersion();
   useEffect(() => {

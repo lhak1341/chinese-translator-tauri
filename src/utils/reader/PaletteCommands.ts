@@ -187,7 +187,7 @@ export function buildPaletteCommands({
         onRefused(source.reason);
         return;
       }
-      void actions[row.action](source.text);
+      void actions[row.action](source.text, source.place);
     },
   }));
 

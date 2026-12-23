@@ -360,6 +360,12 @@ fn variable(
         source: Range { start, end: start + utf16_len(filling.source) },
         translation: as_written.to_string(),
         origin: origin(&filling.wording),
+        within: match &filling.wording {
+            Wording::Pattern(found) => {
+                found.fillings.iter().filter_map(|inner| origin(&inner.wording)).collect()
+            }
+            _ => vec![],
+        },
         output: written.map(|(place, _)| Range {
             start: output_at + place.start,
             end: output_at + place.end,

@@ -41,6 +41,17 @@ describe('useReaderHighlight', () => {
     expect(result.current.highlight).toBeNull();
   });
 
+  it('with the native engine on, a reload of today’s engine leaves the highlight', () => {
+    const { result, rerender } = renderHook(
+      (props: { engineVersion: number }) => useReaderHighlight(props.engineVersion, true),
+      { initialProps: { engineVersion: 0 } }
+    );
+    const entry: ReaderHighlight = { line: 3, start: 0, end: 2 };
+    act(() => result.current.toggleHighlight(entry));
+    rerender({ engineVersion: 1 });
+    expect(result.current.highlight).toEqual(entry);
+  });
+
   it('an engineVersion change clears the highlight: a reload can change the Vietnamese it names', () => {
     const { result, rerender } = renderHook(
       (props: { engineVersion: number }) => useReaderHighlight(props.engineVersion, false),

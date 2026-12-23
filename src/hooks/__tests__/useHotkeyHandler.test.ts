@@ -230,7 +230,7 @@ describe('useHotkeyHandler', () => {
       fireKey({ key: '1' });
       await flush();
 
-      expect(onQuickAddCharacter).toHaveBeenCalledWith('selected 文字');
+      expect(onQuickAddCharacter).toHaveBeenCalledWith('selected 文字', undefined);
       expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
       expect(navigator.clipboard.readText).not.toHaveBeenCalled();
     });
@@ -247,12 +247,13 @@ describe('useHotkeyHandler', () => {
       fireKey({ key: '1' });
       await flush();
 
-      expect(onQuickAddCharacter).toHaveBeenCalledWith('萧炎');
+      expect(onQuickAddCharacter).toHaveBeenCalledWith('萧炎', undefined);
     });
 
-    test('a mapped translation-panel selection passes its Chinese, not the Vietnamese', async () => {
+    test('a mapped translation-panel selection passes its Chinese and its place, not the Vietnamese', async () => {
+      const place = { text: '他说林风', start: 2, end: 4 };
       setPanelSelection('Lâm Phong');
-      const unregister = registerSelectionMapper(() => ({ kind: 'mapped', source: '林风' }));
+      const unregister = registerSelectionMapper(() => ({ kind: 'mapped', source: '林风', place }));
       const onQuickAddProperNoun = vi.fn().mockResolvedValue(undefined);
 
       renderHotkeys(
@@ -263,7 +264,7 @@ describe('useHotkeyHandler', () => {
       await flush();
       unregister();
 
-      expect(onQuickAddProperNoun).toHaveBeenCalledWith('林风');
+      expect(onQuickAddProperNoun).toHaveBeenCalledWith('林风', place);
       expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
     });
 
@@ -296,7 +297,7 @@ describe('useHotkeyHandler', () => {
       fireKey({ key: '7' });
       await flush();
 
-      expect(onOpenNewRule).toHaveBeenCalledWith('山脉');
+      expect(onOpenNewRule).toHaveBeenCalledWith('山脉', undefined);
     });
 
     test('error path: callback throwing shows a toast and does not propagate', async () => {
@@ -344,7 +345,7 @@ describe('useHotkeyHandler', () => {
       fireKey({ key: '3' });
       await flush();
 
-      expect(onQuickAddProperNoun).toHaveBeenCalledWith('太岳山脉');
+      expect(onQuickAddProperNoun).toHaveBeenCalledWith('太岳山脉', undefined);
     });
 
     test('Cmd+Shift+N passes the selection, like Cmd-3 — the same Add', async () => {
@@ -356,7 +357,7 @@ describe('useHotkeyHandler', () => {
       );
       fireKey({ key: 'n', shiftKey: true });
       await flush();
-      expect(quickAdd).toHaveBeenCalledWith('太岳山脉');
+      expect(quickAdd).toHaveBeenCalledWith('太岳山脉', undefined);
     });
 
     test('Cmd+Shift+N on the reader tab calls onQuickAdd', async () => {
@@ -383,7 +384,7 @@ describe('useHotkeyHandler', () => {
       fireKey({ key: '7' });
       await flush();
 
-      expect(onOpenNewRule).toHaveBeenCalledWith('太岳山脉');
+      expect(onOpenNewRule).toHaveBeenCalledWith('太岳山脉', undefined);
     });
 
     test('Cmd+7 on translator tab: onOpenNewRule receives the selection, same as other quick-add keys', async () => {
@@ -394,7 +395,7 @@ describe('useHotkeyHandler', () => {
       fireKey({ key: '7' });
       await flush();
 
-      expect(onOpenNewRule).toHaveBeenCalledWith('太岳山脉');
+      expect(onOpenNewRule).toHaveBeenCalledWith('太岳山脉', undefined);
     });
 
     test('Cmd+7 on the Dictionary tab: onOpenNewRule is not called', async () => {

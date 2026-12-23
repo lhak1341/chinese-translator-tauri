@@ -1,5 +1,5 @@
 /**
- * Selection mapping — turning a selection in a translation panel into the Chinese it came from.
+ * Selection mapping — turning a selection in a panel into the Chinese it came from, and where.
  *
  * The quick-add keys (Cmd-1..7) read the selection as the new entry's Source. When that
  * selection sits in a translation panel it is Vietnamese, so each surface registers a mapper
@@ -12,6 +12,8 @@
  * registrations but Cmd-7 belongs to the tab container's, which knows no panel. Every
  * registration asks the same registry, and only the mapper whose panel holds the selection
  * answers.
+ *
+ * The Reader's Original panel is mapped too, exactly as selected, only for the selected place.
  *
  * `resolveQuickAddSource` is the whole question every Add route asks — the keys and the
  * Reader's palette alike: the mapped Chinese, else the plain selected text, else the
@@ -31,10 +33,17 @@ export interface SourceRun {
   end: number;
 }
 
+/** Where in the book or the input a selection is: a text, and the UTF-16 range selected there. */
+export interface SelectedPlace {
+  text: string;
+  start: number;
+  end: number;
+}
+
 export type SelectionMapping =
-  | { kind: 'mapped'; source: string }
+  | { kind: 'mapped'; source: string; place?: SelectedPlace }
   | { kind: 'refused'; reason: string }
-  /** Not a selection over translated units — the caller keeps the raw selected text. */
+  /** Not a selection the panel can place — the caller keeps the raw selected text. */
   | { kind: 'unmapped' };
 
 export type SelectionMapper = (range: Range) => SelectionMapping;
@@ -64,11 +73,19 @@ export function mapSelectedUnits(
     end = Math.max(end, run.end);
   }
   if (start === Infinity) return UNMAPPED;
-  const span = sourceText.slice(start, end);
-  if (span.includes('\n')) return { kind: 'refused', reason: CROSSES_LINE_REASON };
+  if (sourceText.slice(start, end).includes('\n')) {
+    return { kind: 'refused', reason: CROSSES_LINE_REASON };
+  }
+  return mappedRange(sourceText, start, end);
+}
+
+/** The text of a range without the spaces around it, and the place that leaves. */
+function mappedRange(text: string, start: number, end: number): SelectionMapping {
+  const span = text.slice(start, end);
   const source = span.trim();
   if (!source) return UNMAPPED;
-  return { kind: 'mapped', source };
+  const from = start + span.indexOf(source);
+  return { kind: 'mapped', source, place: { text, start: from, end: from + source.length } };
 }
 
 /**
@@ -155,6 +172,31 @@ export function mapReaderSelection(
   return mapSelectedUnits(keys, runs, row.text);
 }
 
+/**
+ * The Reader's Original panel: the selected Chinese itself, exactly as selected, with its place in
+ * the line. Unmapped when it is not inside one row, or the row's text is not what is on the page;
+ * the caller then keeps the selected text, which knows no place.
+ */
+export function mapOriginalSelection(
+  range: Range,
+  container: HTMLElement | null,
+  originalRow: (index: number) => ReaderOriginalRow | undefined
+): SelectionMapping {
+  const { commonAncestorContainer: node } = range;
+  if (!container?.contains(node)) return UNMAPPED;
+  const element = node instanceof Element ? node : node.parentElement;
+  const rowElement = element?.closest<HTMLElement>('[data-index]');
+  if (!rowElement) return UNMAPPED;
+  const text = originalRow(Number(rowElement.dataset.index))?.text;
+  const before = document.createRange();
+  before.selectNodeContents(rowElement);
+  before.setEnd(range.startContainer, range.startOffset);
+  const start = before.toString().length;
+  const selected = range.toString();
+  if (!text || text.slice(start, start + selected.length) !== selected) return UNMAPPED;
+  return mappedRange(text, start, start + selected.length);
+}
+
 const mappers = new Set<SelectionMapper>();
 
 /** Registers a surface's mapper; returns the function that removes it. */
@@ -184,11 +226,13 @@ function mapSelectionRange(range: Range | null): SelectionMapping {
 }
 
 /** The text an Add starts from, or why the selection cannot give one. */
-export type QuickAddSource = { kind: 'source'; text: string } | { kind: 'refused'; reason: string };
+export type QuickAddSource =
+  /** `place` is where the text was selected, when a mapper knows. */
+  { kind: 'source'; text: string; place?: SelectedPlace } | { kind: 'refused'; reason: string };
 
 /**
- * What an Add (Cmd-1..7, or a Reader palette Add row) starts from: a selection in a translation
- * panel mapped to its Chinese; a selection the mappers refuse, refused; any other selection as
+ * What an Add (Cmd-1..7, or a Reader palette Add row) starts from: a selection in a mapped
+ * panel as its Chinese; a selection the mappers refuse, refused; any other selection as
  * its plain text; and with nothing selected, the clipboard — "add what I'm pointing at, else
  * what I copied". Reads the clipboard only in that last case and never writes it, so the
  * user's copied text survives the key press. A clipboard that cannot be read gives `''`.
@@ -200,7 +244,9 @@ export async function resolveQuickAddSource(
   const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
   const mapping = mapSelectionRange(range);
   if (mapping.kind === 'refused') return mapping;
-  if (mapping.kind === 'mapped') return { kind: 'source', text: mapping.source };
+  if (mapping.kind === 'mapped') {
+    return { kind: 'source', text: mapping.source, place: mapping.place };
+  }
   const selected = selection?.toString().trim() ?? '';
   if (selected) return { kind: 'source', text: selected };
   try {

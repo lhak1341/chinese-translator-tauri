@@ -227,6 +227,16 @@ describe('createReaderEngine — the native engine', () => {
     expect(translateWithIndex).not.toHaveBeenCalled();
   });
 
+  it('says what won over an added entry, from the whole line it was selected in', async () => {
+    const place = { text: '说张三。', start: 1, end: 2 };
+    const saved = { dictionaryId: 'characters', source: '张' };
+    expect(await calls.whatWon(saved, place)).toBe(
+      'Saved, but “张三” (name in names) was used here'
+    );
+    expect(translateWithIndex).toHaveBeenCalledWith('说张三。', 'both');
+    expect(await calls.whatWon({ dictionaryId: 'names', source: '张三' }, place)).toBeNull();
+  });
+
   it('asks for character-only by itself for a candidate, and marks the name in it', async () => {
     const gloss = await calls.glossCandidate('说张三。');
     expect(translateWithIndex).toHaveBeenCalledWith('说张三。', 'characterOnly');

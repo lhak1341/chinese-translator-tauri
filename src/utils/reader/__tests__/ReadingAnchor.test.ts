@@ -519,6 +519,23 @@ describe('ReadingAnchor — re-anchor after a dictionary reload', () => {
     expect(scrollEl.scrollTop).toBe(10);
   });
 
+  it('a second edit returns to the same line, whatever rows landed during the first', () => {
+    const { anchor, master, scrollEl, refill, runFrame } = reloadSetup();
+    refill.value = true;
+    anchor.engineReloaded();
+
+    // Rows above grew: the same offset now falls on line 116, until the next frame corrects it.
+    master.rows = [{ index: 116, start: 4000, size: 40 }];
+    scrollEl.scrollTop = 4010;
+    anchor.onRangeChange();
+    expect(anchor.readLine()).toBe(120);
+    runFrame();
+
+    master.scrollToIndex.mockClear();
+    anchor.engineReloaded();
+    expect(master.scrollToIndex).toHaveBeenCalledWith(120, { align: 'start' });
+  });
+
   it('keeps re-applying across frames, because the refill keeps moving rows', () => {
     const { anchor, master, scrollEl, refill, runFrame } = reloadSetup();
     refill.value = true;

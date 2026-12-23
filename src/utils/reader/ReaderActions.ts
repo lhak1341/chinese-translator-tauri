@@ -1,3 +1,4 @@
+import type { SelectedPlace } from '../highlighting/SelectionMapping';
 import type { HotkeyAction } from '../ui/HotkeyDispatchTable';
 
 /**
@@ -27,10 +28,11 @@ export type ReaderActionId = Extract<
 >;
 
 /**
- * One action. The Add family takes the text to pre-fill; every other action ignores it.
+ * One action. The Add family takes the text to pre-fill and the place it was selected at; every
+ * other action ignores them.
  * Both routes ask `resolveQuickAddSource` where that text comes from — the palette when it
  * opens, a hotkey when pressed — so a row and its key start from the same text.
  */
-export type ReaderAction = (text?: string) => void | Promise<void>;
+export type ReaderAction = (text?: string, place?: SelectedPlace) => void | Promise<void>;
 
 export type ReaderActions = Record<ReaderActionId, ReaderAction>;

@@ -25,10 +25,13 @@ export function useReaderHighlight(
 
   // A chunk key is a line range, and the same range holds different Vietnamese after a
   // dictionary reload — a highlight kept across one would light an unrelated word. Neither engine
-  // can find the other's.
+  // can find the other's. The native engine's names Chinese characters, so it is kept over an edit
+  // and lights whatever entry holds them then (`isSameHighlight`); a new engine of today's is
+  // nothing to it.
+  const resetKey = isNativeEngineOn ? 'native' : engineVersion;
   useEffect(() => {
     setHighlight(null);
-  }, [engineVersion, isNativeEngineOn]);
+  }, [resetKey]);
 
   /** Click a run to light it, click it again to clear — same gesture in every panel. */
   const toggleHighlight = useCallback((next: ReaderHighlight): void => {

@@ -1,5 +1,6 @@
 import type { TabId } from '../../types/ComponentTypes';
 import { tabForShortcutDigit } from '../../constants/tabs';
+import type { SelectedPlace } from '../highlighting/SelectionMapping';
 
 export type HotkeyAction =
   | { type: 'tabSwitch'; tab: TabId }
@@ -63,13 +64,14 @@ export function takesSource(type: HotkeyAction['type']): type is SourceActionTyp
   return Object.prototype.hasOwnProperty.call(SOURCE_ACTION_LABELS, type);
 }
 
-/** What each action's handler receives: its payload, the source text, or nothing. */
+/** What each action's handler receives: its payload, the source text and where it was selected
+ * (when known), or nothing. */
 type HandlerArgs<A extends HotkeyAction> = A extends { type: 'tabSwitch'; tab: infer T }
   ? [tab: T]
   : A extends { type: 'dictionaryTabHotkey'; key: infer K }
     ? [key: K]
     : A['type'] extends SourceActionType
-      ? [text?: string]
+      ? [text?: string, place?: SelectedPlace]
       : [];
 
 /** A registration's handlers, keyed by the table's own action types. An action with no

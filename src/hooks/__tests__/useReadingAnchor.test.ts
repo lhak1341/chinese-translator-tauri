@@ -47,7 +47,7 @@ function setup(overrides: Partial<UseReadingAnchorOptions> = {}) {
     relayout,
     lineCount: 75_000,
     isActive: true,
-    engineVersion: 1,
+    translationVersion: 1,
     isRefilling: () => false,
     ...overrides,
   };
@@ -79,13 +79,13 @@ describe('useReadingAnchor', () => {
     await waitFor(() => expect(relayout).toHaveBeenCalledTimes(1));
   });
 
-  it('re-anchors when the engine version bumps', () => {
+  it('re-anchors when every row is about to be translated again', () => {
     const { view, base, virtualizer, scrollElement } = setup();
     scrollElement.scrollTop = 50;
     act(() => view.result.current.onScroll());
     scrollElement.scrollTop = 500;
 
-    view.rerender({ ...base, engineVersion: 2 });
+    view.rerender({ ...base, translationVersion: 2 });
 
     expect(virtualizer.scrollToIndex).toHaveBeenCalledWith(4201, { align: 'start' });
   });
@@ -103,7 +103,7 @@ describe('useReadingAnchor', () => {
       scrollElement.scrollTop = 50;
       act(() => view.result.current.onScroll());
       scrollElement.scrollTop = 500;
-      view.rerender({ ...base, isRefilling: () => true, engineVersion: 2 });
+      view.rerender({ ...base, isRefilling: () => true, translationVersion: 2 });
       virtualizer.scrollToIndex.mockClear();
 
       view.result.current.onWheel();

@@ -101,7 +101,18 @@ describe('buildPaletteCommands', () => {
       source: { kind: 'source', text: '萧炎' },
     });
     commands.find((command) => command.id === 'add-character')?.run();
-    expect(quickAddCharacter).toHaveBeenCalledWith('萧炎');
+    expect(quickAddCharacter).toHaveBeenCalledWith('萧炎', undefined);
+  });
+
+  it('hands an Add row the place its source was selected at', () => {
+    const quickAddCharacter = vi.fn();
+    const place = { text: '说萧炎', start: 1, end: 3 };
+    const commands = build({
+      actions: actions({ quickAddCharacter }),
+      source: { kind: 'source', text: '萧炎', place },
+    });
+    commands.find((command) => command.id === 'add-character')?.run();
+    expect(quickAddCharacter).toHaveBeenCalledWith('萧炎', place);
   });
 
   it('hands a non-Add row no text, as its hotkey does', () => {

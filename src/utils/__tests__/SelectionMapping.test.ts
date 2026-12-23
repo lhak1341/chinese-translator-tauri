@@ -6,6 +6,7 @@ import {
   resolveQuickAddSource,
   mapTranslatorSelection,
   mapReaderSelection,
+  mapOriginalSelection,
   type SourceRun,
 } from '../highlighting/SelectionMapping';
 import type { SemanticArrays } from '../../types/SemanticTypes';
@@ -22,7 +23,7 @@ const RUNS: SourceRun[] = [
 
 describe('mapSelectedUnits', () => {
   test('maps one unit to its Chinese', () => {
-    expect(mapSelectedUnits(['0'], RUNS, SOURCE)).toEqual({
+    expect(mapSelectedUnits(['0'], RUNS, SOURCE)).toMatchObject({
       kind: 'mapped',
       source: '林风',
     });
@@ -30,7 +31,7 @@ describe('mapSelectedUnits', () => {
 
   test('takes the covering span, in source order, whatever order the keys arrive in', () => {
     // A reordering pattern puts unit 2 before unit 0 in the Vietnamese.
-    expect(mapSelectedUnits(['2', '0'], RUNS, SOURCE)).toEqual({
+    expect(mapSelectedUnits(['2', '0'], RUNS, SOURCE)).toMatchObject({
       kind: 'mapped',
       source: '林风走进南京城',
     });
@@ -124,7 +125,7 @@ describe('mapTranslatorSelection', () => {
     );
     const spans = container.querySelectorAll('span');
     const range = select(spans[2].firstChild!, 1, spans[4].firstChild!, 3);
-    expect(mapTranslatorSelection(range, container, ORIGINAL, ARRAYS)).toEqual({
+    expect(mapTranslatorSelection(range, container, ORIGINAL, ARRAYS)).toMatchObject({
       kind: 'mapped',
       source: '走进南京城',
     });
@@ -168,7 +169,7 @@ describe('mapReaderSelection', () => {
     );
     const spans = container.querySelectorAll('span[data-unit-index]');
     const range = select(spans[1].firstChild!, 0, spans[1].firstChild!, 3);
-    expect(mapReaderSelection(range, container, originalRow)).toEqual({
+    expect(mapReaderSelection(range, container, originalRow)).toMatchObject({
       kind: 'mapped',
       source: '林风',
     });
@@ -189,12 +190,12 @@ describe('mapReaderSelection', () => {
     ];
     const nativeRow = () => ({ text: LINE, segments });
     const one = select(spans[1].firstChild!, 0, spans[1].firstChild!, 3);
-    expect(mapReaderSelection(one, container, nativeRow)).toEqual({
+    expect(mapReaderSelection(one, container, nativeRow)).toMatchObject({
       kind: 'mapped',
       source: '林风',
     });
     const both = select(spans[0].firstChild!, 0, spans[1].firstChild!, 3);
-    expect(mapReaderSelection(both, container, nativeRow)).toEqual({
+    expect(mapReaderSelection(both, container, nativeRow)).toMatchObject({
       kind: 'mapped',
       source: '林风来了',
     });
@@ -214,6 +215,62 @@ describe('mapReaderSelection', () => {
     const span = container.querySelector('span')!;
     const range = select(span.firstChild!, 0, span.firstChild!, 3);
     expect(mapReaderSelection(range, container, originalRow).kind).toBe('unmapped');
+  });
+});
+
+describe('the place of a selection', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  const TEXT = '他说 林风来了';
+  const rowOf = (index: number) => (index === 7 ? { text: TEXT, segments: [] } : undefined);
+  const rows = (index = 7) =>
+    renderTranslation(
+      `<div data-index="${index}"><p><span>他说</span><span> 林风</span><span>来了</span></p></div>`
+    );
+
+  test('covers the units without the spaces around them', () => {
+    const runs = [{ key: '0', start: 2, end: 5 }];
+    expect(mapSelectedUnits(['0'], runs, TEXT)).toEqual({
+      kind: 'mapped',
+      source: '林风',
+      place: { text: TEXT, start: 3, end: 5 },
+    });
+  });
+
+  test('in the Original panel is exactly what is selected, across runs', () => {
+    const container = rows();
+    const [, name, came] = container.querySelectorAll('span');
+    expect(
+      mapOriginalSelection(select(name.firstChild!, 2, came.firstChild!, 1), container, rowOf)
+    ).toEqual({ kind: 'mapped', source: '风来', place: { text: TEXT, start: 4, end: 6 } });
+    expect(
+      mapOriginalSelection(select(name.firstChild!, 0, name.firstChild!, 2), container, rowOf)
+    ).toEqual({ kind: 'mapped', source: '林', place: { text: TEXT, start: 3, end: 4 } });
+  });
+
+  test('is not known outside the panel, or where the row holds other text', () => {
+    const container = rows();
+    const other = rows(8);
+    const inside = container.querySelector('span')!.firstChild!;
+    const stale = other.querySelector('span')!.firstChild!;
+    expect(mapOriginalSelection(select(inside, 0, inside, 1), other, rowOf).kind).toBe('unmapped');
+    expect(mapOriginalSelection(select(stale, 0, stale, 1), other, rowOf).kind).toBe('unmapped');
+    expect(
+      mapOriginalSelection(select(inside, 0, inside, 1), container, () => ({ text: '别的' })).kind
+    ).toBe('unmapped');
+  });
+
+  test('goes with the source an Add starts from', async () => {
+    const place = { text: TEXT, start: 3, end: 5 };
+    const unregister = registerSelectionMapper(() => ({ kind: 'mapped', source: '林风', place }));
+    const text = document.createTextNode('林风');
+    const range = select(text, 0, text, 2);
+    const selection = { toString: () => '林风', rangeCount: 1, getRangeAt: () => range };
+    const result = await resolveQuickAddSource(selection as unknown as Selection, vi.fn());
+    unregister();
+    expect(result).toEqual({ kind: 'source', text: '林风', place });
   });
 });
 

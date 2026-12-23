@@ -160,6 +160,44 @@ describe('useWindowedTranslation — the engine setting', () => {
     return { ...hook, translateChunk, translateGloss, translateWindow, answer, text };
   }
 
+  it('hidden, an edit asks for nothing; shown again, the line is translated with it', async () => {
+    let index = { words: WORDS, version: 1 };
+    const translateWindow = vi.fn(async (text: string) =>
+      fakeNativeEngine(index.words, index.version)(text)
+    );
+    const unused = vi.fn();
+    const { result, rerender } = renderHook(
+      (props: { indexVersion: number; isVisible: boolean }) =>
+        useWindowedTranslation({
+          lineCount: 1,
+          anchorLine: 0,
+          viewportLines: 1,
+          overscanLines: 0,
+          linesVersion: 0,
+          getLine,
+          translateChunk: unused as unknown as PaceableCall<ChunkTranslationResult>,
+          translateGloss: unused as unknown as PaceableCall<GlossResult>,
+          dictionaryVersion: 0,
+          isEnabled: props.isVisible,
+          native: { isOn: true, translateWindow, ...props },
+        }),
+      { initialProps: { indexVersion: 1, isVisible: true } }
+    );
+    const text = () => result.current.getRow.translation(0).text;
+    await waitFor(() => expect(text()).toBe('Trương Tam nói.'));
+
+    rerender({ indexVersion: 1, isVisible: false });
+    index = { words: { ...WORDS, 张三: { kind: 'name', translation: 'Zhang San' } }, version: 2 };
+    rerender({ indexVersion: 2, isVisible: false });
+    await act(async () => {});
+    expect(translateWindow).toHaveBeenCalledTimes(1);
+    expect(text()).toBe('Trương Tam nói.');
+
+    rerender({ indexVersion: 2, isVisible: true });
+    await waitFor(() => expect(text()).toBe('Zhang San nói.'));
+    expect(translateWindow).toHaveBeenCalledTimes(2);
+  });
+
   it('off, only today’s engine is asked', async () => {
     const { translateWindow, answer, text } = renderSwitch(false);
     await answer('today');

@@ -6,6 +6,7 @@ import { resolveQuickAddSource, type QuickAddSource } from '../utils/highlightin
 import { buildPaletteCommands } from '../utils/reader/PaletteCommands';
 import type { PaletteCommand, ShelfNavigation } from '../utils/reader/PaletteCommands';
 import type { ReaderActions } from '../utils/reader/ReaderActions';
+import type { WhatWon } from '../utils/reader/ReaderEngine';
 import { useDictionaryModals } from './useDictionaryModals';
 import type { TranslatePreview } from './useFullTranslationPreview';
 import type { HotkeyHandlerOptions } from './useHotkeyHandler';
@@ -25,6 +26,8 @@ export interface UseReaderCommandsOptions {
   openOmissions: (seed: string) => void;
   /** The Add form's "Full" line while the Reader reads with the native engine. Stable. */
   nativePreview?: TranslatePreview;
+  /** What won over an entry added from selected text, while the Reader reads with that engine. */
+  whatWon?: WhatWon;
 }
 
 export interface ReaderCommands {
@@ -52,6 +55,7 @@ export function useReaderCommands({
   openBindingDialog,
   openOmissions,
   nativePreview,
+  whatWon,
 }: UseReaderCommandsOptions): ReaderCommands {
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   /** What the palette's Add rows start from, resolved as the palette opens — the same
@@ -70,6 +74,7 @@ export function useReaderCommands({
   const { handlers: quickAddHandlers, dialog: quickAddDialog } = useDictionaryModals({
     owner: 'reader',
     nativePreview,
+    whatWon,
   });
 
   const openPalette = useCallback((): void => {

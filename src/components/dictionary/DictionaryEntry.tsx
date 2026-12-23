@@ -4,7 +4,7 @@ import { AlertTriangle, Info, XCircle } from 'lucide-react';
 import { useDictionary } from './DictionaryContext';
 import { dictionaryOptionLabel } from './DictionaryTypes';
 import styles from '../../styles/DictionaryEntry.module.css';
-import type { EditingEntryData } from '../../types/DictionaryTypes';
+import type { EditingEntryData, SavedEntry } from '../../types/DictionaryTypes';
 import { SemanticTypePicker } from './SemanticTypePicker';
 import { WordTransformToolbar } from './WordTransformToolbar';
 import { VariableHighlightInput } from './VariableHighlightInput';
@@ -12,6 +12,7 @@ import { PATTERN_VARIABLE_COLORS } from '../../utils/text';
 import { useDictionaryEntryForm } from '../../hooks/useDictionaryEntryForm';
 import type { TranslatePreview } from '../../hooks/useFullTranslationPreview';
 import type { QuickAddShortlist, QuickAddView } from '../../utils/dictionary/QuickAddTarget';
+import { sanitizeDictionaryEntry } from '../../utils/dictionary/DictionaryEntrySanitizer';
 import { markHiddenEdges, revealInRow } from '../../utils/ui/RevealInRow';
 
 /** Pixels a revealed quick-switch chip keeps from the row's edge — wider than the row's 1rem
@@ -23,6 +24,8 @@ interface DictionaryEntryProps {
   entry?: EditingEntryData;
   /** Callback when dialog is closed */
   onClose: () => void;
+  /** Called with what was saved, before `onClose`. */
+  onSaved?: (saved: SavedEntry) => void;
   /** Currently selected dictionary ID */
   selectedDictionary: string;
   /** The quick-add view the opening surface decided its target over. Pass it (even `null`)
@@ -43,6 +46,7 @@ interface DictionaryEntryProps {
 const DictionaryEntry: React.FC<DictionaryEntryProps> = ({
   entry,
   onClose,
+  onSaved,
   selectedDictionary,
   onDictionaryChange,
   initialSource,
@@ -143,7 +147,12 @@ const DictionaryEntry: React.FC<DictionaryEntryProps> = ({
 
   const handleFormSubmit = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
     const ok = await form.handleSubmit(e);
-    if (ok) onClose();
+    if (!ok) return;
+    onSaved?.({
+      dictionaryId: form.activeDictionary,
+      source: sanitizeDictionaryEntry(form.source, '').source,
+    });
+    onClose();
   };
 
   const title = entry ? 'Edit Entry' : 'New Entry';

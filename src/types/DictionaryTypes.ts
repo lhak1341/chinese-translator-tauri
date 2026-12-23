@@ -57,6 +57,12 @@ export interface EditingEntryData {
   dictionaryId?: string;
 }
 
+/** What the entry form saved: the dictionary and the key. */
+export interface SavedEntry {
+  dictionaryId: string;
+  source: string;
+}
+
 /**
  * Entry data structure for moving a dictionary entry to another dictionary
  */

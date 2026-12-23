@@ -262,6 +262,7 @@ fn a_variable_carries_the_output_table() {
                     "output": { "start": 3, "end": 12 },
                     "translation": "X lớn",
                     "origin": { "dictionary": "patterns", "key": "老大X" },
+                    "within": [{ "dictionary": "properNouns", "key": "弟子" }],
                 },
             ],
         })

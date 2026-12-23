@@ -26,6 +26,7 @@ const dictionaries = vi.hoisted(() => ({
 }));
 const dictionaryActions = vi.hoisted(() => ({
   getDictionarySnapshot: () => ({ dictionaries, unreadDictionaryIds: [] }),
+  betweenWrites: async (work: () => Promise<unknown>) => work(),
 }));
 vi.mock('../../components/dictionary/DictionaryContext', () => ({
   useDictionary: () => ({ dictionaries, unreadDictionaryIds: [] }),

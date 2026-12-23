@@ -34,7 +34,9 @@ One request returns both readings, full translation and character-only; characte
 | `kind`        | pattern, name, phrase, number, character, punctuation, untranslated, plain                |
 | `translation` | as written in the dictionary, before capitals; none when the source text stands unchanged |
 | `origin`      | dictionary and entry key; none for the number rule and for text no entry made             |
-| `variables`   | patterns only: letter, both ranges, translation, origin                                   |
+| `variables`   | patterns only: letter, both ranges, translation, origin, and `within` (below)             |
+
+When a pattern fills a variable, that variable's `within` lists the origins of what fills the inner pattern, so that an entry used there can be told from one that is not used (#167). It is left out when empty.
 
 Ranges count UTF-16 units, as JavaScript strings do. Spaces the engine adds belong to no span. The text is written in one walk that records each span's place, and nothing edits it afterwards.
 

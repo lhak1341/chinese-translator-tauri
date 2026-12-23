@@ -15,7 +15,10 @@ import { OVERSCAN_ROWS } from '../../hooks/useReaderPanel';
 import { useReaderPanels } from '../../hooks/useReaderPanels';
 import { useReaderCommands } from '../../hooks/useReaderCommands';
 import { useSelectionMapper } from '../../hooks/useSelectionMapper';
-import { mapReaderSelection } from '../../utils/highlighting/SelectionMapping';
+import {
+  mapOriginalSelection,
+  mapReaderSelection,
+} from '../../utils/highlighting/SelectionMapping';
 import { BindingButton, BindingNotices, BookBindingDialog } from './ReaderBinding';
 import CandidateFinderPanel from './CandidateFinderPanel';
 import ChapterPanel from './ChapterPanel';
@@ -140,6 +143,8 @@ const BookReader: React.FC<BookReaderProps> = ({
   const { enginePhase, engineVersion } = useEngine();
   const { highlight, toggleHighlight } = useReaderHighlight(engineVersion, isNativeEngineOn);
   const indexVersion = useEngineIndexVersion(isNativeEngineOn);
+  // Each engine counts by itself, so the number alone could match across a change of engine.
+  const translationVersion = isNativeEngineOn ? `native ${indexVersion}` : engineVersion;
 
   const { master, relayout, panels, pageBy } = useReaderPanels({
     lineCount: book.lineCount,
@@ -166,7 +171,7 @@ const BookReader: React.FC<BookReaderProps> = ({
     fingerprint: book.fingerprint,
     initialPosition: record.position,
     isActive,
-    engineVersion,
+    translationVersion,
     master,
     relayout,
     lineCount: book.lineCount,
@@ -182,8 +187,6 @@ const BookReader: React.FC<BookReaderProps> = ({
 
   const { translateChunk, translateGloss, native } = engine;
   const { translateOutlineBatch, glossCandidate } = isNativeEngineOn ? native : engine;
-  // Each engine counts by itself, so the number alone could match across a change of engine.
-  const translationVersion = isNativeEngineOn ? `native ${indexVersion}` : engineVersion;
   const nativePreview = useMemo(
     () => (isNativeEngineOn ? native.previewAt(indexVersion) : undefined),
     [isNativeEngineOn, native, indexVersion]
@@ -210,10 +213,18 @@ const BookReader: React.FC<BookReaderProps> = ({
   });
   isRefillingRef.current = isTranslating;
 
-  // Cmd-1..7 over a Translation-panel selection add the Chinese it came from.
-  useSelectionMapper((range) =>
-    mapReaderSelection(range, panels.translation.scrollRef.current, getRow.original)
-  );
+  // Cmd-1..7 over a Translation-panel selection add the Chinese it came from; over the Original
+  // panel, the Chinese selected there. Both say where it is, for `whatWon`.
+  useSelectionMapper((range) => {
+    const mapping = mapReaderSelection(
+      range,
+      panels.translation.scrollRef.current,
+      getRow.original
+    );
+    return mapping.kind === 'unmapped'
+      ? mapOriginalSelection(range, panels.original.scrollRef.current, getRow.original)
+      : mapping;
+  });
 
   // Title translation runs in the background, not just while the panel is open — the
   // chapter-strip button shows the current title too, and waiting for the reader to open
@@ -272,6 +283,7 @@ const BookReader: React.FC<BookReaderProps> = ({
     openBindingDialog,
     openOmissions: setOmissionsSeed,
     nativePreview,
+    whatWon: isNativeEngineOn ? native.whatWon : undefined,
   });
 
   const syncFollowers = panels.translation.onScroll;

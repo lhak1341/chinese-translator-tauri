@@ -113,9 +113,13 @@ pub struct Variable {
     pub letter: char,
     pub source: Range,
     pub output: Option<Range>,
-    /// As in `Span`. When a pattern fills the variable, its own variables are not listed.
+    /// As in `Span`.
     pub translation: String,
     pub origin: Option<Origin>,
+    /// The entries that fill the variables of a pattern that fills this one, which are not listed
+    /// as variables themselves. A pattern holds one inside another at most, so there is no more.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub within: Vec<Origin>,
 }
 
 /// What today's engine chose for a stretch of a text (the finishing check).

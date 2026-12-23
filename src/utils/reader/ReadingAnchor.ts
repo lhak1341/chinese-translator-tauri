@@ -7,7 +7,7 @@ import { countVisibleLines, nextViewportLines } from './TranslationWindow';
  *
  * Owns the anchor (line plus sub-line fraction), the viewport line count measured in the
  * same pass, jumps, the debounced write to `books.json`, restoring on open, re-anchoring
- * across a dictionary reload, and relayout after an Appearance change — including either
+ * across a dictionary reload or edit, and relayout after an Appearance change — including either
  * of those two happening while the Reader was a hidden tab. No React: `useReadingAnchor`
  * adapts it, and time, frames and storage are injected so every timing rule here is
  * testable with a hand-driven clock.
@@ -350,18 +350,18 @@ export class ReadingAnchor {
     // While a re-anchor holds the reader on the captured anchor, every scroll is either its own
     // correction or the rows settling under it, so the anchor is the captured one, not what a
     // half-measured layout reads; the reader's own input ends the re-anchor first.
-    const isHeld = this.#restoreFrame !== null || this.#reanchorFrame !== null;
-    const anchor = this.#measure(!isHeld);
+    const anchor = this.#measure(!this.#isHeld());
     if (anchor) this.#queueWrite(anchor);
   }
 
   /**
    * The rendered range moved without a scroll of the reader's own — the first paint, a
    * window resize, a row growing as its translation lands. Measured and published, not
-   * written: nothing the reader did moved them.
+   * written: nothing the reader did moved them. Held as in `onScroll`: rows landing during a
+   * re-anchor would otherwise become the anchor, and the next edit would put the reader there.
    */
   onRangeChange(): void {
-    this.#measure();
+    this.#measure(!this.#isHeld());
   }
 
   /**
@@ -399,7 +399,7 @@ export class ReadingAnchor {
 
   // ── Things that change row heights ────────────────────────────────────────
 
-  /** A dictionary reload landed: every row is about to be re-translated at a new height. */
+  /** A dictionary reload or edit landed: every row is about to be re-translated at a new height. */
   engineReloaded(): void {
     if (!this.#isActive) {
       this.#reanchorOnReturn = true;
@@ -430,6 +430,11 @@ export class ReadingAnchor {
   }
 
   // ── Internals ─────────────────────────────────────────────────────────────
+
+  /** Whether a restore or a re-anchor owns the position, so that no measurement may set it. */
+  #isHeld(): boolean {
+    return this.#restoreFrame !== null || this.#reanchorFrame !== null;
+  }
 
   /**
    * One geometry read of the master, two outputs: the viewport line count, and — unless a

@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import DictionaryEntry from '../components/dictionary/DictionaryEntry';
 import ModalErrorBoundary from '../components/ModalErrorBoundary';
 import { useDictionaryActions } from '../components/dictionary/DictionaryContext';
@@ -11,10 +11,15 @@ import {
   type QuickAddShortlist,
   type QuickAddView,
 } from '../utils/dictionary/QuickAddTarget';
+import { getEngineIndexVersion } from '../utils/dictionary/EngineIndexVersion';
+import type { SelectedPlace } from '../utils/highlighting/SelectionMapping';
+import { logger } from '../utils/logger';
+import type { WhatWon } from '../utils/reader/ReaderEngine';
 import toast from '../utils/toast';
 import type { QuickAddAction } from '../utils/ui/HotkeyDispatchTable';
 import { useEngine } from '../components/EngineContext';
 import type { EngineOwner } from '../utils/EngineAccess';
+import type { SavedEntry } from '../types/DictionaryTypes';
 import { translatePreviewOn, type TranslatePreview } from './useFullTranslationPreview';
 
 /** What the open Add was opened on. Private: the dialog is the hook's only output of it. */
@@ -22,6 +27,8 @@ interface QuickAddModalState {
   isOpen: boolean;
   dictionaryId: string;
   source: string;
+  /** Where `source` was selected, when that is known. */
+  place?: SelectedPlace;
   view: QuickAddView | null;
   shortlist: QuickAddShortlist | null;
   /** New on every open — keys the dialog, so an Add opened over an open one mounts a fresh
@@ -38,7 +45,7 @@ const CLOSED: QuickAddModalState = {
   openId: 0,
 };
 
-type OpenQuickAdd = (source?: string) => Promise<void>;
+type OpenQuickAdd = (source?: string, place?: SelectedPlace) => Promise<void>;
 
 export interface DictionaryModals {
   /** One opener per Add action, keyed by the dispatch table's action types — a surface
@@ -62,6 +69,9 @@ export interface DictionaryModalsOptions {
   /** What the "Full" line asks instead, when the surface does not read with today's engine. Must
    * be stable: another function asks again. */
   nativePreview?: TranslatePreview;
+  /** Asked after an Add from selected text is saved and the native engine's index holds it; its
+   * answer is shown. Left out by a surface that does not read with that engine. */
+  whatWon?: WhatWon;
 }
 
 /**
@@ -93,8 +103,9 @@ export function useDictionaryModals({
   shortlistMemory = sharedShortlistMemory,
   owner,
   nativePreview,
+  whatWon,
 }: DictionaryModalsOptions): DictionaryModals {
-  const { getDictionarySnapshot } = useDictionaryActions();
+  const { getDictionarySnapshot, betweenWrites } = useDictionaryActions();
   const { engineAccess } = useEngine();
   // One function per surface: `engineAccess` never changes, and a new function would re-ask the
   // engine on every render (`useFullTranslationPreview` re-runs when it changes).
@@ -117,13 +128,15 @@ export function useDictionaryModals({
       view: QuickAddView | null,
       dictionaryId: string,
       source: string,
-      shortlist: QuickAddShortlist | null
+      shortlist: QuickAddShortlist | null,
+      place?: SelectedPlace
     ): void => {
       shortlistRef.current = shortlist;
       setModalState({
         isOpen: true,
         dictionaryId,
         source,
+        place,
         view,
         shortlist,
         openId: ++openCountRef.current,
@@ -133,14 +146,14 @@ export function useDictionaryModals({
   );
 
   const openQuickAdd = useCallback(
-    async (dictionaryId: string, source = ''): Promise<void> => {
-      present(await loadView(), dictionaryId, source, null);
+    async (dictionaryId: string, source = '', place?: SelectedPlace): Promise<void> => {
+      present(await loadView(), dictionaryId, source, null, place);
     },
     [loadView, present]
   );
 
   const openQuickAddShortlist = useCallback(
-    async (kind: QuickAddKind, source = ''): Promise<void> => {
+    async (kind: QuickAddKind, source = '', place?: SelectedPlace): Promise<void> => {
       const view = await loadView();
       const { dictionaries } = getDictionarySnapshot();
       const shortlist = quickAddShortlist(kind, view, dictionaries);
@@ -149,28 +162,28 @@ export function useDictionaryModals({
         remembered !== undefined && shortlist.ids.includes(remembered)
           ? remembered
           : shortlist.ids[0];
-      present(view, dictionaryId, source, shortlist);
+      present(view, dictionaryId, source, shortlist, place);
     },
     [getDictionarySnapshot, loadView, present, shortlistMemory]
   );
 
   const openQuickAddCharacter = useCallback<OpenQuickAdd>(
-    (source = '') => openQuickAdd('characters', source),
+    (source = '', place) => openQuickAdd('characters', source, place),
     [openQuickAdd]
   );
 
   const openQuickAddPhrase = useCallback<OpenQuickAdd>(
-    (source = '') => openQuickAdd('phrases', source),
+    (source = '', place) => openQuickAdd('phrases', source, place),
     [openQuickAdd]
   );
 
   const openQuickAddProperNoun = useCallback<OpenQuickAdd>(
-    (source = '') => openQuickAddShortlist('properNoun', source),
+    (source = '', place) => openQuickAddShortlist('properNoun', source, place),
     [openQuickAddShortlist]
   );
 
   const openQuickAddPattern = useCallback<OpenQuickAdd>(
-    (source = '') => openQuickAddShortlist('structuralPattern', source),
+    (source = '', place) => openQuickAddShortlist('structuralPattern', source, place),
     [openQuickAddShortlist]
   );
 
@@ -181,7 +194,7 @@ export function useDictionaryModals({
    * fresh value automatically. Only Cmd-6 can miss (`pairMissing`); Cmd-5 always opens.
    */
   const openQuickAddTarget = useCallback(
-    async (kind: QuickAddKind, source = ''): Promise<void> => {
+    async (kind: QuickAddKind, source = '', place?: SelectedPlace): Promise<void> => {
       const view = await loadView();
       const { dictionaries, unreadDictionaryIds } = getDictionarySnapshot();
       const target = quickAddTarget(kind, view, dictionaries, unreadDictionaryIds);
@@ -189,18 +202,18 @@ export function useDictionaryModals({
         toast.error(quickAddMissMessage(target));
         return;
       }
-      present(view, target.dictionaryId, source, null);
+      present(view, target.dictionaryId, source, null, place);
     },
     [getDictionarySnapshot, loadView, present]
   );
 
   const openQuickAddCustomProperNoun = useCallback<OpenQuickAdd>(
-    (source = '') => openQuickAddTarget('properNoun', source),
+    (source = '', place) => openQuickAddTarget('properNoun', source, place),
     [openQuickAddTarget]
   );
 
   const openQuickAddCustomStructuralPattern = useCallback<OpenQuickAdd>(
-    (source = '') => openQuickAddTarget('structuralPattern', source),
+    (source = '', place) => openQuickAddTarget('structuralPattern', source, place),
     [openQuickAddTarget]
   );
 
@@ -218,10 +231,36 @@ export function useDictionaryModals({
     [shortlistMemory]
   );
 
+  const isMountedRef = useRef(false);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  /** Says what won when the entry just saved is not used where its text was selected. */
+  const reportUnused = async (saved: SavedEntry, place: SelectedPlace): Promise<void> => {
+    if (!whatWon) return;
+    const before = getEngineIndexVersion();
+    try {
+      // A turn of the store's queue comes once the index was rebuilt from this save.
+      await betweenWrites(async () => {});
+      // The rebuild failed, or nothing was saved: the engine cannot use what it does not hold.
+      if (getEngineIndexVersion() === before) return;
+      const message = await whatWon(saved, place);
+      if (message !== null && isMountedRef.current) toast.warning(message);
+    } catch (error) {
+      logger.error('Could not check whether the added entry is used:', error);
+    }
+  };
+
+  const { place } = modalState;
   const dialog = modalState.isOpen ? (
     <ModalErrorBoundary key={modalState.openId} onClose={close} title="❌ Failed to load Add">
       <DictionaryEntry
         onClose={close}
+        onSaved={place && ((saved) => void reportUnused(saved, place))}
         selectedDictionary={modalState.dictionaryId}
         quickAddView={modalState.view}
         shortlist={modalState.shortlist}

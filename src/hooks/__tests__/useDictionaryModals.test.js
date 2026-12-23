@@ -34,6 +34,7 @@ const providers = vi.hoisted(() => ({ dictionaries: {}, loadView: null }));
 // The openers read the store as they run, through the stable actions.
 const actions = vi.hoisted(() => ({
   getDictionarySnapshot: () => ({ dictionaries: providers.dictionaries, unreadDictionaryIds: [] }),
+  betweenWrites: async (work) => work(),
 }));
 vi.mock('../../components/dictionary/DictionaryContext', () => ({
   useDictionary: () => ({ dictionaries: providers.dictionaries, unreadDictionaryIds: [] }),

@@ -15,14 +15,16 @@ import styles from '../../../styles/Reader.module.css';
 
 // The same words twice: a highlight is of one place, not of a word.
 const LINES = ['张三说。', '张三说。'];
-const translated = readNativeLines(
-  LINES.map((text, line) => ({ line, text })),
-  fakeNativeEngine(WORDS)(LINES.join('\n'))
-);
+const read = (words: typeof WORDS) =>
+  readNativeLines(
+    LINES.map((text, line) => ({ line, text })),
+    fakeNativeEngine(words)(LINES.join('\n'))
+  );
+const translated = read(WORDS);
 const PANELS: Panel[] = ['translation', 'original', 'characterOnly'];
 const rows = LINES.map((_, index) => ({ index, key: index, start: 0 }) as unknown as VirtualItem);
 
-const Panels: React.FC = () => {
+const Panels: React.FC<{ lines?: typeof translated }> = ({ lines = translated }) => {
   const { highlight, toggleHighlight } = useReaderHighlight(0, true);
   return PANELS.map((panel) => (
     <div key={panel} data-testid={panel}>
@@ -34,7 +36,7 @@ const Panels: React.FC = () => {
         rows={rows}
         totalSize={0}
         contentVersion={0}
-        getRow={(index) => nativeRowAt(translated[index], panel, LINES[index])!}
+        getRow={(index) => nativeRowAt(lines[index], panel, LINES[index])!}
         onScroll={() => {}}
         highlight={highlight}
         onSegmentClick={toggleHighlight}
@@ -68,6 +70,17 @@ describe('clicking with the native engine', () => {
     click('characterOnly', 'tam');
     click('original', '张三');
     expect(lit()).toEqual([[], [], []]);
+  });
+
+  it('an edit keeps the characters lit, and lights the whole entry that now holds them', () => {
+    const view = render(<Panels />);
+    click('original', '张三');
+    const longer = read({ ...WORDS, 张三说: { kind: 'phrase', translation: 'Trương Tam nói' } });
+    view.rerender(<Panels lines={longer} />);
+    expect(lit()).toEqual([['Trương Tam nói'], ['张三说'], ['trương', 'tam', 'nói']]);
+    // Deleted again: what was lit first is lit, and no more.
+    view.rerender(<Panels lines={read(WORDS)} />);
+    expect(lit()).toEqual([['Trương Tam'], ['张三'], ['trương', 'tam']]);
   });
 
   it('punctuation lights nothing', () => {

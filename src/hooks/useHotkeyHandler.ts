@@ -8,6 +8,7 @@ import {
   type HotkeyHandlers,
 } from '../utils/ui/HotkeyDispatchTable';
 import { resolveQuickAddSource } from '../utils/highlighting/SelectionMapping';
+import type { SelectedPlace } from '../utils/highlighting/SelectionMapping';
 import type {
   HotkeyAction,
   HotkeyOwner,
@@ -79,7 +80,7 @@ export function useHotkeyHandler(options: HotkeyHandlerOptions): void {
   useEffect(() => {
     const handleQuickAdd = async (
       event: KeyboardEvent,
-      callback: ((text?: string) => void | Promise<void>) | undefined,
+      callback: ((text?: string, place?: SelectedPlace) => void | Promise<void>) | undefined,
       label: string
     ): Promise<void> => {
       // Several handlers are registered at once (the tab container, the Translator, the
@@ -95,7 +96,7 @@ export function useHotkeyHandler(options: HotkeyHandlerOptions): void {
           toast.error(source.reason);
           return;
         }
-        await callback(source.text);
+        await callback(source.text, source.place);
       } catch (error) {
         const errorMsg = extractErrorMessage(error);
         toast.error(`Failed to open ${label}: ${errorMsg}`);

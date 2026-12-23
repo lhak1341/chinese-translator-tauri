@@ -10,17 +10,24 @@ import { act, render, screen } from '@testing-library/react';
 import type { UseChaptersOptions } from '../../../hooks/useChapters';
 import type { useCandidateReading } from '../../../hooks/useCandidateReading';
 import type { UseReaderCommandsOptions } from '../../../hooks/useReaderCommands';
+import type { SelectionMapper } from '../../../utils/highlighting/SelectionMapping';
+import type { UseReadingAnchorOptions } from '../../../hooks/useReadingAnchor';
 
 const seen = vi.hoisted(() => ({
   enginePhase: 'ready',
   chapters: null as unknown,
   candidates: null as unknown,
   commands: null as unknown,
+  anchor: null as unknown,
+  mapSelection: null as unknown,
+  original: { current: null as HTMLElement | null },
 }));
 const chapters = (): UseChaptersOptions => seen.chapters as UseChaptersOptions;
 const candidates = (): Parameters<typeof useCandidateReading>[0] =>
   seen.candidates as Parameters<typeof useCandidateReading>[0];
 const commands = (): UseReaderCommandsOptions => seen.commands as UseReaderCommandsOptions;
+
+const anchor = (): UseReadingAnchorOptions => seen.anchor as UseReadingAnchorOptions;
 
 vi.mock(import('../../EngineContext'), () => ({
   useEngine: () => ({ enginePhase: seen.enginePhase, engineVersion: 1 }) as never,
@@ -30,16 +37,28 @@ vi.mock(import('../../../hooks/useReaderPanels'), () => ({
     const panel = { scrollRef: { current: null }, onScroll: () => {} };
     return {
       master: panel,
-      panels: { translation: panel, original: panel, characterOnly: panel },
+      panels: {
+        translation: panel,
+        original: { ...panel, scrollRef: seen.original },
+        characterOnly: panel,
+      },
     } as never;
   },
 }));
 vi.mock(import('../../../hooks/useBookLines'), () => ({ useBookLines: () => ({}) as never }));
 vi.mock(import('../../../hooks/useWindowedTranslation'), () => ({
-  useWindowedTranslation: () => ({ getRow: {}, settle: 1, isSettledNow: () => true }) as never,
+  useWindowedTranslation: () =>
+    ({
+      getRow: { original: () => ({ text: '他说张三', segments: [] }) },
+      settle: 1,
+      isSettledNow: () => true,
+    }) as never,
 }));
 vi.mock(import('../../../hooks/useReadingAnchor'), () => ({
-  useReadingAnchor: () => ({ anchorLine: 0, scrollToLine: () => {} }) as never,
+  useReadingAnchor: (options) => {
+    seen.anchor = options;
+    return { anchorLine: 0, scrollToLine: () => {} } as never;
+  },
 }));
 vi.mock(import('../../../hooks/useCandidateFinder'), () => ({
   useCandidateFinder: () => ({}) as never,
@@ -62,7 +81,11 @@ vi.mock(import('../../../hooks/useReaderCommands'), () => ({
     return { actions: {}, palette: {} } as never;
   },
 }));
-vi.mock(import('../../../hooks/useSelectionMapper'), () => ({ useSelectionMapper: () => {} }));
+vi.mock(import('../../../hooks/useSelectionMapper'), () => ({
+  useSelectionMapper: (mapper) => {
+    seen.mapSelection = mapper;
+  },
+}));
 vi.mock(import('../../HotkeyHandler'), () => ({ default: () => null }));
 vi.mock(import('../ReaderBinding'), () => ({
   BindingButton: () => null,
@@ -150,6 +173,39 @@ describe('BookReader on the native engine', () => {
     expect(chapters().dictionaryVersion).not.toBe(before[0].dictionaryVersion);
     expect(candidates().dictionaryVersion).not.toBe(before[1].dictionaryVersion);
     expect(commands().nativePreview).not.toBe(before[2].nativePreview);
+  });
+
+  it('an edit holds the reader where they are while the lines change', () => {
+    const view = render(<BookReader {...props} />);
+    const before = anchor().translationVersion;
+    view.rerender(<BookReader {...props} />);
+    expect(anchor().translationVersion).toBe(before);
+    act(editDictionary);
+    expect(anchor().translationVersion).not.toBe(before);
+  });
+
+  it('text selected in the Original panel keeps its place for the message', () => {
+    const panel = document.createElement('div');
+    panel.innerHTML = '<div data-index="0"><p><span>他说张三</span></p></div>';
+    seen.original.current = panel;
+    render(<BookReader {...props} />);
+    const text = panel.querySelector('span')!.firstChild!;
+    const range = document.createRange();
+    range.setStart(text, 2);
+    range.setEnd(text, 4);
+    expect((seen.mapSelection as SelectionMapper)(range)).toEqual({
+      kind: 'mapped',
+      source: '张三',
+      place: { text: '他说张三', start: 2, end: 4 },
+    });
+    seen.original.current = null;
+  });
+
+  it('only on this engine is an added entry checked for being used', () => {
+    const view = render(<BookReader {...props} />);
+    expect(commands().whatWon).toBe(props.engine.native.whatWon);
+    view.rerender(<BookReader {...props} isNativeEngineOn={false} />);
+    expect(commands().whatWon).toBeUndefined();
   });
 
   it('a change of engine makes titles stale even when both engines count the same', () => {
