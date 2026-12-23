@@ -410,6 +410,7 @@ impl<'a> Kept<'a> {
 
 /// The names, phrases and numbers that start at a piece and can fill a variable. Every active name
 /// can. A phrase can when its entry says so and no name has the same text, whatever their types.
+/// Neither reads through a space here, as it does by itself: 第3章 鱼汤 holds 第#章, not 章鱼.
 fn words_at<'a>(
     text: &'a str,
     pieces: &[Piece],
@@ -423,11 +424,15 @@ fn words_at<'a>(
         semantic_type,
         rank: Rank::WORD,
     };
+    let is_unbroken = |(_, next): &(&Entry, usize)| {
+        !pieces[at..*next].iter().any(|piece| matches!(piece.kind, PieceKind::Space))
+    };
     let mut words: Vec<Word> = split::names_at(text, pieces, at, dictionaries)
         .into_iter()
+        .filter(is_unbroken)
         .map(|found| word(Kind::Name, found, found.0.semantic_type.as_deref()))
         .collect();
-    for found in split::phrases_at(text, pieces, at, dictionaries) {
+    for found in split::phrases_at(text, pieces, at, dictionaries).into_iter().filter(is_unbroken) {
         if found.0.fills_variables && !words.iter().any(|name| name.next == found.1) {
             let semantic_type = found.0.semantic_type.as_deref().or(Some("concept"));
             words.push(word(Kind::Phrase, found, semantic_type));

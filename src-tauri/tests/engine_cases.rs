@@ -226,17 +226,17 @@ fn a_variable_carries_the_output_table() {
     let engine = engine(&json!({
         "patterns": {
             "第#名X的Y": "Y hạng #o",
-            "大X": { "translation": "X lớn", "allowAsPatternVariable": true },
+            "老大X": { "translation": "X lớn", "allowAsPatternVariable": true },
         },
         "properNouns": { "王五": "Vương Ngũ", "弟子": "đệ tử" },
     }));
-    let full = engine.translate("𠮷第一名王五的大弟 子", Readings::Both).full.unwrap();
+    let full = engine.translate("𠮷第一名王五的老 大弟子", Readings::Both).full.unwrap();
     assert_eq!(full.text, "𠮷 đệ tử lớn hạng nhất");
     let span = serde_json::to_value(&full.spans[1]).unwrap();
     assert_eq!(
         span,
         json!({
-            "source": { "start": 2, "end": 12 },
+            "source": { "start": 2, "end": 13 },
             "output": { "start": 3, "end": 22 },
             "kind": "pattern",
             "translation": "Y hạng #o",
@@ -258,10 +258,10 @@ fn a_variable_carries_the_output_table() {
                 },
                 {
                     "letter": "Y",
-                    "source": { "start": 8, "end": 12 },
+                    "source": { "start": 8, "end": 13 },
                     "output": { "start": 3, "end": 12 },
                     "translation": "X lớn",
-                    "origin": { "dictionary": "patterns", "key": "大X" },
+                    "origin": { "dictionary": "patterns", "key": "老大X" },
                 },
             ],
         })

@@ -2654,6 +2654,141 @@
       }
     },
     {
+      "name": "a phrase that fills a variable does not read through a space",
+      "text": "第3章 鱼汤",
+      "dictionaries": {
+        "patterns": {
+          "第#章": "chương thứ #",
+          "第#X": "X thứ #"
+        },
+        "phrases": {
+          "章鱼": {
+            "translation": "bạch tuộc",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "第": "đệ",
+          "章": "chương",
+          "鱼": "cá",
+          "汤": "canh"
+        }
+      },
+      "full": {
+        "text": "Chương thứ 3 cá canh",
+        "spans": [
+          ["第3章", "pattern", "Chương thứ 3", [["#", "3", "3"]]],
+          [" ", "plain", " "],
+          ["鱼", "character", "cá"],
+          ["汤", "character", "canh"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Đệ 3 chương cá canh",
+        "spans": [
+          ["第", "character", "Đệ"],
+          ["3", "plain", "3"],
+          ["章", "character", "chương"],
+          [" ", "plain", " "],
+          ["鱼", "character", "cá"],
+          ["汤", "character", "canh"]
+        ]
+      }
+    },
+    {
+      "name": "a name that fills a variable does not read through a space",
+      "text": "第3章 会长",
+      "dictionaries": {
+        "patterns": {
+          "第#章": "chương thứ #",
+          "第#X": "X thứ #"
+        },
+        "properNouns": {
+          "章会": "Chương Hội"
+        },
+        "characters": {
+          "第": "đệ",
+          "章": "chương",
+          "会": "hội",
+          "长": "trưởng"
+        }
+      },
+      "full": {
+        "text": "Chương thứ 3 hội trưởng",
+        "spans": [
+          ["第3章", "pattern", "Chương thứ 3", [["#", "3", "3"]]],
+          [" ", "plain", " "],
+          ["会", "character", "hội"],
+          ["长", "character", "trưởng"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Đệ 3 chương hội trưởng",
+        "spans": [
+          ["第", "character", "Đệ"],
+          ["3", "plain", "3"],
+          ["章", "character", "chương"],
+          [" ", "plain", " "],
+          ["会", "character", "hội"],
+          ["长", "character", "trưởng"]
+        ]
+      }
+    },
+    {
+      "name": "a pattern is not matched across a symbol",
+      "text": "在床|上",
+      "dictionaries": {
+        "patterns": {
+          "在X上": "trên X"
+        },
+        "phrases": {
+          "床": {
+            "translation": "giường",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "在": "tại",
+          "床": "sàng",
+          "上": "thượng"
+        }
+      },
+      "full": {
+        "text": "Tại giường| thượng",
+        "spans": [
+          ["在", "character", "Tại"],
+          ["床", "phrase", "giường"],
+          ["|", "punctuation", "|"],
+          ["上", "character", "thượng"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Tại sàng| thượng",
+        "spans": [
+          ["在", "character", "Tại"],
+          ["床", "character", "sàng"],
+          ["|", "punctuation", "|"],
+          ["上", "character", "thượng"]
+        ]
+      },
+      "today": {
+        "why": "Today's text is cut at punctuation only, and the pattern matcher skips the tokens of a symbol, so the symbol inside the pattern is lost. The new engine cuts at a symbol too, as names and phrases without one already do. Character-only today puts no space after a symbol that follows a word; the new engine has the full translation's rule in both readings.",
+        "full": {
+          "text": "Trên giường",
+          "spans": [["在床|上", "pattern", "Trên giường", [["X", "床", "giường"]]]]
+        },
+        "characterOnly": {
+          "text": "Tại sàng|thượng",
+          "spans": [
+            ["在", "character", "Tại"],
+            ["床", "character", "sàng"],
+            ["|", "punctuation", "|"],
+            ["上", "character", "thượng"]
+          ]
+        }
+      }
+    },
+    {
       "name": "a pattern that starts with a variable may follow a space",
       "text": "他 书籍的秘密",
       "dictionaries": {
