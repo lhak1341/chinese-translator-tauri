@@ -2,7 +2,7 @@
 
 ## Native engine
 
-The Rust engine being built to replace `TranslationEngine` (ADR-121, `src-tauri/src/engine`). No screen uses it yet; `bun run explain` prints its result.
+The Rust engine being built to replace `TranslationEngine` (ADR-121, `src-tauri/src/engine`). No screen uses it yet; `bun run explain` prints its result, and what lost to it and why (the **explain request**, `Engine::explain`: never part of a translation).
 
 - **Reading**: finished text plus its spans. One request returns two: the full translation, and character-only (every character by itself).
 - **Span**: a stretch of the source, what it became, and where it sits in both texts. The spans of a reading cover every source character exactly once.

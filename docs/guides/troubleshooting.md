@@ -15,7 +15,20 @@ bun run explain "我们的珍珠港"                 # config.json's active dict
 bun run explain "我们的珍珠港" --book 最佳导演  # a book's own dictionary set + fiction dictionary
 ```
 
-It runs the real engine, the real WASM binary and the production dictionaries (read only) and prints the output, the phase and source that claimed each span, and for each Phase 1 pattern the source, type and dictionary of every variable, any longer candidate the variable refused and why, the results ADR-116 dropped and the name each gave way to, and the names Phase 2's lookup sees. About a minute a run (`scripts/explain-translation.mjs`; the harness is `scripts/explain/explain.harness.js`). `--app <dir>` reads a copy of app data instead, to try a dictionary edit without making it. The last part of the report is the native engine's result for the same text (ADR-121): no screen uses that engine yet. Under a pattern it lists what filled each variable. It settles ties with `word-counts.json` in the app data folder; without that file it says so, and a tie goes to the longer first word. `src-tauri/examples/count_words.rs` makes the file. Its first run compiles `src-tauri`.
+It runs the real engine, the real WASM binary and the production dictionaries (read only) and prints the output, the phase and source that claimed each span, and for each Phase 1 pattern the source, type and dictionary of every variable, any longer candidate the variable refused and why, the results ADR-116 dropped and the name each gave way to, and the names Phase 2's lookup sees. About a minute a run (`scripts/explain-translation.mjs`; the harness is `scripts/explain/explain.harness.js`). `--app <dir>` reads a copy of app data instead, to try a dictionary edit without making it. The last part of the report is the native engine's result for the same text (ADR-121): no screen uses that engine yet. It has four blocks:
+
+1. **Full translation**: each chosen entry with its dictionary and key, and under a pattern what filled each variable.
+2. **Splits that lost**: other ways to cover a stretch of the text, each with the step that decided and both scores: fewer entries, then word counts with the lean to the longer first word (lower wins), then the longer first entry. Every pattern, name, number and phrase that fits and covers another stretch than the chosen entries is in one, so look here for an entry that was not used. A split of single characters only is not listed.
+3. **Entries and readings that lost to another for the same text**: a phrase under a name, or the same words read by patterns in another way, with the step that decided.
+4. **Character-only**.
+
+An entry in none of them was never a candidate. The usual causes:
+
+- Its dictionary is not active, or another name or pattern dictionary holds the same key and wins.
+- The text does not hold it as written, or it is a phrase with a mark in its key: a mark cuts the text for phrases, not for names.
+- For a pattern: what should fill a variable has a type the variable does not allow, or is a phrase or pattern without `allowAsPatternVariable`. The losers come from a request of their own (`Engine::explain` in `src-tauri/src/engine/mod.rs`); a translation never carries them.
+
+The native engine settles ties with `word-counts.json` in the app data folder; without that file it says so, and a tie goes to the longer first word. `src-tauri/examples/count_words.rs` makes the file. Its first run compiles `src-tauri`.
 
 **Run it before reading code, and never answer from a hand-built fixture first.** On 2026-12-01 a hand-copied `X的Y` without its `allowedVariableTypes` "explained" 我们的珍珠港 by an inactive dictionary, which was false; the real dictionaries reproduced it at once.
 

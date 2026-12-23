@@ -11,7 +11,7 @@ use icu_normalizer::{ComposingNormalizerBorrowed, DecomposingNormalizerBorrowed}
 
 use super::finish::utf16_len;
 use super::pieces::Piece;
-use super::{Range, Reading};
+use super::{Range, Span};
 
 pub fn nfc(text: &str) -> Cow<'_, str> {
     ComposingNormalizerBorrowed::new_nfc().normalize(text)
@@ -69,16 +69,14 @@ impl<'a> Sent<'a> {
         });
     }
 
-    /// Makes the source ranges of a reading count the text as sent.
-    pub fn restore(&self, reading: &mut Reading) {
+    /// Makes the source ranges of a span count the text as sent.
+    pub fn restore(&self, span: &mut Span) {
         if self.changed.is_empty() {
             return;
         }
-        for span in &mut reading.spans {
-            span.source = self.as_sent(span.source);
-            for variable in &mut span.variables {
-                variable.source = self.as_sent(variable.source);
-            }
+        span.source = self.as_sent(span.source);
+        for variable in &mut span.variables {
+            variable.source = self.as_sent(variable.source);
         }
     }
 

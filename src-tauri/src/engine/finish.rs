@@ -44,14 +44,7 @@ pub fn finish(split: &[Chosen]) -> Reading {
         source_at = source.end;
         // Within the book's own text a mark stands as it is, whatever the punctuation dictionary has.
         let wording = if book_text[at] { &Wording::Unchanged } else { &chosen.wording };
-        let mut span = Span {
-            source,
-            output: None,
-            kind: chosen.kind,
-            translation: wording.translation().map(str::to_string),
-            origin: origin(wording),
-            variables: vec![],
-        };
+        let mut span = span(source, chosen.kind, wording);
         if is_space(chosen) {
             // Written when what comes next needs a space; at either end of a line nothing does.
             spans.push(span);
@@ -102,6 +95,28 @@ pub fn finish(split: &[Chosen]) -> Reading {
         before = Some(at);
     }
     Reading { text, spans }
+}
+
+/// The span of an entry, before it is written and without its variables.
+fn span(source: Range, kind: Kind, wording: &Wording) -> Span {
+    Span {
+        source,
+        output: None,
+        kind,
+        translation: wording.translation().map(str::to_string),
+        origin: origin(wording),
+        variables: vec![],
+    }
+}
+
+/// The span of an entry that is not in the finished text: one that lost (`explain`).
+pub fn unwritten(source: Range, kind: Kind, wording: &Wording) -> Span {
+    let mut span = span(source, kind, wording);
+    if let Wording::Pattern(found) = wording {
+        let unwritten = |filling| variable(filling, None, source.start, 0);
+        span.variables = found.fillings.iter().map(unwritten).collect();
+    }
+    span
 }
 
 /// Which entries are the book's own text, to stand as it has them: letters and digits no entry

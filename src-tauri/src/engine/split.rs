@@ -6,8 +6,9 @@ use std::ops::Range;
 
 use super::counts::Counts;
 use super::dictionaries::{Dictionaries, Entry, Trie, Walk};
+use super::explain::{Score, Step};
 use super::numbers;
-use super::patterns::{self, Match};
+use super::patterns::{self, LostReading, Match};
 use super::pieces::{cut, Piece, PieceKind};
 use super::Kind;
 
@@ -76,7 +77,7 @@ const TIE: f64 = 1e-6;
 
 /// What the entries of a split add up to.
 #[derive(Debug, Clone, Copy, Default)]
-struct Total {
+pub struct Total {
     entries: usize,
     /// From the word counts.
     cost: f64,
@@ -92,12 +93,65 @@ impl Total {
 
     /// Which split of the same text wins, the lesser: fewer entries, then the lower cost less the
     /// starts. Later starts mean longer words first, so that is the lean of 1 to the longer first word.
-    fn compare(&self, other: &Total) -> Ordering {
+    pub fn compare(&self, other: &Total) -> Ordering {
+        self.entries.cmp(&other.entries).then(self.compare_words(other))
+    }
+
+    fn compare_words(&self, other: &Total) -> Ordering {
         let lean = self.starts as f64 - other.starts as f64;
         let score = self.cost - other.cost - lean;
-        let by_score = if score.abs() < TIE { Ordering::Equal } else { score.total_cmp(&0.0) };
-        self.entries.cmp(&other.entries).then(by_score)
+        if score.abs() < TIE {
+            Ordering::Equal
+        } else {
+            score.total_cmp(&0.0)
+        }
     }
+
+    /// The step that decides between two splits of the same text.
+    pub fn decided_by(&self, other: &Total) -> Step {
+        if self.entries != other.entries {
+            Step::FewerEntries
+        } else if self.compare_words(other).is_ne() {
+            Step::WordCounts
+        } else {
+            Step::LongerFirstEntry
+        }
+    }
+
+    /// What `compare` reads, with the starts counted from the piece the split starts at. Between two
+    /// splits with as many entries that changes nothing.
+    pub fn score_from(&self, at: usize) -> Score {
+        let starts = self.starts - at * self.entries;
+        Score { entries: self.entries, words: self.cost - starts as f64 }
+    }
+}
+
+/// Every candidate the search weighed, for an explanation. A translation notes nothing.
+#[derive(Default)]
+pub struct Notes<'a> {
+    /// By the piece they start at, shorter ones first, those of the same text in the order that
+    /// decides.
+    pub candidates: Vec<Vec<Candidate<'a>>>,
+    /// The readings of patterns that another of the same text beat.
+    pub readings: Vec<LostReading<'a>>,
+}
+
+/// The total of a split with one more entry: from one piece to before another, or, without a wording,
+/// a piece by itself, which counts only when it is an entry.
+pub fn add(
+    text: &str,
+    pieces: &[Piece],
+    counts: &Counts,
+    at: usize,
+    next: usize,
+    wording: Option<&Wording>,
+    total: Total,
+) -> Total {
+    if wording.is_none() && !is_entry_alone(pieces[at].kind) {
+        return total;
+    }
+    let source = &text[pieces[at].start..pieces[next - 1].end];
+    total.with(at, counts.cost(wording.unwrap_or(&Wording::Unchanged), source))
 }
 
 /// The full reading: the split with the fewest entries, then by word counts with a lean to the
@@ -108,22 +162,39 @@ pub fn best<'a>(
     dictionaries: &'a Dictionaries,
     counts: &Counts,
 ) -> Vec<Chosen<'a>> {
-    let mut patterns = patterns::find(text, pieces, dictionaries);
+    join(text, pieces, dictionaries, search(text, pieces, dictionaries, counts, None))
+}
+
+/// The candidate that starts the best split of the text from each piece on, `None` where the piece
+/// stands alone. What it weighed goes to `notes`.
+pub fn search<'a>(
+    text: &'a str,
+    pieces: &[Piece<'a>],
+    dictionaries: &'a Dictionaries,
+    counts: &Counts,
+    mut notes: Option<&mut Notes<'a>>,
+) -> Vec<Option<Candidate<'a>>> {
+    if let Some(notes) = &mut notes {
+        notes.candidates = vec![vec![]; pieces.len()];
+    }
+    let readings = notes.as_mut().map(|notes| &mut notes.readings);
+    let mut patterns = patterns::find(text, pieces, dictionaries, readings);
+    let add = |at, next, wording: Option<&Wording>, total| add(text, pieces, counts, at, next, wording, total);
     // From the end: the best split of the text from each piece on, and the candidate that starts it,
     // none where the piece stands alone. Choosing the longer first entry of a tie at every piece
     // makes the whole split the one whose first difference is the longer entry.
     let mut totals = vec![Total::default(); pieces.len() + 1];
     let mut first: Vec<Option<Candidate>> = vec![None; pieces.len()];
     for at in (0..pieces.len()).rev() {
-        let source = |next: usize| &text[pieces[at].start..pieces[next - 1].end];
-        let candidates = candidates_at(text, pieces, at, dictionaries, take(&mut patterns[at]));
-        let mut least = totals[at + 1];
-        if is_entry_alone(pieces[at].kind) {
-            least = least.with(at, counts.cost(&Wording::Unchanged, source(at + 1)));
+        let mut candidates = candidates_at(text, pieces, at, dictionaries, take(&mut patterns[at]));
+        if let Some(notes) = &mut notes {
+            notes.candidates[at] = candidates.clone();
         }
+        candidates.dedup_by_key(|candidate| candidate.next);
+        let mut least = add(at, at + 1, None, totals[at + 1]);
         for candidate in candidates {
             let next = candidate.next;
-            let total = totals[next].with(at, counts.cost(&candidate.wording, source(next)));
+            let total = add(at, next, Some(&candidate.wording), totals[next]);
             // They come shorter first, so a tie goes to the longer, and to a candidate over the piece
             // alone: for the same text its count is the same.
             if total.compare(&least).is_le() {
@@ -133,7 +204,16 @@ pub fn best<'a>(
         }
         totals[at] = least;
     }
+    first
+}
 
+/// The split that starts with the first of these and goes on with the one where each ends.
+pub fn join<'a>(
+    text: &'a str,
+    pieces: &[Piece<'a>],
+    dictionaries: &'a Dictionaries,
+    mut first: Vec<Option<Candidate<'a>>>,
+) -> Vec<Chosen<'a>> {
     let mut split = vec![];
     let mut at = 0;
     while at < pieces.len() {
@@ -164,8 +244,8 @@ pub fn in_name(kind: PieceKind) -> bool {
     in_phrase(kind) || matches!(kind, PieceKind::Mark(_) | PieceKind::Foreign)
 }
 
-/// The candidates that start at a piece, shorter ones first, one for each stretch of text: a pattern
-/// without variables, or else a name, a pattern with variables, a number, a phrase.
+/// The candidates that start at a piece, shorter ones first. For the same text the first wins: a
+/// pattern without variables, a name, a pattern with variables, a number, a phrase.
 fn candidates_at<'a>(
     text: &str,
     pieces: &[Piece],
@@ -185,7 +265,6 @@ fn candidates_at<'a>(
     found.extend(numbers_at(text, pieces, at));
     found.extend(phrases_at(text, pieces, at, dictionaries).into_iter().map(entry(Kind::Phrase)));
     found.sort_by_key(|candidate| candidate.next); // Stable, so the order above decides.
-    found.dedup_by_key(|candidate| candidate.next);
     found
 }
 
@@ -297,7 +376,7 @@ pub fn given<'a>(
 }
 
 /// A piece that no candidate holds.
-fn alone<'a>(text: &'a str, piece: &Piece<'a>, dictionaries: &'a Dictionaries) -> Chosen<'a> {
+pub fn alone<'a>(text: &'a str, piece: &Piece<'a>, dictionaries: &'a Dictionaries) -> Chosen<'a> {
     let (kind, entry) = match piece.kind {
         PieceKind::Han(character) => match dictionaries.character(character) {
             Some(entry) => (Kind::Character, Some(entry)),

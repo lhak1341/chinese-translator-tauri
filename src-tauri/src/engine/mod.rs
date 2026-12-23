@@ -1,6 +1,7 @@
 //! The native translation engine (spec #153, ADR-121): a text in, finished Vietnamese and a list
 //! of spans out. Pure: it is handed the dictionaries and the text, with no Tauri and no
-//! filesystem. No screen uses it yet; `bun run explain` prints its result.
+//! filesystem. No screen uses it yet; `bun run explain` prints its result, and from a request of its
+//! own (`explain`) what lost and why.
 //!
 //! One request goes through three steps:
 //! 1. `pieces` cuts the text into pieces that no entry can split.
@@ -16,6 +17,7 @@
 mod counting;
 mod counts;
 mod dictionaries;
+mod explain;
 mod finish;
 mod nfc;
 mod numbers;
@@ -26,9 +28,11 @@ mod split;
 pub use counting::Counter;
 pub use counts::Counts;
 use dictionaries::Dictionaries;
+pub use explain::{Explanation, LostEntry, LostSplit, ReadingScore, ReadingScores, Score, Step};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use split::{Chosen, Wording};
+use pieces::Piece;
+use split::{Chosen, Notes, Wording};
 
 /// The dictionaries, indexed once and read by every request, and the word counts.
 pub struct Engine {
@@ -131,18 +135,38 @@ impl Engine {
 
     pub fn translate(&self, text: &str, readings: Readings) -> Translation {
         let sent = nfc::Sent::new(text);
+        let pieces = self.cut(&sent);
         let text = &*sent.text;
-        let mut pieces = pieces::cut(text, &self.dictionaries.punctuation);
+        let full = (readings == Readings::Both).then(|| {
+            finish(&sent, &split::best(text, &pieces, &self.dictionaries, &self.counts))
+        });
+        Translation { full, character_only: self.character_only(&sent, &pieces) }
+    }
+
+    /// Why the full reading of a text is as it is: both readings, as `translate` returns them, and
+    /// every candidate that lost.
+    pub fn explain(&self, text: &str) -> Explanation {
+        let sent = nfc::Sent::new(text);
+        let pieces = self.cut(&sent);
+        let text = &*sent.text;
+        let (dictionaries, counts) = (&self.dictionaries, &self.counts);
+        let mut notes = Notes::default();
+        let first = split::search(text, &pieces, dictionaries, counts, Some(&mut notes));
+        let (splits, entries) =
+            explain::losers(text, &sent, &pieces, dictionaries, counts, &first, notes);
+        let full = finish(&sent, &split::join(text, &pieces, dictionaries, first));
+        let character_only = self.character_only(&sent, &pieces);
+        Explanation { translation: Translation { full: Some(full), character_only }, splits, entries }
+    }
+
+    fn cut(&self, sent: &nfc::Sent) -> Vec<Piece<'_>> {
+        let mut pieces = pieces::cut(&sent.text, &self.dictionaries.punctuation);
         sent.join(&mut pieces);
-        let finish = |split: Vec<Chosen>| {
-            let mut reading = finish::finish(&split);
-            sent.restore(&mut reading);
-            reading
-        };
-        let full = (readings == Readings::Both)
-            .then(|| finish(split::best(text, &pieces, &self.dictionaries, &self.counts)));
-        let character_only = finish(split::one_by_one(text, &pieces, &self.dictionaries));
-        Translation { full, character_only }
+        pieces
+    }
+
+    fn character_only(&self, sent: &nfc::Sent, pieces: &[Piece]) -> Reading {
+        finish(sent, &split::one_by_one(&sent.text, pieces, &self.dictionaries))
     }
 
     /// Finishes choices this engine did not make, so that its finishing can be compared with today's
@@ -160,4 +184,11 @@ impl Engine {
         });
         finish::finish(&split::given(text, choices, &self.dictionaries))
     }
+}
+
+/// Writes the finished text, its source ranges in the text as sent.
+fn finish(sent: &nfc::Sent, split: &[Chosen]) -> Reading {
+    let mut reading = finish::finish(split);
+    reading.spans.iter_mut().for_each(|span| sent.restore(span));
+    reading
 }

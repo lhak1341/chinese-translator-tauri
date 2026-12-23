@@ -10,6 +10,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use serde_json::{Map, Value};
 
 use super::dictionaries::{self, Dictionaries, Entry};
+use super::explain::{ReadingScore, ReadingScores, Step};
 use super::numbers;
 use super::pieces::{is_han, Piece, PieceKind};
 use super::split::{self, Candidate, Wording};
@@ -258,13 +259,83 @@ impl Rank {
         place: 0,
         inside: vec![],
     };
+
+    fn score(&self) -> ReadingScore {
+        ReadingScore { entries: self.entries, spelled_out: self.spelled_out.0 }
+    }
+
+    /// The step that decides between two readings of the same text: the first field that differs.
+    fn decided_by(&self, other: &Rank) -> Step {
+        // Every field by name, so that a new one does not compile until it has its step.
+        let Rank {
+            entries,
+            spelled_out,
+            title_wraps_pattern,
+            starts_fixed,
+            variables,
+            place: _,
+            inside: _,
+        } = self;
+        if *entries != other.entries {
+            Step::FewerEntries
+        } else if *spelled_out != other.spelled_out {
+            Step::SpelledOut
+        } else if *title_wraps_pattern != other.title_wraps_pattern {
+            Step::TitleNextToName
+        } else if *starts_fixed != other.starts_fixed {
+            Step::VariableFirst
+        } else if *variables != other.variables {
+            Step::MoreVariables
+        } else {
+            Step::FixedOrder
+        }
+    }
 }
 
-/// The patterns that start at each piece: the best reading of each stretch of text they fit.
+/// A reading that another of the same text beat.
+pub struct LostReading<'a> {
+    pub at: usize,
+    /// The piece after its last.
+    pub next: usize,
+    pub lost: Wording<'a>,
+    pub won: Wording<'a>,
+    pub scores: ReadingScores,
+    pub step: Step,
+}
+
+impl<'a> LostReading<'a> {
+    fn new(at: usize, lost: Word<'a>, won: &Word<'a>) -> Self {
+        let mut step = lost.rank.decided_by(&won.rank);
+        if step == Step::FixedOrder && fills_the_same(&lost.wording, &won.wording) {
+            // One pattern over the same variables: a step decided inside one of them.
+            let mut inside = lost.rank.inside.iter().zip(&won.rank.inside);
+            if let Some((lost, won)) = inside.find(|(lost, won)| lost != won) {
+                step = lost.decided_by(won);
+            }
+        }
+        let scores = ReadingScores { lost: lost.rank.score(), won: won.rank.score() };
+        LostReading { at, next: lost.next, lost: lost.wording, won: won.wording.clone(), scores, step }
+    }
+}
+
+/// Whether two readings are of one pattern, with the same text for each variable.
+fn fills_the_same(one: &Wording, other: &Wording) -> bool {
+    let (Wording::Pattern(one), Wording::Pattern(other)) = (one, other) else {
+        return false;
+    };
+    let places = |found: &Match| -> Vec<(usize, usize)> {
+        found.fillings.iter().map(|f| (f.before.len(), f.source.len())).collect()
+    };
+    one.pattern.place == other.pattern.place && places(one) == places(other)
+}
+
+/// The patterns that start at each piece: the best reading of each stretch of text they fit. The
+/// others go to `lost`, when it is there.
 pub fn find<'a>(
     text: &'a str,
     pieces: &[Piece],
     dictionaries: &'a Dictionaries,
+    mut lost: Option<&mut Vec<LostReading<'a>>>,
 ) -> Vec<Vec<Candidate<'a>>> {
     let patterns = &dictionaries.patterns;
     if patterns.all.is_empty() {
@@ -274,7 +345,8 @@ pub fn find<'a>(
     let mut search = Search { text, pieces, patterns, words };
     // A pattern inside another holds words only, so one level is the most there can be.
     let inner: Vec<_> = (0..pieces.len())
-        .map(|at| search.patterns_at(at, |pattern| pattern.entry.fills_variables))
+        // What loses here loses again below, where every pattern is tried on the same text.
+        .map(|at| search.patterns_at(at, |pattern| pattern.entry.fills_variables, false).best)
         .collect();
     for (words, inner) in search.words.iter_mut().zip(inner) {
         // For the same text a pattern without variables comes before a name, and the first of two
@@ -287,11 +359,20 @@ pub fn find<'a>(
 
     (0..pieces.len())
         .map(|at| {
-            let mut best: Vec<Word> = vec![];
-            for found in search.patterns_at(at, |_| true) {
-                keep_better(&mut best, found, |_, _| true);
+            let found = search.patterns_at(at, |_| true, lost.is_some());
+            let mut kept = Kept { best: vec![], lost: found.lost };
+            for reading in found.best {
+                kept.keep(reading, |_, _| true);
             }
-            best.into_iter()
+            if let Some(lost) = &mut lost {
+                for reading in kept.lost.into_iter().flatten() {
+                    let won = kept.best.iter().find(|best| best.next == reading.next);
+                    let won = won.expect("a reading loses only to one of the same text");
+                    lost.push(LostReading::new(at, reading, won));
+                }
+            }
+            kept.best
+                .into_iter()
                 .map(|Word { wording, next, .. }| Candidate { kind: Kind::Pattern, wording, next })
                 .collect()
         })
@@ -303,18 +384,27 @@ pub fn is_fixed(wording: &Wording) -> bool {
     matches!(wording, Wording::Pattern(found) if found.fillings.is_empty())
 }
 
-/// Adds a reading, or lets it take the place of one of the same text and sort that ranks after it. A
-/// pattern without variables is one entry, so it wins. Of two equals, which differ only in the words
-/// that fill the same patterns, the first stays.
-fn keep_better<'a>(
-    readings: &mut Vec<Word<'a>>,
-    new: Word<'a>,
-    same_sort: impl Fn(&Word, &Word) -> bool,
-) {
-    match readings.iter_mut().find(|old| old.next == new.next && same_sort(old, &new)) {
-        Some(old) if new.rank < old.rank => *old = new,
-        Some(_) => {}
-        None => readings.push(new),
+/// The readings that are best so far.
+struct Kept<'a> {
+    best: Vec<Word<'a>>,
+    /// Those that one of the best beat; `None` when nobody asks.
+    lost: Option<Vec<Word<'a>>>,
+}
+
+impl<'a> Kept<'a> {
+    /// Adds a reading, or lets it take the place of one of the same text and sort that ranks after it.
+    /// A pattern without variables is one entry, so it wins. Of two equals, which differ only in the
+    /// words that fill the same patterns, the first stays.
+    fn keep(&mut self, new: Word<'a>, same_sort: impl Fn(&Word, &Word) -> bool) {
+        let same = |old: &&mut Word| old.next == new.next && same_sort(old, &new);
+        let beaten = match self.best.iter_mut().find(same) {
+            Some(old) if new.rank < old.rank => std::mem::replace(old, new),
+            Some(_) => new,
+            None => return self.best.push(new),
+        };
+        if let Some(lost) = &mut self.lost {
+            lost.push(beaten);
+        }
     }
 }
 
@@ -380,7 +470,7 @@ struct Search<'a, 'p> {
 
 impl<'a> Search<'a, '_> {
     /// Every pattern that starts at a piece: the best reading for each stretch and type.
-    fn patterns_at(&self, at: usize, wanted: fn(&Pattern) -> bool) -> Vec<Word<'a>> {
+    fn patterns_at(&self, at: usize, wanted: fn(&Pattern) -> bool, notes_lost: bool) -> Kept<'a> {
         let mut possible = self.patterns.others.clone();
         possible.extend(self.starting_with(&self.patterns.by_start, at));
         for word in &self.words[at] {
@@ -390,7 +480,7 @@ impl<'a> Search<'a, '_> {
         possible.sort_unstable();
         possible.dedup();
 
-        let mut found = vec![];
+        let mut found = Kept { best: vec![], lost: notes_lost.then(Vec::new) };
         for pattern in possible.into_iter().map(|index| &self.patterns.all[index]) {
             if wanted(pattern) {
                 self.read(pattern, at, &pattern.parts, at, &mut vec![], &mut found);
@@ -418,7 +508,7 @@ impl<'a> Search<'a, '_> {
         parts: &[Part],
         at: usize,
         fillings: &mut Vec<(Filling<'a>, &'s Word<'a>)>,
-        found: &mut Vec<Word<'a>>,
+        found: &mut Kept<'a>,
     ) {
         let Some((part, rest)) = parts.split_first() else {
             let new = Word {
@@ -431,7 +521,7 @@ impl<'a> Search<'a, '_> {
                     fillings: fillings.iter().map(|(filling, _)| filling.clone()).collect(),
                 }),
             };
-            keep_better(found, new, |a, b| a.semantic_type == b.semantic_type);
+            found.keep(new, |a, b| a.semantic_type == b.semantic_type);
             return;
         };
         match part {
