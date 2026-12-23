@@ -3,8 +3,8 @@
  * Why did this text translate this way? Runs the real engine, the real WASM binary and the
  * production dictionaries on one text and prints who claimed each span and how Phase 1 bound each
  * pattern variable, including longer candidates a variable's allowed types refused. Below that it
- * prints what the native engine (src-tauri/src/engine, ADR-121) makes of the same text; that engine
- * does not read names, numbers or patterns yet, so --book changes nothing there.
+ * prints what the native engine (src-tauri/src/engine, ADR-121) makes of the same text, with the same
+ * active name dictionaries; that engine does not read patterns yet.
  *
  *   bun run explain "我们的珍珠港"
  *   bun run explain "我们的珍珠港" --book 最佳导演     # that book's dictionary set + fiction dictionary
@@ -42,6 +42,7 @@ execFileSync('node', [path.join(root, 'scripts/ensure-wasm-fresh.mjs')], { stdio
 
 const dir = mkdtempSync(path.join(tmpdir(), 'explain-'));
 const out = path.join(dir, 'report.txt');
+const activeFile = path.join(dir, 'active.json');
 try {
   const run = spawnSync(
     path.join(root, 'node_modules/.bin/vitest'),
@@ -55,6 +56,7 @@ try {
         EXPLAIN_BOOK: book ?? '',
         EXPLAIN_APP: app,
         EXPLAIN_OUT: out,
+        EXPLAIN_ACTIVE: activeFile,
       },
     }
   );
@@ -68,12 +70,13 @@ try {
   }
   process.stdout.write(report);
 
-  console.log('\nThe native engine (phrases, characters and punctuation only):');
+  console.log('\nThe native engine (no patterns yet):');
   const native = spawnSync(
     'cargo',
     [
       ...['run', '--quiet', '--manifest-path', 'src-tauri/Cargo.toml'],
       ...['--example', 'explain_engine', '--', path.resolve(app), text],
+      ...JSON.parse(readFileSync(activeFile, 'utf8')),
     ],
     { cwd: root, stdio: 'inherit' }
   );

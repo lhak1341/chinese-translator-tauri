@@ -22,8 +22,9 @@ pub fn finish(split: &[Chosen]) -> Reading {
         let source = Range { start: source_at, end: source_at + utf16_len(chosen.source) };
         source_at = source.end;
 
-        let written = chosen.entry.map_or(chosen.source, |entry| &entry.translation);
-        let verbatim = chosen.entry.is_none() && chosen.kind != Kind::Untranslated;
+        let translation = chosen.wording.translation();
+        let written = translation.unwrap_or(chosen.source);
+        let verbatim = translation.is_none() && chosen.kind != Kind::Untranslated;
         if !(was_verbatim && verbatim) && needs_space(&text, written) {
             text.push(' ');
             output_at += 1;
@@ -37,9 +38,9 @@ pub fn finish(split: &[Chosen]) -> Reading {
             source,
             output: Some(output),
             kind: chosen.kind,
-            translation: chosen.entry.map(|entry| entry.translation.clone()),
-            origin: chosen.entry.map(|entry| Origin {
-                dictionary: entry.dictionary.to_string(),
+            translation: translation.map(str::to_string),
+            origin: chosen.wording.entry().map(|entry| Origin {
+                dictionary: entry.dictionary.clone(),
                 key: entry.key.clone(),
             }),
             variables: vec![],

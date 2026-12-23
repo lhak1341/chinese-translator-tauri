@@ -36,11 +36,14 @@ function units({ original, translated, metadata }) {
     .filter(([source]) => containsHan(source)); // Latin runs and digits are units here, not entries
 }
 
+/** The kinds of span an entry makes; the rest is marks, plain text and characters with no entry. */
+const ENTRY_KINDS = new Set(['name', 'number', 'phrase', 'character']);
+
 /** What the case expects here: the entries of its span list, unless "today" says otherwise. */
 function expected(testCase, reading) {
   const { text, spans } = testCase.today?.[reading] ?? testCase[reading];
   const entries = spans
-    .filter(([, kind]) => kind === 'phrase' || kind === 'character')
+    .filter(([source, kind]) => ENTRY_KINDS.has(kind) && containsHan(source))
     .map(([source, , output]) => [source.replace(/\s/g, ''), output]);
   return { text, entries };
 }
@@ -69,7 +72,9 @@ describe("shared engine cases: today's engine", () => {
 
   test.each(fixture.cases)('$name', async (testCase) => {
     const engine = createTranslationEngine();
-    await engine.initialize(testCase.dictionaries, { activeProperNouns: ['properNouns'] });
+    await engine.initialize(testCase.dictionaries, {
+      activeProperNouns: testCase.active ?? ['properNouns'],
+    });
 
     const full = await engine.translateWithSegments(testCase.text);
     const characterOnly = await engine.translateWithCharactersOnly(testCase.text);

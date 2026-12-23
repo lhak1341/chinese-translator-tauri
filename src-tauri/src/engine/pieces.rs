@@ -20,8 +20,11 @@ pub enum PieceKind<'a> {
     Space,
     /// One line break; `\r\n` is one.
     Break,
-    /// Punctuation or a symbol, with the entry for it.
+    /// Punctuation or a symbol, with the entry for it. Only a name reads through one.
     Mark(Option<&'a Entry>),
+    /// A slash between two ASCII digits (`24/7`), with the entry for it: a mark that does not cut
+    /// the text (ADR-112).
+    Slash(Option<&'a Entry>),
     /// A letter or digit that is neither Han nor ASCII (`é`, `α`), one at a time.
     Foreign,
 }
@@ -65,6 +68,8 @@ pub fn cut<'a>(text: &str, dictionaries: &'a Dictionaries) -> Vec<Piece<'a>> {
             (PieceKind::Break, if rest.starts_with("\r\n") { 2 } else { 1 })
         } else if is_space(first) {
             (PieceKind::Space, run(is_space))
+        } else if is_digit_slash(text, start) {
+            (PieceKind::Slash(longest_mark("/", dictionaries)), one)
         } else if let Some(entry) = longest_mark(rest, dictionaries) {
             (PieceKind::Mark(Some(entry)), entry.key.len())
         } else if first.is_alphanumeric() {
@@ -76,6 +81,12 @@ pub fn cut<'a>(text: &str, dictionaries: &'a Dictionaries) -> Vec<Piece<'a>> {
         start += length;
     }
     pieces
+}
+
+fn is_digit_slash(text: &str, at: usize) -> bool {
+    let digit = |byte: Option<&u8>| byte.is_some_and(u8::is_ascii_digit);
+    let bytes = text.as_bytes();
+    bytes[at] == b'/' && at > 0 && digit(bytes.get(at - 1)) && digit(bytes.get(at + 1))
 }
 
 /// The longest punctuation key the text starts with.

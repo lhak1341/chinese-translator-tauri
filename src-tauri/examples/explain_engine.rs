@@ -1,21 +1,25 @@
 //! The native engine's part of `bun run explain` (scripts/explain-translation.mjs): translates one
 //! text with the dictionaries of an app-data folder and prints both readings, span by span.
-//! Reads three files and writes none.
+//! Only reads.
 //!
-//!   cargo run --example explain_engine -- <app data dir> "<text>"
+//!   cargo run --example explain_engine -- <app data dir> "<text>" [<active name dictionary> ...]
 
 use std::{env, fs, path::Path, process::exit};
 
 use chinese_translator_tauri_lib::engine::{Engine, Range, Reading, Readings};
 use serde_json::{Map, Value};
 
-/// The dictionaries this engine reads so far (names and patterns: #155, #156).
+/// The dictionaries every text is read with, beside the active name dictionaries (patterns: #156).
 const DICTIONARIES: [&str; 3] = ["phrases", "characters", "punctuation"];
 
-fn load(app: &Path) -> Result<Map<String, Value>, String> {
+fn load(app: &Path, active: &[&str]) -> Result<Map<String, Value>, String> {
     let mut dictionaries = Map::new();
-    for id in DICTIONARIES {
+    for id in DICTIONARIES.iter().chain(active) {
         let path = app.join("dictionaries").join(format!("{id}.json"));
+        if active.contains(id) && !path.exists() {
+            println!("(no file for the active dictionary {id})");
+            continue;
+        }
         let json = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let value = serde_json::from_str(&json).map_err(|e| format!("{}: {e}", path.display()))?;
         dictionaries.insert(id.to_string(), value);
@@ -48,15 +52,16 @@ fn print(title: &str, source: &str, reading: &Reading) {
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
-    let [app, text] = args.as_slice() else {
-        eprintln!("usage: explain_engine <app data dir> <text>");
+    let [app, text, active @ ..] = args.as_slice() else {
+        eprintln!("usage: explain_engine <app data dir> <text> [<active name dictionary> ...]");
         exit(2);
     };
-    let dictionaries = load(Path::new(app)).unwrap_or_else(|error| {
+    let active: Vec<&str> = active.iter().map(String::as_str).collect();
+    let dictionaries = load(Path::new(app), &active).unwrap_or_else(|error| {
         eprintln!("{error}");
         exit(1);
     });
-    let result = Engine::new(&dictionaries).translate(text, Readings::Both);
+    let result = Engine::new(&dictionaries, &active).translate(text, Readings::Both);
     if let Some(full) = &result.full {
         print("Full translation", text, full);
     }

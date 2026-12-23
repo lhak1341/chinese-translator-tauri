@@ -2,13 +2,19 @@
 //! engine runs the same list in src/utils/__tests__/EngineCases.test.js. Every case also checks
 //! that the spans cover the source once and point at the right output (ADR-121).
 
-use chinese_translator_tauri_lib::engine::{Engine, Reading, Readings};
+use chinese_translator_tauri_lib::engine::{Engine, Kind, Reading, Readings};
 use serde_json::{json, Map, Value};
 
 const CASES: &str = include_str!("../../src/test/fixtures/engine-cases.json");
+/// What converts to a number and what does not, shared with `NumberProcessor.js`.
+const NUMBERS: &str = include_str!("../../test-fixtures/number-parity.json");
 
 fn engine(dictionaries: &Value) -> Engine {
-    Engine::new(dictionaries.as_object().expect("dictionaries is an object"))
+    engine_with(dictionaries, &["properNouns"])
+}
+
+fn engine_with(dictionaries: &Value, active: &[&str]) -> Engine {
+    Engine::new(dictionaries.as_object().expect("dictionaries is an object"), active)
 }
 
 /// The text of a UTF-16 range, as the JavaScript side would slice it.
@@ -57,7 +63,10 @@ fn shared_cases() {
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let text = case["text"].as_str().unwrap();
-        let engine = engine(&case["dictionaries"]);
+        let active = case["active"].as_array().map_or(vec!["properNouns"], |ids| {
+            ids.iter().map(|id| id.as_str().expect("an id is a string")).collect()
+        });
+        let engine = engine_with(&case["dictionaries"], &active);
 
         let both = engine.translate(text, Readings::Both);
         let full = both.full.expect("both readings were asked for");
@@ -67,6 +76,34 @@ fn shared_cases() {
             if got != case[reading] {
                 wrong.push(format!("{name} ({reading})\n  want {}\n  got  {got}", case[reading]));
             }
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+#[test]
+fn numbers_match_the_shared_fixture() {
+    let list: Value = serde_json::from_str(NUMBERS).unwrap();
+    let cases = list["cases"].as_array().unwrap();
+    assert!(!cases.is_empty());
+    let engine = engine(&json!({}));
+    let mut wrong = vec![];
+    for case in cases {
+        let text = case["text"].as_str().unwrap();
+        let full = engine.translate(text, Readings::Both).full.unwrap();
+        check_cover(text, &full);
+        // The fixture counts characters and the spans UTF-16 units: the same for these texts.
+        let converted: Vec<Value> = full
+            .spans
+            .iter()
+            .filter(|span| span.kind == Kind::Number)
+            .map(|span| {
+                let length = span.source.end - span.source.start;
+                json!({ "start": span.source.start, "length": length, "translated": span.translation })
+            })
+            .collect();
+        if json!(converted) != case["converted"] {
+            wrong.push(format!("{}\n  want {}\n  got  {converted:?}", case["name"], case["converted"]));
         }
     }
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
@@ -141,7 +178,7 @@ fn a_span_carries_the_output_table() {
 
 #[test]
 fn an_empty_text_and_missing_dictionaries_give_an_empty_or_unchanged_text() {
-    let engine = Engine::new(&Map::new());
+    let engine = Engine::new(&Map::new(), &[]);
     assert_eq!(engine.translate("", Readings::Both).full.unwrap(), Reading::default());
     assert_eq!(engine.translate("\r\n", Readings::Both).full.unwrap().spans.len(), 1);
     assert_eq!(engine.translate("“好”。", Readings::Both).full.unwrap().text, "“好”。");

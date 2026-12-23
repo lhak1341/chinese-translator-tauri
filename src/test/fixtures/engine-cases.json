@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared case list for the two translation engines (ADR-121). The native engine runs it in src-tauri/tests/engine_cases.rs, today's engine in src/utils/__tests__/EngineCases.test.js. A case is a text, the dictionaries it needs and the expected full and character-only readings: the finished text and the spans as [source text, kind, text in the output, or null when it has none]. Where today's engine should answer differently, `today` holds its answer for that reading and `why` says the reason; everything outside `today` is the new engine's contract. The new engine's finishing rules are not written yet (#159), so an entry that starts a sentence here is written with its capital. A rule change edits this file first.",
+  "_comment": "Shared case list for the two translation engines (ADR-121). The native engine runs it in src-tauri/tests/engine_cases.rs, today's engine in src/utils/__tests__/EngineCases.test.js. A case is a text, the dictionaries it needs, the active name dictionaries (`active`, `properNouns` alone when left out) and the expected full and character-only readings: the finished text and the spans as [source text, kind, text in the output, or null when it has none]. Where today's engine should answer differently, `today` holds its answer for that reading and `why` says the reason; everything outside `today` is the new engine's contract. The new engine's finishing rules are not written yet (#159), so an entry that starts a sentence here is written with its capital. A rule change edits this file first.",
   "cases": [
     {
       "name": "a phrase among single characters",
@@ -570,6 +570,828 @@
             ["𠮷", "untranslated", "𠮷"],
             ["😀", "punctuation", "😀"],
             ["好", "character", "Hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a name wins over a phrase of the same text",
+      "text": "大招",
+      "dictionaries": {
+        "properNouns": {
+          "大招": "Ultimate"
+        },
+        "phrases": {
+          "大招": "Đại chiêu"
+        },
+        "characters": {
+          "大": "Đại",
+          "招": "chiêu"
+        }
+      },
+      "full": {
+        "text": "Ultimate",
+        "spans": [["大招", "name", "Ultimate"]]
+      },
+      "characterOnly": {
+        "text": "Đại chiêu",
+        "spans": [
+          ["大", "character", "Đại"],
+          ["招", "character", "chiêu"]
+        ]
+      }
+    },
+    {
+      "name": "a name in an inactive dictionary is not read",
+      "text": "他是王五",
+      "active": ["properNouns"],
+      "dictionaries": {
+        "properNouns-f_A": {
+          "王五": "Vương Ngũ"
+        },
+        "characters": {
+          "他": "Hắn",
+          "是": "là",
+          "王": "vương",
+          "五": "ngũ"
+        }
+      },
+      "full": {
+        "text": "Hắn là vương ngũ",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["是", "character", "là"],
+          ["王", "character", "vương"],
+          ["五", "character", "ngũ"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hắn là vương ngũ",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["是", "character", "là"],
+          ["王", "character", "vương"],
+          ["五", "character", "ngũ"]
+        ]
+      }
+    },
+    {
+      "name": "a name in an active dictionary of any tier is read",
+      "text": "他是王五",
+      "active": ["properNouns-f_A"],
+      "dictionaries": {
+        "properNouns-f_A": {
+          "王五": "Vương Ngũ"
+        },
+        "characters": {
+          "他": "Hắn",
+          "是": "là",
+          "王": "vương",
+          "五": "ngũ"
+        }
+      },
+      "full": {
+        "text": "Hắn là Vương Ngũ",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["是", "character", "là"],
+          ["王五", "name", "Vương Ngũ"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hắn là vương ngũ",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["是", "character", "là"],
+          ["王", "character", "vương"],
+          ["五", "character", "ngũ"]
+        ]
+      }
+    },
+    {
+      "name": "the book's own names come before general ones, and those before the rest",
+      "text": "甲乙乙丙丙丁",
+      "active": ["properNouns-Mine", "properNouns", "properNouns-_Theme", "properNouns-f_Book"],
+      "dictionaries": {
+        "properNouns": {
+          "甲乙": "Root 1",
+          "乙丙": "Root 2",
+          "丙丁": "Root 3"
+        },
+        "properNouns-Mine": {
+          "丙丁": "Custom 3"
+        },
+        "properNouns-_Theme": {
+          "甲乙": "Theme 1",
+          "乙丙": "Theme 2"
+        },
+        "properNouns-f_Book": {
+          "甲乙": "Book 1"
+        },
+        "characters": {
+          "甲": "Giáp",
+          "乙": "ất",
+          "丙": "bính",
+          "丁": "đinh"
+        }
+      },
+      "full": {
+        "text": "Book 1 Theme 2 Custom 3",
+        "spans": [
+          ["甲乙", "name", "Book 1"],
+          ["乙丙", "name", "Theme 2"],
+          ["丙丁", "name", "Custom 3"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Giáp ất ất bính bính đinh",
+        "spans": [
+          ["甲", "character", "Giáp"],
+          ["乙", "character", "ất"],
+          ["乙", "character", "ất"],
+          ["丙", "character", "bính"],
+          ["丙", "character", "bính"],
+          ["丁", "character", "đinh"]
+        ]
+      }
+    },
+    {
+      "name": "a name that contains punctuation is matched whole",
+      "text": "他说阿尔法-2好",
+      "dictionaries": {
+        "properNouns": {
+          "阿尔法-2": "Alpha-2"
+        },
+        "characters": {
+          "他": "Hắn",
+          "说": "thuyết",
+          "阿": "a",
+          "尔": "nhĩ",
+          "法": "pháp",
+          "好": "hảo"
+        }
+      },
+      "full": {
+        "text": "Hắn thuyết Alpha-2 hảo",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["说", "character", "thuyết"],
+          ["阿尔法-2", "name", "Alpha-2"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hắn thuyết a nhĩ pháp-2 hảo",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["说", "character", "thuyết"],
+          ["阿", "character", "a"],
+          ["尔", "character", "nhĩ"],
+          ["法", "character", "pháp"],
+          ["-", "punctuation", "-"],
+          ["2", "plain", "2"],
+          ["好", "character", "hảo"]
+        ]
+      }
+    },
+    {
+      "name": "a name that mixes Latin letters, Han and a translated mark is matched whole",
+      "text": "X战警：背水一战好",
+      "dictionaries": {
+        "properNouns": {
+          "X战警：背水一战": "X-Men: Apocalypse",
+          "X战警": "X-Men"
+        },
+        "characters": {
+          "战": "chiến",
+          "警": "cảnh",
+          "背": "Bối",
+          "水": "thủy",
+          "一": "nhất",
+          "好": "hảo"
+        },
+        "punctuation": {
+          "：": ":"
+        }
+      },
+      "full": {
+        "text": "X-Men: Apocalypse hảo",
+        "spans": [
+          ["X战警：背水一战", "name", "X-Men: Apocalypse"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "characterOnly": {
+        "text": "X chiến cảnh: Bối thủy nhất chiến hảo",
+        "spans": [
+          ["X", "plain", "X"],
+          ["战", "character", "chiến"],
+          ["警", "character", "cảnh"],
+          ["：", "punctuation", ":"],
+          ["背", "character", "Bối"],
+          ["水", "character", "thủy"],
+          ["一", "character", "nhất"],
+          ["战", "character", "chiến"],
+          ["好", "character", "hảo"]
+        ]
+      }
+    },
+    {
+      "name": "a name without punctuation is not matched across a mark",
+      "text": "王，五说",
+      "dictionaries": {
+        "properNouns": {
+          "王五": "Vương Ngũ"
+        },
+        "characters": {
+          "王": "Vương",
+          "五": "ngũ",
+          "说": "thuyết"
+        },
+        "punctuation": {
+          "，": ","
+        }
+      },
+      "full": {
+        "text": "Vương, ngũ thuyết",
+        "spans": [
+          ["王", "character", "Vương"],
+          ["，", "punctuation", ","],
+          ["五", "character", "ngũ"],
+          ["说", "character", "thuyết"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Vương, ngũ thuyết",
+        "spans": [
+          ["王", "character", "Vương"],
+          ["，", "punctuation", ","],
+          ["五", "character", "ngũ"],
+          ["说", "character", "thuyết"]
+        ]
+      }
+    },
+    {
+      "name": "a slash between digits does not cut the text",
+      "text": "开24/7店",
+      "dictionaries": {
+        "phrases": {
+          "24/7店": "tiệm mở cả ngày"
+        },
+        "characters": {
+          "开": "Khai",
+          "店": "điếm"
+        }
+      },
+      "full": {
+        "text": "Khai tiệm mở cả ngày",
+        "spans": [
+          ["开", "character", "Khai"],
+          ["24/7店", "phrase", "tiệm mở cả ngày"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Khai 24/7 điếm",
+        "spans": [
+          ["开", "character", "Khai"],
+          ["24", "plain", "24"],
+          ["/", "punctuation", "/"],
+          ["7", "plain", "7"],
+          ["店", "character", "điếm"]
+        ]
+      }
+    },
+    {
+      "name": "a slash that is not between digits cuts the text",
+      "text": "甲/B",
+      "dictionaries": {
+        "phrases": {
+          "甲/B": "sai"
+        },
+        "characters": {
+          "甲": "Giáp"
+        }
+      },
+      "full": {
+        "text": "Giáp/B",
+        "spans": [
+          ["甲", "character", "Giáp"],
+          ["/", "punctuation", "/"],
+          ["B", "plain", "B"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Giáp/B",
+        "spans": [
+          ["甲", "character", "Giáp"],
+          ["/", "punctuation", "/"],
+          ["B", "plain", "B"]
+        ]
+      }
+    },
+    {
+      "name": "names and phrases that mix Han characters with letters or digits",
+      "text": "他看绝对战警2穿T恤看第3集",
+      "dictionaries": {
+        "properNouns": {
+          "绝对战警2": "Bad Boys II"
+        },
+        "phrases": {
+          "T恤": "áo phông",
+          "第3集": "tập ba"
+        },
+        "characters": {
+          "他": "Hắn",
+          "看": "khán",
+          "绝": "tuyệt",
+          "对": "đối",
+          "战": "chiến",
+          "警": "cảnh",
+          "穿": "xuyên",
+          "恤": "tuất",
+          "集": "tập",
+          "第": "đệ"
+        }
+      },
+      "full": {
+        "text": "Hắn khán Bad Boys II xuyên áo phông khán tập ba",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["看", "character", "khán"],
+          ["绝对战警2", "name", "Bad Boys II"],
+          ["穿", "character", "xuyên"],
+          ["T恤", "phrase", "áo phông"],
+          ["看", "character", "khán"],
+          ["第3集", "phrase", "tập ba"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hắn khán tuyệt đối chiến cảnh 2 xuyên T tuất khán đệ 3 tập",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["看", "character", "khán"],
+          ["绝", "character", "tuyệt"],
+          ["对", "character", "đối"],
+          ["战", "character", "chiến"],
+          ["警", "character", "cảnh"],
+          ["2", "plain", "2"],
+          ["穿", "character", "xuyên"],
+          ["T", "plain", "T"],
+          ["恤", "character", "tuất"],
+          ["看", "character", "khán"],
+          ["第", "character", "đệ"],
+          ["3", "plain", "3"],
+          ["集", "character", "tập"]
+        ]
+      }
+    },
+    {
+      "name": "a number is converted, and wins over a phrase of the same text",
+      "text": "十二人",
+      "dictionaries": {
+        "phrases": {
+          "十二": "mười hai"
+        },
+        "characters": {
+          "二": "nhị",
+          "十": "Thập",
+          "人": "nhân"
+        }
+      },
+      "full": {
+        "text": "12 nhân",
+        "spans": [
+          ["十二", "number", "12"],
+          ["人", "character", "nhân"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Thập nhị nhân",
+        "spans": [
+          ["十", "character", "Thập"],
+          ["二", "character", "nhị"],
+          ["人", "character", "nhân"]
+        ]
+      }
+    },
+    {
+      "name": "a name wins over a number of the same text",
+      "text": "三十五和五十",
+      "dictionaries": {
+        "properNouns": {
+          "三十五": "Tam Thập Ngũ"
+        },
+        "characters": {
+          "三": "Tam",
+          "五": "ngũ",
+          "十": "thập",
+          "和": "hòa"
+        }
+      },
+      "full": {
+        "text": "Tam Thập Ngũ hòa 50",
+        "spans": [
+          ["三十五", "name", "Tam Thập Ngũ"],
+          ["和", "character", "hòa"],
+          ["五十", "number", "50"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Tam thập ngũ hòa ngũ thập",
+        "spans": [
+          ["三", "character", "Tam"],
+          ["十", "character", "thập"],
+          ["五", "character", "ngũ"],
+          ["和", "character", "hòa"],
+          ["五", "character", "ngũ"],
+          ["十", "character", "thập"]
+        ]
+      }
+    },
+    {
+      "name": "a phrase that holds a whole number at its start wins (ADR-120)",
+      "text": "是十二生肖",
+      "dictionaries": {
+        "phrases": {
+          "十二生肖": "12 con giáp"
+        },
+        "characters": {
+          "二": "nhị",
+          "十": "thập",
+          "是": "Thị",
+          "生": "sinh",
+          "肖": "tiêu"
+        }
+      },
+      "full": {
+        "text": "Thị 12 con giáp",
+        "spans": [
+          ["是", "character", "Thị"],
+          ["十二生肖", "phrase", "12 con giáp"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Thị thập nhị sinh tiêu",
+        "spans": [
+          ["是", "character", "Thị"],
+          ["十", "character", "thập"],
+          ["二", "character", "nhị"],
+          ["生", "character", "sinh"],
+          ["肖", "character", "tiêu"]
+        ]
+      }
+    },
+    {
+      "name": "a phrase that holds a whole number at its end wins (ADR-120)",
+      "text": "他一五一十",
+      "dictionaries": {
+        "phrases": {
+          "一五一十": "một năm một mười"
+        },
+        "characters": {
+          "他": "Hắn",
+          "一": "nhất",
+          "五": "ngũ",
+          "十": "thập"
+        }
+      },
+      "full": {
+        "text": "Hắn một năm một mười",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["一五一十", "phrase", "một năm một mười"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hắn nhất ngũ nhất thập",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["一", "character", "nhất"],
+          ["五", "character", "ngũ"],
+          ["一", "character", "nhất"],
+          ["十", "character", "thập"]
+        ]
+      }
+    },
+    {
+      "name": "a number is not cut when that takes as many entries (ADR-120)",
+      "text": "三十分钟",
+      "dictionaries": {
+        "phrases": {
+          "分钟": "phút",
+          "十分钟": "mười phút"
+        },
+        "characters": {
+          "三": "Tam",
+          "十": "thập",
+          "分": "phân",
+          "钟": "chung"
+        }
+      },
+      "full": {
+        "text": "30 phút",
+        "spans": [
+          ["三十", "number", "30"],
+          ["分钟", "phrase", "phút"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Tam thập phân chung",
+        "spans": [
+          ["三", "character", "Tam"],
+          ["十", "character", "thập"],
+          ["分", "character", "phân"],
+          ["钟", "character", "chung"]
+        ]
+      }
+    },
+    {
+      "name": "a phrase that holds a whole name wins (ADR-119)",
+      "text": "树大招风",
+      "dictionaries": {
+        "properNouns": {
+          "大招": "Ultimate"
+        },
+        "phrases": {
+          "树大招风": "Cây cao đón gió"
+        },
+        "characters": {
+          "树": "Thụ",
+          "大": "đại",
+          "招": "chiêu",
+          "风": "phong"
+        }
+      },
+      "full": {
+        "text": "Cây cao đón gió",
+        "spans": [["树大招风", "phrase", "Cây cao đón gió"]]
+      },
+      "characterOnly": {
+        "text": "Thụ đại chiêu phong",
+        "spans": [
+          ["树", "character", "Thụ"],
+          ["大", "character", "đại"],
+          ["招", "character", "chiêu"],
+          ["风", "character", "phong"]
+        ]
+      }
+    },
+    {
+      "name": "a phrase that holds a number and a name wins over both (ADR-119)",
+      "text": "五十层酒店",
+      "dictionaries": {
+        "properNouns": {
+          "酒店": "Hotel"
+        },
+        "phrases": {
+          "五十层酒店": "Khách sạn năm mươi tầng"
+        },
+        "characters": {
+          "五": "Ngũ",
+          "十": "thập",
+          "层": "tằng",
+          "酒": "tửu",
+          "店": "điếm"
+        }
+      },
+      "full": {
+        "text": "Khách sạn năm mươi tầng",
+        "spans": [["五十层酒店", "phrase", "Khách sạn năm mươi tầng"]]
+      },
+      "characterOnly": {
+        "text": "Ngũ thập tằng tửu điếm",
+        "spans": [
+          ["五", "character", "Ngũ"],
+          ["十", "character", "thập"],
+          ["层", "character", "tằng"],
+          ["酒", "character", "tửu"],
+          ["店", "character", "điếm"]
+        ]
+      }
+    },
+    {
+      "name": "a phrase that only overlaps a name may win (穆家人马)",
+      "text": "穆家人马",
+      "dictionaries": {
+        "properNouns": {
+          "穆家": "Mục Gia"
+        },
+        "phrases": {
+          "家人马": "người nhà mã"
+        },
+        "characters": {
+          "穆": "Mục",
+          "家": "gia",
+          "人": "nhân",
+          "马": "mã"
+        }
+      },
+      "full": {
+        "text": "Mục người nhà mã",
+        "spans": [
+          ["穆", "character", "Mục"],
+          ["家人马", "phrase", "người nhà mã"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Mục gia nhân mã",
+        "spans": [
+          ["穆", "character", "Mục"],
+          ["家", "character", "gia"],
+          ["人", "character", "nhân"],
+          ["马", "character", "mã"]
+        ]
+      },
+      "today": {
+        "why": "Today's engine places names before phrases and keeps a name that a phrase only overlaps (ADR-119). The new rule counts entries, two against three. Where the name should win, a longer entry fixes it (ADR-121).",
+        "full": {
+          "text": "Mục Gia nhân mã",
+          "spans": [
+            ["穆家", "name", "Mục Gia"],
+            ["人", "character", "nhân"],
+            ["马", "character", "mã"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a longer name that starts inside a shorter one wins",
+      "text": "日元始圣人",
+      "dictionaries": {
+        "properNouns": {
+          "日元": "Yên",
+          "元始圣人": "Nguyên Thủy Thánh Nhân"
+        },
+        "characters": {
+          "日": "Nhật",
+          "元": "nguyên",
+          "始": "thủy",
+          "圣": "thánh",
+          "人": "nhân"
+        }
+      },
+      "full": {
+        "text": "Nhật Nguyên Thủy Thánh Nhân",
+        "spans": [
+          ["日", "character", "Nhật"],
+          ["元始圣人", "name", "Nguyên Thủy Thánh Nhân"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhật nguyên thủy thánh nhân",
+        "spans": [
+          ["日", "character", "Nhật"],
+          ["元", "character", "nguyên"],
+          ["始", "character", "thủy"],
+          ["圣", "character", "thánh"],
+          ["人", "character", "nhân"]
+        ]
+      }
+    },
+    {
+      "name": "a number is read from Han numerals only, up to a letter or digit",
+      "text": "涨百分之30和三十K",
+      "dictionaries": {
+        "characters": {
+          "涨": "Trướng",
+          "百": "bách",
+          "分": "phân",
+          "之": "chi",
+          "和": "hòa",
+          "三": "tam",
+          "十": "thập"
+        }
+      },
+      "full": {
+        "text": "Trướng bách phân chi 30 hòa 30 K",
+        "spans": [
+          ["涨", "character", "Trướng"],
+          ["百", "character", "bách"],
+          ["分", "character", "phân"],
+          ["之", "character", "chi"],
+          ["30", "plain", "30"],
+          ["和", "character", "hòa"],
+          ["三十", "number", "30"],
+          ["K", "plain", "K"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Trướng bách phân chi 30 hòa tam thập K",
+        "spans": [
+          ["涨", "character", "Trướng"],
+          ["百", "character", "bách"],
+          ["分", "character", "phân"],
+          ["之", "character", "chi"],
+          ["30", "plain", "30"],
+          ["和", "character", "hòa"],
+          ["三", "character", "tam"],
+          ["十", "character", "thập"],
+          ["K", "plain", "K"]
+        ]
+      }
+    },
+    {
+      "name": "a numeral the number rule cannot read in full is not shortened",
+      "text": "三千二百五六和百分之一百五六",
+      "dictionaries": {
+        "characters": {
+          "三": "Tam",
+          "千": "thiên",
+          "二": "nhị",
+          "百": "bách",
+          "五": "ngũ",
+          "六": "lục",
+          "和": "hòa",
+          "分": "phân",
+          "之": "chi",
+          "一": "nhất"
+        }
+      },
+      "full": {
+        "text": "3,250 lục hòa 150% lục",
+        "spans": [
+          ["三千二百五", "number", "3,250"],
+          ["六", "character", "lục"],
+          ["和", "character", "hòa"],
+          ["百分之一百五", "number", "150%"],
+          ["六", "character", "lục"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Tam thiên nhị bách ngũ lục hòa bách phân chi nhất bách ngũ lục",
+        "spans": [
+          ["三", "character", "Tam"],
+          ["千", "character", "thiên"],
+          ["二", "character", "nhị"],
+          ["百", "character", "bách"],
+          ["五", "character", "ngũ"],
+          ["六", "character", "lục"],
+          ["和", "character", "hòa"],
+          ["百", "character", "bách"],
+          ["分", "character", "phân"],
+          ["之", "character", "chi"],
+          ["一", "character", "nhất"],
+          ["百", "character", "bách"],
+          ["五", "character", "ngũ"],
+          ["六", "character", "lục"]
+        ]
+      },
+      "today": {
+        "why": "Today's number rule accepts 三千二百五六 and 百分之一百五六 whole and drops their last two digits, reading 3,200 and 100%. The new engine converts the longest part it can read and leaves the rest.",
+        "full": {
+          "text": "3,200 hòa 100%",
+          "spans": [
+            ["三千二百五六", "number", "3,200"],
+            ["和", "character", "hòa"],
+            ["百分之一百五六", "number", "100%"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a name written in letters that are neither Han nor ASCII is matched",
+      "text": "甲α乙",
+      "dictionaries": {
+        "properNouns": {
+          "α": "Alpha"
+        },
+        "characters": {
+          "甲": "Giáp",
+          "乙": "ất"
+        }
+      },
+      "full": {
+        "text": "Giáp Alpha ất",
+        "spans": [
+          ["甲", "character", "Giáp"],
+          ["α", "name", "Alpha"],
+          ["乙", "character", "ất"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Giáp α ất",
+        "spans": [
+          ["甲", "character", "Giáp"],
+          ["α", "plain", "α"],
+          ["乙", "character", "ất"]
+        ]
+      },
+      "today": {
+        "why": "Today's engine types such a letter as punctuation, which never starts a name, and its character-only reading puts no space after it. The new engine reads it as a letter.",
+        "full": {
+          "text": "Giáp α ất",
+          "spans": [
+            ["甲", "character", "Giáp"],
+            ["α", "plain", "α"],
+            ["乙", "character", "ất"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Giáp αất",
+          "spans": [
+            ["甲", "character", "Giáp"],
+            ["α", "plain", "α"],
+            ["乙", "character", "ất"]
           ]
         }
       }

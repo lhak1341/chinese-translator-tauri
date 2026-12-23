@@ -7,11 +7,12 @@
 //! 2. `split` covers the pieces with entries, by the scoring rule.
 //! 3. `finish` writes the text in one walk and records where each span landed.
 //!
-//! It knows phrases, single characters and punctuation. Names, numbers, patterns, word counts and
-//! the full finishing rules have their own tickets (#155 to #159).
+//! It knows names, numbers, phrases, single characters and punctuation. Patterns, word counts and
+//! the full finishing rules have their own tickets (#156 to #159).
 
 mod dictionaries;
 mod finish;
+mod numbers;
 mod pieces;
 mod split;
 
@@ -53,7 +54,8 @@ pub struct Span {
     /// Where it is in the finished text; `None` when the translation drops it.
     pub output: Option<Range>,
     pub kind: Kind,
-    /// As written in the dictionary. `None` when the source text stands unchanged.
+    /// As written in the dictionary, or what the number rule wrote. `None` when the source text
+    /// stands unchanged.
     pub translation: Option<String>,
     /// `None` when no dictionary entry made it.
     pub origin: Option<Origin>,
@@ -99,9 +101,10 @@ pub struct Variable {
 }
 
 impl Engine {
-    /// `dictionaries` maps a dictionary's id to its JSON, as the app-data files hold it.
-    pub fn new(dictionaries: &Map<String, Value>) -> Self {
-        Engine { dictionaries: Dictionaries::new(dictionaries) }
+    /// `dictionaries` maps a dictionary's id to its JSON, as the app-data files hold it. `active`
+    /// lists the name dictionaries to read; names in any other are ignored.
+    pub fn new(dictionaries: &Map<String, Value>, active: &[&str]) -> Self {
+        Engine { dictionaries: Dictionaries::new(dictionaries, active) }
     }
 
     pub fn translate(&self, text: &str, readings: Readings) -> Translation {

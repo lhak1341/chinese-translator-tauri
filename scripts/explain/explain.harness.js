@@ -5,7 +5,8 @@
  *
  * It runs under vitest (its own config, `scripts/explain/vitest.config.mjs`, so the main suite
  * never collects it) because only vitest can undo the suite's WASM mock the way
- * `TranslationEngine.phase1.test.js` does. Reads app data, writes only `EXPLAIN_OUT`.
+ * `TranslationEngine.phase1.test.js` does. Reads app data, writes only `EXPLAIN_OUT` and, for the
+ * native engine's run, the active name dictionaries to `EXPLAIN_ACTIVE`.
  */
 import { test, vi } from 'vitest';
 import fs from 'fs';
@@ -207,6 +208,7 @@ function explainResult(result, call, dicts, patternIds, lines, label) {
 test('explain', async () => {
   const dicts = loadDictionaries(path.join(APP, 'dictionaries'));
   const { active, from } = resolveActive();
+  fs.writeFileSync(process.env.EXPLAIN_ACTIVE, JSON.stringify(active));
   const engine = createTranslationEngine();
   await engine.initialize(dicts, { activeProperNouns: active });
 
