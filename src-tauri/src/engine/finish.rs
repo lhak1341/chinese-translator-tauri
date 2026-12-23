@@ -22,6 +22,8 @@ const JOINING: &str = "~～/";
 const SPACED_AFTER: &str = ",.!?:;)]}\"";
 /// The word after one of these starts with a capital.
 const SENTENCE_STARTERS: &str = "。．！？：.!?:";
+/// After an ellipsis, one of these says that its sentence goes on.
+const PAUSES: &str = "，、；,;";
 /// What ends speech, for the capital of a quote after a comma.
 const SPEECH_ENDS: &str = "。．！？….!?";
 /// The quotes that hold speech, each with the mark that closes it.
@@ -38,6 +40,8 @@ pub fn finish(split: &[Chosen]) -> Reading {
     let mut before: Option<usize> = None;
     // Whether the next word starts a sentence.
     let mut starts_sentence = true;
+    // Whether an ellipsis is what comes before it: a weaker reason, which a pause takes away.
+    let mut follows_ellipsis = false;
 
     for (at, chosen) in split.iter().enumerate() {
         let source = Range { start: source_at, end: source_at + utf16_len(chosen.source) };
@@ -71,16 +75,20 @@ pub fn finish(split: &[Chosen]) -> Reading {
         }
 
         if let Some((place, first)) = written.char_indices().find(|(_, c)| c.is_alphanumeric()) {
-            if starts_sentence && wording.translation().is_some() {
+            let has_capital = starts_sentence || follows_ellipsis && !is_said_again(split, at);
+            if has_capital && wording.translation().is_some() {
                 capitalize(&mut written, place, first);
             }
             starts_sentence = false;
+            follows_ellipsis = false;
         }
         if is_break(chosen) {
             starts_sentence = true;
         } else if chosen.kind == Kind::Punctuation && !book_text[at] {
             starts_sentence |= starts_a_sentence(split, at)
                 || !closes[at] && is_speech_after_comma(split, at);
+            follows_ellipsis = is_ellipsis(split, at)
+                || follows_ellipsis && !chosen.source.contains(|c| PAUSES.contains(c));
         }
 
         text.push_str(&written);
@@ -249,14 +257,36 @@ fn capitalize(word: &mut String, place: usize, first: char) {
     }
 }
 
-/// Whether the word after this mark starts a sentence. Dots side by side are an ellipsis, which
-/// starts none; it does not take away a capital that something before it calls for either (。……).
+/// Whether the word after this mark starts a sentence, whatever comes between them. An ellipsis is
+/// not such a mark (`finish`), and takes nothing away from one before it (。……).
 fn starts_a_sentence(split: &[Chosen], at: usize) -> bool {
+    !is_ellipsis(split, at) && split[at].source.contains(|c| SENTENCE_STARTERS.contains(c))
+}
+
+/// Whether this mark is an ellipsis, or part of one: dots side by side are.
+fn is_ellipsis(split: &[Chosen], at: usize) -> bool {
     let is_dot = |at: usize| split.get(at).is_some_and(|other| other.source == ".");
-    if split[at].source == "..." || is_dot(at) && (at > 0 && is_dot(at - 1) || is_dot(at + 1)) {
-        return false;
-    }
-    split[at].source.contains(|c| SENTENCE_STARTERS.contains(c))
+    split[at].source.contains('…')
+        || split[at].source == "..."
+        || is_dot(at) && (at > 0 && is_dot(at - 1) || is_dot(at + 1))
+}
+
+/// Whether the entries right before an ellipsis are said again from the word at `at` on, in it or in
+/// more than one (我……我们, 他说……他说): a stammer. Only the ellipsis may be between them. Spaces do
+/// not count, as when an entry is matched.
+fn is_said_again(split: &[Chosen], at: usize) -> bool {
+    let is_text = |chosen: &&Chosen| chosen.kind != Kind::Punctuation && !is_break(chosen);
+    let bare = |chosen: &Chosen| chosen.source.replace(char::is_whitespace, "");
+    let is_between = |at: &usize| {
+        is_space(&split[*at]) || split[*at].kind == Kind::Punctuation && is_ellipsis(split, *at)
+    };
+    let end = (0..at).rev().find(|at| !is_between(at)).map_or(0, |last| last + 1);
+    let next: String = split[at..].iter().take_while(is_text).map(bare).collect();
+    let mut said = String::new();
+    split[..end].iter().rev().take_while(is_text).any(|chosen| {
+        said.insert_str(0, &bare(chosen));
+        next.starts_with(&said)
+    })
 }
 
 /// Whether this mark opens speech after a comma: a quote that ends as a sentence does. A quoted term

@@ -6093,34 +6093,25 @@
         }
       },
       "full": {
-        "text": "Nhĩ…… hắn",
+        "text": "Nhĩ…… Hắn",
         "spans": [
           ["你", "character", "Nhĩ"],
           ["…", "punctuation", "…"],
           ["…", "punctuation", "…"],
-          ["他", "character", "hắn"]
+          ["他", "character", "Hắn"]
         ]
       },
       "characterOnly": {
-        "text": "Nhĩ…… hắn",
+        "text": "Nhĩ…… Hắn",
         "spans": [
           ["你", "character", "Nhĩ"],
           ["…", "punctuation", "…"],
           ["…", "punctuation", "…"],
-          ["他", "character", "hắn"]
+          ["他", "character", "Hắn"]
         ]
       },
       "today": {
-        "why": "Today's character-only reading has no space after an ellipsis. Full translation has it, with a capital after it (change 3).",
-        "full": {
-          "text": "Nhĩ…… Hắn",
-          "spans": [
-            ["你", "character", "Nhĩ"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["他", "character", "Hắn"]
-          ]
-        },
+        "why": "Today's character-only reading has neither a space nor a capital after an ellipsis.",
         "characterOnly": {
           "text": "Nhĩ……hắn",
           "spans": [
@@ -6207,7 +6198,7 @@
       }
     },
     {
-      "name": "finishing, change 3: no capital follows an ellipsis, after a quote neither",
+      "name": "finishing, change 3: a capital follows an ellipsis, after a quote too",
       "text": "“你好……”他说……我",
       "dictionaries": {
         "phrases": {
@@ -6222,22 +6213,22 @@
         }
       },
       "full": {
-        "text": "“Xin chào……” hắn thuyết…… ngã",
+        "text": "“Xin chào……” Hắn thuyết…… Ngã",
         "spans": [
           ["“", "punctuation", "“"],
           ["你好", "phrase", "Xin chào"],
           ["…", "punctuation", "…"],
           ["…", "punctuation", "…"],
           ["”", "punctuation", "”"],
-          ["他", "character", "hắn"],
+          ["他", "character", "Hắn"],
           ["说", "character", "thuyết"],
           ["…", "punctuation", "…"],
           ["…", "punctuation", "…"],
-          ["我", "character", "ngã"]
+          ["我", "character", "Ngã"]
         ]
       },
       "characterOnly": {
-        "text": "“Nhĩ hảo……” hắn thuyết…… ngã",
+        "text": "“Nhĩ hảo……” Hắn thuyết…… Ngã",
         "spans": [
           ["“", "punctuation", "“"],
           ["你", "character", "Nhĩ"],
@@ -6245,30 +6236,15 @@
           ["…", "punctuation", "…"],
           ["…", "punctuation", "…"],
           ["”", "punctuation", "”"],
-          ["他", "character", "hắn"],
+          ["他", "character", "Hắn"],
           ["说", "character", "thuyết"],
           ["…", "punctuation", "…"],
           ["…", "punctuation", "…"],
-          ["我", "character", "ngã"]
+          ["我", "character", "Ngã"]
         ]
       },
       "today": {
-        "why": "Today's full translation starts a sentence after an ellipsis; its character-only reading does not, and puts no space there.",
-        "full": {
-          "text": "“Xin chào……” Hắn thuyết…… Ngã",
-          "spans": [
-            ["“", "punctuation", "“"],
-            ["你好", "phrase", "Xin chào"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["”", "punctuation", "”"],
-            ["他", "character", "Hắn"],
-            ["说", "character", "thuyết"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["我", "character", "Ngã"]
-          ]
-        },
+        "why": "Today's character-only reading has neither a space nor a capital after an ellipsis.",
         "characterOnly": {
           "text": "“Nhĩ hảo……” hắn thuyết……ngã",
           "spans": [
@@ -6288,8 +6264,336 @@
       }
     },
     {
-      "name": "finishing, change 3: a name keeps its capital after an ellipsis",
-      "text": "他……王五",
+      "name": "finishing, change 3: no capital follows a pause after an ellipsis",
+      "text": "你……，我……、他……；好",
+      "dictionaries": {
+        "characters": {
+          "你": "nhĩ",
+          "我": "ngã",
+          "他": "hắn",
+          "好": "hảo"
+        },
+        "punctuation": {
+          "，": ",",
+          "、": ",",
+          "；": ";"
+        }
+      },
+      "full": {
+        "text": "Nhĩ……, ngã……, hắn……; hảo",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["，", "punctuation", ","],
+          ["我", "character", "ngã"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["、", "punctuation", ","],
+          ["他", "character", "hắn"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["；", "punctuation", ";"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ……, ngã……, hắn……; hảo",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["，", "punctuation", ","],
+          ["我", "character", "ngã"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["、", "punctuation", ","],
+          ["他", "character", "hắn"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["；", "punctuation", ";"],
+          ["好", "character", "hảo"]
+        ]
+      },
+      "today": {
+        "why": "Today's full translation starts a sentence after an ellipsis whatever follows it.",
+        "full": {
+          "text": "Nhĩ……, Ngã……, Hắn……; Hảo",
+          "spans": [
+            ["你", "character", "Nhĩ"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["，", "punctuation", ","],
+            ["我", "character", "Ngã"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["、", "punctuation", ","],
+            ["他", "character", "Hắn"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["；", "punctuation", ";"],
+            ["好", "character", "Hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 3: a second ellipsis takes back what the pause before it said",
+      "text": "你……，……我",
+      "dictionaries": {
+        "characters": {
+          "你": "nhĩ",
+          "我": "ngã"
+        },
+        "punctuation": {
+          "，": ","
+        }
+      },
+      "full": {
+        "text": "Nhĩ……,…… Ngã",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["，", "punctuation", ","],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["我", "character", "Ngã"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhĩ……,…… Ngã",
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["，", "punctuation", ","],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["我", "character", "Ngã"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading has neither a space nor a capital after an ellipsis.",
+        "characterOnly": {
+          "text": "Nhĩ……, ……ngã",
+          "spans": [
+            ["你", "character", "Nhĩ"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["，", "punctuation", ","],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["我", "character", "ngã"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 3: no capital follows an ellipsis when the words before it are said again",
+      "text": "我……我们，他说……他说……好",
+      "dictionaries": {
+        "phrases": {
+          "我们": "chúng ta"
+        },
+        "characters": {
+          "我": "ngã",
+          "们": "môn",
+          "他": "hắn",
+          "说": "thuyết",
+          "好": "hảo"
+        },
+        "punctuation": {
+          "，": ","
+        }
+      },
+      "full": {
+        "text": "Ngã…… chúng ta, hắn thuyết…… hắn thuyết…… Hảo",
+        "spans": [
+          ["我", "character", "Ngã"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["我们", "phrase", "chúng ta"],
+          ["，", "punctuation", ","],
+          ["他", "character", "hắn"],
+          ["说", "character", "thuyết"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["他", "character", "hắn"],
+          ["说", "character", "thuyết"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["好", "character", "Hảo"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Ngã…… ngã môn, hắn thuyết…… hắn thuyết…… Hảo",
+        "spans": [
+          ["我", "character", "Ngã"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["我", "character", "ngã"],
+          ["们", "character", "môn"],
+          ["，", "punctuation", ","],
+          ["他", "character", "hắn"],
+          ["说", "character", "thuyết"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["他", "character", "hắn"],
+          ["说", "character", "thuyết"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["好", "character", "Hảo"]
+        ]
+      },
+      "today": {
+        "why": "Today's full translation starts a sentence after an ellipsis whatever follows it. Today's character-only reading has neither a space nor a capital after an ellipsis.",
+        "full": {
+          "text": "Ngã…… Chúng ta, hắn thuyết…… Hắn thuyết…… Hảo",
+          "spans": [
+            ["我", "character", "Ngã"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["我们", "phrase", "Chúng ta"],
+            ["，", "punctuation", ","],
+            ["他", "character", "hắn"],
+            ["说", "character", "thuyết"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["他", "character", "Hắn"],
+            ["说", "character", "thuyết"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["好", "character", "Hảo"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Ngã……ngã môn, hắn thuyết……hắn thuyết……hảo",
+          "spans": [
+            ["我", "character", "Ngã"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["我", "character", "ngã"],
+            ["们", "character", "môn"],
+            ["，", "punctuation", ","],
+            ["他", "character", "hắn"],
+            ["说", "character", "thuyết"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["他", "character", "hắn"],
+            ["说", "character", "thuyết"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["好", "character", "hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 3: the same word after a quote that ends in an ellipsis starts with a capital",
+      "text": "他说“我……”我",
+      "dictionaries": {
+        "characters": {
+          "他": "hắn",
+          "说": "thuyết",
+          "我": "ngã"
+        }
+      },
+      "full": {
+        "text": "Hắn thuyết “ngã……” Ngã",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["说", "character", "thuyết"],
+          ["“", "punctuation", "“"],
+          ["我", "character", "ngã"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["”", "punctuation", "”"],
+          ["我", "character", "Ngã"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hắn thuyết “ngã……” Ngã",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["说", "character", "thuyết"],
+          ["“", "punctuation", "“"],
+          ["我", "character", "ngã"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          ["”", "punctuation", "”"],
+          ["我", "character", "Ngã"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading starts no sentence after an ellipsis.",
+        "characterOnly": {
+          "text": "Hắn thuyết “ngã……” ngã",
+          "spans": [
+            ["他", "character", "Hắn"],
+            ["说", "character", "thuyết"],
+            ["“", "punctuation", "“"],
+            ["我", "character", "ngã"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            ["”", "punctuation", "”"],
+            ["我", "character", "ngã"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 3: words said again are found through spaces",
+      "text": "我们…… 我 们",
+      "dictionaries": {
+        "phrases": {
+          "我们": "chúng ta"
+        },
+        "characters": {
+          "我": "ngã",
+          "们": "môn"
+        }
+      },
+      "full": {
+        "text": "Chúng ta…… chúng ta",
+        "spans": [
+          ["我们", "phrase", "Chúng ta"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          [" ", "plain", " "],
+          ["我 们", "phrase", "chúng ta"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Ngã môn…… ngã môn",
+        "spans": [
+          ["我", "character", "Ngã"],
+          ["们", "character", "môn"],
+          ["…", "punctuation", "…"],
+          ["…", "punctuation", "…"],
+          [" ", "plain", " "],
+          ["我", "character", "ngã"],
+          [" ", "plain", " "],
+          ["们", "character", "môn"]
+        ]
+      },
+      "today": {
+        "why": "Today's full translation starts a sentence after an ellipsis whatever follows it.",
+        "full": {
+          "text": "Chúng ta…… Chúng ta",
+          "spans": [
+            ["我们", "phrase", "Chúng ta"],
+            ["…", "punctuation", "…"],
+            ["…", "punctuation", "…"],
+            [" ", "plain", " "],
+            ["我 们", "phrase", "Chúng ta"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 3: a name keeps its capital after an ellipsis and a pause",
+      "text": "他……，王五",
       "dictionaries": {
         "properNouns": {
           "王五": "Vương Ngũ"
@@ -6298,39 +6602,31 @@
           "他": "hắn",
           "五": "ngũ",
           "王": "vương"
+        },
+        "punctuation": {
+          "，": ","
         }
       },
       "full": {
-        "text": "Hắn…… Vương Ngũ",
+        "text": "Hắn……, Vương Ngũ",
         "spans": [
           ["他", "character", "Hắn"],
           ["…", "punctuation", "…"],
           ["…", "punctuation", "…"],
+          ["，", "punctuation", ","],
           ["王五", "name", "Vương Ngũ"]
         ]
       },
       "characterOnly": {
-        "text": "Hắn…… vương ngũ",
+        "text": "Hắn……, vương ngũ",
         "spans": [
           ["他", "character", "Hắn"],
           ["…", "punctuation", "…"],
           ["…", "punctuation", "…"],
+          ["，", "punctuation", ","],
           ["王", "character", "vương"],
           ["五", "character", "ngũ"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading has no space after an ellipsis.",
-        "characterOnly": {
-          "text": "Hắn……vương ngũ",
-          "spans": [
-            ["他", "character", "Hắn"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["王", "character", "vương"],
-            ["五", "character", "ngũ"]
-          ]
-        }
       }
     },
     {
@@ -6388,12 +6684,10 @@
     },
     {
       "name": "finishing, change 3: an ellipsis does not take away the capital of a full stop or a colon",
-      "text": "你。……我：……他",
+      "text": "你。……你：……你",
       "dictionaries": {
         "characters": {
-          "我": "ngã",
-          "你": "nhĩ",
-          "他": "hắn"
+          "你": "nhĩ"
         },
         "punctuation": {
           "。": ".",
@@ -6401,70 +6695,68 @@
         }
       },
       "full": {
-        "text": "Nhĩ.…… Ngã:…… Hắn",
+        "text": "Nhĩ.…… Nhĩ:…… Nhĩ",
         "spans": [
           ["你", "character", "Nhĩ"],
           ["。", "punctuation", "."],
           ["…", "punctuation", "…"],
           ["…", "punctuation", "…"],
-          ["我", "character", "Ngã"],
+          ["你", "character", "Nhĩ"],
           ["：", "punctuation", ":"],
           ["…", "punctuation", "…"],
           ["…", "punctuation", "…"],
-          ["他", "character", "Hắn"]
+          ["你", "character", "Nhĩ"]
         ]
       },
       "characterOnly": {
-        "text": "Nhĩ.…… Ngã:…… Hắn",
+        "text": "Nhĩ.…… Nhĩ:…… Nhĩ",
         "spans": [
           ["你", "character", "Nhĩ"],
           ["。", "punctuation", "."],
           ["…", "punctuation", "…"],
           ["…", "punctuation", "…"],
-          ["我", "character", "Ngã"],
+          ["你", "character", "Nhĩ"],
           ["：", "punctuation", ":"],
           ["…", "punctuation", "…"],
           ["…", "punctuation", "…"],
-          ["他", "character", "Hắn"]
+          ["你", "character", "Nhĩ"]
         ]
       },
       "today": {
         "why": "Today's character-only reading puts the space of a full stop or a colon before the ellipsis, not after it.",
         "characterOnly": {
-          "text": "Nhĩ. ……Ngã: ……Hắn",
+          "text": "Nhĩ. ……Nhĩ: ……Nhĩ",
           "spans": [
             ["你", "character", "Nhĩ"],
             ["。", "punctuation", "."],
             ["…", "punctuation", "…"],
             ["…", "punctuation", "…"],
-            ["我", "character", "Ngã"],
+            ["你", "character", "Nhĩ"],
             ["：", "punctuation", ":"],
             ["…", "punctuation", "…"],
             ["…", "punctuation", "…"],
-            ["他", "character", "Hắn"]
+            ["你", "character", "Nhĩ"]
           ]
         }
       }
     },
     {
       "name": "finishing, change 3: dots side by side are an ellipsis",
-      "text": "你好...世界.好",
+      "text": "世界...世界.好",
       "dictionaries": {
         "phrases": {
-          "你好": "xin chào",
           "世界": "thế giới"
         },
         "characters": {
-          "你": "nhĩ",
           "好": "hảo",
           "世": "thế",
           "界": "giới"
         }
       },
       "full": {
-        "text": "Xin chào... thế giới. Hảo",
+        "text": "Thế giới... thế giới. Hảo",
         "spans": [
-          ["你好", "phrase", "Xin chào"],
+          ["世界", "phrase", "Thế giới"],
           [".", "punctuation", "."],
           [".", "punctuation", "."],
           [".", "punctuation", "."],
@@ -6474,10 +6766,10 @@
         ]
       },
       "characterOnly": {
-        "text": "Nhĩ hảo... thế giới. Hảo",
+        "text": "Thế giới... thế giới. Hảo",
         "spans": [
-          ["你", "character", "Nhĩ"],
-          ["好", "character", "hảo"],
+          ["世", "character", "Thế"],
+          ["界", "character", "giới"],
           [".", "punctuation", "."],
           [".", "punctuation", "."],
           [".", "punctuation", "."],
@@ -6490,9 +6782,9 @@
       "today": {
         "why": "Today both readings take each dot for a full stop, so the word after the last has a capital, and character-only spaces each dot.",
         "full": {
-          "text": "Xin chào... Thế giới. Hảo",
+          "text": "Thế giới... Thế giới. Hảo",
           "spans": [
-            ["你好", "phrase", "Xin chào"],
+            ["世界", "phrase", "Thế giới"],
             [".", "punctuation", "."],
             [".", "punctuation", "."],
             [".", "punctuation", "."],
@@ -6502,10 +6794,10 @@
           ]
         },
         "characterOnly": {
-          "text": "Nhĩ hảo. . . Thế giới. Hảo",
+          "text": "Thế giới. . . Thế giới. Hảo",
           "spans": [
-            ["你", "character", "Nhĩ"],
-            ["好", "character", "hảo"],
+            ["世", "character", "Thế"],
+            ["界", "character", "giới"],
             [".", "punctuation", "."],
             [".", "punctuation", "."],
             [".", "punctuation", "."],
@@ -7852,15 +8144,12 @@
     },
     {
       "name": "finishing, change 3: dots that the dictionary reads as one mark are an ellipsis",
-      "text": "你好...世界",
+      "text": "世界...世界",
       "dictionaries": {
         "phrases": {
-          "你好": "xin chào",
           "世界": "thế giới"
         },
         "characters": {
-          "你": "nhĩ",
-          "好": "hảo",
           "世": "thế",
           "界": "giới"
         },
@@ -7869,38 +8158,38 @@
         }
       },
       "full": {
-        "text": "Xin chào… thế giới",
+        "text": "Thế giới… thế giới",
         "spans": [
-          ["你好", "phrase", "Xin chào"],
+          ["世界", "phrase", "Thế giới"],
           ["...", "punctuation", "…"],
           ["世界", "phrase", "thế giới"]
         ]
       },
       "characterOnly": {
-        "text": "Nhĩ hảo… thế giới",
+        "text": "Thế giới… thế giới",
         "spans": [
-          ["你", "character", "Nhĩ"],
-          ["好", "character", "hảo"],
+          ["世", "character", "Thế"],
+          ["界", "character", "giới"],
           ["...", "punctuation", "…"],
           ["世", "character", "thế"],
           ["界", "character", "giới"]
         ]
       },
       "today": {
-        "why": "Today both readings take each dot for a full stop, so the word after the last has a capital, and character-only spaces each dot.",
+        "why": "Today's full translation takes each dot for a full stop, so the word after the last has a capital, and character-only has no space after an ellipsis.",
         "full": {
-          "text": "Xin chào… Thế giới",
+          "text": "Thế giới… Thế giới",
           "spans": [
-            ["你好", "phrase", "Xin chào"],
+            ["世界", "phrase", "Thế giới"],
             ["...", "punctuation", "…"],
             ["世界", "phrase", "Thế giới"]
           ]
         },
         "characterOnly": {
-          "text": "Nhĩ hảo…thế giới",
+          "text": "Thế giới…thế giới",
           "spans": [
-            ["你", "character", "Nhĩ"],
-            ["好", "character", "hảo"],
+            ["世", "character", "Thế"],
+            ["界", "character", "giới"],
             ["...", "punctuation", "…"],
             ["世", "character", "thế"],
             ["界", "character", "giới"]

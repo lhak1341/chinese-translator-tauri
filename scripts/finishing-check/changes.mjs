@@ -13,7 +13,7 @@
 export const CHANGES = {
   1: 'no stray space before a mark, one after an ellipsis',
   2: 'an indent is dropped, every line break stays',
-  3: 'no capital after an ellipsis',
+  3: 'a capital after an ellipsis, but none after a pause or in a stammer',
   4: 'speech after a comma starts with a capital',
   5: 'a translation is written as the dictionary has it',
   6: 'Latin text, digits and their marks stay as the book has them',
@@ -67,9 +67,27 @@ function isSpeech(open, rest) {
   return false;
 }
 
-/** Whether only an ellipsis is between a word and the one before it on the line. */
+/** Whether an ellipsis is between a word and the one before it on the line, and nothing stronger. */
 const isAfterEllipsis = (line, marks) =>
   line !== marks && ELLIPSIS.test(marks) && !STARTS_SENTENCE.test(marks);
+
+/**
+ * Whether the sentence goes on after the ellipsis: a pause follows it, or the entries before it are
+ * said again right after it, spaces aside.
+ */
+function goesOn({ start, line, marks, after }, spans) {
+  if (/[，、；,;](?!.*(?:…|\.\.))/s.test(marks)) return true;
+  if (/[^….\s]/.test(marks)) return false;
+  const bare = (text) => text.replace(/\s/g, '');
+  const next = bare(/^(?:[\p{L}\p{N}]|[^\S\n])*/u.exec(after)[0]);
+  const words = line.slice(0, line.length - marks.length);
+  const run = /(?:[\p{L}\p{N}]|\s)*$/u.exec(words).index;
+  const from = start - line.length;
+  return spans.some(({ source }) => {
+    const at = source.start - from;
+    return at >= run && at < words.length && next.startsWith(bare(words.slice(at)));
+  });
+}
 
 /** Whether a word is the first of speech after a comma. A second straight quote opens none. */
 function isInSpeech(line, after) {
@@ -127,7 +145,7 @@ export function changeOf(source, native, difference, reading) {
     if (span.kind === 'plain') return ours === LETTER.exec(place.after)?.[0] ? '6' : null;
     // No rule takes away a capital the dictionary has.
     if (isLower && LETTER.exec(span.translation ?? '')?.[0] !== ours) return null;
-    if (isLower && isAfterEllipsis(line, marks)) return '3';
+    if (isAfterEllipsis(line, marks) && isLower === goesOn(place, native.spans)) return '3';
     if (!isLower && isInSpeech(line, place.after)) return '4';
     // Full-width digits are digits, so the word after one starts no sentence. Today they are marks.
     if (isLower && isAfterDigit) return '6';
@@ -206,8 +224,11 @@ export function missedChanges(source, native) {
       // A pattern's own first letter is a variable's: what fills it may be a name.
       const isRaised =
         letter !== written && letter !== letter.toLowerCase() && span.kind !== 'pattern';
-      if (isRaised && !isSpeechStart && isAfterEllipsis(line, marks)) miss('3');
-      if (letter !== letter.toUpperCase() && isSpeechStart) miss('4');
+      const isSmall = letter !== letter.toUpperCase();
+      if (!isSpeechStart && isAfterEllipsis(line, marks)) {
+        if (goesOn(place, native.spans) ? isRaised : isSmall) miss('3');
+      }
+      if (isSmall && isSpeechStart) miss('4');
     }
     const isLatin = ENDS_IN_LATIN.test(line) && STARTS_WITH_LATIN.test(place.after);
     const isByQuote = /"\s*$/.test(line) || (line.trim() !== '' && place.after.startsWith('"'));
