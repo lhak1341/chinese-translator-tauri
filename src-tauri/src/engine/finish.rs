@@ -12,8 +12,8 @@ use super::split::{Chosen, Wording};
 use super::{numbers, Kind, Origin, Range, Reading, Span, Variable};
 
 /// Marks the text after which stays attached to: brackets and quotes, as the punctuation
-/// dictionary writes them and as the book does. A straight quote has one shape for both ends and
-/// counts as opening, as in today's engine.
+/// dictionary writes them and as the book does. A straight quote is here too, but one that closes
+/// (`closing_quotes`) is not opening.
 const OPENING: &str = "([{<«“‘\"（［｛【〔〖《〈「『﹁";
 /// Marks that join what is on both sides: a range or a division.
 const JOINING: &str = "~～/";
@@ -29,6 +29,7 @@ const SPEECH_QUOTES: [(&str, &str); 6] =
 
 pub fn finish(split: &[Chosen]) -> Reading {
     let book_text = book_text(split);
+    let closes = closing_quotes(split);
     let mut text = String::new();
     let mut spans: Vec<Span> = Vec::with_capacity(split.len());
     let (mut source_at, mut output_at) = (0, 0);
@@ -63,7 +64,7 @@ pub fn finish(split: &[Chosen]) -> Reading {
             if book_text[before] && book_text[at] {
                 has_space
             } else {
-                needs_space(split, before, at, &text, &written)
+                needs_space(split, &closes, before, at, &text, &written)
             }
         });
         if is_spaced {
@@ -84,7 +85,8 @@ pub fn finish(split: &[Chosen]) -> Reading {
         if is_break(chosen) {
             starts_sentence = true;
         } else if chosen.kind == Kind::Punctuation && !book_text[at] {
-            starts_sentence |= starts_a_sentence(split, at) || is_speech_after_comma(split, at);
+            starts_sentence |= starts_a_sentence(split, at)
+                || !closes[at] && is_speech_after_comma(split, at);
         }
 
         text.push_str(&written);
@@ -116,6 +118,22 @@ fn book_text(split: &[Chosen]) -> Vec<bool> {
         }
     }
     is_book_text
+}
+
+/// Which entries are straight quotes that close: every second one on a line. A line that leaves one
+/// open has no effect on the next.
+fn closing_quotes(split: &[Chosen]) -> Vec<bool> {
+    let mut is_open = false;
+    let mut closes = vec![false; split.len()];
+    for (at, chosen) in split.iter().enumerate() {
+        if is_break(chosen) {
+            is_open = false;
+        } else if chosen.source == "\"" {
+            closes[at] = is_open;
+            is_open = !is_open;
+        }
+    }
+    closes
 }
 
 /// Latin text or digits that no entry claims.
@@ -158,12 +176,20 @@ fn is_sign(split: &[Chosen], at: usize) -> bool {
 /// Whether a space goes between what is written, up to the entry `before`, and the entry at `at`:
 /// before a word or an opening mark, and before a symbol or a sign where punctuation or a space of
 /// the book precedes it.
-fn needs_space(split: &[Chosen], before: usize, at: usize, text: &str, next: &str) -> bool {
+fn needs_space(
+    split: &[Chosen],
+    closes: &[bool],
+    before: usize,
+    at: usize,
+    text: &str,
+    next: &str,
+) -> bool {
     let (Some(last), Some(first)) = (text.chars().next_back(), next.chars().next()) else {
         return false;
     };
     let joins = |c: char| JOINING.contains(c);
-    if last.is_whitespace() || OPENING.contains(last) || joins(last) {
+    let follows_opening = OPENING.contains(last) && !closes[before];
+    if closes[at] || last.is_whitespace() || follows_opening || joins(last) {
         return false;
     }
     let is_mark = |at: usize| split[at].kind == Kind::Punctuation;
@@ -178,7 +204,7 @@ fn needs_space(split: &[Chosen], before: usize, at: usize, text: &str, next: &st
     let is_one_number = last.is_ascii_digit()
         && first.is_ascii_digit()
         && (is_mark(before) || is_mark(at));
-    has_space || !(is_one_number || is_sign(split, before))
+    has_space || closes[before] || !(is_one_number || is_sign(split, before))
 }
 
 /// Writes the first letter or digit, at `place`, as a capital. A letter whose capital is two (ß)
@@ -210,13 +236,6 @@ fn is_speech_after_comma(split: &[Chosen], at: usize) -> bool {
     let previous = split[..at].iter().rev().find(|chosen| !is_space(chosen));
     if !previous.is_some_and(|chosen| matches!(chosen.source, "，" | ",")) {
         return false;
-    }
-    if open == close {
-        // A straight quote opens when those before it on its line are paired.
-        let line = split[..at].iter().rev().take_while(|chosen| !is_break(chosen));
-        if line.filter(|chosen| chosen.source == *open).count() % 2 == 1 {
-            return false;
-        }
     }
     let mut inside = 0;
     for (end, chosen) in split.iter().enumerate().skip(at + 1) {

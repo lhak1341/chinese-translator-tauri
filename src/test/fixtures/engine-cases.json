@@ -5701,44 +5701,6 @@
       }
     },
     {
-      "name": "finishing: a straight quote counts as opening at both ends",
-      "text": "说：\"你好\"",
-      "dictionaries": {
-        "phrases": {
-          "你好": "xin chào"
-        },
-        "characters": {
-          "你": "nhĩ",
-          "好": "hảo",
-          "说": "thuyết"
-        },
-        "punctuation": {
-          "：": ":"
-        }
-      },
-      "full": {
-        "text": "Thuyết: \"Xin chào \"",
-        "spans": [
-          ["说", "character", "Thuyết"],
-          ["：", "punctuation", ":"],
-          ["\"", "punctuation", "\""],
-          ["你好", "phrase", "Xin chào"],
-          ["\"", "punctuation", "\""]
-        ]
-      },
-      "characterOnly": {
-        "text": "Thuyết: \"Nhĩ hảo \"",
-        "spans": [
-          ["说", "character", "Thuyết"],
-          ["：", "punctuation", ":"],
-          ["\"", "punctuation", "\""],
-          ["你", "character", "Nhĩ"],
-          ["好", "character", "hảo"],
-          ["\"", "punctuation", "\""]
-        ]
-      }
-    },
-    {
       "name": "finishing: a dash before an opening quote is spaced from it only",
       "text": "你——“好”",
       "dictionaries": {
@@ -7426,6 +7388,242 @@
       }
     },
     {
+      "name": "finishing, change 7: straight quotes pair on their line, spaced outside and not inside",
+      "text": "说：\"你好\"他，\"世界\"。",
+      "dictionaries": {
+        "phrases": {
+          "你好": "xin chào",
+          "世界": "thế giới"
+        },
+        "characters": {
+          "你": "nhĩ",
+          "他": "hắn",
+          "好": "hảo",
+          "说": "thuyết",
+          "世": "thế",
+          "界": "giới"
+        },
+        "punctuation": {
+          "，": ",",
+          "。": ".",
+          "：": ":"
+        }
+      },
+      "full": {
+        "text": "Thuyết: \"Xin chào\" hắn, \"thế giới\".",
+        "spans": [
+          ["说", "character", "Thuyết"],
+          ["：", "punctuation", ":"],
+          ["\"", "punctuation", "\""],
+          ["你好", "phrase", "Xin chào"],
+          ["\"", "punctuation", "\""],
+          ["他", "character", "hắn"],
+          ["，", "punctuation", ","],
+          ["\"", "punctuation", "\""],
+          ["世界", "phrase", "thế giới"],
+          ["\"", "punctuation", "\""],
+          ["。", "punctuation", "."]
+        ]
+      },
+      "characterOnly": {
+        "text": "Thuyết: \"Nhĩ hảo\" hắn, \"thế giới\".",
+        "spans": [
+          ["说", "character", "Thuyết"],
+          ["：", "punctuation", ":"],
+          ["\"", "punctuation", "\""],
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["\"", "punctuation", "\""],
+          ["他", "character", "hắn"],
+          ["，", "punctuation", ","],
+          ["\"", "punctuation", "\""],
+          ["世", "character", "thế"],
+          ["界", "character", "giới"],
+          ["\"", "punctuation", "\""],
+          ["。", "punctuation", "."]
+        ]
+      },
+      "today": {
+        "why": "Today a straight quote counts as opening at both ends, so the one that closes is spaced from what it holds and not from the word after it.",
+        "full": {
+          "text": "Thuyết: \"Xin chào \"hắn, \"thế giới \".",
+          "spans": [
+            ["说", "character", "Thuyết"],
+            ["：", "punctuation", ":"],
+            ["\"", "punctuation", "\""],
+            ["你好", "phrase", "Xin chào"],
+            ["\"", "punctuation", "\""],
+            ["他", "character", "hắn"],
+            ["，", "punctuation", ","],
+            ["\"", "punctuation", "\""],
+            ["世界", "phrase", "thế giới"],
+            ["\"", "punctuation", "\""],
+            ["。", "punctuation", "."]
+          ]
+        },
+        "characterOnly": {
+          "text": "Thuyết: \"Nhĩ hảo \"hắn, \"thế giới \".",
+          "spans": [
+            ["说", "character", "Thuyết"],
+            ["：", "punctuation", ":"],
+            ["\"", "punctuation", "\""],
+            ["你", "character", "Nhĩ"],
+            ["好", "character", "hảo"],
+            ["\"", "punctuation", "\""],
+            ["他", "character", "hắn"],
+            ["，", "punctuation", ","],
+            ["\"", "punctuation", "\""],
+            ["世", "character", "thế"],
+            ["界", "character", "giới"],
+            ["\"", "punctuation", "\""],
+            ["。", "punctuation", "."]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 7: a straight quote its line leaves open does not turn those of the next",
+      "text": "\"你好。\n\"世界。\"他说",
+      "dictionaries": {
+        "phrases": {
+          "你好": "xin chào",
+          "世界": "thế giới"
+        },
+        "characters": {
+          "你": "nhĩ",
+          "他": "hắn",
+          "好": "hảo",
+          "说": "thuyết",
+          "世": "thế",
+          "界": "giới"
+        },
+        "punctuation": {
+          "。": "."
+        }
+      },
+      "full": {
+        "text": "\"Xin chào.\n\"Thế giới.\" Hắn thuyết",
+        "spans": [
+          ["\"", "punctuation", "\""],
+          ["你好", "phrase", "Xin chào"],
+          ["。", "punctuation", "."],
+          ["\n", "plain", "\n"],
+          ["\"", "punctuation", "\""],
+          ["世界", "phrase", "Thế giới"],
+          ["。", "punctuation", "."],
+          ["\"", "punctuation", "\""],
+          ["他", "character", "Hắn"],
+          ["说", "character", "thuyết"]
+        ]
+      },
+      "characterOnly": {
+        "text": "\"Nhĩ hảo.\n\"Thế giới.\" Hắn thuyết",
+        "spans": [
+          ["\"", "punctuation", "\""],
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["。", "punctuation", "."],
+          ["\n", "plain", "\n"],
+          ["\"", "punctuation", "\""],
+          ["世", "character", "Thế"],
+          ["界", "character", "giới"],
+          ["。", "punctuation", "."],
+          ["\"", "punctuation", "\""],
+          ["他", "character", "Hắn"],
+          ["说", "character", "thuyết"]
+        ]
+      },
+      "today": {
+        "why": "Today a straight quote counts as opening at both ends, so the one that closes is spaced from what it holds and not from the word after it.",
+        "full": {
+          "text": "\"Xin chào.\n\"Thế giới. \"Hắn thuyết",
+          "spans": [
+            ["\"", "punctuation", "\""],
+            ["你好", "phrase", "Xin chào"],
+            ["。", "punctuation", "."],
+            ["\n", "plain", "\n"],
+            ["\"", "punctuation", "\""],
+            ["世界", "phrase", "Thế giới"],
+            ["。", "punctuation", "."],
+            ["\"", "punctuation", "\""],
+            ["他", "character", "Hắn"],
+            ["说", "character", "thuyết"]
+          ]
+        },
+        "characterOnly": {
+          "text": "\"Nhĩ hảo.\n\"Thế giới. \"Hắn thuyết",
+          "spans": [
+            ["\"", "punctuation", "\""],
+            ["你", "character", "Nhĩ"],
+            ["好", "character", "hảo"],
+            ["。", "punctuation", "."],
+            ["\n", "plain", "\n"],
+            ["\"", "punctuation", "\""],
+            ["世", "character", "Thế"],
+            ["界", "character", "giới"],
+            ["。", "punctuation", "."],
+            ["\"", "punctuation", "\""],
+            ["他", "character", "Hắn"],
+            ["说", "character", "thuyết"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 7: Latin text is spaced from a straight quote that closes before it",
+      "text": "\"你好\"OK",
+      "dictionaries": {
+        "phrases": {
+          "你好": "xin chào"
+        },
+        "characters": {
+          "你": "nhĩ",
+          "好": "hảo"
+        }
+      },
+      "full": {
+        "text": "\"Xin chào\" OK",
+        "spans": [
+          ["\"", "punctuation", "\""],
+          ["你好", "phrase", "Xin chào"],
+          ["\"", "punctuation", "\""],
+          ["OK", "plain", "OK"]
+        ]
+      },
+      "characterOnly": {
+        "text": "\"Nhĩ hảo\" OK",
+        "spans": [
+          ["\"", "punctuation", "\""],
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["\"", "punctuation", "\""],
+          ["OK", "plain", "OK"]
+        ]
+      },
+      "today": {
+        "why": "Today a straight quote counts as opening at both ends, so the one that closes is spaced from what it holds and not from the word after it.",
+        "full": {
+          "text": "\"Xin chào \"OK",
+          "spans": [
+            ["\"", "punctuation", "\""],
+            ["你好", "phrase", "Xin chào"],
+            ["\"", "punctuation", "\""],
+            ["OK", "plain", "OK"]
+          ]
+        },
+        "characterOnly": {
+          "text": "\"Nhĩ hảo \"OK",
+          "spans": [
+            ["\"", "punctuation", "\""],
+            ["你", "character", "Nhĩ"],
+            ["好", "character", "hảo"],
+            ["\"", "punctuation", "\""],
+            ["OK", "plain", "OK"]
+          ]
+        }
+      }
+    },
+    {
       "name": "finishing, change 4: a straight quote that closes after a comma opens no speech",
       "text": "\"你好，\"他说。\"世界。\"",
       "dictionaries": {
@@ -7447,7 +7645,7 @@
         }
       },
       "full": {
-        "text": "\"Xin chào, \"hắn thuyết. \"Thế giới. \"",
+        "text": "\"Xin chào,\" hắn thuyết. \"Thế giới.\"",
         "spans": [
           ["\"", "punctuation", "\""],
           ["你好", "phrase", "Xin chào"],
@@ -7463,7 +7661,7 @@
         ]
       },
       "characterOnly": {
-        "text": "\"Nhĩ hảo, \"hắn thuyết. \"Thế giới. \"",
+        "text": "\"Nhĩ hảo,\" hắn thuyết. \"Thế giới.\"",
         "spans": [
           ["\"", "punctuation", "\""],
           ["你", "character", "Nhĩ"],
@@ -7479,6 +7677,43 @@
           ["。", "punctuation", "."],
           ["\"", "punctuation", "\""]
         ]
+      },
+      "today": {
+        "why": "Today a straight quote counts as opening at both ends, so the one that closes is spaced from what it holds and not from the word after it.",
+        "full": {
+          "text": "\"Xin chào, \"hắn thuyết. \"Thế giới. \"",
+          "spans": [
+            ["\"", "punctuation", "\""],
+            ["你好", "phrase", "Xin chào"],
+            ["，", "punctuation", ","],
+            ["\"", "punctuation", "\""],
+            ["他", "character", "hắn"],
+            ["说", "character", "thuyết"],
+            ["。", "punctuation", "."],
+            ["\"", "punctuation", "\""],
+            ["世界", "phrase", "Thế giới"],
+            ["。", "punctuation", "."],
+            ["\"", "punctuation", "\""]
+          ]
+        },
+        "characterOnly": {
+          "text": "\"Nhĩ hảo, \"hắn thuyết. \"Thế giới. \"",
+          "spans": [
+            ["\"", "punctuation", "\""],
+            ["你", "character", "Nhĩ"],
+            ["好", "character", "hảo"],
+            ["，", "punctuation", ","],
+            ["\"", "punctuation", "\""],
+            ["他", "character", "hắn"],
+            ["说", "character", "thuyết"],
+            ["。", "punctuation", "."],
+            ["\"", "punctuation", "\""],
+            ["世", "character", "Thế"],
+            ["界", "character", "giới"],
+            ["。", "punctuation", "."],
+            ["\"", "punctuation", "\""]
+          ]
+        }
       }
     },
     {
@@ -7500,7 +7735,7 @@
         }
       },
       "full": {
-        "text": "Hắn thuyết, \"Xin chào. \"",
+        "text": "Hắn thuyết, \"Xin chào.\"",
         "spans": [
           ["他", "character", "Hắn"],
           ["说", "character", "thuyết"],
@@ -7512,7 +7747,7 @@
         ]
       },
       "characterOnly": {
-        "text": "Hắn thuyết, \"Nhĩ hảo. \"",
+        "text": "Hắn thuyết, \"Nhĩ hảo.\"",
         "spans": [
           ["他", "character", "Hắn"],
           ["说", "character", "thuyết"],
@@ -7525,7 +7760,7 @@
         ]
       },
       "today": {
-        "why": "Today no quote after a comma starts with a capital, speech or not.",
+        "why": "Today a straight quote counts as opening at both ends, so the one that closes is spaced from what it holds and not from the word after it. No quote after a comma starts with a capital, speech or not.",
         "full": {
           "text": "Hắn thuyết, \"xin chào. \"",
           "spans": [
