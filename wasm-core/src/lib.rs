@@ -1,22 +1,9 @@
-// WASM Translation Acceleration - ACTIVE
+// WASM core of today's engine. Rules and traps: wasm-core/CLAUDE.md.
 //
-// This module provides WASM-accelerated translation features:
-//
-// ✅ ACTIVE SYSTEMS:
-// 1. NumberProcessor - Rust-side parity spec for JS NumberProcessor.js
-//    - No WASM export (#[wasm_bindgen] intentionally removed, see wasm-core/CLAUDE.md)
-//    - Tests validate parity against the JS implementation, which runs in production
-//    - Converts: 三千万 → "3,000 vạn", 百分之三十 → "30%"
-//
-// (A DictionaryEngine and its trie were deleted 2026-10-04 with the JS dictionary tier that
-// called them, ADR-073; dictionary lookups are plain JS tries and the native lookup index.)
-//
-// ❌ REMOVED SYSTEMS:
-// - Full translation pipeline (Phase 6-7) - Removed due to complexity/reliability issues
-// - See git show be492346:docs/archive/migrations/WASM_REMOVAL_MIGRATION_GUIDE.md
-//
-// Architecture: Focused WASM features with JavaScript fallbacks
-// See: WASM_RUST_SYSTEMS_MAP.md for complete system documentation
+// - pattern_processor: the Phase 1 pattern matcher, exported as WasmPatternProcessor. It is the
+//   only one; there is no JS fallback (ADR-101).
+// - number_processor: the spec for JS NumberProcessor.js, run by tests only. Its #[wasm_bindgen]
+//   was removed on purpose (ADR-041).
 
 pub mod number_processor;
 pub mod pattern_processor;

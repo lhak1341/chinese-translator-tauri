@@ -6,8 +6,8 @@
  */
 
 use translation_wasm_core::pattern_processor::{
-    build_result, find_best_pattern_match, parse_pattern, PatternMatcher, SemanticToken,
-    VariableCacheEntry, DEFAULT_MAX_VARIABLE_SPAN,
+    build_result, find_best_pattern_match, parse_pattern, PatternMatcher, PhaseAResult,
+    SemanticToken, VariableCacheEntry, DEFAULT_MAX_VARIABLE_SPAN,
 };
 use std::collections::HashMap;
 
@@ -46,10 +46,41 @@ fn test_simple_literal_pattern_match() {
     assert_eq!(result.matched_tokens.as_ref().unwrap().len(), 2);
 }
 
-// test_single_variable_pattern_match moved to
-// wasm-core/tests/pattern_matcher_parity_test.rs (fixture_1_simple_single_variable_match)
-// — it's the Rust half of a JS/Rust parity fixture (ADR-033), not a plain unit test,
-// so it belongs in the file that's discoverable as the parity contract.
+#[test]
+fn test_single_variable_pattern_match() {
+    let pattern = parse_pattern(
+        "这些X".to_string(),
+        "những X này".to_string(),
+        None,
+        false,
+        None,
+    );
+
+    let tokens = vec![
+        create_token("这", 0),
+        create_token("些", 1),
+        create_token("人", 2),
+    ];
+
+    let mut variable_cache = HashMap::new();
+    variable_cache.insert(
+        "人".to_string(),
+        VariableCacheEntry {
+            translation: "người".to_string(),
+            source: "character".to_string(),
+            var_type: Some("character".to_string()),
+            ordinal: None,
+        },
+    );
+
+    let matcher = PatternMatcher::new(&variable_cache, DEFAULT_MAX_VARIABLE_SPAN);
+    let result = matcher.test_pattern_match(&pattern, &tokens, 0);
+
+    assert!(result.success);
+    assert_eq!(result.result.as_deref().unwrap(), "những người này");
+    assert_eq!(result.matched_tokens.as_ref().unwrap().len(), 3);
+    assert_eq!(result.variables.as_ref().unwrap().get("X").unwrap(), "người");
+}
 
 #[test]
 fn test_multi_variable_pattern_match() {
@@ -359,10 +390,64 @@ fn test_build_result_with_complex_template() {
     assert_eq!(result, "ở trong sóng âm đáng sợ");
 }
 
-// test_pattern_competition_higher_priority_wins moved to
-// wasm-core/tests/pattern_matcher_parity_test.rs
-// (fixture_2_overlapping_pattern_priority_resolution) — same reason as
-// test_single_variable_pattern_match above.
+#[test]
+fn test_pattern_competition_longer_match_wins() {
+    let pattern1 = parse_pattern(
+        "这些X".to_string(),
+        "những X này".to_string(),
+        None,
+        false,
+        None,
+    );
+    let pattern2 = parse_pattern(
+        "这些XY".to_string(),
+        "những X Y này".to_string(),
+        None,
+        false,
+        None,
+    );
+
+    let tokens = vec![
+        create_token("这", 0),
+        create_token("些", 1),
+        create_token("人", 2),
+        create_token("强大", 3),
+    ];
+
+    let mut variable_cache = HashMap::new();
+    variable_cache.insert(
+        "人".to_string(),
+        VariableCacheEntry {
+            translation: "người".to_string(),
+            source: "character".to_string(),
+            var_type: Some("character".to_string()),
+            ordinal: None,
+        },
+    );
+    variable_cache.insert(
+        "强大".to_string(),
+        VariableCacheEntry {
+            translation: "mạnh mẽ".to_string(),
+            source: "phrase".to_string(),
+            var_type: Some("phrase".to_string()),
+            ordinal: None,
+        },
+    );
+
+    let patterns = vec![pattern1, pattern2];
+    let best_match = find_best_pattern_match(
+        &patterns,
+        &tokens,
+        0,
+        &variable_cache,
+        DEFAULT_MAX_VARIABLE_SPAN,
+    );
+
+    assert!(best_match.is_some());
+    let result = best_match.unwrap();
+    assert_eq!(result.pattern_id.as_deref().unwrap(), "这些XY");
+    assert_eq!(result.result.as_deref().unwrap(), "những người mạnh mẽ này");
+}
 
 #[test]
 fn test_variable_blocked_by_preceding_punctuation_boundary() {
@@ -463,4 +548,103 @@ fn test_pattern_competition_no_match() {
     let best_match = find_best_pattern_match(&patterns, &tokens, 0, &HashMap::new(), DEFAULT_MAX_VARIABLE_SPAN);
 
     assert!(best_match.is_none(), "Should not find a match");
+}
+
+/// Phase B may cover tokens a Phase A pattern already matched, but only with a longer match.
+#[test]
+fn test_phase_b_match_longer_than_phase_a_is_allowed() {
+    let pattern = parse_pattern("X的Y".to_string(), "Y của X".to_string(), None, false, None);
+
+    // "张三" was already translated by a Phase A pattern (2-char match). The Phase B
+    // pattern X的Y matches all 3 tokens (4 chars total: 张三的手) — longer than Phase
+    // A's 2-char span, so the override is allowed.
+    let tokens = vec![
+        SemanticToken {
+            value: "张三".to_string(),
+            original_index: 0,
+            protected_by_phase_a: Some(true),
+            phase_a_result: Some(PhaseAResult {
+                original_text: "张三".to_string(),
+                pattern: None,
+            }),
+            translation_source: None,
+            has_preceding_boundary: false,
+        },
+        create_token("的", 1),
+        create_token("手", 2),
+    ];
+
+    let mut variable_cache = HashMap::new();
+    variable_cache.insert(
+        "张三".to_string(),
+        VariableCacheEntry {
+            translation: "Trương Tam".to_string(),
+            source: "proper-noun".to_string(),
+            var_type: Some("proper-noun".to_string()),
+            ordinal: None,
+        },
+    );
+    variable_cache.insert(
+        "手".to_string(),
+        VariableCacheEntry {
+            translation: "tay".to_string(),
+            source: "character".to_string(),
+            var_type: Some("character".to_string()),
+            ordinal: None,
+        },
+    );
+
+    let matcher = PatternMatcher::new(&variable_cache, DEFAULT_MAX_VARIABLE_SPAN);
+    let result = matcher.test_pattern_match(&pattern, &tokens, 0);
+
+    assert!(result.success);
+    assert_eq!(result.result.as_deref().unwrap(), "tay của Trương Tam");
+    assert_eq!(result.matched_tokens.as_ref().unwrap().len(), 3);
+}
+
+/// Matches `X的手` (4 chars) over 张三的手, where a Phase A match of `phase_a_text` covers every token.
+fn match_over_phase_a(phase_a_text: Option<&str>) -> bool {
+    let pattern = parse_pattern("X的手".to_string(), "tay của X".to_string(), None, false, None);
+
+    let mut tokens = vec![
+        create_token("张三", 0),
+        create_token("的", 1),
+        create_token("手", 2),
+    ];
+    if let Some(text) = phase_a_text {
+        for token in &mut tokens {
+            token.protected_by_phase_a = Some(true);
+            token.phase_a_result = Some(PhaseAResult {
+                original_text: text.to_string(),
+                pattern: None,
+            });
+        }
+    }
+
+    let mut variable_cache = HashMap::new();
+    variable_cache.insert(
+        "张三".to_string(),
+        VariableCacheEntry {
+            translation: "Trương Tam".to_string(),
+            source: "proper-noun".to_string(),
+            var_type: Some("proper-noun".to_string()),
+            ordinal: None,
+        },
+    );
+
+    PatternMatcher::new(&variable_cache, DEFAULT_MAX_VARIABLE_SPAN)
+        .test_pattern_match(&pattern, &tokens, 0)
+        .success
+}
+
+#[test]
+fn test_phase_b_match_equal_to_phase_a_is_refused() {
+    assert!(match_over_phase_a(None), "the pattern must match when nothing is protected");
+    assert!(!match_over_phase_a(Some("张三的手")));
+}
+
+#[test]
+fn test_phase_b_match_shorter_than_phase_a_is_refused() {
+    assert!(match_over_phase_a(None), "the pattern must match when nothing is protected");
+    assert!(!match_over_phase_a(Some("张三的手下")));
 }

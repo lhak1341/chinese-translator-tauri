@@ -14,7 +14,6 @@ export default tseslint.config(
       'wasm-core/src/wasm-core/',
       'wasm-core/src/wasm/',
       'wasm-core/pkg/',
-      'public/wasm/',
 
       // Build artifacts
       'dist/',

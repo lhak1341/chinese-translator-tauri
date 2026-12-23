@@ -3,6 +3,10 @@
 **Status:** Resolved (2026-09-08) — see Update below
 **Date:** 2026-07-28
 
+## Update (2026-12-24)
+
+The JS matcher was deleted (ADR-101), so there is nothing left to be in parity with. `pattern_matcher_parity_test.rs` is deleted; its three tests are in `wasm-core/tests/pattern_matching_test.rs` as plain matcher tests: `test_single_variable_pattern_match`, `test_pattern_competition_longer_match_wins` and `test_phase_b_match_longer_than_phase_a_is_allowed`.
+
 ## Update (2026-09-08)
 
 `wasm-core/tests/pattern_matcher_parity_test.rs` now exists — the real cross-language

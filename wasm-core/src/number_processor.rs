@@ -941,8 +941,8 @@ mod tests {
         // Pre-translated token should break the sequence
         let tokens = vec![tok("三"), tok_translated("千", "nghìn"), tok("七")];
         let m = p.find_longest_number_match(&tokens, 0);
-        // Should only match "三" — but 三 alone isn't a valid number pattern
-        let _ = m; // must not panic
+        // Only 三 is left, and one digit alone is not a number. Past the check it reads 三千七.
+        assert!(m.is_none());
     }
 
     #[test]
@@ -950,25 +950,25 @@ mod tests {
         let p = NumberProcessor::new();
         let tokens = vec![tok("三"), tok_sourced("千", "pattern"), tok("七")];
         let m = p.find_longest_number_match(&tokens, 0);
-        let _ = m; // must not panic
+        assert!(m.is_none());
     }
 
     #[test]
     fn test_find_longest_number_match_stops_at_non_chinese() {
         let p = NumberProcessor::new();
-        let tokens = vec![tok("三"), tok_latin("ABC"), tok("七")];
-        // latin_word token breaks the window
+        // The value is 千 so that only the token type stops the match
+        let tokens = vec![tok("三"), tok_latin("千"), tok("七")];
         let m = p.find_longest_number_match(&tokens, 0);
-        let _ = m; // must not panic
+        assert!(m.is_none());
     }
 
     #[test]
     fn test_find_longest_number_match_max_window() {
         let p = NumberProcessor::new();
-        // 8-token window: all 千 — none should form valid number sequences → must not panic
+        // 8-token window: all 千 — none forms a valid number sequence
         let tokens: Vec<Token> = (0..8).map(|_| tok("千")).collect();
         let m = p.find_longest_number_match(&tokens, 0);
-        let _ = m;
+        assert!(m.is_none());
     }
 
     #[test]
@@ -985,7 +985,7 @@ mod tests {
         // Single digit not a pattern on its own (no pattern matches single digit)
         let tokens = vec![tok("三")];
         let m = p.find_longest_number_match(&tokens, 0);
-        let _ = m; // must not panic
+        assert!(m.is_none());
     }
 
     // ── full pipeline via Vec<Token> (tests converter arithmetic) ────────────
