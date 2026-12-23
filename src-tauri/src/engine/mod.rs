@@ -71,7 +71,8 @@ pub struct Span {
     /// Where it is in the finished text; `None` when it is dropped, as an indent is.
     pub output: Option<Range>,
     pub kind: Kind,
-    /// As written in the dictionary, or what the number rule wrote. A pattern's still holds its
+    /// As written in the dictionary, or what the number rule wrote. One exception: `lưỡng`
+    /// of `characters` is `lượng` for 两 right after a plain number. A pattern's still holds its
     /// letters (`Y của X`). `None` when the source text stands unchanged.
     pub translation: Option<String>,
     /// `None` when no dictionary entry made it.

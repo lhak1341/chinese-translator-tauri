@@ -217,34 +217,35 @@ impl<'a> Explainer<'a, '_> {
                 best_to[way.next] = Some((total, index));
             }
         }
-        // Where the entries of the chosen split start and end.
-        let mut meets = vec![false; self.pieces.len() + 1];
+        // The way of the chosen split that ends at each piece. Its entries meet there, and at the start.
+        let mut chosen_to: Vec<Option<usize>> = vec![None; self.pieces.len() + 1];
         let mut at = 0;
-        meets[0] = true;
         while at < self.pieces.len() {
-            at = ways[best_from[at]].next;
-            meets[at] = true;
+            let way = best_from[at];
+            at = ways[way].next;
+            chosen_to[at] = Some(way);
         }
+        let meets = |at: usize| at == 0 || chosen_to[at].is_some();
 
         let mut lost = vec![];
         let mut seen = HashSet::new();
         for (index, way) in ways.iter().enumerate() {
-            let is_chosen = meets[way.at] && best_from[way.at] == index;
+            let is_chosen = meets(way.at) && best_from[way.at] == index;
             if is_chosen || way.candidate.is_none() {
                 continue;
             }
             let mut split = vec![index];
             let mut start = way.at;
-            while !meets[start] {
+            while !meets(start) {
                 let (_, before) = best_to[start].expect("every piece can be reached");
                 split.insert(0, before);
                 start = ways[before].at;
             }
-            let end = self.follow(ways, &best_from, way.next, |at| meets[at], &mut split);
+            let end = self.follow(ways, &best_from, way.next, meets, &mut split);
             let mut chosen = vec![];
             self.follow(ways, &best_from, start, |at| at == end, &mut chosen);
             if seen.insert(split.clone()) {
-                lost.push(self.lost_split(ways, &split, &chosen));
+                lost.push(self.lost_split(ways, chosen_to[start], &split, &chosen));
             }
         }
         lost.sort_by_key(|lost| (lost.source.start, lost.source.end)); // Stable.
@@ -267,12 +268,23 @@ impl<'a> Explainer<'a, '_> {
         at
     }
 
-    fn lost_split(&self, ways: &[Way<'a>], split: &[usize], chosen: &[usize]) -> LostSplit {
+    /// `before` is the way that ends where both splits start.
+    fn lost_split(
+        &self,
+        ways: &[Way<'a>],
+        mut before: Option<usize>,
+        split: &[usize],
+        chosen: &[usize],
+    ) -> LostSplit {
         let total = |split: &[usize]| {
             split.iter().fold(Total::default(), |total, &way| self.add(&ways[way], total))
         };
         let (own, won) = (total(split), total(chosen));
-        let spans: Vec<Span> = split.iter().map(|&way| self.span_of(&ways[way])).collect();
+        let mut spans: Vec<Span> = vec![];
+        for &way in split {
+            spans.push(self.span_of(&ways[way], before.map(|before| &ways[before])));
+            before = Some(way);
+        }
         let start = ways[split[0]].at;
         LostSplit {
             source: Range { start: spans[0].source.start, end: spans[spans.len() - 1].source.end },
@@ -288,11 +300,14 @@ impl<'a> Explainer<'a, '_> {
         split::add(self.text, self.pieces, self.counts, way.at, way.next, wording, total)
     }
 
-    fn span_of(&self, way: &Way<'a>) -> Span {
+    fn span_of(&self, way: &Way<'a>, before: Option<&Way>) -> Span {
         match &way.candidate {
             Some(Candidate { kind, wording, next }) => self.span(way.at, *next, *kind, wording),
             None => {
-                let alone = split::alone(self.text, &self.pieces[way.at], self.dictionaries);
+                let before = before.and_then(|before| before.candidate.as_ref());
+                let before = before.map(|candidate| &candidate.wording);
+                let piece = &self.pieces[way.at];
+                let alone = split::alone_after(before, self.text, piece, self.dictionaries);
                 self.span(way.at, way.next, alone.kind, &alone.wording)
             }
         }

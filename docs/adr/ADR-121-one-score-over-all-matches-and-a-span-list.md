@@ -38,6 +38,8 @@ One request returns both readings, full translation and character-only; characte
 
 When a pattern fills a variable, that variable's `within` lists the origins of what fills the inner pattern, so that an entry used there can be told from one that is not used (#167). It is left out when empty.
 
+One translation is not its entry's: right after a converted plain number (`520`, `2,700`), the character `两` is written `lượng`, the tael, where `characters` has exactly `lưỡng` (#175). It is an exception to #153, section 4 ("an entry's translation appears exactly as written"), kept from today's engine (GLOSSARY.md, "NumberLiangFix"). The span is still a character with that entry as its origin, and which split wins does not depend on it.
+
 Ranges count UTF-16 units, as JavaScript strings do. Spaces the engine adds belong to no span. The text is written in one walk that records each span's place, and nothing edits it afterwards.
 
 ### One case list for both engines

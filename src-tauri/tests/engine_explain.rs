@@ -119,6 +119,29 @@ fn an_explanation_agrees_with_the_translation() {
     }
 }
 
+/// 两 in a losing split is written as it would be in the text: `lượng` right after a number, in the
+/// split itself or before it.
+#[test]
+fn a_losing_split_reads_the_tael_after_a_number() {
+    let engine = |phrases: Value| {
+        let dictionaries = json!({ "phrases": phrases, "characters": { "两": "lưỡng" } });
+        Engine::new(dictionaries.as_object().unwrap(), &[], Counts::default())
+    };
+    let losing = |engine: Engine, text: &str, entries: &str| -> Vec<Option<String>> {
+        let explanation = engine.explain(text);
+        let found = splits(text, &explanation).iter().position(|split| split.0 == entries);
+        let lost = &explanation.splits[found.expect("a losing split of these entries")];
+        lost.spans.iter().map(|span| span.translation.clone()).collect()
+    };
+    let some = |words: [&str; 2]| words.map(|word| Some(word.to_string())).to_vec();
+
+    let inside = losing(engine(json!({ "五百两": "năm trăm" })), "五百两", "五百+两");
+    assert_eq!(inside, some(["500", "lượng"]));
+    let people = json!({ "两人": "hai người", "人们": "mọi người" });
+    assert_eq!(losing(engine(people.clone()), "五百两人们", "两+人们"), some(["lượng", "mọi người"]));
+    assert_eq!(losing(engine(people), "五两人们", "两+人们"), some(["lưỡng", "mọi người"]));
+}
+
 #[test]
 fn a_translation_carries_no_losers() {
     let dictionaries = json!({ "phrases": { "研究": "a", "研究生": "b", "生命": "c" } });

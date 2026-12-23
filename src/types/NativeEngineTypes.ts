@@ -38,7 +38,7 @@ export interface NativeSpan {
     | 'punctuation'
     | 'untranslated'
     | 'plain';
-  /** As written in the dictionary; `null` when the source text stands unchanged. */
+  /** As written in the dictionary (`lượng` for 两 after a number aside); `null` when the source text stands unchanged. */
   translation: string | null;
   /** `null` when no dictionary entry made it. */
   origin: NativeOrigin | null;

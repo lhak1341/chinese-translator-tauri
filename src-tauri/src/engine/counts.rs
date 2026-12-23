@@ -26,7 +26,7 @@ impl Counts {
     /// its fixed text and what fills each variable.
     pub fn cost(&self, wording: &Wording, source: &str) -> f64 {
         match wording {
-            Wording::Entry(entry) => self.cost_of(self.count(&entry.key)),
+            Wording::Entry(entry) | Wording::Tael(entry) => self.cost_of(self.count(&entry.key)),
             Wording::Unchanged => self.cost_of(self.count(source)),
             Wording::Number(_) => self.cost_of(self.count(source).max(self.numbers)),
             Wording::Pattern(found) => {

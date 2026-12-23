@@ -1439,6 +1439,438 @@
       }
     },
     {
+      "name": "两 right after a number is the tael (五百二十两)",
+      "text": "五百二十两",
+      "dictionaries": {
+        "characters": {
+          "五": "ngũ",
+          "百": "bách",
+          "二": "nhị",
+          "十": "thập",
+          "两": "lưỡng"
+        }
+      },
+      "full": {
+        "text": "520 lượng",
+        "spans": [
+          ["五百二十", "number", "520"],
+          ["两", "character", "lượng"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Ngũ bách nhị thập lưỡng",
+        "spans": [
+          ["五", "character", "Ngũ"],
+          ["百", "character", "bách"],
+          ["二", "character", "nhị"],
+          ["十", "character", "thập"],
+          ["两", "character", "lưỡng"]
+        ]
+      },
+      "today": {
+        "why": "Today's units are listed before 两 is read as the tael, so they hold the entry's own word; the text has lượng.",
+        "full": {
+          "text": "520 lượng",
+          "spans": [
+            ["五百二十", "number", "520"],
+            ["两", "character", "lưỡng"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "两 after a number with a thousands comma is the tael",
+      "text": "两千七百两",
+      "dictionaries": {
+        "characters": {
+          "两": "lưỡng",
+          "千": "thiên",
+          "七": "thất",
+          "百": "bách"
+        }
+      },
+      "full": {
+        "text": "2,700 lượng",
+        "spans": [
+          ["两千七百", "number", "2,700"],
+          ["两", "character", "lượng"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Lưỡng thiên thất bách lưỡng",
+        "spans": [
+          ["两", "character", "Lưỡng"],
+          ["千", "character", "thiên"],
+          ["七", "character", "thất"],
+          ["百", "character", "bách"],
+          ["两", "character", "lưỡng"]
+        ]
+      },
+      "today": {
+        "why": "Today's units are listed before 两 is read as the tael, so they hold the entry's own word; the text has lượng.",
+        "full": {
+          "text": "2,700 lượng",
+          "spans": [
+            ["两千七百", "number", "2,700"],
+            ["两", "character", "lưỡng"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "两 after a lone digit keeps its entry's word, since that is no converted number",
+      "text": "五两",
+      "dictionaries": {
+        "characters": {
+          "五": "ngũ",
+          "两": "lưỡng"
+        }
+      },
+      "full": {
+        "text": "Ngũ lưỡng",
+        "spans": [
+          ["五", "character", "Ngũ"],
+          ["两", "character", "lưỡng"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Ngũ lưỡng",
+        "spans": [
+          ["五", "character", "Ngũ"],
+          ["两", "character", "lưỡng"]
+        ]
+      }
+    },
+    {
+      "name": "两 after a space or a mark keeps its entry's word",
+      "text": "五百二十 两，五百，两",
+      "dictionaries": {
+        "punctuation": {
+          "，": ","
+        },
+        "characters": {
+          "五": "ngũ",
+          "百": "bách",
+          "二": "nhị",
+          "十": "thập",
+          "两": "lưỡng"
+        }
+      },
+      "full": {
+        "text": "520 lưỡng, 500, lưỡng",
+        "spans": [
+          ["五百二十", "number", "520"],
+          [" ", "plain", " "],
+          ["两", "character", "lưỡng"],
+          ["，", "punctuation", ","],
+          ["五百", "number", "500"],
+          ["，", "punctuation", ","],
+          ["两", "character", "lưỡng"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Ngũ bách nhị thập lưỡng, ngũ bách, lưỡng",
+        "spans": [
+          ["五", "character", "Ngũ"],
+          ["百", "character", "bách"],
+          ["二", "character", "nhị"],
+          ["十", "character", "thập"],
+          [" ", "plain", " "],
+          ["两", "character", "lưỡng"],
+          ["，", "punctuation", ","],
+          ["五", "character", "ngũ"],
+          ["百", "character", "bách"],
+          ["，", "punctuation", ","],
+          ["两", "character", "lưỡng"]
+        ]
+      }
+    },
+    {
+      "name": "两 after a range, of ten thousands too, or a percentage keeps its entry's word",
+      "text": "五六十两，百分之二十两，二五万两",
+      "dictionaries": {
+        "punctuation": {
+          "，": ","
+        },
+        "characters": {
+          "五": "ngũ",
+          "六": "lục",
+          "十": "thập",
+          "两": "lưỡng",
+          "百": "bách",
+          "分": "phân",
+          "之": "chi",
+          "二": "nhị",
+          "万": "vạn"
+        }
+      },
+      "full": {
+        "text": "50-60 lưỡng, 20% lưỡng, 2-5 vạn lưỡng",
+        "spans": [
+          ["五六十", "number", "50-60"],
+          ["两", "character", "lưỡng"],
+          ["，", "punctuation", ","],
+          ["百分之二十", "number", "20%"],
+          ["两", "character", "lưỡng"],
+          ["，", "punctuation", ","],
+          ["二五万", "number", "2-5 vạn"],
+          ["两", "character", "lưỡng"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Ngũ lục thập lưỡng, bách phân chi nhị thập lưỡng, nhị ngũ vạn lưỡng",
+        "spans": [
+          ["五", "character", "Ngũ"],
+          ["六", "character", "lục"],
+          ["十", "character", "thập"],
+          ["两", "character", "lưỡng"],
+          ["，", "punctuation", ","],
+          ["百", "character", "bách"],
+          ["分", "character", "phân"],
+          ["之", "character", "chi"],
+          ["二", "character", "nhị"],
+          ["十", "character", "thập"],
+          ["两", "character", "lưỡng"],
+          ["，", "punctuation", ","],
+          ["二", "character", "nhị"],
+          ["五", "character", "ngũ"],
+          ["万", "character", "vạn"],
+          ["两", "character", "lưỡng"]
+        ]
+      }
+    },
+    {
+      "name": "两 after digits of the book keeps its entry's word",
+      "text": "520两",
+      "dictionaries": {
+        "characters": {
+          "两": "lưỡng"
+        }
+      },
+      "full": {
+        "text": "520 lưỡng",
+        "spans": [
+          ["520", "plain", "520"],
+          ["两", "character", "lưỡng"]
+        ]
+      },
+      "characterOnly": {
+        "text": "520 lưỡng",
+        "spans": [
+          ["520", "plain", "520"],
+          ["两", "character", "lưỡng"]
+        ]
+      }
+    },
+    {
+      "name": "两 with another word in characters keeps it after a number",
+      "text": "五百二十两",
+      "dictionaries": {
+        "characters": {
+          "五": "ngũ",
+          "百": "bách",
+          "二": "nhị",
+          "十": "thập",
+          "两": "hai"
+        }
+      },
+      "full": {
+        "text": "520 hai",
+        "spans": [
+          ["五百二十", "number", "520"],
+          ["两", "character", "hai"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Ngũ bách nhị thập hai",
+        "spans": [
+          ["五", "character", "Ngũ"],
+          ["百", "character", "bách"],
+          ["二", "character", "nhị"],
+          ["十", "character", "thập"],
+          ["两", "character", "hai"]
+        ]
+      }
+    },
+    {
+      "name": "only the first 两 after a number is the tael",
+      "text": "五百二十两两",
+      "dictionaries": {
+        "characters": {
+          "五": "ngũ",
+          "百": "bách",
+          "二": "nhị",
+          "十": "thập",
+          "两": "lưỡng"
+        }
+      },
+      "full": {
+        "text": "520 lượng lưỡng",
+        "spans": [
+          ["五百二十", "number", "520"],
+          ["两", "character", "lượng"],
+          ["两", "character", "lưỡng"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Ngũ bách nhị thập lưỡng lưỡng",
+        "spans": [
+          ["五", "character", "Ngũ"],
+          ["百", "character", "bách"],
+          ["二", "character", "nhị"],
+          ["十", "character", "thập"],
+          ["两", "character", "lưỡng"],
+          ["两", "character", "lưỡng"]
+        ]
+      },
+      "today": {
+        "why": "Today's units are listed before 两 is read as the tael, so they hold the entry's own word; the text has lượng.",
+        "full": {
+          "text": "520 lượng lưỡng",
+          "spans": [
+            ["五百二十", "number", "520"],
+            ["两", "character", "lưỡng"],
+            ["两", "character", "lưỡng"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a phrase that starts with 两 wins after a number",
+      "text": "五百两人",
+      "dictionaries": {
+        "phrases": {
+          "两人": "hai người"
+        },
+        "characters": {
+          "五": "ngũ",
+          "百": "bách",
+          "两": "lưỡng",
+          "人": "nhân"
+        }
+      },
+      "full": {
+        "text": "500 hai người",
+        "spans": [
+          ["五百", "number", "500"],
+          ["两人", "phrase", "hai người"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Ngũ bách lưỡng nhân",
+        "spans": [
+          ["五", "character", "Ngũ"],
+          ["百", "character", "bách"],
+          ["两", "character", "lưỡng"],
+          ["人", "character", "nhân"]
+        ]
+      }
+    },
+    {
+      "name": "a name that starts with 两 wins after a number",
+      "text": "五百两人",
+      "dictionaries": {
+        "properNouns": {
+          "两人": "Hai Người"
+        },
+        "characters": {
+          "五": "ngũ",
+          "百": "bách",
+          "两": "lưỡng",
+          "人": "nhân"
+        }
+      },
+      "full": {
+        "text": "500 Hai Người",
+        "spans": [
+          ["五百", "number", "500"],
+          ["两人", "name", "Hai Người"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Ngũ bách lưỡng nhân",
+        "spans": [
+          ["五", "character", "Ngũ"],
+          ["百", "character", "bách"],
+          ["两", "character", "lưỡng"],
+          ["人", "character", "nhân"]
+        ]
+      }
+    },
+    {
+      "name": "a phrase that is 两 alone keeps its word after a number",
+      "text": "五百二十两",
+      "dictionaries": {
+        "phrases": {
+          "两": "lưỡng"
+        },
+        "characters": {
+          "五": "ngũ",
+          "百": "bách",
+          "二": "nhị",
+          "十": "thập",
+          "两": "lưỡng"
+        }
+      },
+      "full": {
+        "text": "520 lưỡng",
+        "spans": [
+          ["五百二十", "number", "520"],
+          ["两", "phrase", "lưỡng"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Ngũ bách nhị thập lưỡng",
+        "spans": [
+          ["五", "character", "Ngũ"],
+          ["百", "character", "bách"],
+          ["二", "character", "nhị"],
+          ["十", "character", "thập"],
+          ["两", "character", "lưỡng"]
+        ]
+      },
+      "today": {
+        "why": "Today's rule asks what 两 is translated as, not which dictionary has it. Its units are listed before the rule, so they hold the entry's own word.",
+        "full": {
+          "text": "520 lượng",
+          "spans": [
+            ["五百二十", "number", "520"],
+            ["两", "phrase", "lưỡng"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "another character read lưỡng keeps its word after a number",
+      "text": "五百二十辆",
+      "dictionaries": {
+        "characters": {
+          "五": "ngũ",
+          "百": "bách",
+          "二": "nhị",
+          "十": "thập",
+          "辆": "lưỡng"
+        }
+      },
+      "full": {
+        "text": "520 lưỡng",
+        "spans": [
+          ["五百二十", "number", "520"],
+          ["辆", "character", "lưỡng"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Ngũ bách nhị thập lưỡng",
+        "spans": [
+          ["五", "character", "Ngũ"],
+          ["百", "character", "bách"],
+          ["二", "character", "nhị"],
+          ["十", "character", "thập"],
+          ["辆", "character", "lưỡng"]
+        ]
+      }
+    },
+    {
       "name": "a pattern fills its variable, and wins over a phrase of the same text",
       "text": "这些书籍",
       "dictionaries": {

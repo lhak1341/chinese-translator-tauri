@@ -220,6 +220,24 @@ fn a_span_carries_the_output_table() {
     );
 }
 
+/// 两 read as the tael is still the entry of `characters`, with the word shown (#175).
+#[test]
+fn the_tael_keeps_its_entry_as_origin() {
+    let engine = engine(&json!({ "characters": { "两": "lưỡng" } }));
+    let full = engine.translate("五百二十两", Readings::Both).full.unwrap();
+    assert_eq!(
+        serde_json::to_value(&full.spans[1]).unwrap(),
+        json!({
+            "source": { "start": 4, "end": 5 },
+            "output": { "start": 4, "end": 9 },
+            "kind": "character",
+            "translation": "lượng",
+            "origin": { "dictionary": "characters", "key": "两" },
+            "variables": [],
+        })
+    );
+}
+
 /// A variable's fields, as the frontend receives them: places in the whole text, in UTF-16 units.
 #[test]
 fn a_variable_carries_the_output_table() {

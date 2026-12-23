@@ -722,6 +722,8 @@ Interface: `fixNumberPlusLiang(tokens): void`. Mutates the tokens in place; no e
 
 **Known limits, kept on purpose.** It depends on the user's `characters` dictionary mapping 两 to exactly `lưỡng` (the bundled default has no 两; the production file does), so a different value switches the rule off without a signal. It fires only after a number `NumberProcessor` converted, so only multi-character numerals qualify: `五百二十两` gives `520 lượng`, `五两` stays `Ngũ lưỡng`. A phrase hit wins (`五百两人` gives `500 hai người`). Changing the coverage is a translation-quality decision, not part of this module.
 
+The native engine has the same rule in `alone_after` (`src-tauri/src/engine/split.rs`; ADR-121), decided as the span is made. It asks for a number of the number rule and the `characters` entry, so a `phrases` entry that is `两` alone keeps its word there.
+
 Entry point: `src/utils/NumberLiangFix.ts`, beside `NumberProcessor.js`. Not barrel-exported. Sole caller: `TranslationEngine.js`'s post-Phase-5 step.
 
 ## WordSegmentMatcher

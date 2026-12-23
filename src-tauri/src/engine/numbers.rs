@@ -66,6 +66,11 @@ pub fn convert(text: &str) -> Option<String> {
     }
 }
 
+/// Whether a converted number is only digits and commas (520, 2,700): no range, percentage or year.
+pub fn is_plain(number: &str) -> bool {
+    number.chars().all(|c| c.is_ascii_digit() || c == ',')
+}
+
 /// Two digits side by side are a range when the second is larger: 五六十 is 50-60.
 fn range(first: char, second: char, base: u32, unit: u32) -> Option<String> {
     let (first, second) = (digit(first)?, digit(second)?);

@@ -29,30 +29,38 @@ pub enum Wording<'a> {
     Pattern(Match<'a>),
     /// The number rule's: no dictionary entry holds it.
     Number(String),
+    /// `TAEL`, in place of what this entry of 两 has (`alone_after`).
+    Tael(&'a Entry),
     /// The source text stands as it is.
     Unchanged,
 }
 
 impl<'a> Wording<'a> {
-    /// As the dictionary has it: a pattern's still holds its letters. `None` when the source text
+    /// As the dictionary has it, the tael aside: a pattern's still holds its letters. `None` when the source text
     /// stands as it is.
     pub fn translation(&self) -> Option<&str> {
         match self {
             Wording::Entry(Entry { translation, .. }) => Some(translation),
             Wording::Pattern(found) => Some(&found.pattern.entry.translation),
             Wording::Number(number) => Some(number),
+            Wording::Tael(_) => Some(TAEL),
             Wording::Unchanged => None,
         }
     }
 
     pub fn entry(&self) -> Option<&'a Entry> {
         match self {
-            Wording::Entry(entry) => Some(entry),
+            Wording::Entry(entry) | Wording::Tael(entry) => Some(entry),
             Wording::Pattern(found) => Some(&found.pattern.entry),
             Wording::Number(_) | Wording::Unchanged => None,
         }
     }
 }
+
+/// 两 as the unit of weight, and what `characters` has to give it for the rule to hold. Today's engine
+/// has the same two (`NumberLiangFix.ts`).
+const TAEL: &str = "lượng";
+const TAEL_ENTRY: &str = "lưỡng";
 
 /// An entry that could cover the text from some piece on.
 #[derive(Debug, Clone)]
@@ -222,7 +230,8 @@ pub fn join<'a>(
             split.push(Chosen { source, kind, wording });
             at = next;
         } else {
-            split.push(alone(text, &pieces[at], dictionaries));
+            let before = split.last().map(|chosen: &Chosen| &chosen.wording);
+            split.push(alone_after(before, text, &pieces[at], dictionaries));
             at += 1;
         }
     }
@@ -375,7 +384,29 @@ pub fn given<'a>(
     split
 }
 
-/// A piece that no candidate holds.
+/// A piece that no candidate holds, in a full reading: right after a plain number, 两 is the tael
+/// (五百二十两 is 520 lượng). Which split wins does not depend on it.
+pub fn alone_after<'a>(
+    before: Option<&Wording>,
+    text: &'a str,
+    piece: &Piece<'a>,
+    dictionaries: &'a Dictionaries,
+) -> Chosen<'a> {
+    let mut chosen = alone(text, piece, dictionaries);
+    let follows_number =
+        matches!(before, Some(Wording::Number(number)) if numbers::is_plain(number));
+    match chosen.wording {
+        Wording::Entry(entry)
+            if follows_number && chosen.source == "两" && entry.translation == TAEL_ENTRY =>
+        {
+            chosen.wording = Wording::Tael(entry);
+        }
+        _ => {}
+    }
+    chosen
+}
+
+/// A piece that no candidate holds, by itself.
 pub fn alone<'a>(text: &'a str, piece: &Piece<'a>, dictionaries: &'a Dictionaries) -> Chosen<'a> {
     let (kind, entry) = match piece.kind {
         PieceKind::Han(character) => match dictionaries.character(character) {
