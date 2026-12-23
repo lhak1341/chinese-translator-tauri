@@ -16,7 +16,7 @@ describe('TranslationEngine Regression Tests', () => {
     // this.semanticArrayBuilder field around await boundaries inside translateDirectly —
     // broken by construction (Array.prototype.map dispatches every chunk's synchronous
     // prefix, including the builder swap, before any chunk reaches real async work; see
-    // src/utils/CLAUDE.md's addUnit section for the full analysis). Chunks now write
+    // src/utils/CLAUDE.md, "Phases", on shared slots). Chunks now write
     // straight to the shared builder with a chunkOffset computed upfront. This proves
     // that lands every chunk's semantic units at the correct global tokenIndex regardless
     // of which chunk's translateDirectly call actually resolves first — translateSinglePass

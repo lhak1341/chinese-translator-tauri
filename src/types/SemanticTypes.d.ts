@@ -9,9 +9,9 @@
  * Consumer map (architecture review 2026-07-30, candidate #5 grilling — corrected from
  * the original "shared dual-consumer contract" framing, which overstated how much of this
  * type both highlighting paths actually touch: verified via direct grep of real readers,
- * most fields are char-only-exclusive, not shared). See src/utils/CLAUDE.md's
- * `buildSegmentsFromPositions`, `addUnit`, and duplicate-word-highlighting gotchas for the
- * specific behavioral failure modes behind originalStart/originalEnd and tokenIndex respectively.
+ * most fields are char-only-exclusive, not shared). See
+ * src/utils/highlighting/CLAUDE.md for the specific behavioral failure modes behind
+ * originalStart/originalEnd and tokenIndex.
  */
 export interface SemanticArrayMetadata {
   index: number; // Internal array-position bookkeeping — not consumed by either UI path

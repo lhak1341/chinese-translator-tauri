@@ -319,7 +319,7 @@ describe('TranslationEngine.translateSinglePass — pipeline', () => {
     test('lookahead defers a short match when a longer match starts inside its span', async () => {
       // 日元 (2 chars, i=0) would greedily match first, but 元始圣人 (4 chars) starts
       // at i=1 — strictly longer, so the short match at i=0 must defer. See
-      // src/utils/CLAUDE.md "Phase 2 Proper Noun Lookahead".
+      // src/utils/CLAUDE.md "Phases".
       const tokens = [tok('日', 0), tok('元', 1), tok('始', 2), tok('圣', 3), tok('人', 4)];
       await engine.translateSinglePass(tokens, {});
 

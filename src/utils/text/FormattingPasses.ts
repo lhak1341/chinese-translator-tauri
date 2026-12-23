@@ -5,7 +5,7 @@
  * Pure functions. The two things they used to read off the engine arrive as arguments: the
  * punctuation dictionary scan (`translatePunctuation`) and the proper-noun casing map (`properNounCaps`, built by
  * `buildProperNounCapitalizationMap`). Callers keep the call ORDER, which is load-bearing: see
- * src/utils/CLAUDE.md section 4 (positions recorded before cleanup must survive it).
+ * src/utils/CLAUDE.md, "Positions in `postProcess`" (positions recorded before cleanup must survive it).
  */
 
 import type { TextChunk } from '../../types/TextChunk';

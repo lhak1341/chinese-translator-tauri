@@ -5,8 +5,8 @@
  * A match reads the text from its start token to the next punctuation mark; digits and Latin
  * letters are part of that text, so a key holding them can match, and a key without them never
  * matches across them. Out of scope: full-width digits and letters (`２`, `Ⅱ`), which the
- * tokenizer types as punctuation, and case folding (`iphone` does not match `iPhone`). A phrase
- * key holding a digit loses that digit to Phase 3 (numbers), which runs before Phase 4.
+ * tokenizer types as punctuation, and case folding (`iphone` does not match `iPhone`). Phase 3
+ * converts only Han numerals, so a phrase key holding an ASCII digit still matches whole.
  */
 import { describe, expect, it } from 'vitest';
 import { createTranslationEngine } from '../TranslationEngine.js';

@@ -131,7 +131,7 @@ describe('findCharacterOnlyMatch — multi-char segment, multiple occurrences', 
 describe('findCharacterOnlyMatch — context window survives chunk-scrambled array order', () => {
   test('real tokenIndex-adjacent neighbors "P"/"Q" win over array-adjacent decoys "R"/"S"', () => {
     // processChunksInParallel assigns semantic array indices by chunk COMPLETION order, not
-    // text order (src/utils/CLAUDE.md, "Ordering matters here" note). occurrenceInSource
+    // text order (src/utils/highlighting/CLAUDE.md). occurrenceInSource
     // compensates for this via tokenIndex comparisons (see the "cross-chunk scrambling"
     // describe block above); segmentsBefore/segmentsAfter must do the same — sort by
     // tokenIndex before taking neighbors, not slice by raw array index (fixed 2026-08-26,

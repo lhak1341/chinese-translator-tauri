@@ -8,6 +8,14 @@ Formatting, punctuation, quotes and chunking. Engine-side rules (phase order, to
 - **`cleanupFormatting()` cannot move to WASM.** It starts with the whole punctuation dictionary, through the injected `translatePunctuation` scan (`DictionaryManager.translatePunctuationText`, which chunk punctuation uses too), over unprotected text only. Space-after-punctuation, colon-quote handling and the `capitalizeStart` rule follow. It is the one post-assembly cleanup in `postProcess()`; do not duplicate its logic elsewhere.
 - **`translatePunctuation` runs twice per chunk, and `translatedPunctuation` is always derived from `chunk.punctuation`, never from itself**: once in its batch, then again in `assembleFullText` for cross-chunk comma spacing. Applying the dictionary to its own output would chain entries, and the final text would differ from the preview (`……→…`). Do not read `translatedPunctuation` as the dictionary's input, and do not preset it: it is overwritten. The scan is one pass, longest key first. Pinned by the two-pass block in `ChunkPostProcessor.test.js`.
 
+- **Only the caller that owns the start of the text passes `capitalizeStart: true`** (`finishCharOnlyText`). `postProcess` runs once per chunk and passes `false`, or every chunk would start with a capital.
+- **A whitespace regex on assembled text must keep `\n`**: `[ \t]+` or `[^\S\r\n]+`, never `\s+`, which drops a paragraph break beside a quote or a mark. To swallow a break optionally, use an empty alternative, `(\r?\n|)`, not `?`, which puts `undefined` in the replacement.
+
+## Copies that must move together
+
+- **Spacing:** `needsSpace()` (`TextAssembly.js`, 11 rules; fixture `test-fixtures/text-assembly-parity.json`) and `needsSpaceCharOnly()` (`CharOnlySpacing.ts`), which decides from the untranslated tokens and has its own test.
+- **Quotes:** `QUOTE_CATEGORIES` (`QuoteProcessor.ts`) feeds `PunctuationProcessor`, but `capitalizationRules` in `FormattingPasses.ts` is updated by hand. Never copy the set: a hand-made regex missed the curly closing quotes.
+
 ## A mark's role depends on its neighbours
 
 The tokenizer types every code point that is not Han, an ASCII letter, an ASCII digit or whitespace as `punctuation` (`+`, `★` and `é` included; `isPunctuationChar`), and one punctuation field holds several marks. So a spacing or cleanup rule allowlists what it acts on (a denylist silently admits every new mark), checks both neighbours of a mark with two roles, and reads the whole field, not its first or last character. A wrong split desyncs every later highlight.

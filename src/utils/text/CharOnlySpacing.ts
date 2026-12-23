@@ -16,7 +16,7 @@ interface SpacingToken {
  * segment text, while character-only mode appends one token's translation at
  * a time and hasn't translated `nextToken` yet when this decision is made —
  * so it decides from the original (untranslated) token stream instead. See
- * src/utils/CLAUDE.md's "Spacing (11 rules)" row.
+ * src/utils/text/CLAUDE.md, "Copies that must move together".
  *
  * Extracted verbatim (no behavior change) from `TranslationEngine.js`'s
  * `translateWithCharactersOnly()` inline spacing block.

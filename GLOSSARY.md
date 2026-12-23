@@ -60,7 +60,7 @@ Interface (all pure, text in and text out):
 
 **The modes differ on purpose.** Character-only does not run `normalizeLineWhitespace`: a line's leading indentation (a `U+3000` paragraph indent) survives, as `translateWithCharactersOnly` has always said it preserves whitespace, and Full Translation strips it. Character-only's whole-text `trim()` inside `cleanupFormatting` still drops a trailing newline, which Full Translation keeps. Character-only gained the letter/digit spacing (`abc123` → `abc 123`; digits next to Chinese were already spaced at token level by `needsSpaceCharOnly`) and the NFC, so an NFD dictionary value no longer breaks segment boundaries there either.
 
-**Callers record click-to-highlight positions AFTER finishing**, because it changes length (see `src/utils/CLAUDE.md` §4). `translateWithCharactersOnly` finishes before its position-metadata loop.
+**Callers record click-to-highlight positions AFTER finishing**, because it changes length (see `src/utils/CLAUDE.md`, "Positions in `postProcess`"). `translateWithCharactersOnly` finishes before its position-metadata loop.
 
 **A thousands separator is not finishing's job.** `2,700` stays `2,700` in both modes, but a post-hoc `(\d), (\d)` regex would also merge a genuine list (`1, 2`). The rule needs the source comma, so `ChunkPostProcessor._isThousandsSeparator` owns it (an ASCII `,` between a digit-ended chunk and a digit-started chunk; full-width `，` is always a clause comma), asked by both `translatePunctuationNormally` and the reconstruct spacing. `translatePunctuation` takes an `allChunks` argument because a progressive batch holds only the translatable chunks and skips a digit-only `700`, so the comma's neighbour must come from the full list.
 
@@ -129,7 +129,7 @@ Entry point: `src/hooks/useAppearanceSettings.ts`. Used exclusively by `Appearan
 
 The canonical home for pattern-entry variable rules — called by `PersistTimeValidator.ts`, which the form and every write share.
 
-Rules, both operating on the `PatternTemplateEngine.isVariableChar`-based extraction (a capital letter fused to a real word, e.g. the `Y` in "Yến", is never read as a variable). This module no longer owns the letter set: `PATTERN_VARIABLE_LETTERS` (X/Y/Z/`#`) lives beside `isVariableChar`, which both pattern matchers now share with the validator — see `src/utils/CLAUDE.md` §3, "Pattern variable recognition":
+Rules, both operating on the `PatternTemplateEngine.isVariableChar`-based extraction (a capital letter fused to a real word, e.g. the `Y` in "Yến", is never read as a variable). This module no longer owns the letter set: `PATTERN_VARIABLE_LETTERS` (X/Y/Z/`#`) lives beside `isVariableChar`, which both pattern matchers now share with the validator — see `src/utils/pattern/CLAUDE.md`, "What is a variable":
 
 - **Structure** (`checkVariableStructure(source)`) — source-only, so it can run before a translation exists: each of X/Y/Z may appear **at most once**, and variables must be introduced in order — Y requires X, Z requires Y. `X给X` and `是Y的` (Y without X) are both invalid.
 - **Symmetry** (`checkVariableSymmetry(source, translation)`) — full bidirectional check: every variable in source must appear in translation, and every variable in translation must appear in source.

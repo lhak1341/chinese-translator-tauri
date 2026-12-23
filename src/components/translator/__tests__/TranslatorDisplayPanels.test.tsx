@@ -4,7 +4,7 @@ import type { SemanticArrays } from '../../../types/SemanticTypes';
 import type { ThrottledStreamingState } from '../../../types/UITypes';
 
 // vi.mock factories are hoisted above module-level const/let — mutable state they close over
-// must come from vi.hoisted(), not a plain top-level declaration (see src/utils/CLAUDE.md).
+// must come from vi.hoisted(), not a plain top-level declaration (see docs/guides/gotchas.md).
 const {
   originalSemanticMock,
   translationSemanticMock,

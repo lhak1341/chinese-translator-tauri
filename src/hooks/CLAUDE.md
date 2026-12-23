@@ -9,4 +9,4 @@ The rules for these hooks are written beside the feature each one serves. Read t
 - **Tests of any hook**: [`src/test/CLAUDE.md`](../test/CLAUDE.md).
 - **Dictionary** (`useDictionaryCRUD`, `useDictionaryEntryFilter`, `useEntryEditAndMove`, `useContextMenu`, `useMoveTargetDictionaries`, `useEngineIndex`): [`src/components/dictionary/CLAUDE.md`](../components/dictionary/CLAUDE.md).
 - **Transform rules** (`useTransformRules`): [`src/components/rules/CLAUDE.md`](../components/rules/CLAUDE.md), "Saving".
-- **App files** (`useAppFile`): [`src/utils/CLAUDE.md`](../utils/CLAUDE.md) §5.
+- **App files** (`useAppFile`): [`src/utils/CLAUDE.md`](../utils/CLAUDE.md), "State has one owner".

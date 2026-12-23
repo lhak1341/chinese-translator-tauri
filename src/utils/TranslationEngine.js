@@ -588,7 +588,7 @@ export class TranslationEngine {
   // ============================================================================
   // Purpose: translateWithSegments entry point, dictionary match conflict resolution
   // Dependencies: TextChunker, progressive/chunked translation paths
-  // Extraction Potential: NONE - Phase 4's conflict resolution is already the pure ConflictResolution.ts; see src/utils/CLAUDE.md
+  // Extraction Potential: NONE - Phase 4's conflict resolution is already the pure ConflictResolution.ts
   // Critical: translateWithSegments resets the semantic array builder per call
   // ============================================================================
 
@@ -944,7 +944,7 @@ export class TranslationEngine {
    *
    * Left to right, the longest match at each token wins, with one exception: the
    * lookahead defers a match when a token inside its span starts a STRICTLY LONGER match
-   * (src/utils/CLAUDE.md, "Phase 2 proper noun lookahead"). A match's start token is always past
+   * (src/utils/CLAUDE.md, "Phases"). A match's start token is always past
    * the span the last one claimed, so no match can overlap an earlier one.
    *
    * A name inside a longer `phrases` entry gives way to it (ADR-119, `PhraseOverName.ts`). The
