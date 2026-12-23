@@ -8,6 +8,8 @@ The Rust engine being built to replace `TranslationEngine` (ADR-121, `src-tauri/
 - **Span**: a stretch of the source, what it became, and where it sits in both texts. The spans of a reading cover every source character exactly once.
 - **Entry**: what a split is counted in. A name, phrase, number, whole pattern or single character is one entry; so is a run of Latin letters or digits that none of them holds.
 - **Split**: one way of covering a text with entries. The engine picks the split with the fewest.
+- **Reading of a pattern**: one way patterns fit a stretch of text: which goes outside, and what fills each variable. `Rank` in `src-tauri/src/engine/patterns.rs` holds the five steps that choose between them (spec #153, section 2).
+- **Title pattern**: one variable at the start, then fixed text without 的 or 地, and a translation that also starts with the variable (`X先生`). It stays next to its name.
 
 Entry point: `Engine` in `src-tauri/src/engine/mod.rs`.
 

@@ -3324,6 +3324,948 @@
           ["耗", "character", "hao"]
         ]
       }
+    },
+    {
+      "name": "between readings, fewer entries come before more characters spelled out",
+      "text": "大牙医的秘密",
+      "dictionaries": {
+        "patterns": {
+          "大X": "Đại X",
+          "大X的Y": "Sai Y X"
+        },
+        "phrases": {
+          "牙医": {
+            "translation": "nha sĩ",
+            "allowAsPatternVariable": true
+          },
+          "秘密": {
+            "translation": "bí mật",
+            "allowAsPatternVariable": true
+          },
+          "牙医的秘密": {
+            "translation": "bí mật nha khoa",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "大": "Đại",
+          "牙": "nha",
+          "医": "y",
+          "的": "đích",
+          "秘": "bí",
+          "密": "mật"
+        }
+      },
+      "full": {
+        "text": "Đại bí mật nha khoa",
+        "spans": [
+          [
+            "大牙医的秘密",
+            "pattern",
+            "Đại bí mật nha khoa",
+            [["X", "牙医的秘密", "bí mật nha khoa"]]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Đại nha y đích bí mật",
+        "spans": [
+          ["大", "character", "Đại"],
+          ["牙", "character", "nha"],
+          ["医", "character", "y"],
+          ["的", "character", "đích"],
+          ["秘", "character", "bí"],
+          ["密", "character", "mật"]
+        ]
+      }
+    },
+    {
+      "name": "with as many entries, the reading whose patterns spell out more characters wins",
+      "text": "牙医的好秘密",
+      "dictionaries": {
+        "patterns": {
+          "X的Y": "Sai Y X",
+          "X的好Y": "Những Y hay của X"
+        },
+        "phrases": {
+          "牙医": {
+            "translation": "nha sĩ",
+            "allowAsPatternVariable": true
+          },
+          "秘密": {
+            "translation": "bí mật",
+            "allowAsPatternVariable": true
+          },
+          "好秘密": {
+            "translation": "bí mật hay",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "牙": "Nha",
+          "医": "y",
+          "的": "đích",
+          "好": "hảo",
+          "秘": "bí",
+          "密": "mật"
+        }
+      },
+      "full": {
+        "text": "Những bí mật hay của nha sĩ",
+        "spans": [
+          [
+            "牙医的好秘密",
+            "pattern",
+            "Những bí mật hay của nha sĩ",
+            [
+              ["X", "牙医", "nha sĩ"],
+              ["Y", "秘密", "bí mật"]
+            ]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nha y đích hảo bí mật",
+        "spans": [
+          ["牙", "character", "Nha"],
+          ["医", "character", "y"],
+          ["的", "character", "đích"],
+          ["好", "character", "hảo"],
+          ["秘", "character", "bí"],
+          ["密", "character", "mật"]
+        ]
+      }
+    },
+    {
+      "name": "a title stays next to its name",
+      "text": "尊敬的战士先生",
+      "dictionaries": {
+        "patterns": {
+          "尊敬的X": {
+            "translation": "X đáng kính",
+            "allowAsPatternVariable": true
+          },
+          "X先生": {
+            "translation": "X tiên sinh",
+            "allowAsPatternVariable": true
+          }
+        },
+        "phrases": {
+          "战士": {
+            "translation": "Chiến sĩ",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "尊": "Tôn",
+          "敬": "kính",
+          "的": "đích",
+          "战": "chiến",
+          "士": "sĩ",
+          "先": "tiên",
+          "生": "sinh"
+        }
+      },
+      "full": {
+        "text": "Chiến sĩ tiên sinh đáng kính",
+        "spans": [
+          [
+            "尊敬的战士先生",
+            "pattern",
+            "Chiến sĩ tiên sinh đáng kính",
+            [["X", "战士先生", "Chiến sĩ tiên sinh"]]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Tôn kính đích chiến sĩ tiên sinh",
+        "spans": [
+          ["尊", "character", "Tôn"],
+          ["敬", "character", "kính"],
+          ["的", "character", "đích"],
+          ["战", "character", "chiến"],
+          ["士", "character", "sĩ"],
+          ["先", "character", "tiên"],
+          ["生", "character", "sinh"]
+        ]
+      },
+      "today": {
+        "why": "Today's engine has no rule for titles: it puts the pattern that starts with a variable outside, so the title ends up away from its name.",
+        "full": {
+          "text": "Chiến sĩ đáng kính tiên sinh",
+          "spans": [
+            [
+              "尊敬的战士先生",
+              "pattern",
+              "Chiến sĩ đáng kính tiên sinh",
+              [["X", "尊敬的战士", "Chiến sĩ đáng kính"]]
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a title around one word is next to its name",
+      "text": "牙医战士先生",
+      "dictionaries": {
+        "patterns": {
+          "X先生": {
+            "translation": "X tiên sinh",
+            "allowAsPatternVariable": true
+          },
+          "牙医X": {
+            "translation": "Sai X",
+            "allowAsPatternVariable": true
+          }
+        },
+        "phrases": {
+          "牙医战士": {
+            "translation": "Chiến sĩ nha khoa",
+            "allowAsPatternVariable": true
+          },
+          "战士先生": {
+            "translation": "ông chiến sĩ",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "牙": "Nha",
+          "医": "y",
+          "战": "chiến",
+          "士": "sĩ",
+          "先": "tiên",
+          "生": "sinh"
+        }
+      },
+      "full": {
+        "text": "Chiến sĩ nha khoa tiên sinh",
+        "spans": [
+          [
+            "牙医战士先生",
+            "pattern",
+            "Chiến sĩ nha khoa tiên sinh",
+            [["X", "牙医战士", "Chiến sĩ nha khoa"]]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nha y chiến sĩ tiên sinh",
+        "spans": [
+          ["牙", "character", "Nha"],
+          ["医", "character", "y"],
+          ["战", "character", "chiến"],
+          ["士", "character", "sĩ"],
+          ["先", "character", "tiên"],
+          ["生", "character", "sinh"]
+        ]
+      },
+      "today": {
+        "why": "With one variable each, today's engine puts the pattern that starts with fixed text first (`calculate_priority`). The new rule prefers the one that starts with a variable.",
+        "full": {
+          "text": "Sai ông chiến sĩ",
+          "spans": [
+            ["牙医战士先生", "pattern", "Sai ông chiến sĩ", [["X", "战士先生", "ông chiến sĩ"]]]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a pattern with 的 is no title",
+      "text": "尊敬的战士的人",
+      "dictionaries": {
+        "patterns": {
+          "尊敬的X": {
+            "translation": "X đáng kính",
+            "allowAsPatternVariable": true
+          },
+          "X的人": {
+            "translation": "X nhân",
+            "allowAsPatternVariable": true
+          }
+        },
+        "phrases": {
+          "战士": {
+            "translation": "Chiến sĩ",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "尊": "Tôn",
+          "敬": "kính",
+          "的": "đích",
+          "战": "chiến",
+          "士": "sĩ",
+          "人": "nhân"
+        }
+      },
+      "full": {
+        "text": "Chiến sĩ đáng kính nhân",
+        "spans": [
+          [
+            "尊敬的战士的人",
+            "pattern",
+            "Chiến sĩ đáng kính nhân",
+            [["X", "尊敬的战士", "Chiến sĩ đáng kính"]]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Tôn kính đích chiến sĩ đích nhân",
+        "spans": [
+          ["尊", "character", "Tôn"],
+          ["敬", "character", "kính"],
+          ["的", "character", "đích"],
+          ["战", "character", "chiến"],
+          ["士", "character", "sĩ"],
+          ["的", "character", "đích"],
+          ["人", "character", "nhân"]
+        ]
+      }
+    },
+    {
+      "name": "a pattern with 地 is no title",
+      "text": "尊敬的战士地方",
+      "dictionaries": {
+        "patterns": {
+          "尊敬的X": {
+            "translation": "X đáng kính",
+            "allowAsPatternVariable": true
+          },
+          "X地方": {
+            "translation": "X địa phương",
+            "allowAsPatternVariable": true
+          }
+        },
+        "phrases": {
+          "战士": {
+            "translation": "Chiến sĩ",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "尊": "Tôn",
+          "敬": "kính",
+          "的": "đích",
+          "战": "chiến",
+          "士": "sĩ",
+          "地": "địa",
+          "方": "phương"
+        }
+      },
+      "full": {
+        "text": "Chiến sĩ đáng kính địa phương",
+        "spans": [
+          [
+            "尊敬的战士地方",
+            "pattern",
+            "Chiến sĩ đáng kính địa phương",
+            [["X", "尊敬的战士", "Chiến sĩ đáng kính"]]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Tôn kính đích chiến sĩ địa phương",
+        "spans": [
+          ["尊", "character", "Tôn"],
+          ["敬", "character", "kính"],
+          ["的", "character", "đích"],
+          ["战", "character", "chiến"],
+          ["士", "character", "sĩ"],
+          ["地", "character", "địa"],
+          ["方", "character", "phương"]
+        ]
+      }
+    },
+    {
+      "name": "a pattern whose translation does not start with its variable is no title",
+      "text": "尊敬的战士们",
+      "dictionaries": {
+        "patterns": {
+          "尊敬的X": {
+            "translation": "X đáng kính",
+            "allowAsPatternVariable": true
+          },
+          "X们": {
+            "translation": "Xóm X đó",
+            "allowAsPatternVariable": true
+          }
+        },
+        "phrases": {
+          "战士": {
+            "translation": "chiến sĩ",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "尊": "Tôn",
+          "敬": "kính",
+          "的": "đích",
+          "战": "chiến",
+          "士": "sĩ",
+          "们": "môn"
+        }
+      },
+      "full": {
+        "text": "Xóm chiến sĩ đáng kính đó",
+        "spans": [
+          [
+            "尊敬的战士们",
+            "pattern",
+            "Xóm chiến sĩ đáng kính đó",
+            [["X", "尊敬的战士", "chiến sĩ đáng kính"]]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Tôn kính đích chiến sĩ môn",
+        "spans": [
+          ["尊", "character", "Tôn"],
+          ["敬", "character", "kính"],
+          ["的", "character", "đích"],
+          ["战", "character", "chiến"],
+          ["士", "character", "sĩ"],
+          ["们", "character", "môn"]
+        ]
+      }
+    },
+    {
+      "name": "a pattern with two variables is no title",
+      "text": "尊敬的战士和牙医",
+      "dictionaries": {
+        "patterns": {
+          "尊敬的X": {
+            "translation": "X đáng kính",
+            "allowAsPatternVariable": true
+          },
+          "X和Y": {
+            "translation": "X và Y",
+            "allowAsPatternVariable": true
+          }
+        },
+        "phrases": {
+          "战士": {
+            "translation": "Chiến sĩ",
+            "allowAsPatternVariable": true
+          },
+          "牙医": {
+            "translation": "nha sĩ",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "尊": "Tôn",
+          "敬": "kính",
+          "的": "đích",
+          "战": "chiến",
+          "士": "sĩ",
+          "和": "hòa",
+          "牙": "nha",
+          "医": "y"
+        }
+      },
+      "full": {
+        "text": "Chiến sĩ đáng kính và nha sĩ",
+        "spans": [
+          [
+            "尊敬的战士和牙医",
+            "pattern",
+            "Chiến sĩ đáng kính và nha sĩ",
+            [
+              ["X", "尊敬的战士", "Chiến sĩ đáng kính"],
+              ["Y", "牙医", "nha sĩ"]
+            ]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Tôn kính đích chiến sĩ hòa nha y",
+        "spans": [
+          ["尊", "character", "Tôn"],
+          ["敬", "character", "kính"],
+          ["的", "character", "đích"],
+          ["战", "character", "chiến"],
+          ["士", "character", "sĩ"],
+          ["和", "character", "hòa"],
+          ["牙", "character", "nha"],
+          ["医", "character", "y"]
+        ]
+      }
+    },
+    {
+      "name": "X的Y wraps 这种X",
+      "text": "这种战马的消耗",
+      "dictionaries": {
+        "patterns": {
+          "这种X": {
+            "translation": "loại X này",
+            "allowAsPatternVariable": true
+          },
+          "X的Y": {
+            "translation": "Y của X",
+            "allowAsPatternVariable": true
+          }
+        },
+        "phrases": {
+          "战马": {
+            "translation": "ngựa chiến",
+            "allowAsPatternVariable": true
+          },
+          "消耗": {
+            "translation": "Tiêu hao",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "这": "Giá",
+          "种": "chủng",
+          "战": "chiến",
+          "马": "mã",
+          "的": "đích",
+          "消": "tiêu",
+          "耗": "hao"
+        }
+      },
+      "full": {
+        "text": "Tiêu hao của loại ngựa chiến này",
+        "spans": [
+          [
+            "这种战马的消耗",
+            "pattern",
+            "Tiêu hao của loại ngựa chiến này",
+            [
+              ["X", "这种战马", "loại ngựa chiến này"],
+              ["Y", "消耗", "Tiêu hao"]
+            ]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Giá chủng chiến mã đích tiêu hao",
+        "spans": [
+          ["这", "character", "Giá"],
+          ["种", "character", "chủng"],
+          ["战", "character", "chiến"],
+          ["马", "character", "mã"],
+          ["的", "character", "đích"],
+          ["消", "character", "tiêu"],
+          ["耗", "character", "hao"]
+        ]
+      }
+    },
+    {
+      "name": "a pattern that starts with a variable goes outside, even one with fewer variables",
+      "text": "从牙医到战士的书",
+      "dictionaries": {
+        "patterns": {
+          "从X到Y": {
+            "translation": "từ X đến Y",
+            "allowAsPatternVariable": true
+          },
+          "X的书": {
+            "translation": "Sách của X",
+            "allowAsPatternVariable": true
+          }
+        },
+        "phrases": {
+          "牙医": {
+            "translation": "nha sĩ",
+            "allowAsPatternVariable": true
+          },
+          "战士": {
+            "translation": "chiến sĩ",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "从": "Tòng",
+          "牙": "nha",
+          "医": "y",
+          "到": "đáo",
+          "战": "chiến",
+          "士": "sĩ",
+          "的": "đích",
+          "书": "thư"
+        }
+      },
+      "full": {
+        "text": "Sách của từ nha sĩ đến chiến sĩ",
+        "spans": [
+          [
+            "从牙医到战士的书",
+            "pattern",
+            "Sách của từ nha sĩ đến chiến sĩ",
+            [["X", "从牙医到战士", "từ nha sĩ đến chiến sĩ"]]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Tòng nha y đáo chiến sĩ đích thư",
+        "spans": [
+          ["从", "character", "Tòng"],
+          ["牙", "character", "nha"],
+          ["医", "character", "y"],
+          ["到", "character", "đáo"],
+          ["战", "character", "chiến"],
+          ["士", "character", "sĩ"],
+          ["的", "character", "đích"],
+          ["书", "character", "thư"]
+        ]
+      }
+    },
+    {
+      "name": "of two patterns that start with a variable, the one with more variables goes outside",
+      "text": "牙医的弟子们",
+      "dictionaries": {
+        "patterns": {
+          "X们": {
+            "translation": "Nhóm X đó",
+            "allowAsPatternVariable": true
+          },
+          "X的Y": {
+            "translation": "Y của X",
+            "allowAsPatternVariable": true
+          }
+        },
+        "phrases": {
+          "牙医": {
+            "translation": "nha sĩ",
+            "allowAsPatternVariable": true
+          },
+          "弟子": {
+            "translation": "đệ tử",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "牙": "Nha",
+          "医": "y",
+          "的": "đích",
+          "弟": "đệ",
+          "子": "tử",
+          "们": "môn"
+        }
+      },
+      "full": {
+        "text": "Nhóm đệ tử đó của nha sĩ",
+        "spans": [
+          [
+            "牙医的弟子们",
+            "pattern",
+            "Nhóm đệ tử đó của nha sĩ",
+            [
+              ["X", "牙医", "nha sĩ"],
+              ["Y", "弟子们", "Nhóm đệ tử đó"]
+            ]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nha y đích đệ tử môn",
+        "spans": [
+          ["牙", "character", "Nha"],
+          ["医", "character", "y"],
+          ["的", "character", "đích"],
+          ["弟", "character", "đệ"],
+          ["子", "character", "tử"],
+          ["们", "character", "môn"]
+        ]
+      },
+      "today": {
+        "why": "Between two patterns that tie on length, today's engine puts the one with fewer variables outside. The new rule puts the one with more outside.",
+        "full": {
+          "text": "Nhóm đệ tử của nha sĩ đó",
+          "spans": [
+            [
+              "牙医的弟子们",
+              "pattern",
+              "Nhóm đệ tử của nha sĩ đó",
+              [["X", "牙医的弟子", "đệ tử của nha sĩ"]]
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "readings still tied: the pattern whose key sorts first goes outside",
+      "text": "牙医的弟子之书",
+      "dictionaries": {
+        "patterns": {
+          "X的Y": {
+            "translation": "Y của X",
+            "allowAsPatternVariable": true
+          },
+          "X之Y": {
+            "translation": "X chi Y",
+            "allowAsPatternVariable": true
+          }
+        },
+        "phrases": {
+          "牙医": {
+            "translation": "nha sĩ",
+            "allowAsPatternVariable": true
+          },
+          "弟子": {
+            "translation": "Đệ tử",
+            "allowAsPatternVariable": true
+          },
+          "书": {
+            "translation": "sách",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "牙": "Nha",
+          "医": "y",
+          "的": "đích",
+          "弟": "đệ",
+          "子": "tử",
+          "之": "chi",
+          "书": "thư"
+        }
+      },
+      "full": {
+        "text": "Đệ tử của nha sĩ chi sách",
+        "spans": [
+          [
+            "牙医的弟子之书",
+            "pattern",
+            "Đệ tử của nha sĩ chi sách",
+            [
+              ["X", "牙医的弟子", "Đệ tử của nha sĩ"],
+              ["Y", "书", "sách"]
+            ]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nha y đích đệ tử chi thư",
+        "spans": [
+          ["牙", "character", "Nha"],
+          ["医", "character", "y"],
+          ["的", "character", "đích"],
+          ["弟", "character", "đệ"],
+          ["子", "character", "tử"],
+          ["之", "character", "chi"],
+          ["书", "character", "thư"]
+        ]
+      }
+    },
+    {
+      "name": "one pattern read twice: the first variable takes a word, not a pattern",
+      "text": "牙医的战士的弟子",
+      "dictionaries": {
+        "patterns": {
+          "X的Y": {
+            "translation": "Y của X",
+            "allowAsPatternVariable": true
+          }
+        },
+        "phrases": {
+          "牙医": {
+            "translation": "nha sĩ",
+            "allowAsPatternVariable": true
+          },
+          "战士": {
+            "translation": "chiến sĩ",
+            "allowAsPatternVariable": true
+          },
+          "弟子": {
+            "translation": "Đệ tử",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "牙": "Nha",
+          "医": "y",
+          "的": "đích",
+          "战": "chiến",
+          "士": "sĩ",
+          "弟": "đệ",
+          "子": "tử"
+        }
+      },
+      "full": {
+        "text": "Đệ tử của chiến sĩ của nha sĩ",
+        "spans": [
+          [
+            "牙医的战士的弟子",
+            "pattern",
+            "Đệ tử của chiến sĩ của nha sĩ",
+            [
+              ["X", "牙医", "nha sĩ"],
+              ["Y", "战士的弟子", "Đệ tử của chiến sĩ"]
+            ]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nha y đích chiến sĩ đích đệ tử",
+        "spans": [
+          ["牙", "character", "Nha"],
+          ["医", "character", "y"],
+          ["的", "character", "đích"],
+          ["战", "character", "chiến"],
+          ["士", "character", "sĩ"],
+          ["的", "character", "đích"],
+          ["弟", "character", "đệ"],
+          ["子", "character", "tử"]
+        ]
+      }
+    },
+    {
+      "name": "the steps hold inside a variable, whatever type each reading has",
+      "text": "这战马的消耗",
+      "dictionaries": {
+        "patterns": {
+          "X的消耗": {
+            "translation": "Tiêu hao của X",
+            "allowAsPatternVariable": true
+          },
+          "X马": {
+            "translation": "ngựa X",
+            "allowAsPatternVariable": true,
+            "semanticType": "creature"
+          }
+        },
+        "phrases": {
+          "战马": {
+            "translation": "ngựa chiến",
+            "allowAsPatternVariable": true
+          },
+          "这战": {
+            "translation": "trận này",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "这": "Giá",
+          "战": "chiến",
+          "马": "mã",
+          "的": "đích",
+          "消": "tiêu",
+          "耗": "hao"
+        },
+        "patterns-f_A": {
+          "这X": {
+            "translation": "X này",
+            "allowAsPatternVariable": true,
+            "semanticType": "concept"
+          }
+        }
+      },
+      "full": {
+        "text": "Tiêu hao của ngựa trận này",
+        "spans": [
+          [
+            "这战马的消耗",
+            "pattern",
+            "Tiêu hao của ngựa trận này",
+            [["X", "这战马", "ngựa trận này"]]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Giá chiến mã đích tiêu hao",
+        "spans": [
+          ["这", "character", "Giá"],
+          ["战", "character", "chiến"],
+          ["马", "character", "mã"],
+          ["的", "character", "đích"],
+          ["消", "character", "tiêu"],
+          ["耗", "character", "hao"]
+        ]
+      },
+      "active": ["properNouns-f_A"],
+      "today": {
+        "why": "With one variable each, today's engine puts the pattern that starts with fixed text first (`calculate_priority`), inside a variable too. The new rule prefers the one that starts with a variable.",
+        "full": {
+          "text": "Tiêu hao của ngựa chiến này",
+          "spans": [
+            [
+              "这战马的消耗",
+              "pattern",
+              "Tiêu hao của ngựa chiến này",
+              [["X", "这战马", "ngựa chiến này"]]
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a pattern that loses does not change how a tie ends",
+      "text": "牙医的弟子之书",
+      "dictionaries": {
+        "patterns": {
+          "X之Y": {
+            "translation": "X chi Y",
+            "allowAsPatternVariable": true,
+            "semanticType": "structural_pattern"
+          },
+          "X的Y": {
+            "translation": "Y của X",
+            "allowAsPatternVariable": true,
+            "semanticType": "concept"
+          },
+          "XY": {
+            "translation": "Sai X Y",
+            "allowAsPatternVariable": true,
+            "semanticType": "concept"
+          }
+        },
+        "phrases": {
+          "牙医": {
+            "translation": "nha sĩ",
+            "allowAsPatternVariable": true
+          },
+          "弟子": {
+            "translation": "Đệ tử",
+            "allowAsPatternVariable": true
+          },
+          "书": {
+            "translation": "sách",
+            "allowAsPatternVariable": true
+          },
+          "的弟子": {
+            "translation": "sai",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "牙": "Nha",
+          "医": "y",
+          "的": "đích",
+          "弟": "đệ",
+          "子": "tử",
+          "之": "chi",
+          "书": "thư"
+        }
+      },
+      "full": {
+        "text": "Đệ tử của nha sĩ chi sách",
+        "spans": [
+          [
+            "牙医的弟子之书",
+            "pattern",
+            "Đệ tử của nha sĩ chi sách",
+            [
+              ["X", "牙医的弟子", "Đệ tử của nha sĩ"],
+              ["Y", "书", "sách"]
+            ]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nha y đích đệ tử chi thư",
+        "spans": [
+          ["牙", "character", "Nha"],
+          ["医", "character", "y"],
+          ["的", "character", "đích"],
+          ["弟", "character", "đệ"],
+          ["子", "character", "tử"],
+          ["之", "character", "chi"],
+          ["书", "character", "thư"]
+        ]
+      }
     }
   ]
 }

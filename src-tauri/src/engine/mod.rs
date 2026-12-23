@@ -7,9 +7,8 @@
 //! 2. `split` covers the pieces with entries, by the scoring rule.
 //! 3. `finish` writes the text in one walk and records where each span landed.
 //!
-//! It knows patterns, names, numbers, phrases, single characters and punctuation. The full rule for
-//! choosing between readings of a pattern (#157), word counts (#158) and the full finishing rules
-//! (#159) have their own tickets.
+//! It knows patterns, names, numbers, phrases, single characters and punctuation. Word counts (#158)
+//! and the full finishing rules (#159) have their own tickets.
 
 mod dictionaries;
 mod finish;

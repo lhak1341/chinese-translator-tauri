@@ -4,6 +4,7 @@
 //! are variables is pinned by `test-fixtures/pattern-variable-parity.json`, which today's engine runs
 //! too.
 
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};
@@ -39,6 +40,8 @@ pub fn is_variable(text: &[char], at: usize) -> bool {
 pub struct Pattern {
     pub entry: Entry,
     parts: Vec<Part>,
+    /// Its place in `Patterns`.
+    place: usize,
     /// The types each letter takes; a letter that is not here takes any.
     allowed: HashMap<String, Vec<String>>,
 }
@@ -64,7 +67,7 @@ impl Pattern {
         }
         let allowed = value.get("allowedVariableTypes");
         let allowed = allowed.and_then(|types| serde_json::from_value(types.clone()).ok());
-        Pattern { entry, parts, allowed: allowed.unwrap_or_default() }
+        Pattern { entry, parts, place: 0, allowed: allowed.unwrap_or_default() }
     }
 
     fn takes(&self, letter: char, word: &Word) -> bool {
@@ -74,6 +77,40 @@ impl Pattern {
         }
         let allowed = self.allowed.get(letter.encode_utf8(&mut [0; 4]) as &str);
         allowed.is_none_or(|types| types.iter().any(|t| t == word.semantic_type.unwrap_or(UNTYPED)))
+    }
+
+    /// Whether this is a title (`X先生`): one variable, then fixed text without 的 or 地, and a
+    /// translation that starts with the variable too.
+    fn is_title(&self) -> bool {
+        let [Part::Variable(letter), Part::Fixed(text)] = &self.parts[..] else {
+            return false;
+        };
+        let translation: Vec<char> = self.entry.translation.chars().take(2).collect();
+        !text.contains(['的', '地'])
+            && translation.first() == Some(letter)
+            && is_variable(&translation, 0)
+    }
+
+    fn rank_with(&self, fillings: &[(Filling, &Word)]) -> Rank {
+        let ranks = || fillings.iter().map(|(_, word)| &word.rank);
+        let fixed = self.parts.iter().map(|part| match part {
+            Part::Fixed(text) => text.chars().count(),
+            Part::Variable(_) => 0,
+        });
+        let holds_pattern = fillings
+            .iter()
+            .any(|(_, word)| word.kind == Kind::Pattern && !is_fixed(&word.wording));
+        Rank {
+            entries: 1 + ranks().map(|rank| rank.entries).sum::<usize>(),
+            spelled_out: Reverse(
+                fixed.sum::<usize>() + ranks().map(|rank| rank.spelled_out.0).sum::<usize>(),
+            ),
+            title_wraps_pattern: holds_pattern && self.is_title(),
+            starts_fixed: matches!(self.parts.first(), Some(Part::Fixed(_))),
+            variables: Reverse(fillings.len()),
+            place: self.place,
+            inside: ranks().cloned().collect(),
+        }
     }
 
     /// The type this pattern has inside another: its own, or with `$X` that of what fills X.
@@ -92,6 +129,8 @@ impl Pattern {
 
 /// Every active pattern, found by the fixed text it can be recognised by.
 pub struct Patterns {
+    /// By dictionary, the one that wins first, then by key, as serde_json's `Map` sorts them.
+    /// Readings that tie keep this order.
     all: Vec<Pattern>,
     /// Patterns that start with fixed text, by its first character.
     by_start: HashMap<char, Vec<usize>>,
@@ -127,14 +166,15 @@ impl Patterns {
         patterns
     }
 
-    fn add(&mut self, pattern: Pattern) {
+    fn add(&mut self, mut pattern: Pattern) {
+        pattern.place = self.all.len();
         let first = |text: &String| text.chars().next().expect("fixed text is never empty");
         let place = match &pattern.parts[..] {
             [Part::Fixed(text), ..] => self.by_start.entry(first(text)).or_default(),
             [_, Part::Fixed(text), ..] => self.by_second.entry(first(text)).or_default(),
             _ => &mut self.others,
         };
-        place.push(self.all.len());
+        place.push(pattern.place);
         self.all.push(pattern);
     }
 }
@@ -163,8 +203,42 @@ struct Word<'a> {
     /// The piece after its last.
     next: usize,
     semantic_type: Option<&'a str>,
+    rank: Rank,
+}
+
+/// Which of two readings of the same text wins: the lower one. The fields are the steps of spec
+/// #153, section 2, in order, then the fixed order for a tie, so the first that differs decides.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Rank {
     /// How many entries it is made of: a pattern and each word inside it count one.
     entries: usize,
+    /// How many characters its patterns spell out.
+    spelled_out: Reverse<usize>,
+    /// Whether a title is around a pattern with variables, so away from its name (`尊敬的战士` +
+    /// `先生`).
+    title_wraps_pattern: bool,
+    /// Whether its outer pattern starts with fixed text. One that starts with a variable goes
+    /// outside (`X的Y` around `这种X`).
+    starts_fixed: bool,
+    /// How many variables its outer pattern has.
+    variables: Reverse<usize>,
+    /// The place of its outer pattern in `Patterns`.
+    place: usize,
+    /// What fills each variable, in the order of the text: a word comes before a pattern.
+    inside: Vec<Rank>,
+}
+
+impl Rank {
+    /// A name, a phrase or a number: one entry, and no pattern.
+    const WORD: Rank = Rank {
+        entries: 1,
+        spelled_out: Reverse(0),
+        title_wraps_pattern: false,
+        starts_fixed: false,
+        variables: Reverse(0),
+        place: 0,
+        inside: vec![],
+    };
 }
 
 /// The patterns that start at each piece: the best reading of each stretch of text they fit.
@@ -210,16 +284,16 @@ pub fn is_fixed(wording: &Wording) -> bool {
     matches!(wording, Wording::Pattern(found) if found.fillings.is_empty())
 }
 
-/// Adds a reading, or lets it take the place of one of the same text and sort that has more entries,
-/// so a pattern without variables, which has one, wins. The first of two equals stays. The full rule
-/// for choosing between readings is ticket #157.
+/// Adds a reading, or lets it take the place of one of the same text and sort that ranks after it. A
+/// pattern without variables is one entry, so it wins. Of two equals, which differ only in the words
+/// that fill the same patterns, the first stays.
 fn keep_better<'a>(
     readings: &mut Vec<Word<'a>>,
     new: Word<'a>,
     same_sort: impl Fn(&Word, &Word) -> bool,
 ) {
     match readings.iter_mut().find(|old| old.next == new.next && same_sort(old, &new)) {
-        Some(old) if new.entries < old.entries => *old = new,
+        Some(old) if new.rank < old.rank => *old = new,
         Some(_) => {}
         None => readings.push(new),
     }
@@ -238,7 +312,7 @@ fn words_at<'a>(
         wording: Wording::Entry(entry),
         next,
         semantic_type,
-        entries: 1,
+        rank: Rank::WORD,
     };
     let mut words: Vec<Word> = split::names_at(text, pieces, at, dictionaries)
         .into_iter()
@@ -255,7 +329,7 @@ fn words_at<'a>(
         wording: Wording::Number(number),
         next,
         semantic_type: None,
-        entries: 1,
+        rank: Rank::WORD,
     }));
     words
 }
@@ -332,7 +406,7 @@ impl<'a> Search<'a, '_> {
                 kind: Kind::Pattern,
                 next: at,
                 semantic_type: pattern.type_with(fillings),
-                entries: 1 + fillings.iter().map(|(_, word)| word.entries).sum::<usize>(),
+                rank: pattern.rank_with(fillings),
                 wording: Wording::Pattern(Match {
                     pattern,
                     fillings: fillings.iter().map(|(filling, _)| filling.clone()).collect(),
