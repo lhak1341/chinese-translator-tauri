@@ -11,6 +11,7 @@ Deleted symbols live separately, in [deleted-symbols.md](deleted-symbols.md) —
 - Non-ASCII text in `old_string` (Vietnamese diacritics, curly quotes beside a `\uXXXX` escape) can fail to match though `Read` shows the same bytes. Don't retry a third time: leave that line out of `old_string` and patch it alone.
 - `replace_all` skips near-identical blocks that differ only in indentation. Blocks over ~100 lines fail outright; rewrite those by line index in `python3`.
 - `sed -i ''` once changed nothing and exited cleanly (2026-09-07).
+- An empty replacement also deletes the newline right after the match, so the next line joins this one: a `#[derive]` ended up inside the comment above it (2026-12-23). Include the newline in the match and write it back.
 - A file holding a literal NUL byte (`DictionaryEntrySanitizer.test.ts`, `configValidation.ts`; `grep -rlP '\x00' src` lists them) is binary to Edit and `git diff`: edit with `perl -i -pe`, read the change with `git diff --text`.
 
 **macOS text tools compare by locale, and in `en_US.UTF-8` different Chinese words count as equal, with no error.** `awk '$1=="出"'` also matches `现在` and `三人`; `uniq` and `sort -u` drop distinct words (2026-12-22). Prefix `LC_ALL=C`, or count and compare Chinese text in `python3`. `grep -F` is safe.
@@ -88,6 +89,8 @@ Check what a non-ASCII character-class range matches against a real fixture befo
 
 **A benchmark rots silently**: nothing notices when its baseline stops being what production runs. Check its inputs and methods against the real call path before trusting a number.
 
+**To time one thing in a `wasm-core` bench, swap its `main` for a while**: `harness = false` means `cargo test --bench <name>` runs no `#[test]`, only the whole criterion suite. Replace `criterion_group!`/`criterion_main!` with a plain `fn main()` that does the one measurement, run `cargo bench --bench <name>`, then restore the file.
+
 ## Testing Gotchas
 
 ### Running tests
@@ -101,7 +104,7 @@ Check what a non-ASCII character-class range matches against a real fixture befo
 - **A lone failure in a file you didn't touch is load flake** (a 5000 ms timeout, "Unable to find an element"): rerun that file alone, where a real failure reproduces. `DictionaryScalability` asserts wall-clock ratios, so it is flaky by construction.
 - **A hang is most likely an infinite render loop**: a dep on a whole hook-return object (`useVirtualScrollRange` builds a new one each render) instead of the stable field it reads (`scroll.scrollToTop`).
 
-**A throwaway probe test goes under `src/`** (vitest's `include` is `src/**/*.{test,spec}.*`; elsewhere it finds "No test files"). Name it `Zz*`, run it with `--reporter=verbose` (the default reporter drops a passing test's `console.log`), and delete it. A prototype that has to outlive the session goes in `temp/<name>/` instead, with its own vitest config that imports the root one and sets `test.include` to that folder, run with `vitest --run --config`; `scripts/explain/` is the tracked example.
+**A throwaway probe test goes under `src/`** (vitest's `include` is `src/**/*.{test,spec}.*`; elsewhere it finds "No test files"). Name it `Zz*`, run it with `--reporter=verbose` (the default reporter drops a passing test's `console.log`), and delete it. A prototype that has to outlive the session goes in `temp/<name>/` instead, with its own vitest config that imports the root one and sets `test.include` to that folder, run with `vitest --run --config`; `scripts/explain/` is the tracked example. Set `include` on the merged config, not through `mergeConfig`: that joins lists, so the whole suite runs too, and a wrapper that hides vitest's output hides it (`bun run explain` took 61 s instead of 4).
 
 **A script's test lives under `src/` too, and cannot import a script that runs on import** (`scripts/profile-reader.mjs` calls `main()`): put the logic in a pure module beside it (`scripts/profile-gate.mjs` and `scripts/profile-summary.mjs`, tested in `src/profiling/__tests__/`).
 
@@ -129,9 +132,10 @@ Check what a non-ASCII character-class range matches against a real fixture befo
 - **The wait was already satisfied.** `waitFor(() => !loading)` resolves at once, since it retries only when the callback throws: put an `expect` inside. A loose `findByText` matches the state before the input took effect, and resolves at commit, before passive effects run: wait for exactly what the next assertion reads.
 - **Something else gives the same answer**, above all when asserting an absence. A "no tick for a fiction target" test never failed because its books earned no tick in any target (2026-12-22); the Dictionary table's switch test passed without the `key` until its two dictionaries shared their sources. An ADR's example does it too once its dictionary entry is gone: ADR-116's `吸血鬼的祭品` read the same with the guard off, so run each example with the rule off first (2026-12-22).
 - **The input went missing.** `--gate` judged "no frame over 50 ms" and still passed after the probe's event was renamed. Require evidence that something was recorded (`framesRecorded` in `scripts/profile-gate.mjs`), and assert that an external fixture exists, with an explicit opt-out (`SKIP_READER_CORPUS_TESTS`).
-- **The fixture never reached the case**: `《“你` merges into one chunk, so a test written for two empty chunks ran on none. Assertions inside an `if`, or in arms that assert opposite things, hide the same gap.
+- **The fixture never reached the case**: `《“你` merges into one chunk, so a test written for two empty chunks ran on none. Assertions inside an `if`, or in arms that assert opposite things, hide the same gap. So does timing: a "waits its turn" test started its reader before the half-done write had landed, and read clean files with the queue or without it. Assert that the bad state is there, then start what must not see it.
 - **The test ran a path production doesn't.** Pass the options the production caller passes, not `{}` or the defaults, and test an injected dependency's default once. A branch only tests reach is dead code.
 - **The assertion cannot see the property**: React renders siblings that share a key, so "both rows render" pins no key.
+- **One rule applied at two places, with a case for one**: a filter on names and on phrases had a phrase case only, and removing the names' half failed nothing (2026-12-23). Break each place by itself.
 
 **Verify a fixture's expected value by running it, not in your head**: CJK regexes, density scores and half-open ranges (`countVisibleLines`) have all been miscounted. For tunable weights assert a direction or a boundary, not an exact float.
 

@@ -189,7 +189,7 @@ const readerRenders = vi.hoisted(() => [] as Record<string, unknown>[]);
 /** What the stub does as it unmounts — the real reader queues its final position write. */
 const readerUnmount = vi.hoisted(() => ({ run: () => {} }));
 vi.mock('../BookReader', async () => {
-  const { useEffect } = await import('react');
+  const { useEffect, useLayoutEffect } = await import('react');
   return {
     default: function BookReader(props: {
       book: OpenBook;
@@ -206,10 +206,15 @@ vi.mock('../BookReader', async () => {
       const { warmCache, rememberViewport } = props;
       readerRenders.push({ ...props });
       readerShelf.current = shelf;
-      // Mount-only on purpose: a re-render with a new book must not look like a mount.
-      useEffect(() => {
+      // Mount-only on purpose: a re-render with a new book must not look like a mount. Recorded in
+      // a layout effect, so it is there once `findByText` sees the text; an effect can run after.
+      useLayoutEffect(() => {
         readerMounts.push({ fingerprint: book.fingerprint, engine, lines, warmCache });
         events.push('mount');
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, []);
+      // The unmount stays here: earlier, its position write could hide an ordering bug.
+      useEffect(() => {
         // The real reader reports its measured viewport as it lays out.
         rememberViewport(30);
         return () => readerUnmount.run();
@@ -838,7 +843,7 @@ describe('ReaderTab warms the reopen before the Reader mounts', () => {
     await openThenBack();
 
     fireEvent.click(screen.getByText('open:novel.txt'));
-    // The stub records its mount in an effect, which can run after the text is on screen.
+    // Nothing else says the reopen is over: the mount is its last event.
     await waitFor(() =>
       expect(events).toEqual(['fetch', 'fetch', 'yield', 'warm', 'yield', 'mount'])
     );
