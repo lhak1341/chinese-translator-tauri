@@ -1,7 +1,10 @@
 //! Chooses the entries that cover a text (ADR-121).
 
+use std::mem::take;
+
 use super::dictionaries::{Dictionaries, Entry, Trie};
 use super::numbers;
+use super::patterns::{self, Match};
 use super::pieces::{Piece, PieceKind};
 use super::Kind;
 
@@ -18,6 +21,8 @@ pub struct Chosen<'a> {
 #[derive(Debug, Clone)]
 pub enum Wording<'a> {
     Entry(&'a Entry),
+    /// A pattern's, with its variables filled in.
+    Pattern(Match<'a>),
     /// The number rule's: no dictionary entry holds it.
     Number(String),
     /// The source text stands as it is.
@@ -25,10 +30,12 @@ pub enum Wording<'a> {
 }
 
 impl<'a> Wording<'a> {
-    /// `None` when the source text stands as it is.
+    /// As the dictionary has it: a pattern's still holds its letters. `None` when the source text
+    /// stands as it is.
     pub fn translation(&self) -> Option<&str> {
         match self {
-            Wording::Entry(entry) => Some(&entry.translation),
+            Wording::Entry(Entry { translation, .. }) => Some(translation),
+            Wording::Pattern(found) => Some(&found.pattern.entry.translation),
             Wording::Number(number) => Some(number),
             Wording::Unchanged => None,
         }
@@ -37,6 +44,7 @@ impl<'a> Wording<'a> {
     pub fn entry(&self) -> Option<&'a Entry> {
         match self {
             Wording::Entry(entry) => Some(entry),
+            Wording::Pattern(found) => Some(&found.pattern.entry),
             Wording::Number(_) | Wording::Unchanged => None,
         }
     }
@@ -44,11 +52,11 @@ impl<'a> Wording<'a> {
 
 /// An entry that could cover the text from some piece on.
 #[derive(Debug, Clone)]
-struct Candidate<'a> {
-    kind: Kind,
-    wording: Wording<'a>,
+pub struct Candidate<'a> {
+    pub kind: Kind,
+    pub wording: Wording<'a>,
     /// The piece after its last.
-    next: usize,
+    pub next: usize,
 }
 
 /// The character-only reading: every piece by itself.
@@ -66,6 +74,7 @@ pub fn fewest_entries<'a>(
     pieces: &[Piece<'a>],
     dictionaries: &'a Dictionaries,
 ) -> Vec<Chosen<'a>> {
+    let mut patterns = patterns::find(text, pieces, dictionaries);
     // From the end: how few entries cover the text from each piece on, and the candidate that
     // starts that split, none where the piece stands alone. Choosing the longer first entry at
     // every piece makes the whole split the one whose first difference is the longer entry.
@@ -73,7 +82,7 @@ pub fn fewest_entries<'a>(
     let mut first: Vec<Option<Candidate>> = vec![None; pieces.len()];
     for at in (0..pieces.len()).rev() {
         fewest[at] = fewest[at + 1] + usize::from(is_entry_alone(pieces[at].kind));
-        for candidate in candidates_at(text, pieces, at, dictionaries) {
+        for candidate in candidates_at(text, pieces, at, dictionaries, take(&mut patterns[at])) {
             // On a tie the later candidate wins, and any candidate wins over the piece alone.
             let count = 1 + fewest[candidate.next];
             if count <= fewest[at] {
@@ -104,7 +113,7 @@ fn is_entry_alone(kind: PieceKind) -> bool {
 }
 
 /// Whether a phrase can hold this piece. A mark or a line break cuts the text for it.
-fn in_phrase(kind: PieceKind) -> bool {
+pub fn in_phrase(kind: PieceKind) -> bool {
     matches!(kind, PieceKind::Han(_) | PieceKind::Ascii | PieceKind::Slash(_))
 }
 
@@ -114,18 +123,47 @@ fn in_name(kind: PieceKind) -> bool {
 }
 
 /// Every candidate that starts at a piece, shorter ones first. For the same text the one that wins
-/// comes last: a phrase, then a number, then a name.
+/// comes last: a phrase, a number, a pattern with variables, a name, a pattern without variables.
 fn candidates_at<'a>(
     text: &str,
     pieces: &[Piece],
     at: usize,
     dictionaries: &'a Dictionaries,
+    patterns: Vec<Candidate<'a>>,
 ) -> Vec<Candidate<'a>> {
-    let mut found = matches_at(text, pieces, at, &dictionaries.phrases, Kind::Phrase, in_phrase);
+    let entry = |kind| {
+        move |(entry, next)| Candidate { kind, wording: Wording::Entry(entry), next }
+    };
+    let (fixed, filled): (Vec<_>, Vec<_>) = 
+        patterns.into_iter().partition(|found| patterns::is_fixed(&found.wording));
+    let mut found = vec![];
+    found.extend(phrases_at(text, pieces, at, dictionaries).into_iter().map(entry(Kind::Phrase)));
     found.extend(numbers_at(text, pieces, at));
-    found.extend(matches_at(text, pieces, at, &dictionaries.names, Kind::Name, in_name));
+    found.extend(filled);
+    found.extend(names_at(text, pieces, at, dictionaries).into_iter().map(entry(Kind::Name)));
+    found.extend(fixed);
     found.sort_by_key(|candidate| candidate.next); // Stable, so the order above decides.
     found
+}
+
+/// Every phrase that starts at a piece, with the piece after its last.
+pub fn phrases_at<'a>(
+    text: &str,
+    pieces: &[Piece],
+    at: usize,
+    dictionaries: &'a Dictionaries,
+) -> Vec<(&'a Entry, usize)> {
+    matches_at(text, pieces, at, &dictionaries.phrases, in_phrase)
+}
+
+/// Every name that starts at a piece, with the piece after its last.
+pub fn names_at<'a>(
+    text: &str,
+    pieces: &[Piece],
+    at: usize,
+    dictionaries: &'a Dictionaries,
+) -> Vec<(&'a Entry, usize)> {
+    matches_at(text, pieces, at, &dictionaries.names, in_name)
 }
 
 /// Every entry of a dictionary that starts at a piece. A match reads through spaces, and stops at a
@@ -135,9 +173,8 @@ fn matches_at<'a>(
     pieces: &[Piece],
     at: usize,
     entries: &'a Trie,
-    kind: Kind,
     can_hold: fn(PieceKind) -> bool,
-) -> Vec<Candidate<'a>> {
+) -> Vec<(&'a Entry, usize)> {
     let mut found = vec![];
     let mut walk = entries.walk();
     for (next, piece) in pieces.iter().enumerate().skip(at) {
@@ -148,7 +185,7 @@ fn matches_at<'a>(
             break;
         }
         if let Some(entry) = walk.entry() {
-            found.push(Candidate { kind, wording: Wording::Entry(entry), next: next + 1 });
+            found.push((entry, next + 1));
         }
     }
     found

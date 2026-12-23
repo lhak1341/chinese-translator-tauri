@@ -7,12 +7,14 @@
 //! 2. `split` covers the pieces with entries, by the scoring rule.
 //! 3. `finish` writes the text in one walk and records where each span landed.
 //!
-//! It knows names, numbers, phrases, single characters and punctuation. Patterns, word counts and
-//! the full finishing rules have their own tickets (#156 to #159).
+//! It knows patterns, names, numbers, phrases, single characters and punctuation. The full rule for
+//! choosing between readings of a pattern (#157), word counts (#158) and the full finishing rules
+//! (#159) have their own tickets.
 
 mod dictionaries;
 mod finish;
 mod numbers;
+mod patterns;
 mod pieces;
 mod split;
 
@@ -54,8 +56,8 @@ pub struct Span {
     /// Where it is in the finished text; `None` when the translation drops it.
     pub output: Option<Range>,
     pub kind: Kind,
-    /// As written in the dictionary, or what the number rule wrote. `None` when the source text
-    /// stands unchanged.
+    /// As written in the dictionary, or what the number rule wrote. A pattern's still holds its
+    /// letters (`Y của X`). `None` when the source text stands unchanged.
     pub translation: Option<String>,
     /// `None` when no dictionary entry made it.
     pub origin: Option<Origin>,
@@ -96,6 +98,7 @@ pub struct Variable {
     pub letter: char,
     pub source: Range,
     pub output: Option<Range>,
+    /// As in `Span`. When a pattern fills the variable, its own variables are not listed.
     pub translation: String,
     pub origin: Option<Origin>,
 }

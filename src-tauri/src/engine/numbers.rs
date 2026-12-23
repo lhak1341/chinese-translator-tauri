@@ -149,3 +149,41 @@ fn with_commas(number: u32) -> String {
     }
     written
 }
+
+/// The longest numeral that fills a pattern's #, in characters: 七千七百七十七.
+pub const LONGEST_IN_PATTERN: usize = 8;
+
+/// 零 to 十 in words, by their value.
+const WORDS: [&str; 11] =
+    ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín", "mười"];
+
+/// The number a numeral gives a pattern's #: up to ten in words, above that as `convert` has it.
+/// Here a single digit is a number too. Percentages and years are not. As `translateNumeral` in
+/// `NumberVariable.js`.
+pub fn in_pattern(text: &str) -> Option<String> {
+    if text.contains(['分', '之', '点', '年']) {
+        return None;
+    }
+    let number = match text {
+        "零" => "0".to_string(),
+        "十" => "10".to_string(),
+        _ => {
+            let mut characters = text.chars();
+            match (characters.next().and_then(digit), characters.next()) {
+                (Some(value), None) => value.to_string(),
+                _ => convert(text)?,
+            }
+        }
+    };
+    let word = number.parse().ok().and_then(|value: usize| WORDS.get(value));
+    Some(word.map_or(number, |word| word.to_string()))
+}
+
+/// How a number reads in a rank: Vietnamese has its own words for the first and the fourth.
+pub fn ordinal(number: &str) -> &str {
+    match number {
+        "một" => "nhất",
+        "bốn" => "tư",
+        _ => number,
+    }
+}

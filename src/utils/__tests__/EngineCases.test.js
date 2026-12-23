@@ -27,17 +27,23 @@ vi.mock(import('../wasm/WasmSharedModule'), async () => {
   };
 });
 
-/** The [source, translated] units of a result, in text order. */
+/**
+ * The [source, translated] units of a result, in text order. A source is compared without its
+ * spaces: a phrase's unit leaves them out, a pattern's keeps them.
+ */
 function units({ original, translated, metadata }) {
   return original
-    .map((source, i) => ({ pair: [source, translated[i]], tokenIndex: metadata[i].tokenIndex }))
+    .map((source, i) => ({
+      pair: [source.replace(/\s/g, ''), translated[i]],
+      tokenIndex: metadata[i].tokenIndex,
+    }))
     .sort((a, b) => compareByTokenIndex(a.tokenIndex, b.tokenIndex))
     .map(({ pair }) => pair)
     .filter(([source]) => containsHan(source)); // Latin runs and digits are units here, not entries
 }
 
 /** The kinds of span an entry makes; the rest is marks, plain text and characters with no entry. */
-const ENTRY_KINDS = new Set(['name', 'number', 'phrase', 'character']);
+const ENTRY_KINDS = new Set(['pattern', 'name', 'number', 'phrase', 'character']);
 
 /** What the case expects here: the entries of its span list, unless "today" says otherwise. */
 function expected(testCase, reading) {

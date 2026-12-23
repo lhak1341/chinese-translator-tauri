@@ -4,7 +4,7 @@
  * production dictionaries on one text and prints who claimed each span and how Phase 1 bound each
  * pattern variable, including longer candidates a variable's allowed types refused. Below that it
  * prints what the native engine (src-tauri/src/engine, ADR-121) makes of the same text, with the same
- * active name dictionaries; that engine does not read patterns yet.
+ * active name dictionaries.
  *
  *   bun run explain "我们的珍珠港"
  *   bun run explain "我们的珍珠港" --book 最佳导演     # that book's dictionary set + fiction dictionary
@@ -70,7 +70,7 @@ try {
   }
   process.stdout.write(report);
 
-  console.log('\nThe native engine (no patterns yet):');
+  console.log('\nThe native engine:');
   const native = spawnSync(
     'cargo',
     [

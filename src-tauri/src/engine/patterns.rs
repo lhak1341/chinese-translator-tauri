@@ -1,0 +1,398 @@
+//! The pattern dictionaries, and every place a pattern fits a text.
+//!
+//! A pattern is fixed text with variables in it: X, Y and Z, and # for a number. Which characters
+//! are variables is pinned by `test-fixtures/pattern-variable-parity.json`, which today's engine runs
+//! too.
+
+use std::collections::{HashMap, HashSet};
+
+use serde_json::{Map, Value};
+
+use super::dictionaries::{self, Dictionaries, Entry};
+use super::numbers;
+use super::pieces::{Piece, PieceKind};
+use super::split::{self, Candidate, Wording};
+use super::Kind;
+
+pub const PATTERNS: &str = "patterns";
+/// The variable only a number fills. In a translation, #o is its ordinal reading.
+pub const NUMBER: char = '#';
+/// The type a variable's list is checked against when an entry has none.
+const UNTYPED: &str = "unknown";
+/// The type of a pattern inside another when it names none.
+const UNTYPED_PATTERN: &str = "structural_pattern";
+
+/// Whether the character at `at` stands for a variable. X, Y or Z beside a lowercase letter belongs
+/// to a word (Xích).
+pub fn is_variable(text: &[char], at: usize) -> bool {
+    let is_lowercase = |c: &char| c.is_lowercase();
+    match text[at] {
+        NUMBER => true,
+        'X' | 'Y' | 'Z' => {
+            !(at > 0 && is_lowercase(&text[at - 1])) && !text.get(at + 1).is_some_and(is_lowercase)
+        }
+        _ => false,
+    }
+}
+
+#[derive(Debug)]
+pub struct Pattern {
+    pub entry: Entry,
+    parts: Vec<Part>,
+    /// The types each letter takes; a letter that is not here takes any.
+    allowed: HashMap<String, Vec<String>>,
+}
+
+#[derive(Debug)]
+enum Part {
+    Fixed(String),
+    Variable(char),
+}
+
+impl Pattern {
+    fn new(entry: Entry, value: &Value) -> Self {
+        let key: Vec<char> = entry.key.chars().collect();
+        let mut parts = vec![];
+        for (at, &character) in key.iter().enumerate() {
+            if is_variable(&key, at) {
+                parts.push(Part::Variable(character));
+            } else if let Some(Part::Fixed(text)) = parts.last_mut() {
+                text.push(character);
+            } else {
+                parts.push(Part::Fixed(character.to_string()));
+            }
+        }
+        let allowed = value.get("allowedVariableTypes");
+        let allowed = allowed.and_then(|types| serde_json::from_value(types.clone()).ok());
+        Pattern { entry, parts, allowed: allowed.unwrap_or_default() }
+    }
+
+    fn takes(&self, letter: char, word: &Word) -> bool {
+        let is_number = word.kind == Kind::Number;
+        if letter == NUMBER || is_number {
+            return letter == NUMBER && is_number;
+        }
+        let allowed = self.allowed.get(letter.encode_utf8(&mut [0; 4]) as &str);
+        allowed.is_none_or(|types| types.iter().any(|t| t == word.semantic_type.unwrap_or(UNTYPED)))
+    }
+
+    /// The type this pattern has inside another: its own, or with `$X` that of what fills X.
+    fn type_with<'a>(&'a self, fillings: &[(Filling<'a>, &Word<'a>)]) -> Option<&'a str> {
+        let own = self.entry.semantic_type.as_deref();
+        let resolved = match own.and_then(|own| own.strip_prefix('$')) {
+            Some(letter) => fillings
+                .iter()
+                .find(|(filling, _)| letter.chars().eq([filling.letter]))
+                .and_then(|(_, word)| word.semantic_type),
+            None => own,
+        };
+        resolved.or(Some(UNTYPED_PATTERN))
+    }
+}
+
+/// Every active pattern, found by the fixed text it can be recognised by.
+pub struct Patterns {
+    all: Vec<Pattern>,
+    /// Patterns that start with fixed text, by its first character.
+    by_start: HashMap<char, Vec<usize>>,
+    /// Patterns that start with one variable, by the first character after it.
+    by_second: HashMap<char, Vec<usize>>,
+    /// Patterns that start with two variables, or are one variable.
+    others: Vec<usize>,
+}
+
+impl Patterns {
+    /// Reads the root patterns and those paired with an active name dictionary by their name
+    /// (`patterns-f_X` with `properNouns-f_X`). For the same key the book's own wins, then general
+    /// ones, then the root; between two of a rank, the later in `active`. Today's engine has the same
+    /// order (`FictionDictionaryFilter.ts`).
+    pub fn new(dictionaries: &Map<String, Value>, active: &[&str]) -> Self {
+        let mut paired: Vec<(u8, String)> =
+            active.iter().rev().filter_map(|id| dictionaries::paired_patterns(id)).collect();
+        paired.sort_by_key(|(rank, _)| *rank); // Stable, so the order above decides.
+        let mut patterns = Patterns {
+            all: vec![],
+            by_start: HashMap::new(),
+            by_second: HashMap::new(),
+            others: vec![],
+        };
+        let mut read = HashSet::new();
+        for id in paired.iter().map(|(_, id)| id.as_str()).chain([PATTERNS]) {
+            for (entry, value) in dictionaries::entries(dictionaries, id) {
+                if read.insert(entry.key.clone()) {
+                    patterns.add(Pattern::new(entry, value));
+                }
+            }
+        }
+        patterns
+    }
+
+    fn add(&mut self, pattern: Pattern) {
+        let first = |text: &String| text.chars().next().expect("fixed text is never empty");
+        let place = match &pattern.parts[..] {
+            [Part::Fixed(text), ..] => self.by_start.entry(first(text)).or_default(),
+            [_, Part::Fixed(text), ..] => self.by_second.entry(first(text)).or_default(),
+            _ => &mut self.others,
+        };
+        place.push(self.all.len());
+        self.all.push(pattern);
+    }
+}
+
+/// A pattern and what fills its variables.
+#[derive(Debug, Clone)]
+pub struct Match<'a> {
+    pub pattern: &'a Pattern,
+    /// In the order of the text.
+    pub fillings: Vec<Filling<'a>>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Filling<'a> {
+    pub letter: char,
+    /// The pattern's source text before this variable.
+    pub before: &'a str,
+    pub source: &'a str,
+    pub wording: Wording<'a>,
+}
+
+/// Something that can fill a variable.
+struct Word<'a> {
+    kind: Kind,
+    wording: Wording<'a>,
+    /// The piece after its last.
+    next: usize,
+    semantic_type: Option<&'a str>,
+    /// How many entries it is made of: a pattern and each word inside it count one.
+    entries: usize,
+}
+
+/// The patterns that start at each piece: the best reading of each stretch of text they fit.
+pub fn find<'a>(
+    text: &'a str,
+    pieces: &[Piece],
+    dictionaries: &'a Dictionaries,
+) -> Vec<Vec<Candidate<'a>>> {
+    let patterns = &dictionaries.patterns;
+    if patterns.all.is_empty() {
+        return pieces.iter().map(|_| vec![]).collect();
+    }
+    let words = (0..pieces.len()).map(|at| words_at(text, pieces, at, dictionaries)).collect();
+    let mut search = Search { text, pieces, patterns, words };
+    // A pattern inside another holds words only, so one level is the most there can be.
+    let inner: Vec<_> = (0..pieces.len())
+        .map(|at| search.patterns_at(at, |pattern| pattern.entry.fills_variables))
+        .collect();
+    for (words, inner) in search.words.iter_mut().zip(inner) {
+        // For the same text a pattern without variables comes before a name, and the first of two
+        // equals wins.
+        let (fixed, filled): (Vec<_>, Vec<_>) = 
+            inner.into_iter().partition(|word| is_fixed(&word.wording));
+        words.splice(0..0, fixed);
+        words.extend(filled);
+    }
+
+    (0..pieces.len())
+        .map(|at| {
+            let mut best: Vec<Word> = vec![];
+            for found in search.patterns_at(at, |_| true) {
+                keep_better(&mut best, found, |_, _| true);
+            }
+            best.into_iter()
+                .map(|Word { wording, next, .. }| Candidate { kind: Kind::Pattern, wording, next })
+                .collect()
+        })
+        .collect()
+}
+
+/// Whether this is a pattern without variables.
+pub fn is_fixed(wording: &Wording) -> bool {
+    matches!(wording, Wording::Pattern(found) if found.fillings.is_empty())
+}
+
+/// Adds a reading, or lets it take the place of one of the same text and sort that has more entries,
+/// so a pattern without variables, which has one, wins. The first of two equals stays. The full rule
+/// for choosing between readings is ticket #157.
+fn keep_better<'a>(
+    readings: &mut Vec<Word<'a>>,
+    new: Word<'a>,
+    same_sort: impl Fn(&Word, &Word) -> bool,
+) {
+    match readings.iter_mut().find(|old| old.next == new.next && same_sort(old, &new)) {
+        Some(old) if new.entries < old.entries => *old = new,
+        Some(_) => {}
+        None => readings.push(new),
+    }
+}
+
+/// The names, phrases and numbers that start at a piece and can fill a variable. Every active name
+/// can. A phrase can when its entry says so and no name has the same text, whatever their types.
+fn words_at<'a>(
+    text: &'a str,
+    pieces: &[Piece],
+    at: usize,
+    dictionaries: &'a Dictionaries,
+) -> Vec<Word<'a>> {
+    let word = |kind, (entry, next): (&'a Entry, usize), semantic_type| Word {
+        kind,
+        wording: Wording::Entry(entry),
+        next,
+        semantic_type,
+        entries: 1,
+    };
+    let mut words: Vec<Word> = split::names_at(text, pieces, at, dictionaries)
+        .into_iter()
+        .map(|found| word(Kind::Name, found, found.0.semantic_type.as_deref()))
+        .collect();
+    for found in split::phrases_at(text, pieces, at, dictionaries) {
+        if found.0.fills_variables && !words.iter().any(|name| name.next == found.1) {
+            let semantic_type = found.0.semantic_type.as_deref().or(Some("concept"));
+            words.push(word(Kind::Phrase, found, semantic_type));
+        }
+    }
+    words.extend(numerals_at(text, pieces, at).into_iter().map(|(number, next)| Word {
+        kind: Kind::Number,
+        wording: Wording::Number(number),
+        next,
+        semantic_type: None,
+        entries: 1,
+    }));
+    words
+}
+
+/// The numbers that can fill # from a piece on: a run of digits, or Han numerals.
+fn numerals_at(text: &str, pieces: &[Piece], at: usize) -> Vec<(String, usize)> {
+    let first = &text[pieces[at].start..pieces[at].end];
+    if first.starts_with(|c: char| c.is_ascii_digit()) {
+        return vec![(first.to_string(), at + 1)];
+    }
+    let numerals = pieces[at..].iter().take(numbers::LONGEST_IN_PATTERN).take_while(
+        |piece| matches!(piece.kind, PieceKind::Han(character) if numbers::is_numeral(character)),
+    );
+    numerals
+        .enumerate()
+        .filter_map(|(i, last)| {
+            Some((numbers::in_pattern(&text[pieces[at].start..last.end])?, at + i + 1))
+        })
+        .collect()
+}
+
+struct Search<'a, 'p> {
+    text: &'a str,
+    pieces: &'p [Piece<'p>],
+    patterns: &'a Patterns,
+    /// What can fill a variable from each piece on.
+    words: Vec<Vec<Word<'a>>>,
+}
+
+impl<'a> Search<'a, '_> {
+    /// Every pattern that starts at a piece: the best reading for each stretch and type.
+    fn patterns_at(&self, at: usize, wanted: fn(&Pattern) -> bool) -> Vec<Word<'a>> {
+        let mut possible = self.patterns.others.clone();
+        possible.extend(self.starting_with(&self.patterns.by_start, at));
+        for word in &self.words[at] {
+            possible.extend(self.starting_with(&self.patterns.by_second, self.skip_space(word.next)));
+        }
+        // The patterns are tried in one order, so which of two equals wins never varies.
+        possible.sort_unstable();
+        possible.dedup();
+
+        let mut found = vec![];
+        for pattern in possible.into_iter().map(|index| &self.patterns.all[index]) {
+            if wanted(pattern) {
+                self.read(pattern, at, &pattern.parts, at, &mut vec![], &mut found);
+            }
+        }
+        found
+    }
+
+    fn starting_with<'i>(&self, index: &'i HashMap<char, Vec<usize>>, at: usize) -> &'i [usize] {
+        let first = self.pieces.get(at).and_then(|piece| self.text[piece.start..].chars().next());
+        first.and_then(|first| index.get(&first)).map_or(&[], Vec::as_slice)
+    }
+
+    fn skip_space(&self, at: usize) -> usize {
+        at + usize::from(matches!(self.pieces.get(at), Some(Piece { kind: PieceKind::Space, .. })))
+    }
+
+    /// Reads the parts that are left from a piece on, trying every word for each variable, and adds
+    /// what fits to `found`. Fixed text reads through a space, but a variable does not start after
+    /// one: no word starts with a space.
+    fn read<'s>(
+        &'s self,
+        pattern: &'a Pattern,
+        start: usize,
+        parts: &[Part],
+        at: usize,
+        fillings: &mut Vec<(Filling<'a>, &'s Word<'a>)>,
+        found: &mut Vec<Word<'a>>,
+    ) {
+        let Some((part, rest)) = parts.split_first() else {
+            let new = Word {
+                kind: Kind::Pattern,
+                next: at,
+                semantic_type: pattern.type_with(fillings),
+                entries: 1 + fillings.iter().map(|(_, word)| word.entries).sum::<usize>(),
+                wording: Wording::Pattern(Match {
+                    pattern,
+                    fillings: fillings.iter().map(|(filling, _)| filling.clone()).collect(),
+                }),
+            };
+            keep_better(found, new, |a, b| a.semantic_type == b.semantic_type);
+            return;
+        };
+        match part {
+            Part::Fixed(fixed) => {
+                if let Some(next) = self.read_fixed(fixed, at) {
+                    self.read(pattern, start, rest, next, fillings, found);
+                }
+            }
+            &Part::Variable(letter) => {
+                for word in self.words.get(at).into_iter().flatten() {
+                    let source = &self.text[self.pieces[at].start..self.pieces[word.next - 1].end];
+                    // A letter used twice stands for the same text.
+                    let differs = |(other, _): &(Filling, &Word)| {
+                        other.letter == letter && other.source != source
+                    };
+                    if !pattern.takes(letter, word)
+                        || self.is_outranked(pattern, letter, at, word)
+                        || fillings.iter().any(differs)
+                    {
+                        continue;
+                    }
+                    let before = &self.text[self.pieces[start].start..self.pieces[at].start];
+                    let wording = word.wording.clone();
+                    fillings.push((Filling { letter, before, source, wording }, word));
+                    self.read(pattern, start, rest, word.next, fillings, found);
+                    fillings.pop();
+                }
+            }
+        }
+    }
+
+    /// Whether a phrase gives way to a pattern of the same text that the variable takes too. The
+    /// other ranks need no check: a name hides a phrase in `words_at`, and is fewer entries than a
+    /// pattern with variables.
+    fn is_outranked(&self, pattern: &Pattern, letter: char, at: usize, word: &Word) -> bool {
+        word.kind == Kind::Phrase
+            && self.words[at].iter().any(|other| {
+                other.kind == Kind::Pattern
+                    && other.next == word.next
+                    && pattern.takes(letter, other)
+            })
+    }
+
+    /// The piece after fixed text that starts at a piece; `None` when the text there is another.
+    fn read_fixed(&self, mut fixed: &str, mut at: usize) -> Option<usize> {
+        while !fixed.is_empty() {
+            at = self.skip_space(at);
+            let piece = self.pieces.get(at)?;
+            if !split::in_phrase(piece.kind) {
+                return None;
+            }
+            fixed = fixed.strip_prefix(&self.text[piece.start..piece.end])?;
+            at += 1;
+        }
+        Some(at)
+    }
+}

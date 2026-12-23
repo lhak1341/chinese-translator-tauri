@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared case list for the two translation engines (ADR-121). The native engine runs it in src-tauri/tests/engine_cases.rs, today's engine in src/utils/__tests__/EngineCases.test.js. A case is a text, the dictionaries it needs, the active name dictionaries (`active`, `properNouns` alone when left out) and the expected full and character-only readings: the finished text and the spans as [source text, kind, text in the output, or null when it has none]. Where today's engine should answer differently, `today` holds its answer for that reading and `why` says the reason; everything outside `today` is the new engine's contract. The new engine's finishing rules are not written yet (#159), so an entry that starts a sentence here is written with its capital. A rule change edits this file first.",
+  "_comment": "Shared case list for the two translation engines (ADR-121). The native engine runs it in src-tauri/tests/engine_cases.rs, today's engine in src/utils/__tests__/EngineCases.test.js. A case is a text, the dictionaries it needs, the active name dictionaries (`active`, `properNouns` alone when left out) and the expected full and character-only readings: the finished text and the spans as [source text, kind, text in the output, or null when it has none]; a pattern's span has a fourth part, its variables as [letter, source text, text in the output or null]. Where today's engine should answer differently, `today` holds its answer for that reading and `why` says the reason; everything outside `today` is the new engine's contract. The new engine's finishing rules are not written yet (#159), so an entry that starts a sentence here is written with its capital. A rule change edits this file first.",
   "cases": [
     {
       "name": "a phrase among single characters",
@@ -1436,6 +1436,1893 @@
             ["钟", "character", "chung"]
           ]
         }
+      }
+    },
+    {
+      "name": "a pattern fills its variable, and wins over a phrase of the same text",
+      "text": "这些书籍",
+      "dictionaries": {
+        "patterns": {
+          "这些X": "Những X này"
+        },
+        "phrases": {
+          "这些书籍": "Sách",
+          "书籍": {
+            "translation": "sách vở",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "这": "Giá",
+          "些": "ta",
+          "书": "thư",
+          "籍": "tịch"
+        }
+      },
+      "full": {
+        "text": "Những sách vở này",
+        "spans": [["这些书籍", "pattern", "Những sách vở này", [["X", "书籍", "sách vở"]]]]
+      },
+      "characterOnly": {
+        "text": "Giá ta thư tịch",
+        "spans": [
+          ["这", "character", "Giá"],
+          ["些", "character", "ta"],
+          ["书", "character", "thư"],
+          ["籍", "character", "tịch"]
+        ]
+      }
+    },
+    {
+      "name": "two variables, written in another order",
+      "text": "王五的书籍",
+      "dictionaries": {
+        "patterns": {
+          "X的Y": "Y của X"
+        },
+        "phrases": {
+          "书籍": {
+            "translation": "Sách",
+            "allowAsPatternVariable": true
+          }
+        },
+        "properNouns": {
+          "王五": "Vương Ngũ"
+        },
+        "characters": {
+          "王": "Vương",
+          "五": "ngũ",
+          "的": "đích",
+          "书": "thư",
+          "籍": "tịch"
+        }
+      },
+      "full": {
+        "text": "Sách của Vương Ngũ",
+        "spans": [
+          [
+            "王五的书籍",
+            "pattern",
+            "Sách của Vương Ngũ",
+            [
+              ["X", "王五", "Vương Ngũ"],
+              ["Y", "书籍", "Sách"]
+            ]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Vương ngũ đích thư tịch",
+        "spans": [
+          ["王", "character", "Vương"],
+          ["五", "character", "ngũ"],
+          ["的", "character", "đích"],
+          ["书", "character", "thư"],
+          ["籍", "character", "tịch"]
+        ]
+      }
+    },
+    {
+      "name": "a name wins over a pattern with variables of the same text (ADR-116)",
+      "text": "这些朋友",
+      "dictionaries": {
+        "patterns": {
+          "这些X": "Những X này"
+        },
+        "properNouns": {
+          "这些朋友": "Friends",
+          "朋友": "bạn bè"
+        },
+        "characters": {
+          "这": "Giá",
+          "些": "ta",
+          "朋": "bằng",
+          "友": "hữu"
+        }
+      },
+      "full": {
+        "text": "Friends",
+        "spans": [["这些朋友", "name", "Friends"]]
+      },
+      "characterOnly": {
+        "text": "Giá ta bằng hữu",
+        "spans": [
+          ["这", "character", "Giá"],
+          ["些", "character", "ta"],
+          ["朋", "character", "bằng"],
+          ["友", "character", "hữu"]
+        ]
+      }
+    },
+    {
+      "name": "a pattern without variables wins over a name of the same text (ADR-116)",
+      "text": "朋友们",
+      "dictionaries": {
+        "patterns": {
+          "朋友们": "Các bạn"
+        },
+        "properNouns": {
+          "朋友们": "Friends"
+        },
+        "characters": {
+          "朋": "Bằng",
+          "友": "hữu",
+          "们": "môn"
+        }
+      },
+      "full": {
+        "text": "Các bạn",
+        "spans": [["朋友们", "pattern", "Các bạn"]]
+      },
+      "characterOnly": {
+        "text": "Bằng hữu môn",
+        "spans": [
+          ["朋", "character", "Bằng"],
+          ["友", "character", "hữu"],
+          ["们", "character", "môn"]
+        ]
+      }
+    },
+    {
+      "name": "a pattern does not split a longer name (ADR-116)",
+      "text": "牙医的秘密生活",
+      "dictionaries": {
+        "patterns": {
+          "X的秘密": "Bí mật của X"
+        },
+        "phrases": {
+          "牙医": {
+            "translation": "nha sĩ",
+            "allowAsPatternVariable": true
+          }
+        },
+        "properNouns": {
+          "牙医的秘密生活": "The Secret Lives of Dentists"
+        },
+        "characters": {
+          "牙": "Nha",
+          "医": "y",
+          "的": "đích",
+          "秘": "bí",
+          "密": "mật",
+          "生": "sinh",
+          "活": "hoạt"
+        }
+      },
+      "full": {
+        "text": "The Secret Lives of Dentists",
+        "spans": [["牙医的秘密生活", "name", "The Secret Lives of Dentists"]]
+      },
+      "characterOnly": {
+        "text": "Nha y đích bí mật sinh hoạt",
+        "spans": [
+          ["牙", "character", "Nha"],
+          ["医", "character", "y"],
+          ["的", "character", "đích"],
+          ["秘", "character", "bí"],
+          ["密", "character", "mật"],
+          ["生", "character", "sinh"],
+          ["活", "character", "hoạt"]
+        ]
+      }
+    },
+    {
+      "name": "a pattern matches where no longer name overlaps it (ADR-116)",
+      "text": "牙医的秘密",
+      "dictionaries": {
+        "patterns": {
+          "X的秘密": "Bí mật của X"
+        },
+        "phrases": {
+          "牙医": {
+            "translation": "nha sĩ",
+            "allowAsPatternVariable": true
+          }
+        },
+        "properNouns": {
+          "牙医的秘密生活": "The Secret Lives of Dentists"
+        },
+        "characters": {
+          "牙": "Nha",
+          "医": "y",
+          "的": "đích",
+          "秘": "bí",
+          "密": "mật"
+        }
+      },
+      "full": {
+        "text": "Bí mật của nha sĩ",
+        "spans": [["牙医的秘密", "pattern", "Bí mật của nha sĩ", [["X", "牙医", "nha sĩ"]]]]
+      },
+      "characterOnly": {
+        "text": "Nha y đích bí mật",
+        "spans": [
+          ["牙", "character", "Nha"],
+          ["医", "character", "y"],
+          ["的", "character", "đích"],
+          ["秘", "character", "bí"],
+          ["密", "character", "mật"]
+        ]
+      }
+    },
+    {
+      "name": "a pattern holds a whole name as its variable (ADR-116)",
+      "text": "牙医的秘密生活的秘密",
+      "dictionaries": {
+        "patterns": {
+          "X的秘密": "Bí mật của X"
+        },
+        "phrases": {
+          "牙医": {
+            "translation": "nha sĩ",
+            "allowAsPatternVariable": true
+          }
+        },
+        "properNouns": {
+          "牙医的秘密生活": "The Secret Lives of Dentists"
+        },
+        "characters": {
+          "牙": "Nha",
+          "医": "y",
+          "的": "đích",
+          "秘": "bí",
+          "密": "mật",
+          "生": "sinh",
+          "活": "hoạt"
+        }
+      },
+      "full": {
+        "text": "Bí mật của The Secret Lives of Dentists",
+        "spans": [
+          [
+            "牙医的秘密生活的秘密",
+            "pattern",
+            "Bí mật của The Secret Lives of Dentists",
+            [["X", "牙医的秘密生活", "The Secret Lives of Dentists"]]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nha y đích bí mật sinh hoạt đích bí mật",
+        "spans": [
+          ["牙", "character", "Nha"],
+          ["医", "character", "y"],
+          ["的", "character", "đích"],
+          ["秘", "character", "bí"],
+          ["密", "character", "mật"],
+          ["生", "character", "sinh"],
+          ["活", "character", "hoạt"],
+          ["的", "character", "đích"],
+          ["秘", "character", "bí"],
+          ["密", "character", "mật"]
+        ]
+      }
+    },
+    {
+      "name": "a pattern with variables wins over a number of the same text",
+      "text": "三十",
+      "dictionaries": {
+        "patterns": {
+          "#十": "Cỡ # chục"
+        },
+        "characters": {
+          "三": "Tam",
+          "十": "thập"
+        }
+      },
+      "full": {
+        "text": "Cỡ ba chục",
+        "spans": [["三十", "pattern", "Cỡ ba chục", [["#", "三", "ba"]]]]
+      },
+      "characterOnly": {
+        "text": "Tam thập",
+        "spans": [
+          ["三", "character", "Tam"],
+          ["十", "character", "thập"]
+        ]
+      }
+    },
+    {
+      "name": "a name with punctuation in its key fills a variable",
+      "text": "南希-丽诺等人",
+      "dictionaries": {
+        "patterns": {
+          "X等人": {
+            "translation": "Nhóm X",
+            "allowedVariableTypes": {
+              "X": ["character"]
+            }
+          }
+        },
+        "properNouns": {
+          "南希-丽诺": {
+            "translation": "Nancy Reno",
+            "semanticType": "character"
+          }
+        },
+        "characters": {
+          "南": "Nam",
+          "希": "hi",
+          "丽": "lệ",
+          "诺": "nặc",
+          "等": "đẳng",
+          "人": "nhân"
+        }
+      },
+      "full": {
+        "text": "Nhóm Nancy Reno",
+        "spans": [
+          ["南希-丽诺等人", "pattern", "Nhóm Nancy Reno", [["X", "南希-丽诺", "Nancy Reno"]]]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nam hi- lệ nặc đẳng nhân",
+        "spans": [
+          ["南", "character", "Nam"],
+          ["希", "character", "hi"],
+          ["-", "punctuation", "-"],
+          ["丽", "character", "lệ"],
+          ["诺", "character", "nặc"],
+          ["等", "character", "đẳng"],
+          ["人", "character", "nhân"]
+        ]
+      },
+      "today": {
+        "why": "Today's character-only reading puts no space after a hyphen, full translation does. The new engine joins both readings by one rule.",
+        "characterOnly": {
+          "text": "Nam hi-lệ nặc đẳng nhân",
+          "spans": [
+            ["南", "character", "Nam"],
+            ["希", "character", "hi"],
+            ["-", "punctuation", "-"],
+            ["丽", "character", "lệ"],
+            ["诺", "character", "nặc"],
+            ["等", "character", "đẳng"],
+            ["人", "character", "nhân"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "inside a variable the book's own name wins over a general one",
+      "text": "王五的秘密",
+      "active": ["properNouns-f_Book", "properNouns-_Theme", "properNouns"],
+      "dictionaries": {
+        "patterns": {
+          "X的秘密": "Bí mật của X"
+        },
+        "properNouns-f_Book": {
+          "王五": "Book Name"
+        },
+        "properNouns-_Theme": {
+          "王五": "Theme Name"
+        },
+        "properNouns": {
+          "王五": "Root Name"
+        },
+        "characters": {
+          "王": "Vương",
+          "五": "ngũ",
+          "的": "đích",
+          "秘": "bí",
+          "密": "mật"
+        }
+      },
+      "full": {
+        "text": "Bí mật của Book Name",
+        "spans": [["王五的秘密", "pattern", "Bí mật của Book Name", [["X", "王五", "Book Name"]]]]
+      },
+      "characterOnly": {
+        "text": "Vương ngũ đích bí mật",
+        "spans": [
+          ["王", "character", "Vương"],
+          ["五", "character", "ngũ"],
+          ["的", "character", "đích"],
+          ["秘", "character", "bí"],
+          ["密", "character", "mật"]
+        ]
+      },
+      "today": {
+        "why": "Today's variable lookup keeps the last active dictionary that holds the name, whatever its rank. The new engine reads one priority order everywhere, so a general dictionary never overwrites the book's own.",
+        "full": {
+          "text": "Bí mật của Root Name",
+          "spans": [["王五的秘密", "pattern", "Bí mật của Root Name", [["X", "王五", "Root Name"]]]]
+        }
+      }
+    },
+    {
+      "name": "a variable the translation leaves out has a place in the source only",
+      "text": "王五的书籍",
+      "dictionaries": {
+        "patterns": {
+          "X的Y": "Đồ của X"
+        },
+        "phrases": {
+          "书籍": {
+            "translation": "sách",
+            "allowAsPatternVariable": true
+          }
+        },
+        "properNouns": {
+          "王五": "Vương Ngũ"
+        },
+        "characters": {
+          "王": "Vương",
+          "五": "ngũ",
+          "的": "đích",
+          "书": "thư",
+          "籍": "tịch"
+        }
+      },
+      "full": {
+        "text": "Đồ của Vương Ngũ",
+        "spans": [
+          [
+            "王五的书籍",
+            "pattern",
+            "Đồ của Vương Ngũ",
+            [
+              ["X", "王五", "Vương Ngũ"],
+              ["Y", "书籍", null]
+            ]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Vương ngũ đích thư tịch",
+        "spans": [
+          ["王", "character", "Vương"],
+          ["五", "character", "ngũ"],
+          ["的", "character", "đích"],
+          ["书", "character", "thư"],
+          ["籍", "character", "tịch"]
+        ]
+      }
+    },
+    {
+      "name": "a pattern counts as one entry, whatever is inside it",
+      "text": "他的书籍好看",
+      "dictionaries": {
+        "patterns": {
+          "X的Y": "Y của X"
+        },
+        "phrases": {
+          "书籍": {
+            "translation": "Sách",
+            "allowAsPatternVariable": true
+          },
+          "的书籍": "sai",
+          "好看": "đẹp",
+          "他": {
+            "translation": "hắn",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "他": "Hắn",
+          "的": "đích",
+          "书": "thư",
+          "籍": "tịch",
+          "好": "hảo",
+          "看": "khán"
+        }
+      },
+      "full": {
+        "text": "Sách của hắn đẹp",
+        "spans": [
+          [
+            "他的书籍",
+            "pattern",
+            "Sách của hắn",
+            [
+              ["X", "他", "hắn"],
+              ["Y", "书籍", "Sách"]
+            ]
+          ],
+          ["好看", "phrase", "đẹp"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hắn đích thư tịch hảo khán",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["的", "character", "đích"],
+          ["书", "character", "thư"],
+          ["籍", "character", "tịch"],
+          ["好", "character", "hảo"],
+          ["看", "character", "khán"]
+        ]
+      }
+    },
+    {
+      "name": "a variable takes only the types it allows",
+      "text": "王五的秘密",
+      "dictionaries": {
+        "patterns": {
+          "X的秘密": {
+            "translation": "Bí mật của X",
+            "allowedVariableTypes": {
+              "X": ["character"]
+            }
+          }
+        },
+        "properNouns": {
+          "王五": {
+            "translation": "Vương Ngũ",
+            "semanticType": "location"
+          }
+        },
+        "characters": {
+          "王": "Vương",
+          "五": "ngũ",
+          "的": "đích",
+          "秘": "bí",
+          "密": "mật"
+        }
+      },
+      "full": {
+        "text": "Vương Ngũ đích bí mật",
+        "spans": [
+          ["王五", "name", "Vương Ngũ"],
+          ["的", "character", "đích"],
+          ["秘", "character", "bí"],
+          ["密", "character", "mật"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Vương ngũ đích bí mật",
+        "spans": [
+          ["王", "character", "Vương"],
+          ["五", "character", "ngũ"],
+          ["的", "character", "đích"],
+          ["秘", "character", "bí"],
+          ["密", "character", "mật"]
+        ]
+      }
+    },
+    {
+      "name": "an entry with no type does not fill a variable that lists types",
+      "text": "王五的秘密",
+      "dictionaries": {
+        "patterns": {
+          "X的秘密": {
+            "translation": "Bí mật của X",
+            "allowedVariableTypes": {
+              "X": ["character"]
+            }
+          }
+        },
+        "properNouns": {
+          "王五": "Vương Ngũ"
+        },
+        "characters": {
+          "王": "Vương",
+          "五": "ngũ",
+          "的": "đích",
+          "秘": "bí",
+          "密": "mật"
+        }
+      },
+      "full": {
+        "text": "Vương Ngũ đích bí mật",
+        "spans": [
+          ["王五", "name", "Vương Ngũ"],
+          ["的", "character", "đích"],
+          ["秘", "character", "bí"],
+          ["密", "character", "mật"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Vương ngũ đích bí mật",
+        "spans": [
+          ["王", "character", "Vương"],
+          ["五", "character", "ngũ"],
+          ["的", "character", "đích"],
+          ["秘", "character", "bí"],
+          ["密", "character", "mật"]
+        ]
+      }
+    },
+    {
+      "name": "a phrase with no type is a concept",
+      "text": "书籍的秘密",
+      "dictionaries": {
+        "patterns": {
+          "X的秘密": {
+            "translation": "Bí mật của X",
+            "allowedVariableTypes": {
+              "X": ["concept"]
+            }
+          }
+        },
+        "phrases": {
+          "书籍": {
+            "translation": "sách",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "书": "Thư",
+          "籍": "tịch",
+          "的": "đích",
+          "秘": "bí",
+          "密": "mật"
+        }
+      },
+      "full": {
+        "text": "Bí mật của sách",
+        "spans": [["书籍的秘密", "pattern", "Bí mật của sách", [["X", "书籍", "sách"]]]]
+      },
+      "characterOnly": {
+        "text": "Thư tịch đích bí mật",
+        "spans": [
+          ["书", "character", "Thư"],
+          ["籍", "character", "tịch"],
+          ["的", "character", "đích"],
+          ["秘", "character", "bí"],
+          ["密", "character", "mật"]
+        ]
+      }
+    },
+    {
+      "name": "a phrase that is not marked as a variable fills none",
+      "text": "这些书籍",
+      "dictionaries": {
+        "patterns": {
+          "这些X": "Những X này"
+        },
+        "phrases": {
+          "书籍": "sách"
+        },
+        "characters": {
+          "这": "Giá",
+          "些": "ta",
+          "书": "thư",
+          "籍": "tịch"
+        }
+      },
+      "full": {
+        "text": "Giá ta sách",
+        "spans": [
+          ["这", "character", "Giá"],
+          ["些", "character", "ta"],
+          ["书籍", "phrase", "sách"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Giá ta thư tịch",
+        "spans": [
+          ["这", "character", "Giá"],
+          ["些", "character", "ta"],
+          ["书", "character", "thư"],
+          ["籍", "character", "tịch"]
+        ]
+      }
+    },
+    {
+      "name": "a name hides a phrase of the same text from a variable, whatever their types",
+      "text": "王五的秘密",
+      "dictionaries": {
+        "patterns": {
+          "X的秘密": {
+            "translation": "Bí mật của X",
+            "allowedVariableTypes": {
+              "X": ["character"]
+            }
+          }
+        },
+        "phrases": {
+          "王五": {
+            "translation": "vua năm",
+            "allowAsPatternVariable": true,
+            "semanticType": "character"
+          }
+        },
+        "properNouns": {
+          "王五": {
+            "translation": "Vương Ngũ",
+            "semanticType": "location"
+          }
+        },
+        "characters": {
+          "王": "Vương",
+          "五": "ngũ",
+          "的": "đích",
+          "秘": "bí",
+          "密": "mật"
+        }
+      },
+      "full": {
+        "text": "Vương Ngũ đích bí mật",
+        "spans": [
+          ["王五", "name", "Vương Ngũ"],
+          ["的", "character", "đích"],
+          ["秘", "character", "bí"],
+          ["密", "character", "mật"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Vương ngũ đích bí mật",
+        "spans": [
+          ["王", "character", "Vương"],
+          ["五", "character", "ngũ"],
+          ["的", "character", "đích"],
+          ["秘", "character", "bí"],
+          ["密", "character", "mật"]
+        ]
+      }
+    },
+    {
+      "name": "a pattern holds another pattern, which takes the type of its own variable",
+      "text": "这种战马的消耗",
+      "dictionaries": {
+        "patterns": {
+          "这种X": {
+            "translation": "loại X này",
+            "allowAsPatternVariable": true,
+            "semanticType": "$X"
+          },
+          "X的消耗": {
+            "translation": "Tiêu hao của X",
+            "allowedVariableTypes": {
+              "X": ["creature"]
+            }
+          }
+        },
+        "phrases": {
+          "战马": {
+            "translation": "ngựa chiến",
+            "allowAsPatternVariable": true,
+            "semanticType": "creature"
+          }
+        },
+        "characters": {
+          "这": "Giá",
+          "种": "chủng",
+          "战": "chiến",
+          "马": "mã",
+          "的": "đích",
+          "消": "tiêu",
+          "耗": "hao"
+        }
+      },
+      "full": {
+        "text": "Tiêu hao của loại ngựa chiến này",
+        "spans": [
+          [
+            "这种战马的消耗",
+            "pattern",
+            "Tiêu hao của loại ngựa chiến này",
+            [["X", "这种战马", "loại ngựa chiến này"]]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Giá chủng chiến mã đích tiêu hao",
+        "spans": [
+          ["这", "character", "Giá"],
+          ["种", "character", "chủng"],
+          ["战", "character", "chiến"],
+          ["马", "character", "mã"],
+          ["的", "character", "đích"],
+          ["消", "character", "tiêu"],
+          ["耗", "character", "hao"]
+        ]
+      }
+    },
+    {
+      "name": "a pattern that is not marked as a variable fills none",
+      "text": "这种战马的消耗",
+      "dictionaries": {
+        "patterns": {
+          "这种X": {
+            "translation": "Loại X này",
+            "allowAsPatternVariable": false,
+            "semanticType": "$X"
+          },
+          "X的消耗": {
+            "translation": "tiêu hao của X",
+            "allowedVariableTypes": {
+              "X": ["creature"]
+            }
+          }
+        },
+        "phrases": {
+          "战马": {
+            "translation": "ngựa chiến",
+            "allowAsPatternVariable": true,
+            "semanticType": "creature"
+          }
+        },
+        "characters": {
+          "这": "Giá",
+          "种": "chủng",
+          "战": "chiến",
+          "马": "mã",
+          "的": "đích",
+          "消": "tiêu",
+          "耗": "hao"
+        }
+      },
+      "full": {
+        "text": "Giá chủng tiêu hao của ngựa chiến",
+        "spans": [
+          ["这", "character", "Giá"],
+          ["种", "character", "chủng"],
+          ["战马的消耗", "pattern", "tiêu hao của ngựa chiến", [["X", "战马", "ngựa chiến"]]]
+        ]
+      },
+      "characterOnly": {
+        "text": "Giá chủng chiến mã đích tiêu hao",
+        "spans": [
+          ["这", "character", "Giá"],
+          ["种", "character", "chủng"],
+          ["战", "character", "chiến"],
+          ["马", "character", "mã"],
+          ["的", "character", "đích"],
+          ["消", "character", "tiêu"],
+          ["耗", "character", "hao"]
+        ]
+      },
+      "today": {
+        "why": "Today's first pass takes the pattern that starts first (这种战马), which leaves three characters. The new rule counts entries, three against four.",
+        "full": {
+          "text": "Loại ngựa chiến này đích tiêu hao",
+          "spans": [
+            ["这种战马", "pattern", "Loại ngựa chiến này", [["X", "战马", "ngựa chiến"]]],
+            ["的", "character", "đích"],
+            ["消", "character", "tiêu"],
+            ["耗", "character", "hao"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a pattern holds one pattern inside another at most",
+      "text": "小大师父来",
+      "dictionaries": {
+        "patterns": {
+          "大X": {
+            "translation": "X lớn",
+            "allowAsPatternVariable": true
+          },
+          "小X": {
+            "translation": "X nhỏ",
+            "allowAsPatternVariable": true
+          },
+          "X来": "X đến"
+        },
+        "phrases": {
+          "师父": {
+            "translation": "Sư phụ",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "小": "Tiểu",
+          "大": "đại",
+          "师": "sư",
+          "父": "phụ",
+          "来": "lai"
+        }
+      },
+      "full": {
+        "text": "Sư phụ lớn nhỏ lai",
+        "spans": [
+          ["小大师父", "pattern", "Sư phụ lớn nhỏ", [["X", "大师父", "Sư phụ lớn"]]],
+          ["来", "character", "lai"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Tiểu đại sư phụ lai",
+        "spans": [
+          ["小", "character", "Tiểu"],
+          ["大", "character", "đại"],
+          ["师", "character", "sư"],
+          ["父", "character", "phụ"],
+          ["来", "character", "lai"]
+        ]
+      }
+    },
+    {
+      "name": "# takes a Han numeral, up to ten in words",
+      "text": "第三章",
+      "dictionaries": {
+        "patterns": {
+          "第#章": "Chương #"
+        },
+        "characters": {
+          "第": "Đệ",
+          "三": "tam",
+          "章": "chương"
+        }
+      },
+      "full": {
+        "text": "Chương ba",
+        "spans": [["第三章", "pattern", "Chương ba", [["#", "三", "ba"]]]]
+      },
+      "characterOnly": {
+        "text": "Đệ tam chương",
+        "spans": [
+          ["第", "character", "Đệ"],
+          ["三", "character", "tam"],
+          ["章", "character", "chương"]
+        ]
+      }
+    },
+    {
+      "name": "# takes a numeral of seven characters, in digits",
+      "text": "第一千二百三十四章",
+      "dictionaries": {
+        "patterns": {
+          "第#章": "Chương #"
+        },
+        "characters": {
+          "第": "Đệ",
+          "一": "nhất",
+          "千": "thiên",
+          "二": "nhị",
+          "百": "bách",
+          "三": "tam",
+          "十": "thập",
+          "四": "tứ",
+          "章": "chương"
+        }
+      },
+      "full": {
+        "text": "Chương 1,234",
+        "spans": [
+          ["第一千二百三十四章", "pattern", "Chương 1,234", [["#", "一千二百三十四", "1,234"]]]
+        ]
+      },
+      "characterOnly": {
+        "text": "Đệ nhất thiên nhị bách tam thập tứ chương",
+        "spans": [
+          ["第", "character", "Đệ"],
+          ["一", "character", "nhất"],
+          ["千", "character", "thiên"],
+          ["二", "character", "nhị"],
+          ["百", "character", "bách"],
+          ["三", "character", "tam"],
+          ["十", "character", "thập"],
+          ["四", "character", "tứ"],
+          ["章", "character", "chương"]
+        ]
+      }
+    },
+    {
+      "name": "# takes digits as the book has them",
+      "text": "第3章",
+      "dictionaries": {
+        "patterns": {
+          "第#章": "Chương #"
+        },
+        "characters": {
+          "第": "Đệ",
+          "章": "chương"
+        }
+      },
+      "full": {
+        "text": "Chương 3",
+        "spans": [["第3章", "pattern", "Chương 3", [["#", "3", "3"]]]]
+      },
+      "characterOnly": {
+        "text": "Đệ 3 chương",
+        "spans": [
+          ["第", "character", "Đệ"],
+          ["3", "plain", "3"],
+          ["章", "character", "chương"]
+        ]
+      }
+    },
+    {
+      "name": "#o reads 一 as nhất",
+      "text": "第一名",
+      "dictionaries": {
+        "patterns": {
+          "第#名": "Hạng #o"
+        },
+        "characters": {
+          "第": "Đệ",
+          "一": "nhất",
+          "名": "danh"
+        }
+      },
+      "full": {
+        "text": "Hạng nhất",
+        "spans": [["第一名", "pattern", "Hạng nhất", [["#", "一", "nhất"]]]]
+      },
+      "characterOnly": {
+        "text": "Đệ nhất danh",
+        "spans": [
+          ["第", "character", "Đệ"],
+          ["一", "character", "nhất"],
+          ["名", "character", "danh"]
+        ]
+      }
+    },
+    {
+      "name": "#o reads 四 as tư",
+      "text": "第四名",
+      "dictionaries": {
+        "patterns": {
+          "第#名": "Hạng #o"
+        },
+        "characters": {
+          "第": "Đệ",
+          "四": "tứ",
+          "名": "danh"
+        }
+      },
+      "full": {
+        "text": "Hạng tư",
+        "spans": [["第四名", "pattern", "Hạng tư", [["#", "四", "tư"]]]]
+      },
+      "characterOnly": {
+        "text": "Đệ tứ danh",
+        "spans": [
+          ["第", "character", "Đệ"],
+          ["四", "character", "tứ"],
+          ["名", "character", "danh"]
+        ]
+      }
+    },
+    {
+      "name": "#o reads 二 as hai",
+      "text": "第二名",
+      "dictionaries": {
+        "patterns": {
+          "第#名": "Hạng #o"
+        },
+        "characters": {
+          "第": "Đệ",
+          "二": "nhị",
+          "名": "danh"
+        }
+      },
+      "full": {
+        "text": "Hạng hai",
+        "spans": [["第二名", "pattern", "Hạng hai", [["#", "二", "hai"]]]]
+      },
+      "characterOnly": {
+        "text": "Đệ nhị danh",
+        "spans": [
+          ["第", "character", "Đệ"],
+          ["二", "character", "nhị"],
+          ["名", "character", "danh"]
+        ]
+      }
+    },
+    {
+      "name": "a number fills only #",
+      "text": "第三章",
+      "dictionaries": {
+        "patterns": {
+          "第X章": "Chương X"
+        },
+        "characters": {
+          "第": "Đệ",
+          "三": "tam",
+          "章": "chương"
+        }
+      },
+      "full": {
+        "text": "Đệ tam chương",
+        "spans": [
+          ["第", "character", "Đệ"],
+          ["三", "character", "tam"],
+          ["章", "character", "chương"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Đệ tam chương",
+        "spans": [
+          ["第", "character", "Đệ"],
+          ["三", "character", "tam"],
+          ["章", "character", "chương"]
+        ]
+      }
+    },
+    {
+      "name": "# takes only a number",
+      "text": "第王五章",
+      "dictionaries": {
+        "patterns": {
+          "第#章": "Chương #"
+        },
+        "properNouns": {
+          "王五": "Vương Ngũ"
+        },
+        "characters": {
+          "第": "Đệ",
+          "王": "vương",
+          "五": "ngũ",
+          "章": "chương"
+        }
+      },
+      "full": {
+        "text": "Đệ Vương Ngũ chương",
+        "spans": [
+          ["第", "character", "Đệ"],
+          ["王五", "name", "Vương Ngũ"],
+          ["章", "character", "chương"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Đệ vương ngũ chương",
+        "spans": [
+          ["第", "character", "Đệ"],
+          ["王", "character", "vương"],
+          ["五", "character", "ngũ"],
+          ["章", "character", "chương"]
+        ]
+      }
+    },
+    {
+      "name": "lowPriority changes nothing",
+      "text": "这些朋友",
+      "dictionaries": {
+        "patterns": {
+          "这些X": "Những X này"
+        },
+        "properNouns": {
+          "这些朋友": {
+            "translation": "Friends",
+            "lowPriority": true
+          },
+          "朋友": "bạn bè"
+        },
+        "characters": {
+          "这": "Giá",
+          "些": "ta",
+          "朋": "bằng",
+          "友": "hữu"
+        }
+      },
+      "full": {
+        "text": "Friends",
+        "spans": [["这些朋友", "name", "Friends"]]
+      },
+      "characterOnly": {
+        "text": "Giá ta bằng hữu",
+        "spans": [
+          ["这", "character", "Giá"],
+          ["些", "character", "ta"],
+          ["朋", "character", "bằng"],
+          ["友", "character", "hữu"]
+        ]
+      }
+    },
+    {
+      "name": "a variable does not start after a space inside the pattern",
+      "text": "这些 书籍",
+      "dictionaries": {
+        "patterns": {
+          "这些X": "Những X này"
+        },
+        "phrases": {
+          "书籍": {
+            "translation": "sách",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "这": "Giá",
+          "些": "ta",
+          "书": "thư",
+          "籍": "tịch"
+        }
+      },
+      "full": {
+        "text": "Giá ta sách",
+        "spans": [
+          ["这", "character", "Giá"],
+          ["些", "character", "ta"],
+          [" ", "plain", " "],
+          ["书籍", "phrase", "sách"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Giá ta thư tịch",
+        "spans": [
+          ["这", "character", "Giá"],
+          ["些", "character", "ta"],
+          [" ", "plain", " "],
+          ["书", "character", "thư"],
+          ["籍", "character", "tịch"]
+        ]
+      }
+    },
+    {
+      "name": "a pattern that starts with a variable may follow a space",
+      "text": "他 书籍的秘密",
+      "dictionaries": {
+        "patterns": {
+          "X的秘密": "bí mật của X"
+        },
+        "phrases": {
+          "书籍": {
+            "translation": "sách",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "他": "Hắn",
+          "书": "thư",
+          "籍": "tịch",
+          "的": "đích",
+          "秘": "bí",
+          "密": "mật"
+        }
+      },
+      "full": {
+        "text": "Hắn bí mật của sách",
+        "spans": [
+          ["他", "character", "Hắn"],
+          [" ", "plain", " "],
+          ["书籍的秘密", "pattern", "bí mật của sách", [["X", "书籍", "sách"]]]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hắn thư tịch đích bí mật",
+        "spans": [
+          ["他", "character", "Hắn"],
+          [" ", "plain", " "],
+          ["书", "character", "thư"],
+          ["籍", "character", "tịch"],
+          ["的", "character", "đích"],
+          ["秘", "character", "bí"],
+          ["密", "character", "mật"]
+        ]
+      },
+      "today": {
+        "why": "Today's matcher refuses every variable that follows a space, the first one of a pattern too. The rule is for a gap inside the pattern (『X』), so the new engine lets a pattern start there.",
+        "full": {
+          "text": "Hắn sách đích bí mật",
+          "spans": [
+            ["他", "character", "Hắn"],
+            [" ", "plain", " "],
+            ["书籍", "phrase", "sách"],
+            ["的", "character", "đích"],
+            ["秘", "character", "bí"],
+            ["密", "character", "mật"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "the patterns of an active name dictionary are read, the book's own first",
+      "text": "第三章第三名第三回",
+      "active": ["properNouns", "properNouns-_Theme", "properNouns-f_Book"],
+      "dictionaries": {
+        "patterns": {
+          "第#章": "Root #",
+          "第#名": "Root #",
+          "第#回": "Root #"
+        },
+        "patterns-_Theme": {
+          "第#章": "Theme #",
+          "第#名": "Theme #"
+        },
+        "patterns-f_Book": {
+          "第#章": "Book #"
+        },
+        "patterns-f_Other": {
+          "第#回": "Other #"
+        },
+        "characters": {
+          "第": "Đệ",
+          "三": "tam",
+          "章": "chương",
+          "名": "danh",
+          "回": "hồi"
+        }
+      },
+      "full": {
+        "text": "Book ba Theme ba Root ba",
+        "spans": [
+          ["第三章", "pattern", "Book ba", [["#", "三", "ba"]]],
+          ["第三名", "pattern", "Theme ba", [["#", "三", "ba"]]],
+          ["第三回", "pattern", "Root ba", [["#", "三", "ba"]]]
+        ]
+      },
+      "characterOnly": {
+        "text": "Đệ tam chương Đệ tam danh Đệ tam hồi",
+        "spans": [
+          ["第", "character", "Đệ"],
+          ["三", "character", "tam"],
+          ["章", "character", "chương"],
+          ["第", "character", "Đệ"],
+          ["三", "character", "tam"],
+          ["名", "character", "danh"],
+          ["第", "character", "Đệ"],
+          ["三", "character", "tam"],
+          ["回", "character", "hồi"]
+        ]
+      }
+    },
+    {
+      "name": "fixed text in a pattern holds a run of digits whole, never part of one",
+      "text": "3级王五和13级王五",
+      "dictionaries": {
+        "patterns": {
+          "3级X": "X cấp ba"
+        },
+        "properNouns": {
+          "王五": "Vương Ngũ"
+        },
+        "characters": {
+          "王": "vương",
+          "五": "ngũ"
+        }
+      },
+      "full": {
+        "text": "Vương Ngũ cấp ba 和 13 级 Vương Ngũ",
+        "spans": [
+          ["3级王五", "pattern", "Vương Ngũ cấp ba", [["X", "王五", "Vương Ngũ"]]],
+          ["和", "untranslated", "和"],
+          ["13", "plain", "13"],
+          ["级", "untranslated", "级"],
+          ["王五", "name", "Vương Ngũ"]
+        ]
+      },
+      "characterOnly": {
+        "text": "3 级 vương ngũ 和 13 级 vương ngũ",
+        "spans": [
+          ["3", "plain", "3"],
+          ["级", "untranslated", "级"],
+          ["王", "character", "vương"],
+          ["五", "character", "ngũ"],
+          ["和", "untranslated", "和"],
+          ["13", "plain", "13"],
+          ["级", "untranslated", "级"],
+          ["王", "character", "vương"],
+          ["五", "character", "ngũ"]
+        ]
+      }
+    },
+    {
+      "name": "fixed text of a pattern reads through a space",
+      "text": "这 些书籍",
+      "dictionaries": {
+        "patterns": {
+          "这些X": "Những X này"
+        },
+        "phrases": {
+          "书籍": {
+            "translation": "sách",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "这": "Giá",
+          "些": "ta",
+          "书": "thư",
+          "籍": "tịch"
+        }
+      },
+      "full": {
+        "text": "Những sách này",
+        "spans": [["这 些书籍", "pattern", "Những sách này", [["X", "书籍", "sách"]]]]
+      },
+      "characterOnly": {
+        "text": "Giá ta thư tịch",
+        "spans": [
+          ["这", "character", "Giá"],
+          [" ", "plain", " "],
+          ["些", "character", "ta"],
+          ["书", "character", "thư"],
+          ["籍", "character", "tịch"]
+        ]
+      }
+    },
+    {
+      "name": "fixed text after a variable reads through a space",
+      "text": "牙医 的秘密",
+      "dictionaries": {
+        "patterns": {
+          "X的秘密": "Bí mật của X"
+        },
+        "phrases": {
+          "牙医": {
+            "translation": "nha sĩ",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "牙": "Nha",
+          "医": "y",
+          "的": "đích",
+          "秘": "bí",
+          "密": "mật"
+        }
+      },
+      "full": {
+        "text": "Bí mật của nha sĩ",
+        "spans": [["牙医 的秘密", "pattern", "Bí mật của nha sĩ", [["X", "牙医", "nha sĩ"]]]]
+      },
+      "characterOnly": {
+        "text": "Nha y đích bí mật",
+        "spans": [
+          ["牙", "character", "Nha"],
+          ["医", "character", "y"],
+          [" ", "plain", " "],
+          ["的", "character", "đích"],
+          ["秘", "character", "bí"],
+          ["密", "character", "mật"]
+        ]
+      }
+    },
+    {
+      "name": "a letter used twice stands for the same text",
+      "text": "王五来弟子",
+      "dictionaries": {
+        "patterns": {
+          "X来X": "X đến X"
+        },
+        "properNouns": {
+          "王五": "Vương Ngũ",
+          "弟子": "Đệ Tử"
+        },
+        "characters": {
+          "王": "Vương",
+          "五": "ngũ",
+          "来": "lai",
+          "弟": "đệ"
+        }
+      },
+      "full": {
+        "text": "Vương Ngũ lai Đệ Tử",
+        "spans": [
+          ["王五", "name", "Vương Ngũ"],
+          ["来", "character", "lai"],
+          ["弟子", "name", "Đệ Tử"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Vương ngũ lai đệ 子",
+        "spans": [
+          ["王", "character", "Vương"],
+          ["五", "character", "ngũ"],
+          ["来", "character", "lai"],
+          ["弟", "character", "đệ"],
+          ["子", "untranslated", "子"]
+        ]
+      },
+      "today": {
+        "why": "Today's matcher fills the two places with different texts and writes the last one in both, which drops 王五. No pattern in the dictionaries uses a letter twice.",
+        "full": {
+          "text": "Đệ Tử đến Đệ Tử",
+          "spans": [
+            [
+              "王五来弟子",
+              "pattern",
+              "Đệ Tử đến Đệ Tử",
+              [
+                ["X", "王五", null],
+                ["X", "弟子", "Đệ Tử"]
+              ]
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "of two patterns over the same text, the one made of fewer entries wins",
+      "text": "牙医的秘密",
+      "dictionaries": {
+        "patterns": {
+          "X的Y": "Sai Y X",
+          "X的秘密": "Bí mật của X"
+        },
+        "phrases": {
+          "牙医": {
+            "translation": "nha sĩ",
+            "allowAsPatternVariable": true
+          },
+          "秘密": {
+            "translation": "bí mật",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "牙": "Nha",
+          "医": "y",
+          "的": "đích",
+          "秘": "bí",
+          "密": "mật"
+        }
+      },
+      "full": {
+        "text": "Bí mật của nha sĩ",
+        "spans": [["牙医的秘密", "pattern", "Bí mật của nha sĩ", [["X", "牙医", "nha sĩ"]]]]
+      },
+      "characterOnly": {
+        "text": "Nha y đích bí mật",
+        "spans": [
+          ["牙", "character", "Nha"],
+          ["医", "character", "y"],
+          ["的", "character", "đích"],
+          ["秘", "character", "bí"],
+          ["密", "character", "mật"]
+        ]
+      }
+    },
+    {
+      "name": "inside a variable a pattern without variables wins over a name of the same text",
+      "text": "朋友们的秘密",
+      "dictionaries": {
+        "patterns": {
+          "X的秘密": "Bí mật của X",
+          "朋友们": {
+            "translation": "các bạn",
+            "allowAsPatternVariable": true
+          }
+        },
+        "properNouns": {
+          "朋友们": "Friends"
+        },
+        "characters": {
+          "朋": "Bằng",
+          "友": "hữu",
+          "们": "môn",
+          "的": "đích",
+          "秘": "bí",
+          "密": "mật"
+        }
+      },
+      "full": {
+        "text": "Bí mật của các bạn",
+        "spans": [["朋友们的秘密", "pattern", "Bí mật của các bạn", [["X", "朋友们", "các bạn"]]]]
+      },
+      "characterOnly": {
+        "text": "Bằng hữu môn đích bí mật",
+        "spans": [
+          ["朋", "character", "Bằng"],
+          ["友", "character", "hữu"],
+          ["们", "character", "môn"],
+          ["的", "character", "đích"],
+          ["秘", "character", "bí"],
+          ["密", "character", "mật"]
+        ]
+      }
+    },
+    {
+      "name": "between two general pattern dictionaries, the later active one wins",
+      "text": "第三章",
+      "active": ["properNouns-_A", "properNouns-_B"],
+      "dictionaries": {
+        "patterns-_A": {
+          "第#章": "A #"
+        },
+        "patterns-_B": {
+          "第#章": "B #"
+        },
+        "characters": {
+          "第": "Đệ",
+          "三": "tam",
+          "章": "chương"
+        }
+      },
+      "full": {
+        "text": "B ba",
+        "spans": [["第三章", "pattern", "B ba", [["#", "三", "ba"]]]]
+      },
+      "characterOnly": {
+        "text": "Đệ tam chương",
+        "spans": [
+          ["第", "character", "Đệ"],
+          ["三", "character", "tam"],
+          ["章", "character", "chương"]
+        ]
+      }
+    },
+    {
+      "name": "inside a variable a pattern wins over a phrase of the same text",
+      "text": "这种战马的消耗",
+      "dictionaries": {
+        "patterns": {
+          "这种X": {
+            "translation": "loại X này",
+            "allowAsPatternVariable": true,
+            "semanticType": "$X"
+          },
+          "X的消耗": {
+            "translation": "Tiêu hao của X"
+          }
+        },
+        "phrases": {
+          "战马": {
+            "translation": "ngựa chiến",
+            "allowAsPatternVariable": true,
+            "semanticType": "creature"
+          },
+          "这种战马": {
+            "translation": "sai",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "这": "Giá",
+          "种": "chủng",
+          "战": "chiến",
+          "马": "mã",
+          "的": "đích",
+          "消": "tiêu",
+          "耗": "hao"
+        }
+      },
+      "full": {
+        "text": "Tiêu hao của loại ngựa chiến này",
+        "spans": [
+          [
+            "这种战马的消耗",
+            "pattern",
+            "Tiêu hao của loại ngựa chiến này",
+            [["X", "这种战马", "loại ngựa chiến này"]]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Giá chủng chiến mã đích tiêu hao",
+        "spans": [
+          ["这", "character", "Giá"],
+          ["种", "character", "chủng"],
+          ["战", "character", "chiến"],
+          ["马", "character", "mã"],
+          ["的", "character", "đích"],
+          ["消", "character", "tiêu"],
+          ["耗", "character", "hao"]
+        ]
+      }
+    },
+    {
+      "name": "inside a variable a name wins over a pattern with variables of the same text",
+      "text": "这种战马的消耗",
+      "dictionaries": {
+        "patterns": {
+          "这种X": {
+            "translation": "loại X này",
+            "allowAsPatternVariable": true,
+            "semanticType": "$X"
+          },
+          "X的消耗": {
+            "translation": "Tiêu hao của X"
+          }
+        },
+        "phrases": {
+          "战马": {
+            "translation": "ngựa chiến",
+            "allowAsPatternVariable": true,
+            "semanticType": "creature"
+          }
+        },
+        "properNouns": {
+          "这种战马": "Xích Thố"
+        },
+        "characters": {
+          "这": "Giá",
+          "种": "chủng",
+          "战": "chiến",
+          "马": "mã",
+          "的": "đích",
+          "消": "tiêu",
+          "耗": "hao"
+        }
+      },
+      "full": {
+        "text": "Tiêu hao của Xích Thố",
+        "spans": [
+          ["这种战马的消耗", "pattern", "Tiêu hao của Xích Thố", [["X", "这种战马", "Xích Thố"]]]
+        ]
+      },
+      "characterOnly": {
+        "text": "Giá chủng chiến mã đích tiêu hao",
+        "spans": [
+          ["这", "character", "Giá"],
+          ["种", "character", "chủng"],
+          ["战", "character", "chiến"],
+          ["马", "character", "mã"],
+          ["的", "character", "đích"],
+          ["消", "character", "tiêu"],
+          ["耗", "character", "hao"]
+        ]
+      },
+      "today": {
+        "why": "Today's engine lets what its first pass matched replace a name of the same text inside a variable. The new engine has one order for the same text everywhere: a name comes before a pattern with variables.",
+        "full": {
+          "text": "Tiêu hao của loại ngựa chiến này",
+          "spans": [
+            [
+              "这种战马的消耗",
+              "pattern",
+              "Tiêu hao của loại ngựa chiến này",
+              [["X", "这种战马", "loại ngựa chiến này"]]
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "# reads zero to ten in words and digits above that",
+      "text": "第零章第两章第五章第六章第七章第八章第九章第十章第十一章",
+      "dictionaries": {
+        "patterns": {
+          "第#章": "Chương #"
+        },
+        "characters": {
+          "第": "Đệ",
+          "章": "chương",
+          "五": "ngũ",
+          "十": "thập",
+          "一": "nhất"
+        }
+      },
+      "full": {
+        "text": "Chương không Chương hai Chương năm Chương sáu Chương bảy Chương tám Chương chín Chương mười Chương 11",
+        "spans": [
+          ["第零章", "pattern", "Chương không", [["#", "零", "không"]]],
+          ["第两章", "pattern", "Chương hai", [["#", "两", "hai"]]],
+          ["第五章", "pattern", "Chương năm", [["#", "五", "năm"]]],
+          ["第六章", "pattern", "Chương sáu", [["#", "六", "sáu"]]],
+          ["第七章", "pattern", "Chương bảy", [["#", "七", "bảy"]]],
+          ["第八章", "pattern", "Chương tám", [["#", "八", "tám"]]],
+          ["第九章", "pattern", "Chương chín", [["#", "九", "chín"]]],
+          ["第十章", "pattern", "Chương mười", [["#", "十", "mười"]]],
+          ["第十一章", "pattern", "Chương 11", [["#", "十一", "11"]]]
+        ]
+      },
+      "characterOnly": {
+        "text": "Đệ 零 chương Đệ 两 chương Đệ ngũ chương Đệ 六 chương Đệ 七 chương Đệ 八 chương Đệ 九 chương Đệ thập chương Đệ thập nhất chương",
+        "spans": [
+          ["第", "character", "Đệ"],
+          ["零", "untranslated", "零"],
+          ["章", "character", "chương"],
+          ["第", "character", "Đệ"],
+          ["两", "untranslated", "两"],
+          ["章", "character", "chương"],
+          ["第", "character", "Đệ"],
+          ["五", "character", "ngũ"],
+          ["章", "character", "chương"],
+          ["第", "character", "Đệ"],
+          ["六", "untranslated", "六"],
+          ["章", "character", "chương"],
+          ["第", "character", "Đệ"],
+          ["七", "untranslated", "七"],
+          ["章", "character", "chương"],
+          ["第", "character", "Đệ"],
+          ["八", "untranslated", "八"],
+          ["章", "character", "chương"],
+          ["第", "character", "Đệ"],
+          ["九", "untranslated", "九"],
+          ["章", "character", "chương"],
+          ["第", "character", "Đệ"],
+          ["十", "character", "thập"],
+          ["章", "character", "chương"],
+          ["第", "character", "Đệ"],
+          ["十", "character", "thập"],
+          ["一", "character", "nhất"],
+          ["章", "character", "chương"]
+        ]
+      }
+    },
+    {
+      "name": "# does not take a year",
+      "text": "第一千章第一二三四年章",
+      "dictionaries": {
+        "patterns": {
+          "第#章": "Chương #"
+        },
+        "characters": {
+          "第": "Đệ",
+          "一": "nhất",
+          "千": "thiên",
+          "章": "chương",
+          "二": "nhị",
+          "三": "tam",
+          "四": "tứ"
+        }
+      },
+      "full": {
+        "text": "Chương 1,000 Đệ năm 1234 chương",
+        "spans": [
+          ["第一千章", "pattern", "Chương 1,000", [["#", "一千", "1,000"]]],
+          ["第", "character", "Đệ"],
+          ["一二三四年", "number", "năm 1234"],
+          ["章", "character", "chương"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Đệ nhất thiên chương Đệ nhất nhị tam tứ 年 chương",
+        "spans": [
+          ["第", "character", "Đệ"],
+          ["一", "character", "nhất"],
+          ["千", "character", "thiên"],
+          ["章", "character", "chương"],
+          ["第", "character", "Đệ"],
+          ["一", "character", "nhất"],
+          ["二", "character", "nhị"],
+          ["三", "character", "tam"],
+          ["四", "character", "tứ"],
+          ["年", "untranslated", "年"],
+          ["章", "character", "chương"]
+        ]
+      }
+    },
+    {
+      "name": "an inner pattern with no type is a structural pattern",
+      "text": "这种战马的消耗",
+      "dictionaries": {
+        "patterns": {
+          "这种X": {
+            "translation": "loại X này",
+            "allowAsPatternVariable": true
+          },
+          "X的消耗": {
+            "translation": "Tiêu hao của X",
+            "allowedVariableTypes": {
+              "X": ["structural_pattern"]
+            }
+          }
+        },
+        "phrases": {
+          "战马": {
+            "translation": "ngựa chiến",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "这": "Giá",
+          "种": "chủng",
+          "战": "chiến",
+          "马": "mã",
+          "的": "đích",
+          "消": "tiêu",
+          "耗": "hao"
+        }
+      },
+      "full": {
+        "text": "Tiêu hao của loại ngựa chiến này",
+        "spans": [
+          [
+            "这种战马的消耗",
+            "pattern",
+            "Tiêu hao của loại ngựa chiến này",
+            [["X", "这种战马", "loại ngựa chiến này"]]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Giá chủng chiến mã đích tiêu hao",
+        "spans": [
+          ["这", "character", "Giá"],
+          ["种", "character", "chủng"],
+          ["战", "character", "chiến"],
+          ["马", "character", "mã"],
+          ["的", "character", "đích"],
+          ["消", "character", "tiêu"],
+          ["耗", "character", "hao"]
+        ]
       }
     }
   ]

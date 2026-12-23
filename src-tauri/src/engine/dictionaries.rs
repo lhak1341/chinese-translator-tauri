@@ -4,6 +4,8 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
+use super::patterns::{Patterns, PATTERNS};
+
 pub const PHRASES: &str = "phrases";
 pub const CHARACTERS: &str = "characters";
 pub const PUNCTUATION: &str = "punctuation";
@@ -17,6 +19,12 @@ pub struct Entry {
     pub dictionary: String,
     pub key: String,
     pub translation: String,
+    /// What the entry stands for (`character`, `location`), when it says. On a pattern, `$X` is the
+    /// type of what fills X.
+    pub semantic_type: Option<String>,
+    /// `allowAsPatternVariable`: whether a phrase or a pattern can fill a pattern's variable. A name
+    /// always can.
+    pub fills_variables: bool,
 }
 
 pub struct Dictionaries {
@@ -24,6 +32,7 @@ pub struct Dictionaries {
     pub names: Trie,
     pub phrases: Trie,
     pub punctuation: Trie,
+    pub patterns: Patterns,
     characters: HashMap<char, Entry>,
 }
 
@@ -34,7 +43,7 @@ impl Dictionaries {
         // Stable: dictionaries of one rank keep the order of the active list.
         names.sort_by_key(|(rank, _)| *rank);
         let characters = entries(dictionaries, CHARACTERS)
-            .filter_map(|entry| {
+            .filter_map(|(entry, _)| {
                 // Every key of this dictionary is one character (ADR-087); a longer one never matches.
                 let mut key = entry.key.chars();
                 match (key.next(), key.next()) {
@@ -44,9 +53,10 @@ impl Dictionaries {
             })
             .collect();
         Dictionaries {
-            names: Trie::new(names.iter().flat_map(|(_, id)| entries(dictionaries, id))),
-            phrases: Trie::new(entries(dictionaries, PHRASES)),
-            punctuation: Trie::new(entries(dictionaries, PUNCTUATION)),
+            names: Trie::new(names.iter().flat_map(|(_, id)| entries(dictionaries, id)).map(without_value)),
+            phrases: Trie::new(entries(dictionaries, PHRASES).map(without_value)),
+            punctuation: Trie::new(entries(dictionaries, PUNCTUATION).map(without_value)),
+            patterns: Patterns::new(dictionaries, active),
             characters,
         }
     }
@@ -69,20 +79,40 @@ fn name_rank(id: &str) -> Option<u8> {
     }
 }
 
-/// The entries of one dictionary. A value is the translation itself or an object holding it; an
-/// entry without a translation is skipped, as today's engine skips it.
-fn entries<'a>(
+/// The pattern dictionary paired with a name dictionary, and its rank. Only a book's own and the
+/// general ones have one.
+pub fn paired_patterns(id: &str) -> Option<(u8, String)> {
+    let rank = name_rank(id).filter(|rank| *rank < 3)?;
+    Some((rank, id.replacen(NAMES, PATTERNS, 1)))
+}
+
+fn without_value((entry, _): (Entry, &Value)) -> Entry {
+    entry
+}
+
+/// The entries of one dictionary, each with its value as the file has it. A value is the
+/// translation itself or an object holding it; an entry without a translation is skipped, as
+/// today's engine skips it.
+pub fn entries<'a>(
     dictionaries: &'a Map<String, Value>,
     id: &'a str,
-) -> impl Iterator<Item = Entry> + 'a {
+) -> impl Iterator<Item = (Entry, &'a Value)> + 'a {
     let dictionary = dictionaries.get(id).and_then(Value::as_object);
     dictionary.into_iter().flatten().filter_map(move |(key, value)| {
         let translation = value.as_str().or_else(|| value.get("translation")?.as_str())?;
-        (!key.is_empty() && !translation.is_empty()).then(|| Entry {
+        if key.is_empty() || translation.is_empty() {
+            return None;
+        }
+        let semantic_type = value.get("semanticType").and_then(Value::as_str);
+        let fills_variables = value.get("allowAsPatternVariable").and_then(Value::as_bool);
+        let entry = Entry {
             dictionary: id.to_string(),
             key: key.clone(),
             translation: translation.to_string(),
-        })
+            semantic_type: semantic_type.filter(|t| !t.is_empty()).map(str::to_string),
+            fills_variables: fills_variables.unwrap_or(false),
+        };
+        Some((entry, value))
     })
 }
 

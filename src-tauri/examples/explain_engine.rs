@@ -9,14 +9,23 @@ use std::{env, fs, path::Path, process::exit};
 use chinese_translator_tauri_lib::engine::{Engine, Range, Reading, Readings};
 use serde_json::{Map, Value};
 
-/// The dictionaries every text is read with, beside the active name dictionaries (patterns: #156).
-const DICTIONARIES: [&str; 3] = ["phrases", "characters", "punctuation"];
+/// The dictionaries every text is read with, beside the active name dictionaries and the pattern
+/// dictionaries paired with them.
+const DICTIONARIES: [&str; 4] = ["patterns", "phrases", "characters", "punctuation"];
 
 fn load(app: &Path, active: &[&str]) -> Result<Map<String, Value>, String> {
     let mut dictionaries = Map::new();
-    for id in DICTIONARIES.iter().chain(active) {
-        let path = app.join("dictionaries").join(format!("{id}.json"));
-        if active.contains(id) && !path.exists() {
+    let file = |id: &str| app.join("dictionaries").join(format!("{id}.json"));
+    // Most name dictionaries have no patterns of their own.
+    let paired: Vec<String> = active
+        .iter()
+        .filter(|id| id.starts_with("properNouns-"))
+        .map(|id| id.replacen("properNouns", "patterns", 1))
+        .filter(|id| file(id).exists())
+        .collect();
+    for id in DICTIONARIES.iter().chain(active).copied().chain(paired.iter().map(String::as_str)) {
+        let path = file(id);
+        if active.contains(&id) && !path.exists() {
             println!("(no file for the active dictionary {id})");
             continue;
         }
@@ -47,6 +56,19 @@ fn print(title: &str, source: &str, reading: &Reading) {
             slice(source, span.source),
             kind.as_str().unwrap_or_default()
         );
+        for variable in &span.variables {
+            let output = variable.output.map_or("(dropped)".to_string(), |range| {
+                format!("{:?}", slice(&reading.text, range))
+            });
+            let origin = variable.origin.as_ref().map_or("the number rule".to_string(), |origin| {
+                format!("{} {:?}", origin.dictionary, origin.key)
+            });
+            println!(
+                "      {} = {:?}  →  {output}   [{origin}]",
+                variable.letter,
+                slice(source, variable.source)
+            );
+        }
     }
 }
 
