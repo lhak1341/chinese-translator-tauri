@@ -7,6 +7,7 @@
 use std::{env, fs, path::Path, process::exit};
 
 use chinese_translator_tauri_lib::engine::{Engine, Range, Reading, Readings};
+use chinese_translator_tauri_lib::word_counts;
 use serde_json::{Map, Value};
 
 /// The dictionaries every text is read with, beside the active name dictionaries and the pattern
@@ -83,7 +84,11 @@ fn main() {
         eprintln!("{error}");
         exit(1);
     });
-    let result = Engine::new(&dictionaries, &active).translate(text, Readings::Both);
+    let counts = word_counts::load(Path::new(app)).unwrap_or_else(|| {
+        println!("(no word counts, so a tie goes to the longer first word: see examples/count_words.rs)");
+        Default::default()
+    });
+    let result = Engine::new(&dictionaries, &active, counts).translate(text, Readings::Both);
     if let Some(full) = &result.full {
         print("Full translation", text, full);
     }

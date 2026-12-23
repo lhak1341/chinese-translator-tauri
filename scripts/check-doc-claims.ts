@@ -119,6 +119,7 @@ const EXTERNAL_PATHS = new Set([
   'transform-rules.json',
   'books.json',
   'intentional-duplicates.json',
+  'word-counts.json',
   // A config file the docs tell you to create
   'bunfig.toml',
   // A source-map library in node_modules (docs/guides/performance.md)

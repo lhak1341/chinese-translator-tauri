@@ -1,6 +1,6 @@
 //! Cuts a text into the pieces an entry is made of.
 
-use super::dictionaries::{Dictionaries, Entry};
+use super::dictionaries::{Entry, Trie};
 
 /// The smallest stretch of text an entry can start or end at. Together the pieces are the text.
 #[derive(Debug, Clone, Copy)]
@@ -31,7 +31,7 @@ pub enum PieceKind<'a> {
 
 /// Han as the engine reads it: the unified and compatibility ideographs, supplementary planes
 /// included. Wider than the Candidate finder's `is_han`, which reads three-byte characters only.
-fn is_han(c: char) -> bool {
+pub fn is_han(c: char) -> bool {
     matches!(
         c,
         '\u{4e00}'..='\u{9fff}'
@@ -49,7 +49,7 @@ fn is_space(c: char) -> bool {
     c.is_whitespace() && !is_break(c)
 }
 
-pub fn cut<'a>(text: &str, dictionaries: &'a Dictionaries) -> Vec<Piece<'a>> {
+pub fn cut<'a>(text: &str, punctuation: &'a Trie) -> Vec<Piece<'a>> {
     let mut pieces = vec![];
     let mut start = 0;
     while let Some(first) = text[start..].chars().next() {
@@ -69,8 +69,8 @@ pub fn cut<'a>(text: &str, dictionaries: &'a Dictionaries) -> Vec<Piece<'a>> {
         } else if is_space(first) {
             (PieceKind::Space, run(is_space))
         } else if is_digit_slash(text, start) {
-            (PieceKind::Slash(longest_mark("/", dictionaries)), one)
-        } else if let Some(entry) = longest_mark(rest, dictionaries) {
+            (PieceKind::Slash(longest_mark("/", punctuation)), one)
+        } else if let Some(entry) = longest_mark(rest, punctuation) {
             (PieceKind::Mark(Some(entry)), entry.key.len())
         } else if first.is_alphanumeric() {
             (PieceKind::Foreign, one)
@@ -90,8 +90,8 @@ fn is_digit_slash(text: &str, at: usize) -> bool {
 }
 
 /// The longest punctuation key the text starts with.
-fn longest_mark<'a>(text: &str, dictionaries: &'a Dictionaries) -> Option<&'a Entry> {
-    let mut walk = dictionaries.punctuation.walk();
+fn longest_mark<'a>(text: &str, punctuation: &'a Trie) -> Option<&'a Entry> {
+    let mut walk = punctuation.walk();
     let mut longest = None;
     for (at, c) in text.char_indices() {
         if !walk.read(&text[at..at + c.len_utf8()]) {

@@ -1,8 +1,10 @@
 //! Chooses the entries that cover a text (ADR-121).
 
+use std::cmp::Ordering;
 use std::mem::take;
 
-use super::dictionaries::{Dictionaries, Entry, Trie};
+use super::counts::Counts;
+use super::dictionaries::{Dictionaries, Entry, Trie, Walk};
 use super::numbers;
 use super::patterns::{self, Match};
 use super::pieces::{Piece, PieceKind};
@@ -68,28 +70,67 @@ pub fn one_by_one<'a>(
     pieces.iter().map(|piece| alone(text, piece, dictionaries)).collect()
 }
 
-/// The full reading: the split with the fewest entries, then the longer first entry.
-pub fn fewest_entries<'a>(
+/// Two scores this close are equal: the rest is rounding.
+const TIE: f64 = 1e-6;
+
+/// What the entries of a split add up to.
+#[derive(Debug, Clone, Copy, Default)]
+struct Total {
+    entries: usize,
+    /// From the word counts.
+    cost: f64,
+    /// The sum of the places the entries start at, in pieces (a Chinese character is one).
+    starts: usize,
+}
+
+impl Total {
+    /// This split with one more entry in front.
+    fn with(self, start: usize, cost: f64) -> Total {
+        Total { entries: self.entries + 1, cost: self.cost + cost, starts: self.starts + start }
+    }
+
+    /// Which split of the same text wins, the lesser: fewer entries, then the lower cost less the
+    /// starts. Later starts mean longer words first, so that is the lean of 1 to the longer first word.
+    fn compare(&self, other: &Total) -> Ordering {
+        let lean = self.starts as f64 - other.starts as f64;
+        let score = self.cost - other.cost - lean;
+        let by_score = if score.abs() < TIE { Ordering::Equal } else { score.total_cmp(&0.0) };
+        self.entries.cmp(&other.entries).then(by_score)
+    }
+}
+
+/// The full reading: the split with the fewest entries, then by word counts with a lean to the
+/// longer first word, then the longer first entry.
+pub fn best<'a>(
     text: &'a str,
     pieces: &[Piece<'a>],
     dictionaries: &'a Dictionaries,
+    counts: &Counts,
 ) -> Vec<Chosen<'a>> {
     let mut patterns = patterns::find(text, pieces, dictionaries);
-    // From the end: how few entries cover the text from each piece on, and the candidate that
-    // starts that split, none where the piece stands alone. Choosing the longer first entry at
-    // every piece makes the whole split the one whose first difference is the longer entry.
-    let mut fewest = vec![0; pieces.len() + 1];
+    // From the end: the best split of the text from each piece on, and the candidate that starts it,
+    // none where the piece stands alone. Choosing the longer first entry of a tie at every piece
+    // makes the whole split the one whose first difference is the longer entry.
+    let mut totals = vec![Total::default(); pieces.len() + 1];
     let mut first: Vec<Option<Candidate>> = vec![None; pieces.len()];
     for at in (0..pieces.len()).rev() {
-        fewest[at] = fewest[at + 1] + usize::from(is_entry_alone(pieces[at].kind));
-        for candidate in candidates_at(text, pieces, at, dictionaries, take(&mut patterns[at])) {
-            // On a tie the later candidate wins, and any candidate wins over the piece alone.
-            let count = 1 + fewest[candidate.next];
-            if count <= fewest[at] {
-                fewest[at] = count;
+        let source = |next: usize| &text[pieces[at].start..pieces[next - 1].end];
+        let candidates = candidates_at(text, pieces, at, dictionaries, take(&mut patterns[at]));
+        let mut least = totals[at + 1];
+        if is_entry_alone(pieces[at].kind) {
+            least = least.with(at, counts.cost(&Wording::Unchanged, source(at + 1)));
+        }
+        for candidate in candidates {
+            let next = candidate.next;
+            let total = totals[next].with(at, counts.cost(&candidate.wording, source(next)));
+            // They come shorter first, so a tie goes to the longer, and to a candidate over the piece
+            // alone: for the same text its count is the same.
+            if total.compare(&least).is_le() {
+                least = total;
                 first[at] = Some(candidate);
             }
         }
+        totals[at] = least;
     }
 
     let mut split = vec![];
@@ -108,7 +149,7 @@ pub fn fewest_entries<'a>(
 }
 
 /// Whether a piece that nothing holds counts as an entry: any letter or digit, not a mark or space.
-fn is_entry_alone(kind: PieceKind) -> bool {
+pub fn is_entry_alone(kind: PieceKind) -> bool {
     matches!(kind, PieceKind::Han(_) | PieceKind::Ascii | PieceKind::Foreign)
 }
 
@@ -118,12 +159,12 @@ pub fn in_phrase(kind: PieceKind) -> bool {
 }
 
 /// Whether a name can hold this piece: marks too (ADR-112).
-fn in_name(kind: PieceKind) -> bool {
+pub fn in_name(kind: PieceKind) -> bool {
     in_phrase(kind) || matches!(kind, PieceKind::Mark(_) | PieceKind::Foreign)
 }
 
-/// Every candidate that starts at a piece, shorter ones first. For the same text the one that wins
-/// comes last: a phrase, a number, a pattern with variables, a name, a pattern without variables.
+/// The candidates that start at a piece, shorter ones first, one for each stretch of text: a pattern
+/// without variables, or else a name, a pattern with variables, a number, a phrase.
 fn candidates_at<'a>(
     text: &str,
     pieces: &[Piece],
@@ -137,12 +178,13 @@ fn candidates_at<'a>(
     let (fixed, filled): (Vec<_>, Vec<_>) = 
         patterns.into_iter().partition(|found| patterns::is_fixed(&found.wording));
     let mut found = vec![];
-    found.extend(phrases_at(text, pieces, at, dictionaries).into_iter().map(entry(Kind::Phrase)));
-    found.extend(numbers_at(text, pieces, at));
-    found.extend(filled);
-    found.extend(names_at(text, pieces, at, dictionaries).into_iter().map(entry(Kind::Name)));
     found.extend(fixed);
+    found.extend(names_at(text, pieces, at, dictionaries).into_iter().map(entry(Kind::Name)));
+    found.extend(filled);
+    found.extend(numbers_at(text, pieces, at));
+    found.extend(phrases_at(text, pieces, at, dictionaries).into_iter().map(entry(Kind::Phrase)));
     found.sort_by_key(|candidate| candidate.next); // Stable, so the order above decides.
+    found.dedup_by_key(|candidate| candidate.next);
     found
 }
 
@@ -176,6 +218,21 @@ fn matches_at<'a>(
     can_hold: fn(PieceKind) -> bool,
 ) -> Vec<(&'a Entry, usize)> {
     let mut found = vec![];
+    each_match(text, pieces, at, entries, can_hold, |walk, next| {
+        found.extend(walk.entry().map(|entry| (entry, next)));
+    });
+    found
+}
+
+/// Hands every match of `matches_at` to `found`, with the piece after its last.
+pub fn each_match<'a>(
+    text: &str,
+    pieces: &[Piece],
+    at: usize,
+    entries: &'a Trie,
+    can_hold: fn(PieceKind) -> bool,
+    mut found: impl FnMut(&Walk<'a>, usize),
+) {
     let mut walk = entries.walk();
     for (next, piece) in pieces.iter().enumerate().skip(at) {
         if matches!(piece.kind, PieceKind::Space) && next > at {
@@ -184,26 +241,36 @@ fn matches_at<'a>(
         if !can_hold(piece.kind) || !walk.read(&text[piece.start..piece.end]) {
             break;
         }
-        if let Some(entry) = walk.entry() {
-            found.push((entry, next + 1));
+        if walk.entry().is_some() {
+            found(&walk, next + 1);
         }
     }
+}
+
+fn numbers_at<'a>(text: &str, pieces: &[Piece], at: usize) -> Vec<Candidate<'a>> {
+    let mut found = vec![];
+    each_number(text, pieces, at, |number, next| {
+        found.push(Candidate { kind: Kind::Number, wording: Wording::Number(number), next });
+    });
     found
 }
 
-/// Every number that starts at a piece. Only Han numerals side by side make one.
-fn numbers_at<'a>(text: &str, pieces: &[Piece], at: usize) -> Vec<Candidate<'a>> {
-    let mut found = vec![];
+/// Hands every number that starts at a piece to `found`, with the piece after its last. Only Han
+/// numerals side by side make one.
+pub fn each_number(
+    text: &str,
+    pieces: &[Piece],
+    at: usize,
+    mut found: impl FnMut(String, usize),
+) {
     for (next, piece) in pieces.iter().enumerate().skip(at).take(numbers::LONGEST) {
         if !matches!(piece.kind, PieceKind::Han(character) if numbers::is_numeral(character)) {
             break;
         }
         if let Some(number) = numbers::convert(&text[pieces[at].start..piece.end]) {
-            let wording = Wording::Number(number);
-            found.push(Candidate { kind: Kind::Number, wording, next: next + 1 });
+            found(number, next + 1);
         }
     }
-    found
 }
 
 /// A piece that no candidate holds.

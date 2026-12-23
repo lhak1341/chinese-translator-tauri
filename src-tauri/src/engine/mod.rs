@@ -4,12 +4,17 @@
 //!
 //! One request goes through three steps:
 //! 1. `pieces` cuts the text into pieces that no entry can split.
-//! 2. `split` covers the pieces with entries, by the scoring rule.
+//! 2. `split` covers the pieces with entries, by the scoring rule; `counts` settles its ties.
 //! 3. `finish` writes the text in one walk and records where each span landed.
 //!
-//! It knows patterns, names, numbers, phrases, single characters and punctuation. Word counts (#158)
-//! and the full finishing rules (#159) have their own tickets.
+//! `counting` makes the counts, by the same candidates, from novels it is handed (`word_counts.rs`
+//! reads them and keeps the file).
+//!
+//! It knows patterns, names, numbers, phrases, single characters and punctuation. The full finishing
+//! rules have their own ticket (#159).
 
+mod counting;
+mod counts;
 mod dictionaries;
 mod finish;
 mod numbers;
@@ -17,13 +22,16 @@ mod patterns;
 mod pieces;
 mod split;
 
+pub use counting::Counter;
+pub use counts::Counts;
 use dictionaries::Dictionaries;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-/// The dictionaries, indexed once and read by every request.
+/// The dictionaries, indexed once and read by every request, and the word counts.
 pub struct Engine {
     dictionaries: Dictionaries,
+    counts: Counts,
 }
 
 /// Which readings a request asks for.
@@ -104,15 +112,17 @@ pub struct Variable {
 
 impl Engine {
     /// `dictionaries` maps a dictionary's id to its JSON, as the app-data files hold it. `active`
-    /// lists the name dictionaries to read; names in any other are ignored.
-    pub fn new(dictionaries: &Map<String, Value>, active: &[&str]) -> Self {
-        Engine { dictionaries: Dictionaries::new(dictionaries, active) }
+    /// lists the name dictionaries to read; names in any other are ignored. Without counts
+    /// (the default), a tie goes to the longer first word.
+    pub fn new(dictionaries: &Map<String, Value>, active: &[&str], counts: Counts) -> Self {
+        Engine { dictionaries: Dictionaries::new(dictionaries, active), counts }
     }
 
     pub fn translate(&self, text: &str, readings: Readings) -> Translation {
-        let pieces = pieces::cut(text, &self.dictionaries);
+        let pieces = pieces::cut(text, &self.dictionaries.punctuation);
         let full = (readings == Readings::Both)
-            .then(|| finish::finish(&split::fewest_entries(text, &pieces, &self.dictionaries)));
+            .then(|| split::best(text, &pieces, &self.dictionaries, &self.counts))
+            .map(|split| finish::finish(&split));
         let character_only =
             finish::finish(&split::one_by_one(text, &pieces, &self.dictionaries));
         Translation { full, character_only }

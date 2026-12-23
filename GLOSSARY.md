@@ -7,7 +7,9 @@ The Rust engine being built to replace `TranslationEngine` (ADR-121, `src-tauri/
 - **Reading**: finished text plus its spans. One request returns two: the full translation, and character-only (every character by itself).
 - **Span**: a stretch of the source, what it became, and where it sits in both texts. The spans of a reading cover every source character exactly once.
 - **Entry**: what a split is counted in. A name, phrase, number, whole pattern or single character is one entry; so is a run of Latin letters or digits that none of them holds.
-- **Split**: one way of covering a text with entries. The engine picks the split with the fewest.
+- **Split**: one way of covering a text with entries. The engine picks the split with the fewest, and settles a tie by word counts.
+- **Word counts**: how often each entry appears in the user's own novels, taken only where every split with the fewest entries has it. Kept in `word-counts.json` in the app data folder, a file that can always be rebuilt (`src-tauri/src/word_counts.rs`; what is counted is `src-tauri/src/engine/counting.rs`). A pattern is not counted: its cost is the sum of its fixed text and what fills it, so the file also counts every place where fixed text that is no entry occurs.
+- **Lean**: the advantage a split has for a longer first word, one point (a likelihood of about 2.7 times) per character. `Total` in `src-tauri/src/engine/split.rs`.
 - **Reading of a pattern**: one way patterns fit a stretch of text: which goes outside, and what fills each variable. `Rank` in `src-tauri/src/engine/patterns.rs` holds the five steps that choose between them (spec #153, section 2).
 - **Title pattern**: one variable at the start, then fixed text without 的 or 地, and a translation that also starts with the variable (`X先生`). It stays next to its name.
 

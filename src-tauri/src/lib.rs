@@ -11,6 +11,7 @@ pub mod candidate_finder;
 pub mod chapter_outline;
 pub mod engine;
 mod webview_diagnostics;
+pub mod word_counts;
 
 use book_commands::BookCache;
 use candidate_finder_commands::CandidateRuns;

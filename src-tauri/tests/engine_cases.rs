@@ -2,7 +2,7 @@
 //! engine runs the same list in src/utils/__tests__/EngineCases.test.js. Every case also checks
 //! that the spans cover the source once and point at the right output (ADR-121).
 
-use chinese_translator_tauri_lib::engine::{Engine, Kind, Range, Reading, Readings};
+use chinese_translator_tauri_lib::engine::{Counts, Engine, Kind, Range, Reading, Readings};
 use serde_json::{json, Map, Value};
 
 const CASES: &str = include_str!("../../src/test/fixtures/engine-cases.json");
@@ -12,11 +12,11 @@ const NUMBERS: &str = include_str!("../../test-fixtures/number-parity.json");
 const VARIABLES: &str = include_str!("../../test-fixtures/pattern-variable-parity.json");
 
 fn engine(dictionaries: &Value) -> Engine {
-    engine_with(dictionaries, &["properNouns"])
+    engine_with(dictionaries, &["properNouns"], Counts::default())
 }
 
-fn engine_with(dictionaries: &Value, active: &[&str]) -> Engine {
-    Engine::new(dictionaries.as_object().expect("dictionaries is an object"), active)
+fn engine_with(dictionaries: &Value, active: &[&str], counts: Counts) -> Engine {
+    Engine::new(dictionaries.as_object().expect("dictionaries is an object"), active, counts)
 }
 
 /// The text of a UTF-16 range, as the JavaScript side would slice it.
@@ -90,7 +90,10 @@ fn shared_cases() {
         let active = case["active"].as_array().map_or(vec!["properNouns"], |ids| {
             ids.iter().map(|id| id.as_str().expect("an id is a string")).collect()
         });
-        let engine = engine_with(&case["dictionaries"], &active);
+        let counts = case.get("counts").map_or(Counts::default(), |counts| {
+            serde_json::from_value(counts.clone()).expect("counts have the shape of the file")
+        });
+        let engine = engine_with(&case["dictionaries"], &active, counts);
 
         let both = engine.translate(text, Readings::Both);
         let full = both.full.expect("both readings were asked for");
@@ -304,7 +307,7 @@ fn a_letter_written_twice_has_its_first_place() {
 
 #[test]
 fn an_empty_text_and_missing_dictionaries_give_an_empty_or_unchanged_text() {
-    let engine = Engine::new(&Map::new(), &[]);
+    let engine = Engine::new(&Map::new(), &[], Counts::default());
     assert_eq!(engine.translate("", Readings::Both).full.unwrap(), Reading::default());
     assert_eq!(engine.translate("\r\n", Readings::Both).full.unwrap().spans.len(), 1);
     assert_eq!(engine.translate("“好”。", Readings::Both).full.unwrap().text, "“好”。");

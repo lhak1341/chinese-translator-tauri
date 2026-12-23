@@ -18,7 +18,7 @@ A native Rust engine in `src-tauri/src/engine` replaces `TranslationEngine.js` a
 Candidates are the active names, phrases, patterns, numbers and single characters, over text cut at line breaks and punctuation. Which split wins, in order:
 
 1. **Fewest entries.** A single character is one entry, and so is a whole pattern, whatever is inside it. A run of Latin letters or digits that no entry holds counts as one too.
-2. **Word counts, with a lean of 1 to the longer first word.** The lowest total wins, where each entry adds `−ln(its share of all counts) − (the position where it starts)`. The counts come from the user's own novels.
+2. **Word counts, with a lean of 1 to the longer first word.** The lowest total wins, where each entry adds `−ln(its share of all counts) − (the position where it starts)`. The counts come from the user's own novels, an entry being counted only where every split with the fewest entries has it.
 3. **The longer first entry,** if still tied.
 
 For the same text: a pattern without variables, then a name, a pattern with variables, a number, a phrase, a single character. Between name dictionaries: the book's own, then general, then the rest. How to choose between two readings of one pattern is in #153, section 2.

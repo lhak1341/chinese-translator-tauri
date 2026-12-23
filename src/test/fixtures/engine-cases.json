@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared case list for the two translation engines (ADR-121). The native engine runs it in src-tauri/tests/engine_cases.rs, today's engine in src/utils/__tests__/EngineCases.test.js. A case is a text, the dictionaries it needs, the active name dictionaries (`active`, `properNouns` alone when left out) and the expected full and character-only readings: the finished text and the spans as [source text, kind, text in the output, or null when it has none]; a pattern's span has a fourth part, its variables as [letter, source text, text in the output or null]. Where today's engine should answer differently, `today` holds its answer for that reading and `why` says the reason; everything outside `today` is the new engine's contract. The new engine's finishing rules are not written yet (#159), so an entry that starts a sentence here is written with its capital. A rule change edits this file first.",
+  "_comment": "Shared case list for the two translation engines (ADR-121). The native engine runs it in src-tauri/tests/engine_cases.rs, today's engine in src/utils/__tests__/EngineCases.test.js. A case is a text, the dictionaries it needs, the active name dictionaries (`active`, `properNouns` alone when left out), the word counts (`counts`, in the shape of the word counts file; none when left out; today's engine has none) and the expected full and character-only readings: the finished text and the spans as [source text, kind, text in the output, or null when it has none]; a pattern's span has a fourth part, its variables as [letter, source text, text in the output or null]. Where today's engine should answer differently, `today` holds its answer for that reading and `why` says the reason; everything outside `today` is the new engine's contract. The new engine's finishing rules are not written yet (#159), so an entry that starts a sentence here is written with its capital. A rule change edits this file first.",
   "cases": [
     {
       "name": "a phrase among single characters",
@@ -4264,6 +4264,723 @@
           ["子", "character", "tử"],
           ["之", "character", "chi"],
           ["书", "character", "thư"]
+        ]
+      }
+    },
+    {
+      "name": "word counts: the split with the longer first word wins a small difference",
+      "text": "研究生命",
+      "dictionaries": {
+        "phrases": {
+          "研究": "Nghiên cứu",
+          "研究生": "Nghiên cứu sinh",
+          "生命": "sinh mệnh"
+        },
+        "characters": {
+          "研": "Nghiên",
+          "究": "cứu",
+          "生": "sinh",
+          "命": "mệnh"
+        }
+      },
+      "counts": {
+        "total": 1000,
+        "entries": {
+          "研究": 100,
+          "研究生": 100,
+          "生命": 100,
+          "命": 50
+        }
+      },
+      "full": {
+        "text": "Nghiên cứu sinh mệnh",
+        "spans": [
+          ["研究生", "phrase", "Nghiên cứu sinh"],
+          ["命", "character", "mệnh"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nghiên cứu sinh mệnh",
+        "spans": [
+          ["研", "character", "Nghiên"],
+          ["究", "character", "cứu"],
+          ["生", "character", "sinh"],
+          ["命", "character", "mệnh"]
+        ]
+      }
+    },
+    {
+      "name": "word counts: a split that is much likelier wins over the longer first word",
+      "text": "研究生命",
+      "dictionaries": {
+        "phrases": {
+          "研究": "Nghiên cứu",
+          "研究生": "Nghiên cứu sinh",
+          "生命": "sinh mệnh"
+        },
+        "characters": {
+          "研": "Nghiên",
+          "究": "cứu",
+          "生": "sinh",
+          "命": "mệnh"
+        }
+      },
+      "counts": {
+        "total": 1000,
+        "entries": {
+          "研究": 100,
+          "研究生": 100,
+          "生命": 100,
+          "命": 10
+        }
+      },
+      "full": {
+        "text": "Nghiên cứu sinh mệnh",
+        "spans": [
+          ["研究", "phrase", "Nghiên cứu"],
+          ["生命", "phrase", "sinh mệnh"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nghiên cứu sinh mệnh",
+        "spans": [
+          ["研", "character", "Nghiên"],
+          ["究", "character", "cứu"],
+          ["生", "character", "sinh"],
+          ["命", "character", "mệnh"]
+        ]
+      },
+      "today": {
+        "why": "Today's phrase phase takes the longest phrase first (研究生), however rare.",
+        "full": {
+          "text": "Nghiên cứu sinh mệnh",
+          "spans": [
+            ["研究生", "phrase", "Nghiên cứu sinh"],
+            ["命", "character", "mệnh"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "word counts: the lean counts each character of difference",
+      "text": "研究生命",
+      "dictionaries": {
+        "phrases": {
+          "研究生": "Nghiên cứu sinh",
+          "究生命": "cứu sinh mệnh"
+        },
+        "characters": {
+          "研": "Nghiên",
+          "究": "cứu",
+          "生": "sinh",
+          "命": "mệnh"
+        }
+      },
+      "counts": {
+        "total": 1000,
+        "entries": {
+          "研究生": 100,
+          "命": 20,
+          "研": 100,
+          "究生命": 100
+        }
+      },
+      "full": {
+        "text": "Nghiên cứu sinh mệnh",
+        "spans": [
+          ["研究生", "phrase", "Nghiên cứu sinh"],
+          ["命", "character", "mệnh"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nghiên cứu sinh mệnh",
+        "spans": [
+          ["研", "character", "Nghiên"],
+          ["究", "character", "cứu"],
+          ["生", "character", "sinh"],
+          ["命", "character", "mệnh"]
+        ]
+      }
+    },
+    {
+      "name": "word counts: with the counts and the lean even, the longer first entry wins",
+      "text": "甲乙丙丁戊己",
+      "dictionaries": {
+        "phrases": {
+          "甲乙": "Một",
+          "甲乙丙": "Hai",
+          "丙丁戊": "ba",
+          "戊己": "bốn"
+        },
+        "characters": {
+          "甲": "Giáp",
+          "乙": "ất",
+          "丙": "bính",
+          "丁": "đinh",
+          "戊": "mậu",
+          "己": "kỷ"
+        }
+      },
+      "counts": {
+        "total": 1000,
+        "entries": {
+          "甲乙": 100,
+          "甲乙丙": 100,
+          "丙丁戊": 100,
+          "戊己": 100,
+          "丁": 100,
+          "己": 100
+        }
+      },
+      "full": {
+        "text": "Hai đinh bốn",
+        "spans": [
+          ["甲乙丙", "phrase", "Hai"],
+          ["丁", "character", "đinh"],
+          ["戊己", "phrase", "bốn"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Giáp ất bính đinh mậu kỷ",
+        "spans": [
+          ["甲", "character", "Giáp"],
+          ["乙", "character", "ất"],
+          ["丙", "character", "bính"],
+          ["丁", "character", "đinh"],
+          ["戊", "character", "mậu"],
+          ["己", "character", "kỷ"]
+        ]
+      }
+    },
+    {
+      "name": "word counts: fewer entries win, however rare",
+      "text": "研究生命",
+      "dictionaries": {
+        "phrases": {
+          "研究": "Nghiên cứu",
+          "生命": "sinh mệnh",
+          "研究生命": "Nghiên cứu sự sống"
+        },
+        "characters": {
+          "研": "Nghiên",
+          "究": "cứu",
+          "生": "sinh",
+          "命": "mệnh"
+        }
+      },
+      "counts": {
+        "total": 1000,
+        "entries": {
+          "研究": 500,
+          "生命": 400
+        }
+      },
+      "full": {
+        "text": "Nghiên cứu sự sống",
+        "spans": [["研究生命", "phrase", "Nghiên cứu sự sống"]]
+      },
+      "characterOnly": {
+        "text": "Nghiên cứu sinh mệnh",
+        "spans": [
+          ["研", "character", "Nghiên"],
+          ["究", "character", "cứu"],
+          ["生", "character", "sinh"],
+          ["命", "character", "mệnh"]
+        ]
+      }
+    },
+    {
+      "name": "word counts: an entry never seen counts less than one seen once",
+      "text": "研究生命",
+      "dictionaries": {
+        "phrases": {
+          "研究": "Nghiên cứu",
+          "研究生": "Nghiên cứu sinh",
+          "生命": "sinh mệnh"
+        },
+        "characters": {
+          "研": "Nghiên",
+          "究": "cứu",
+          "生": "sinh",
+          "命": "mệnh"
+        }
+      },
+      "counts": {
+        "total": 1000,
+        "entries": {
+          "研究": 10,
+          "研究生": 10,
+          "生命": 1
+        }
+      },
+      "full": {
+        "text": "Nghiên cứu sinh mệnh",
+        "spans": [
+          ["研究", "phrase", "Nghiên cứu"],
+          ["生命", "phrase", "sinh mệnh"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nghiên cứu sinh mệnh",
+        "spans": [
+          ["研", "character", "Nghiên"],
+          ["究", "character", "cứu"],
+          ["生", "character", "sinh"],
+          ["命", "character", "mệnh"]
+        ]
+      },
+      "today": {
+        "why": "Today's phrase phase takes the longest phrase first (研究生), however rare.",
+        "full": {
+          "text": "Nghiên cứu sinh mệnh",
+          "spans": [
+            ["研究生", "phrase", "Nghiên cứu sinh"],
+            ["命", "character", "mệnh"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "word counts: an entry never seen still counts as half an occurrence",
+      "text": "研究生命",
+      "dictionaries": {
+        "phrases": {
+          "研究": "Nghiên cứu",
+          "研究生": "Nghiên cứu sinh",
+          "生命": "sinh mệnh"
+        },
+        "characters": {
+          "研": "Nghiên",
+          "究": "cứu",
+          "生": "sinh",
+          "命": "mệnh"
+        }
+      },
+      "counts": {
+        "total": 1000,
+        "entries": {
+          "研究": 10,
+          "研究生": 30,
+          "生命": 1
+        }
+      },
+      "full": {
+        "text": "Nghiên cứu sinh mệnh",
+        "spans": [
+          ["研究生", "phrase", "Nghiên cứu sinh"],
+          ["命", "character", "mệnh"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nghiên cứu sinh mệnh",
+        "spans": [
+          ["研", "character", "Nghiên"],
+          ["究", "character", "cứu"],
+          ["生", "character", "sinh"],
+          ["命", "character", "mệnh"]
+        ]
+      }
+    },
+    {
+      "name": "word counts: a pattern costs what fills its variable",
+      "text": "大牛肉汤",
+      "dictionaries": {
+        "patterns": {
+          "大X": "X lớn"
+        },
+        "phrases": {
+          "大牛": "Trâu lớn",
+          "牛肉": {
+            "translation": "Thịt bò",
+            "allowAsPatternVariable": true
+          },
+          "肉汤": "canh thịt"
+        },
+        "characters": {
+          "大": "Đại",
+          "牛": "ngưu",
+          "肉": "nhục",
+          "汤": "thang"
+        }
+      },
+      "counts": {
+        "total": 1000,
+        "entries": {
+          "大": 500,
+          "牛肉": 1,
+          "汤": 300,
+          "大牛": 100,
+          "肉汤": 100
+        }
+      },
+      "full": {
+        "text": "Trâu lớn canh thịt",
+        "spans": [
+          ["大牛", "phrase", "Trâu lớn"],
+          ["肉汤", "phrase", "canh thịt"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Đại ngưu nhục thang",
+        "spans": [
+          ["大", "character", "Đại"],
+          ["牛", "character", "ngưu"],
+          ["肉", "character", "nhục"],
+          ["汤", "character", "thang"]
+        ]
+      },
+      "today": {
+        "why": "Today's pattern phase runs before the phrases, so 大X takes 大牛肉 without comparing it with what the phrases make.",
+        "full": {
+          "text": "Thịt bò lớn thang",
+          "spans": [
+            ["大牛肉", "pattern", "Thịt bò lớn", [["X", "牛肉", "Thịt bò"]]],
+            ["汤", "character", "thang"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "word counts: a pattern costs its fixed text, by its own count where it is no entry",
+      "text": "特大牛肉汤",
+      "dictionaries": {
+        "patterns": {
+          "特大X": "X cỡ lớn"
+        },
+        "phrases": {
+          "特大牛": "Trâu cỡ lớn",
+          "牛肉": {
+            "translation": "Thịt bò",
+            "allowAsPatternVariable": true
+          },
+          "肉汤": "canh thịt"
+        },
+        "characters": {
+          "特": "Đặc",
+          "大": "đại",
+          "牛": "ngưu",
+          "肉": "nhục",
+          "汤": "thang"
+        }
+      },
+      "counts": {
+        "total": 1000,
+        "entries": {
+          "牛肉": 400,
+          "汤": 400,
+          "特大牛": 100,
+          "肉汤": 100
+        },
+        "patternText": {
+          "特大": 400
+        }
+      },
+      "full": {
+        "text": "Thịt bò cỡ lớn thang",
+        "spans": [
+          ["特大牛肉", "pattern", "Thịt bò cỡ lớn", [["X", "牛肉", "Thịt bò"]]],
+          ["汤", "character", "thang"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Đặc đại ngưu nhục thang",
+        "spans": [
+          ["特", "character", "Đặc"],
+          ["大", "character", "đại"],
+          ["牛", "character", "ngưu"],
+          ["肉", "character", "nhục"],
+          ["汤", "character", "thang"]
+        ]
+      }
+    },
+    {
+      "name": "word counts: a pattern whose fixed text is never seen loses to likelier entries",
+      "text": "特大牛肉汤",
+      "dictionaries": {
+        "patterns": {
+          "特大X": "X cỡ lớn"
+        },
+        "phrases": {
+          "特大牛": "Trâu cỡ lớn",
+          "牛肉": {
+            "translation": "Thịt bò",
+            "allowAsPatternVariable": true
+          },
+          "肉汤": "canh thịt"
+        },
+        "characters": {
+          "特": "Đặc",
+          "大": "đại",
+          "牛": "ngưu",
+          "肉": "nhục",
+          "汤": "thang"
+        }
+      },
+      "counts": {
+        "total": 1000,
+        "entries": {
+          "牛肉": 400,
+          "汤": 400,
+          "特大牛": 100,
+          "肉汤": 100
+        }
+      },
+      "full": {
+        "text": "Trâu cỡ lớn canh thịt",
+        "spans": [
+          ["特大牛", "phrase", "Trâu cỡ lớn"],
+          ["肉汤", "phrase", "canh thịt"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Đặc đại ngưu nhục thang",
+        "spans": [
+          ["特", "character", "Đặc"],
+          ["大", "character", "đại"],
+          ["牛", "character", "ngưu"],
+          ["肉", "character", "nhục"],
+          ["汤", "character", "thang"]
+        ]
+      },
+      "today": {
+        "why": "Today's pattern phase runs before the phrases, so 特大X takes 特大牛肉 without comparing it with what the phrases make.",
+        "full": {
+          "text": "Thịt bò cỡ lớn thang",
+          "spans": [
+            ["特大牛肉", "pattern", "Thịt bò cỡ lớn", [["X", "牛肉", "Thịt bò"]]],
+            ["汤", "character", "thang"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "word counts: a number never seen counts as numbers do together",
+      "text": "三十分钟",
+      "dictionaries": {
+        "phrases": {
+          "分钟": "phút",
+          "十分钟": "mười phút"
+        },
+        "characters": {
+          "三": "Tam",
+          "十": "thập",
+          "分": "phân",
+          "钟": "chung"
+        }
+      },
+      "counts": {
+        "total": 1000,
+        "numbers": 400,
+        "entries": {
+          "三": 100,
+          "十分钟": 100,
+          "分钟": 100
+        }
+      },
+      "full": {
+        "text": "30 phút",
+        "spans": [
+          ["三十", "number", "30"],
+          ["分钟", "phrase", "phút"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Tam thập phân chung",
+        "spans": [
+          ["三", "character", "Tam"],
+          ["十", "character", "thập"],
+          ["分", "character", "phân"],
+          ["钟", "character", "chung"]
+        ]
+      }
+    },
+    {
+      "name": "word counts: a number seen more often than numbers together uses its own count",
+      "text": "三十分钟",
+      "dictionaries": {
+        "phrases": {
+          "分钟": "phút",
+          "十分钟": "mười phút",
+          "三十": "Ba mươi"
+        },
+        "characters": {
+          "三": "Tam",
+          "十": "thập",
+          "分": "phân",
+          "钟": "chung"
+        }
+      },
+      "counts": {
+        "total": 1000,
+        "entries": {
+          "三十": 400,
+          "三": 100,
+          "十分钟": 100,
+          "分钟": 100
+        }
+      },
+      "full": {
+        "text": "30 phút",
+        "spans": [
+          ["三十", "number", "30"],
+          ["分钟", "phrase", "phút"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Tam thập phân chung",
+        "spans": [
+          ["三", "character", "Tam"],
+          ["十", "character", "thập"],
+          ["分", "character", "phân"],
+          ["钟", "character", "chung"]
+        ]
+      }
+    },
+    {
+      "name": "word counts: a number that is rare by both counts is cut",
+      "text": "三十分钟",
+      "dictionaries": {
+        "phrases": {
+          "分钟": "phút",
+          "十分钟": "mười phút"
+        },
+        "characters": {
+          "三": "Tam",
+          "十": "thập",
+          "分": "phân",
+          "钟": "chung"
+        }
+      },
+      "counts": {
+        "total": 1000,
+        "entries": {
+          "三": 100,
+          "十分钟": 100,
+          "分钟": 100
+        }
+      },
+      "full": {
+        "text": "Tam mười phút",
+        "spans": [
+          ["三", "character", "Tam"],
+          ["十分钟", "phrase", "mười phút"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Tam thập phân chung",
+        "spans": [
+          ["三", "character", "Tam"],
+          ["十", "character", "thập"],
+          ["分", "character", "phân"],
+          ["钟", "character", "chung"]
+        ]
+      },
+      "today": {
+        "why": "Today a phrase takes a number's place only when it holds the whole number (ADR-120), and 十分钟 holds part of 三十.",
+        "full": {
+          "text": "30 phút",
+          "spans": [
+            ["三十", "number", "30"],
+            ["分钟", "phrase", "phút"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "word counts: counts do not change which entry wins for the same text",
+      "text": "大牛",
+      "dictionaries": {
+        "patterns": {
+          "大X": "X lớn"
+        },
+        "phrases": {
+          "大牛": "Trâu lớn",
+          "牛": {
+            "translation": "Bò",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "大": "Đại",
+          "牛": "ngưu"
+        }
+      },
+      "counts": {
+        "total": 1000,
+        "entries": {
+          "大牛": 900,
+          "大": 1,
+          "牛": 1
+        }
+      },
+      "full": {
+        "text": "Bò lớn",
+        "spans": [["大牛", "pattern", "Bò lớn", [["X", "牛", "Bò"]]]]
+      },
+      "characterOnly": {
+        "text": "Đại ngưu",
+        "spans": [
+          ["大", "character", "Đại"],
+          ["牛", "character", "ngưu"]
+        ]
+      }
+    },
+    {
+      "name": "word counts: a letter used twice is paid for once",
+      "text": "牛大牛肉汤",
+      "dictionaries": {
+        "patterns": {
+          "X大X": "X lớn X"
+        },
+        "phrases": {
+          "牛": {
+            "translation": "Ngưu",
+            "allowAsPatternVariable": true
+          },
+          "牛大": "sai",
+          "肉汤": "canh thịt",
+          "牛肉汤": "canh thịt bò"
+        },
+        "characters": {
+          "牛": "Ngưu",
+          "大": "đại",
+          "肉": "nhục",
+          "汤": "thang"
+        }
+      },
+      "counts": {
+        "total": 1000,
+        "entries": {
+          "大": 400,
+          "牛": 40,
+          "肉汤": 400,
+          "牛大": 100,
+          "牛肉汤": 100
+        }
+      },
+      "full": {
+        "text": "Ngưu lớn Ngưu canh thịt",
+        "spans": [
+          [
+            "牛大牛",
+            "pattern",
+            "Ngưu lớn Ngưu",
+            [
+              ["X", "牛", "Ngưu"],
+              ["X", "牛", "Ngưu"]
+            ]
+          ],
+          ["肉汤", "phrase", "canh thịt"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Ngưu đại Ngưu nhục thang",
+        "spans": [
+          ["牛", "character", "Ngưu"],
+          ["大", "character", "đại"],
+          ["牛", "character", "Ngưu"],
+          ["肉", "character", "nhục"],
+          ["汤", "character", "thang"]
         ]
       }
     }

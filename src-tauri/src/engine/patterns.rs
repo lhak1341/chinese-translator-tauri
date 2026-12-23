@@ -5,13 +5,13 @@
 //! too.
 
 use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde_json::{Map, Value};
 
 use super::dictionaries::{self, Dictionaries, Entry};
 use super::numbers;
-use super::pieces::{Piece, PieceKind};
+use super::pieces::{is_han, Piece, PieceKind};
 use super::split::{self, Candidate, Wording};
 use super::Kind;
 
@@ -70,6 +70,15 @@ impl Pattern {
         Pattern { entry, parts, place: 0, allowed: allowed.unwrap_or_default() }
     }
 
+    /// The Han characters it spells out, one text per stretch between variables, letters or digits.
+    pub fn fixed_text(&self) -> impl Iterator<Item = &str> {
+        let fixed = self.parts.iter().filter_map(|part| match part {
+            Part::Fixed(text) => Some(text),
+            Part::Variable(_) => None,
+        });
+        fixed.flat_map(|text| text.split(|c| !is_han(c))).filter(|text| !text.is_empty())
+    }
+
     fn takes(&self, letter: char, word: &Word) -> bool {
         let is_number = word.kind == Kind::Number;
         if letter == NUMBER || is_number {
@@ -125,6 +134,16 @@ impl Pattern {
         };
         resolved.or(Some(UNTYPED_PATTERN))
     }
+}
+
+/// The fixed text of every pattern there is, active or not.
+pub fn all_fixed_text(dictionaries: &Map<String, Value>) -> BTreeSet<String> {
+    let ids = dictionaries.keys().filter(|id| id.starts_with(PATTERNS));
+    let patterns = ids.flat_map(|id| dictionaries::entries(dictionaries, id));
+    patterns
+        .map(|(entry, value)| Pattern::new(entry, value))
+        .flat_map(|pattern| pattern.fixed_text().map(str::to_string).collect::<Vec<_>>())
+        .collect()
 }
 
 /// Every active pattern, found by the fixed text it can be recognised by.

@@ -27,6 +27,19 @@ pub struct Entry {
     pub fills_variables: bool,
 }
 
+impl Entry {
+    /// A text to look up that is in no dictionary.
+    pub fn text(key: String) -> Self {
+        Entry {
+            dictionary: String::new(),
+            key,
+            translation: String::new(),
+            semantic_type: None,
+            fills_variables: false,
+        }
+    }
+}
+
 pub struct Dictionaries {
     /// The active name dictionaries as one: a key that several hold keeps the entry that wins.
     pub names: Trie,
@@ -38,24 +51,13 @@ pub struct Dictionaries {
 
 impl Dictionaries {
     pub fn new(dictionaries: &Map<String, Value>, active: &[&str]) -> Self {
-        let mut names: Vec<(u8, &str)> =
-            active.iter().filter_map(|id| Some((name_rank(id)?, *id))).collect();
-        // Stable: dictionaries of one rank keep the order of the active list.
-        names.sort_by_key(|(rank, _)| *rank);
         let characters = entries(dictionaries, CHARACTERS)
-            .filter_map(|(entry, _)| {
-                // Every key of this dictionary is one character (ADR-087); a longer one never matches.
-                let mut key = entry.key.chars();
-                match (key.next(), key.next()) {
-                    (Some(character), None) => Some((character, entry)),
-                    _ => None,
-                }
-            })
+            .filter_map(|(entry, _)| Some((only_character(&entry.key)?, entry)))
             .collect();
         Dictionaries {
-            names: Trie::new(names.iter().flat_map(|(_, id)| entries(dictionaries, id)).map(without_value)),
-            phrases: Trie::new(entries(dictionaries, PHRASES).map(without_value)),
-            punctuation: Trie::new(entries(dictionaries, PUNCTUATION).map(without_value)),
+            names: names(dictionaries, active),
+            phrases: trie(dictionaries, PHRASES),
+            punctuation: trie(dictionaries, PUNCTUATION),
             patterns: Patterns::new(dictionaries, active),
             characters,
         }
@@ -64,6 +66,31 @@ impl Dictionaries {
     pub fn character(&self, character: char) -> Option<&Entry> {
         self.characters.get(&character)
     }
+}
+
+/// The character a key of `characters` is. Every key there is one (ADR-087); a longer one never
+/// matches.
+pub fn only_character(key: &str) -> Option<char> {
+    let mut characters = key.chars();
+    characters.next().filter(|_| characters.next().is_none())
+}
+
+/// The active name dictionaries as one.
+pub fn names(dictionaries: &Map<String, Value>, active: &[&str]) -> Trie {
+    let mut names: Vec<(u8, &str)> =
+        active.iter().filter_map(|id| Some((name_rank(id)?, *id))).collect();
+    // Stable: dictionaries of one rank keep the order of the active list.
+    names.sort_by_key(|(rank, _)| *rank);
+    Trie::new(names.iter().flat_map(|(_, id)| entries(dictionaries, id)).map(without_value))
+}
+
+pub fn trie(dictionaries: &Map<String, Value>, id: &str) -> Trie {
+    Trie::new(entries(dictionaries, id).map(without_value))
+}
+
+/// Whether a dictionary of this id holds names, phrases or characters: what a word count is of.
+pub fn holds_words(id: &str) -> bool {
+    id == PHRASES || id == CHARACTERS || name_rank(id).is_some()
 }
 
 /// Which name dictionary wins for the same text, lowest first: the book's own, general, the rest.
@@ -129,7 +156,7 @@ struct Node {
 
 impl Trie {
     /// The first entry of a key stays.
-    fn new(entries: impl Iterator<Item = Entry>) -> Self {
+    pub fn new(entries: impl Iterator<Item = Entry>) -> Self {
         let mut nodes = vec![Node::default()];
         for entry in entries {
             let mut at = 0;
@@ -147,6 +174,15 @@ impl Trie {
             nodes[at].entry.get_or_insert(entry);
         }
         Trie { nodes }
+    }
+
+    /// How many places it has: every one is below this.
+    pub fn places(&self) -> usize {
+        self.nodes.len()
+    }
+
+    pub fn entry_at(&self, place: usize) -> Option<&Entry> {
+        self.nodes[place].entry.as_ref()
     }
 
     pub fn walk(&self) -> Walk<'_> {
@@ -174,6 +210,11 @@ impl<'a> Walk<'a> {
 
     /// The entry whose key is exactly what was read so far.
     pub fn entry(&self) -> Option<&'a Entry> {
-        self.trie.nodes[self.at].entry.as_ref()
+        self.trie.entry_at(self.at)
+    }
+
+    /// Where what was read so far ends, a number of its own for each key.
+    pub fn place(&self) -> usize {
+        self.at
     }
 }

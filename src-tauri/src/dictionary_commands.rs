@@ -643,12 +643,29 @@ fn read_dictionary_file(
     dictionary_id: &str,
     generation: u64,
 ) -> Result<serde_json::Value, LoadFailure> {
-    let empty = || serde_json::json!({});
+    let Some(data) = read_guarded(path)? else {
+        return Ok(serde_json::json!({}));
+    };
+    cache.set_if_current(get_cache_key(dictionary_id), data.clone(), generation);
+    Ok(data)
+}
 
+/// One dictionary file under the same guards, past the cache: the word counts read every
+/// dictionary there is, which would push the ones in use out of it.
+pub(crate) fn read_dictionary_uncached(
+    path: &PathBuf,
+    dictionary_id: &str,
+) -> Result<serde_json::Value, String> {
+    let data = read_guarded(path).map_err(|failure| failure.message(dictionary_id))?;
+    Ok(data.unwrap_or_else(|| serde_json::json!({})))
+}
+
+/// Read and guard one dictionary file; `None` when there is no such file.
+fn read_guarded(path: &PathBuf) -> Result<Option<serde_json::Value>, LoadFailure> {
     // Checked before the size guard, whose metadata call would turn a missing file into a failure.
     if let Err(e) = fs::metadata(path) {
         if e.kind() == std::io::ErrorKind::NotFound {
-            return Ok(empty());
+            return Ok(None);
         }
     }
 
@@ -657,7 +674,7 @@ fn read_dictionary_file(
 
     let contents = match fs::read_to_string(path) {
         Ok(contents) => contents,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(empty()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(LoadFailure::Io(sanitize_io_error(e, "dictionary file"))),
     };
     let data: serde_json::Value =
@@ -667,9 +684,7 @@ fn read_dictionary_file(
     // not just on write. A file written externally or imported from a ZIP could bypass those
     // guards, causing unbounded trie memory growth or stack pressure from pathological nesting.
     validate_dictionary_payload(&data).map_err(LoadFailure::Invalid)?;
-
-    cache.set_if_current(get_cache_key(dictionary_id), data.clone(), generation);
-    Ok(data)
+    Ok(Some(data))
 }
 
 pub(crate) fn get_app_data_dir(app_handle: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
