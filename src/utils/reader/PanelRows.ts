@@ -34,9 +34,10 @@ import {
   fillSegmentGapsCached,
 } from './LineSegments';
 import type { ReaderSegment, SegmentedChunk } from './LineSegments';
+import type { RowRun } from './ReaderHighlight';
 
-/** One line as a panel renders it. */
-export interface PanelRow {
+/** One line as a panel renders it. `Run` is one engine's, where it is known. */
+export interface PanelRow<Run extends RowRun = RowRun> {
   /** The text to show. `undefined` is a line whose page has not been fetched yet. */
   text: string | undefined;
   /**
@@ -69,7 +70,7 @@ export interface PanelRow {
    * The runs concatenate to exactly `text`, so a row does not reflow when highlighting
    * arrives — it is the same characters, in spans rather than one text node.
    */
-  segments?: readonly ReaderSegment[];
+  segments?: readonly Run[];
 }
 
 export type Panel = 'translation' | 'original' | 'characterOnly';
@@ -149,7 +150,7 @@ function vietnameseRow(
   source: string | undefined,
   isBlank: boolean,
   segments?: readonly ReaderSegment[]
-): PanelRow {
+): PanelRow<ReaderSegment> {
   if (translated !== undefined)
     return { text: translated, isPending: false, lang: 'vi', isBlank, segments };
   // Stand-in Chinese carries no runs: they describe the Vietnamese this row will become.
@@ -167,7 +168,7 @@ function partlyLandedRow(
   pieces: readonly LinePiece[],
   segments: readonly ReaderSegment[] | undefined,
   isBlank: boolean
-): PanelRow | null {
+): PanelRow<ReaderSegment> | null {
   const covered = pieces.every(
     (piece, i) => piece.from === (i === 0 ? 0 : (pieces[i - 1].to ?? line.length))
   );
@@ -216,7 +217,7 @@ function vietnamesePanelRow(
   pieces: readonly LinePiece[] | undefined,
   segments: readonly ReaderSegment[] | undefined,
   isBlank: boolean
-): PanelRow {
+): PanelRow<ReaderSegment> {
   if (translated !== undefined && line !== undefined && pieces !== undefined && pieces.length > 0) {
     const partial = partlyLandedRow(translated, line, pieces, segments, isBlank);
     if (partial) return partial;
@@ -233,7 +234,7 @@ export function rowAt(
   panel: Panel,
   index: number,
   line: string | undefined
-): PanelRow {
+): PanelRow<ReaderSegment> {
   const isBlank = isBlankLine(line);
   if (panel === 'translation') {
     return vietnamesePanelRow(

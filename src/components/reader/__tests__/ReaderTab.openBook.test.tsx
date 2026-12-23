@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, onTestFinished } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import ReaderTab from '../ReaderTab';
 import type {
@@ -123,6 +123,7 @@ const readerEngine = vi.hoisted(() => ({
   translateChunk: vi.fn(),
   translateGloss: vi.fn(),
   translateOutlineBatch: vi.fn(),
+  translateWindow: vi.fn(),
 }));
 vi.mock('../../../hooks/useReaderEngine', () => ({ useReaderEngine: () => readerEngine }));
 vi.mock(import('../../EngineContext'), () => ({
@@ -852,5 +853,19 @@ describe('ReaderTab warms the reopen before the Reader mounts', () => {
     const warmed = await warmUp.warmOpeningChunks.mock.results[0]!.value;
     expect(readerMounts[1]!.warmCache).toBe(warmed);
     expect(readerMounts[1]!.lines).not.toBe(readerMounts[0]!.lines);
+  });
+
+  it('with the native engine on, a reopen asks today’s engine to warm no line', async () => {
+    await openThenBack();
+    const before = publisher.getConfig() as { reader: object };
+    onTestFinished(() => publisher.setConfig(before));
+    publisher.setConfig({ ...before, reader: { ...before.reader, nativeEngine: true } });
+    act(() => publisher.publish());
+    fireEvent.click(screen.getByText('open:novel.txt'));
+    await waitFor(() => expect(events).toContain('mount'));
+    for (const [options] of warmUp.warmOpeningChunks.mock.calls) {
+      expect(options).toMatchObject({ geometry: { viewportLines: 0 } });
+    }
+    expect(readerRenders.at(-1)).toMatchObject({ isNativeEngineOn: true });
   });
 });

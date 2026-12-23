@@ -83,7 +83,7 @@ export function DictionaryProvider({ children }: DictionaryProviderProps): React
   // The one writer of the in-memory dictionaries; its queue orders every write (ADR-055).
   // The running engine never sees a write: an edit reaches translations only when the engine
   // is rebuilt from the store's dictionaries (ADR-106). The native engine's index does follow
-  // every save (`useEngineIndex`), but no screen shows it yet.
+  // every save (`useEngineIndex`), and the Reader shows it when it reads with that engine.
   const [store] = useState(() =>
     createDictionaryStore({
       listDictionaries: () => getDictionaryTypes() as Promise<DictionaryTypesCollection>,

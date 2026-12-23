@@ -1,3 +1,4 @@
+import type { NativeTranslation } from '../../types/NativeEngineTypes';
 import type { TranslationEngine } from '../../types/TranslationEngineTypes';
 import type { EngineAccess } from '../EngineAccess';
 import { reportEngineCall, type EngineCallTiming } from '../../profiling/ProfilingHooks';
@@ -116,6 +117,9 @@ export interface ReaderEngineCalls {
   /** A batch of chapter titles joined by `\n`; only the text comes back. Checks
    * `mayStart` at its turn (`OutlineBatchOptions`). */
   translateOutlineBatch: OutlineBatchCall;
+  /** Whole lines of the book through the native engine, both readings at once. Not on the queue:
+   * that engine holds no state between calls and runs off the page's thread. */
+  translateWindow: (text: string) => Promise<NativeTranslation>;
 }
 
 /** What a call checks when its turn comes on `EngineAccess`, from the arguments it was given. */
@@ -223,5 +227,7 @@ export function createReaderEngine(
       },
       { mayStart: (options) => options.mayStart() }
     ),
+
+    translateWindow: (text) => window.electronAPI.translateWithIndex(text, 'both'),
   };
 }

@@ -174,6 +174,32 @@ describe('mapReaderSelection', () => {
     });
   });
 
+  test('maps the native engine’s entries by the Chinese they cover', () => {
+    const container = renderTranslation(
+      row(
+        7,
+        '<span data-entry="4-6">đến</span><span> </span><span data-entry="2-4">Lâm Phong</span>'
+      )
+    );
+    const spans = container.querySelectorAll('span[data-entry]');
+    const segments = [
+      { text: '他说', lineStart: 0, entry: null },
+      { text: '林风', lineStart: 2, entry: { line: 7, start: 2, end: 4 } },
+      { text: '来了', lineStart: 4, entry: { line: 7, start: 4, end: 6 } },
+    ];
+    const nativeRow = () => ({ text: LINE, segments });
+    const one = select(spans[1].firstChild!, 0, spans[1].firstChild!, 3);
+    expect(mapReaderSelection(one, container, nativeRow)).toEqual({
+      kind: 'mapped',
+      source: '林风',
+    });
+    const both = select(spans[0].firstChild!, 0, spans[1].firstChild!, 3);
+    expect(mapReaderSelection(both, container, nativeRow)).toEqual({
+      kind: 'mapped',
+      source: '林风来了',
+    });
+  });
+
   test('refuses a selection across rows', () => {
     const container = renderTranslation(
       row(7, unit('c1', 5, 'Lâm Phong')) + row(8, unit('c1', 9, 'đến'))

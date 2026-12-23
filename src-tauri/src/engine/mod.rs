@@ -1,7 +1,7 @@
 //! The native translation engine (spec #153, ADR-121): a text in, finished Vietnamese and a list
 //! of spans out. Pure: it is handed the dictionaries and the text, with no Tauri and no
-//! filesystem. No screen uses it yet; `bun run explain` prints its result, and from a request of its
-//! own (`explain`) what lost and why.
+//! filesystem. The Reader uses it when its trial setting is on; `bun run explain` prints its
+//! result, and from a request of its own (`explain`) what lost and why.
 //!
 //! One request goes through three steps:
 //! 1. `pieces` cuts the text into pieces that no entry can split.

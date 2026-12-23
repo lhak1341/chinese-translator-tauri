@@ -12,6 +12,7 @@ import {
 } from '../../components/configuration/__tests__/realStores';
 import { saveAppConfig } from '../../utils/appConfig';
 import { planAdd } from '../../utils/dictionary/DictionaryEdit';
+import { getEngineIndexVersion } from '../../utils/dictionary/EngineIndexVersion';
 import { useEngineIndex } from '../useEngineIndex';
 
 vi.mock(import('../../utils/reader/BookRecordsBackend'), () => ({
@@ -84,6 +85,12 @@ test('config’s list is built at the start, and a toggle there rebuilds with th
   await act(() => saveAppConfig({ engine: { activeProperNouns: [ROOT, GENERIC] } }));
   await settle();
   expect(lists()).toEqual([[ROOT], [ROOT, GENERIC]]);
+});
+
+test('the version of the index just built is published for the Reader', async () => {
+  rebuild.mockResolvedValue({ indexVersion: 7, unread: [], countError: null });
+  await mount([ROOT]);
+  expect(getEngineIndexVersion()).toBe(7);
 });
 
 test('opening a book rebuilds once, with its own dictionaries and not the last book’s', async () => {

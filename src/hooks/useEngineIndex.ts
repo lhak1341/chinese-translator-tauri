@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useBookBindingSelector } from '../components/BookBindingContext';
 import { useDictionaryActions } from '../components/dictionary/DictionaryContext';
 import { createEngineIndexSync } from '../utils/dictionary/EngineIndexSync';
+import { publishEngineIndexVersion } from '../utils/dictionary/EngineIndexVersion';
 import { useActiveView } from './useActiveView';
 
 /**
@@ -18,6 +19,7 @@ export function useEngineIndex(): void {
       onRename: subscribeRenames,
       betweenWrites,
       rebuild: (active, added) => window.electronAPI.rebuildEngineIndex(active, added),
+      onBuilt: publishEngineIndexVersion,
       recountAtLaunch: () => window.electronAPI.recountWordsAtLaunch(),
     })
   );

@@ -4,6 +4,7 @@ import type { BookRecord, EncodingReport, OpenBook } from '../../types/ReaderTyp
 import HotkeyHandler from '../HotkeyHandler';
 import { useBookLines } from '../../hooks/useBookLines';
 import { useWindowedTranslation } from '../../hooks/useWindowedTranslation';
+import { useEngineIndexVersion } from '../../hooks/useEngineIndexVersion';
 import { useReaderHighlight } from '../../hooks/useReaderHighlight';
 import { useEngine } from '../EngineContext';
 import { useReadingAnchor } from '../../hooks/useReadingAnchor';
@@ -52,6 +53,8 @@ interface BookReaderProps {
   /** Every engine call the Reader makes, serialized onto one queue — see
    * `createReaderEngine`. Owned by `ReaderTab` so the queue outlives this component. */
   engine: ReaderEngineCalls;
+  /** Read with the native engine: the text only, until #166 (`config.reader.nativeEngine`). */
+  isNativeEngineOn: boolean;
   /** This open's lines, the first pages already fetched — `ReaderTab` makes one store per
    * open, with the record's Omissions, and waits for page 0 and the saved position's page
    * before mounting this (src/utils/reader/CLAUDE.md). */
@@ -98,6 +101,7 @@ const BookReader: React.FC<BookReaderProps> = ({
   record,
   isActive,
   engine,
+  isNativeEngineOn,
   lines,
   warmCache,
   rememberViewport,
@@ -134,7 +138,8 @@ const BookReader: React.FC<BookReaderProps> = ({
     [requestSlideOver]
   );
   const { enginePhase, engineVersion } = useEngine();
-  const { highlight, toggleHighlight } = useReaderHighlight(engineVersion);
+  const { highlight, toggleHighlight } = useReaderHighlight(engineVersion, isNativeEngineOn);
+  const indexVersion = useEngineIndexVersion(isNativeEngineOn);
 
   const { master, relayout, panels, pageBy } = useReaderPanels({
     lineCount: book.lineCount,
@@ -175,7 +180,7 @@ const BookReader: React.FC<BookReaderProps> = ({
   // The engine is only asked while the Reader is the visible tab and the engine is up.
   const canTranslate = isActive && enginePhase === 'ready';
 
-  const { translateChunk, translateGloss, translateOutlineBatch } = engine;
+  const { translateChunk, translateGloss, translateOutlineBatch, translateWindow } = engine;
 
   const { getRow, contentVersion, isTranslating, settle, isSettledNow } = useWindowedTranslation({
     lineCount: book.lineCount,
@@ -188,6 +193,7 @@ const BookReader: React.FC<BookReaderProps> = ({
     translateGloss,
     dictionaryVersion: engineVersion,
     isEnabled: canTranslate,
+    native: { isOn: isNativeEngineOn, translateWindow, indexVersion, isVisible: isActive },
     startingCache: warmCache,
   });
   isRefillingRef.current = isTranslating;

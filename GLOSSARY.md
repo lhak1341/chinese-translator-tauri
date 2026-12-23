@@ -2,12 +2,13 @@
 
 ## Native engine
 
-The Rust engine being built to replace `TranslationEngine` (ADR-121, `src-tauri/src/engine`). No screen uses it yet; `bun run explain` prints its result, and what lost to it and why (the **explain request**, `Engine::explain`: never part of a translation).
+The Rust engine being built to replace `TranslationEngine` (ADR-121, `src-tauri/src/engine`). The Reader reads books with it while `config.reader.nativeEngine` is on (the Configuration tab's trial checkbox, off by default); chapter titles, the Candidate finder and the Translator still use today's engine. `bun run explain` prints its result, and what lost to it and why (the **explain request**, `Engine::explain`: never part of a translation).
 
 - **Reading**: finished text plus its spans. One request returns two: the full translation, and character-only (every character by itself).
 - **Span**: a stretch of the source, what it became, and where it sits in both texts. The spans of a reading cover every source character exactly once.
 - **Entry**: what a split is counted in. A name, phrase, number, whole pattern or single character is one entry; so is a run of Latin letters or digits that none of them holds.
 - **Split**: one way of covering a text with entries. The engine picks the split with the fewest, and settles a tie by word counts.
+- **Index version**: each rebuild of the dictionaries' index gets a higher one, and every translation carries the one it was made with. The newest is in `src/utils/dictionary/EngineIndexVersion.ts`; a line made with an older one is translated again.
 - **Finishing walk**: writes the text of a split, once, front to back: spacing, capitals and marks, by the same rules for both readings (spec #153, section 4). It records each span's place as it writes, so nothing may edit the text after it. `finish` in `src-tauri/src/engine/finish.rs`.
 - **The book's own text**: letters and digits no entry claims (Latin, mostly), with the ASCII marks, spaces and apostrophes between two of them (`3.1cm`, `don’t`). The finishing walk writes it as the book has it.
 - **Word counts**: how often each entry appears in the user's own novels, taken only where every split with the fewest entries has it. Kept in `word-counts.json` in the app data folder, a file that can always be rebuilt (`src-tauri/src/word_counts.rs`; what is counted is `src-tauri/src/engine/counting.rs`). A pattern is not counted: its cost is the sum of its fixed text and what fills it, so the file also counts every place where fixed text that is no entry occurs.
@@ -898,7 +899,9 @@ Translates the region the reader is in, on demand, as the anchor moves. `WindowF
 
 **Settled** (`isSettled`, with `settles` counting each time it turns true): the lines on screen are fetched and translated, and no chunk is queued or running, from the newest plan or an older one still finishing its chunk. It is what background work waits for, where `!isTranslating` is not enough: `isTranslating` is also false before the first plan, while disabled, while the lines on screen are still unfetched (a plan that could plan nothing), and while an older plan's chunk is still on the engine. On an open it flipped false 2–4 times in the first ≈100 ms (#82).
 
-Not shared with `useOutlineTranslations` (ADR-043). Tested without React in `WindowFiller.test.ts`.
+**The native engine has a filler of its own**, `NativeWindowFiller` (#165). It keeps lines, not chunks, and fills all three panels with one call per plan: the lines on screen lead the request and land a frame ahead of the rest. `useWindowedTranslation` holds both fillers and asks only the one the setting names; a row that one has not filled yet shows the other's. `src/utils/reader/NativeLines.ts` reads the answer into rows, and names an **entry** by its file line and the Chinese it covers, which is what a click lights in all three panels.
+
+Not shared with `useOutlineTranslations` (ADR-043). Tested without React in `WindowFiller.test.ts` and `NativeWindowFiller.test.ts`.
 
 ### Reader Commands
 
@@ -926,7 +929,7 @@ _Avoid_: section, part (for a chapter; a volume pattern is still a chapter patte
 
 The Reader's three calls on the shared engine: a chunk of book text, its character-only gloss, and a batch of chapter titles. Each is one call as the Reader owner of **EngineAccess** (below), so none of them is ever in flight beside another Reader call or a Translator call. None carries `onPreempt`: a Reader call is one chunk long, so the Translator waits for it. A chunk or gloss call from the **Window Filler** is paced (`PACED`): at its turn it waits up to three frames, holding the turn, while the current frame is more than 20 ms old.
 
-**`src/utils/reader/ReaderEngine.ts`**'s `createReaderEngine(access)` maps each need to an engine method and shapes the result; it holds no queue. `useReaderEngine` builds it once in `ReaderTab`, which never unmounts, and hands it to each `BookReader` as its `engine` prop. It is the only producer of the `EngineCall<T>` brand that the fill hooks require.
+**`src/utils/reader/ReaderEngine.ts`**'s `createReaderEngine(access)` maps each need to an engine method and shapes the result; it holds no queue. `useReaderEngine` builds it once in `ReaderTab`, which never unmounts, and hands it to each `BookReader` as its `engine` prop. It is the only producer of the `EngineCall<T>` brand that the fill hooks require. It also holds the native engine's one call, `translateWindow`, which takes no turn: that engine keeps no state between calls and runs off the page's thread.
 
 ## EngineAccess
 

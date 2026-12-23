@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { rowAt } from '../utils/reader/PanelRows';
-import type { PanelRow } from '../utils/reader/PanelRows';
+import type { NativeTranslation } from '../types/NativeEngineTypes';
+import { shownRow } from '../utils/reader/NativeLines';
+import { NativeWindowFiller } from '../utils/reader/NativeWindowFiller';
+import type { Panel, PanelRow } from '../utils/reader/PanelRows';
 import { WindowFiller } from '../utils/reader/WindowFiller';
 import type { ChunkTranslationResult, GlossResult } from '../utils/reader/WindowedTranslationFill';
 import { PACED, type PaceableCall } from '../utils/reader/ReaderEngine';
@@ -34,6 +36,15 @@ export interface UseWindowedTranslationOptions {
   dictionaryVersion: number;
   /** Translation only runs while the engine is ready and the Reader is the visible tab. */
   isEnabled: boolean;
+  /** The native engine, and whether the Reader reads with it (`config.reader.nativeEngine`). */
+  native: {
+    isOn: boolean;
+    /** Must be stable: read once, when the filler is built. */
+    translateWindow: (text: string) => Promise<NativeTranslation>;
+    /** 0 while there is no index. A higher one than a line was made with translates it again. */
+    indexVersion: number;
+    isVisible: boolean;
+  };
   /** A cache warmed before the mount (`ReaderWarmUp.ts`), taken over by the filler as its
    * starting cache. Read once, when the filler is built. */
   startingCache?: TranslationChunkCache | null;
@@ -42,7 +53,7 @@ export interface UseWindowedTranslationOptions {
 export interface WindowedTranslation {
   /**
    * Each panel's row for a raw file line — see `PanelRow` and GLOSSARY.md's "Reader Panels".
-   * Each getter is referentially stable for the component's life.
+   * Each getter is referentially stable until the Reader changes engine.
    */
   getRow: {
     translation: (index: number) => PanelRow;
@@ -80,6 +91,10 @@ export interface WindowedTranslation {
  * stable, and `BookReader` remounts per book (ADR-050). The filler's calls pass `PACED`, so
  * each holds the frame budget at its engine turn; `fillPlan` sees plain `(text) => Promise`
  * functions (src/utils/reader/CLAUDE.md).
+ *
+ * **The switch between the two engines is here** (#165): one filler for each, and only the one in
+ * use is asked for anything. A row it has not filled yet shows the other's, so changing the
+ * setting never takes text off the screen. While the setting is off the native one stays empty.
  */
 export function useWindowedTranslation({
   lineCount,
@@ -92,6 +107,7 @@ export function useWindowedTranslation({
   translateGloss,
   dictionaryVersion,
   isEnabled,
+  native,
   startingCache,
 }: UseWindowedTranslationOptions): WindowedTranslation {
   const [filler] = useState(
@@ -104,16 +120,25 @@ export function useWindowedTranslation({
         startingCache ?? undefined
       )
   );
-  const { version, isTranslating, isSettled, settles } = useSyncExternalStore(
-    filler.subscribe,
-    filler.getSnapshot
+  const [nativeFiller] = useState(() => new NativeWindowFiller(native.translateWindow));
+  const { isOn: isNativeOn, indexVersion } = native;
+  const isNativeEnabled = isNativeOn && native.isVisible && indexVersion > 0;
+  const todaySnapshot = useSyncExternalStore(filler.subscribe, filler.getSnapshot);
+  const nativeSnapshot = useSyncExternalStore(nativeFiller.subscribe, nativeFiller.getSnapshot);
+  const { isTranslating, isSettled } = isNativeOn ? nativeSnapshot : todaySnapshot;
+  const isSettledNow = useCallback(
+    (): boolean => (isNativeOn ? nativeFiller : filler).getSnapshot().isSettled,
+    [filler, nativeFiller, isNativeOn]
   );
-  const isSettledNow = useCallback((): boolean => filler.getSnapshot().isSettled, [filler]);
 
   useEffect(() => {
     filler.open();
-    return () => filler.dispose();
-  }, [filler]);
+    nativeFiller.open();
+    return () => {
+      filler.dispose();
+      nativeFiller.dispose();
+    };
+  }, [filler, nativeFiller]);
 
   // `linesVersion` is an input only as a trigger: `getLine` reads through a ref, so a page
   // landing changes nothing the filler can see except that it is asked again.
@@ -125,9 +150,22 @@ export function useWindowedTranslation({
       overscanLines,
       getLine,
       dictionaryVersion,
-      isEnabled,
+      isEnabled: isEnabled && !isNativeOn,
+    });
+    nativeFiller.update({
+      lineCount,
+      anchorLine,
+      viewportLines,
+      overscanLines,
+      getLine,
+      indexVersion,
+      isEnabled: isNativeEnabled,
     });
   }, [
+    nativeFiller,
+    indexVersion,
+    isNativeOn,
+    isNativeEnabled,
     filler,
     anchorLine,
     dictionaryVersion,
@@ -139,35 +177,35 @@ export function useWindowedTranslation({
     viewportLines,
   ]);
 
-  // Stable getters that read the filler's latest rows, so the panels' `estimateSize` never
-  // changes identity; `contentVersion` is what tells a memoized panel to look again.
-  const translationRow = useCallback(
-    (index: number): PanelRow =>
-      rowAt(filler.getSnapshot().rows, 'translation', index, getLine(index)),
-    [filler, getLine]
-  );
-  const originalRow = useCallback(
-    (index: number): PanelRow =>
-      rowAt(filler.getSnapshot().rows, 'original', index, getLine(index)),
-    [filler, getLine]
-  );
-  const characterOnlyRow = useCallback(
-    (index: number): PanelRow =>
-      rowAt(filler.getSnapshot().rows, 'characterOnly', index, getLine(index)),
-    [filler, getLine]
-  );
+  // Getters that read the fillers' latest rows, so they keep their identity while rows land;
+  // `contentVersion` is what tells a memoized panel to look again.
+  const getRow = useMemo(() => {
+    const rowOf =
+      (panel: Panel) =>
+      (index: number): PanelRow =>
+        shownRow(
+          {
+            isNativeOn,
+            native: nativeFiller.getSnapshot().lines,
+            today: filler.getSnapshot().rows,
+          },
+          panel,
+          index,
+          getLine(index)
+        );
+    return {
+      translation: rowOf('translation'),
+      original: rowOf('original'),
+      characterOnly: rowOf('characterOnly'),
+    };
+  }, [filler, nativeFiller, getLine, isNativeOn]);
 
-  const getRow = useMemo(
-    () => ({ translation: translationRow, original: originalRow, characterOnly: characterOnlyRow }),
-    [translationRow, originalRow, characterOnlyRow]
-  );
-
-  // Both counters only ever increase, so their sum changes whenever either does.
+  // The counters only ever increase, so their sum changes whenever one does.
   return {
     getRow,
-    contentVersion: linesVersion + version,
+    contentVersion: linesVersion + todaySnapshot.version + nativeSnapshot.version,
     isTranslating,
-    settle: isSettled ? settles : null,
+    settle: isSettled ? todaySnapshot.settles + nativeSnapshot.settles : null,
     isSettledNow,
   };
 }

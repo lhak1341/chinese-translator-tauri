@@ -58,6 +58,19 @@ async function openModalAndCreate(name: string) {
   fireEvent.click(screen.getByText('Create'));
 }
 
+describe('ConfigurationManager — the Reader’s engine', () => {
+  test('is off until ticked, and saved in config.json', async () => {
+    await mount(['properNouns']);
+    const box = await screen.findByRole('checkbox', { name: /Read books with the new engine/ });
+    expect(box).not.toBeChecked();
+    fireEvent.click(box);
+    await waitFor(() => expect(box).toBeChecked());
+    expect(h.disk.disk.raw.nativeEngine).toBe(true);
+    fireEvent.click(box);
+    await waitFor(() => expect(h.disk.disk.raw.nativeEngine).toBe(false));
+  });
+});
+
 describe('ConfigurationManager handleCreateDictionary', () => {
   beforeEach(() => mount(['properNouns']));
 

@@ -134,6 +134,10 @@ vi.mock(import('../ReaderEngineErrorBanner'), () => ({ default: () => null }));
 vi.mock(import('../ReaderPanel'), () => ({ default: (() => null) as never }));
 
 import BookReader from '../BookReader';
+import {
+  getEngineIndexVersion,
+  publishEngineIndexVersion,
+} from '../../../utils/dictionary/EngineIndexVersion';
 
 const openDialog = vi.fn();
 const props = {
@@ -141,7 +145,13 @@ const props = {
   encoding: { label: 'UTF-8', strictlyClean: true, overridden: false },
   record: { position: null, omissions: [], chapterOutline: null, manualChapterPattern: null },
   isActive: true,
-  engine: { translateChunk: vi.fn(), translateGloss: vi.fn(), translateOutlineBatch: vi.fn() },
+  engine: {
+    translateChunk: vi.fn(),
+    translateGloss: vi.fn(),
+    translateOutlineBatch: vi.fn(),
+    translateWindow: vi.fn(),
+  },
+  isNativeEngineOn: false,
   shelf: {},
   onBack: vi.fn(),
   onOmissionsChange: vi.fn(),
@@ -172,6 +182,18 @@ describe('BookReader memoization', () => {
     act(() => fixture.binding.publish());
 
     expect(fixture.bodyRenders).toBe(afterMount);
+  });
+
+  it('renders again on a new engine index only while it reads with that engine', () => {
+    const view = render(<BookReader {...props} />);
+    const afterMount = fixture.bodyRenders;
+    act(() => publishEngineIndexVersion(getEngineIndexVersion() + 1));
+    expect(fixture.bodyRenders).toBe(afterMount);
+
+    view.rerender(<BookReader {...props} isNativeEngineOn />);
+    const afterSwitch = fixture.bodyRenders;
+    act(() => publishEngineIndexVersion(getEngineIndexVersion() + 1));
+    expect(fixture.bodyRenders).toBe(afterSwitch + 1);
   });
 
   it('opens the binding dialog through the opener it is given', () => {

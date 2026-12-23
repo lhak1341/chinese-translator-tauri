@@ -9,6 +9,7 @@ import type { OpeningOutcome, ReadingSession } from '../../utils/reader/BookOpen
 import { OVERSCAN_ROWS } from '../../hooks/useReaderPanel';
 import { useEngine } from '../EngineContext';
 import { useBookBindingActions } from '../BookBindingContext';
+import { useAppConfig } from '../../hooks/useAppConfig';
 import { useReaderEngine } from '../../hooks/useReaderEngine';
 import { useLibrary } from '../../hooks/useLibrary';
 import Bookshelf from './Bookshelf';
@@ -67,6 +68,9 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
   const { engineVersion } = useEngine();
   const engineVersionRef = useRef(engineVersion);
   engineVersionRef.current = engineVersion;
+  const isNativeEngineOn = useAppConfig().config.reader.nativeEngine;
+  const isNativeEngineOnRef = useRef(isNativeEngineOn);
+  isNativeEngineOnRef.current = isNativeEngineOn;
   const libraryPathRef = useRef(configuredPath);
   libraryPathRef.current = configuredPath;
   /** The last mount's viewport height in lines, which the reopen's warm-up plans with; 0
@@ -83,7 +87,8 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
       getLibraryPath: () => libraryPathRef.current,
       getEngineVersion: () => engineVersionRef.current,
       getViewport: () => ({
-        viewportLines: viewportLinesRef.current,
+        // 0 warms nothing: the warm-up fills today's engine's cache, which the native one never reads.
+        viewportLines: isNativeEngineOnRef.current ? 0 : viewportLinesRef.current,
         overscanLines: OVERSCAN_ROWS,
       }),
       engine: readerEngine,
@@ -260,6 +265,7 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
             record={onScreen.record}
             isActive={isActive}
             engine={readerEngine}
+            isNativeEngineOn={isNativeEngineOn}
             lines={onScreen.lines}
             warmCache={onScreen.warmCache}
             rememberViewport={rememberViewport}

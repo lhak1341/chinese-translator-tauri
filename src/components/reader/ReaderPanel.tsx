@@ -1,26 +1,10 @@
 import React from 'react';
 import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual';
-import type { ReaderSegment } from '../../utils/reader/LineSegments';
+import { entryKey, highlightOf, isSameHighlight } from '../../utils/reader/ReaderHighlight';
+import type { ReaderHighlight, RowRun } from '../../utils/reader/ReaderHighlight';
 import type { PanelRow } from '../../utils/reader/PanelRows';
 import { sanitizeString } from '../../utils/configValidation';
 import styles from '../../styles/Reader.module.css';
-
-/**
- * Which semantic unit is lit, as a chunk key plus an index into that chunk's own arrays.
- *
- * Never a bare index: the Reader translates a book in ~600-character chunks, each with
- * semantic arrays numbered from zero, so unit 4 means something different in every chunk on
- * screen and an index alone would light up one word per chunk.
- */
-export interface ReaderHighlight {
-  chunkKey: string;
-  unitIndex: number;
-}
-
-function isLit(segment: ReaderSegment, highlight: ReaderHighlight | null): boolean {
-  if (highlight === null || segment.chunkKey === '') return false;
-  return segment.chunkKey === highlight.chunkKey && segment.unitIndex === highlight.unitIndex;
-}
 
 /**
  * The hover tooltip for a run, built once per run rather than once per render.
@@ -31,9 +15,9 @@ function isLit(segment: ReaderSegment, highlight: ReaderHighlight | null): boole
  * exact span. Runs are replaced wholesale by a rebuild, so keying on a run's own identity
  * is exact rather than a heuristic, and a `WeakMap` needs no eviction rule.
  */
-const titleCache = new WeakMap<ReaderSegment, string>();
+const titleCache = new WeakMap<RowRun, string>();
 
-function segmentTitle(segment: ReaderSegment): string {
+function segmentTitle(segment: RowRun): string {
   const cached = titleCache.get(segment);
   if (cached !== undefined) return cached;
   const title = `"${sanitizeString(segment.originalText ?? '', 100)}" → "${sanitizeString(
@@ -42,6 +26,14 @@ function segmentTitle(segment: ReaderSegment): string {
   )}" (${segment.source ?? 'unknown'})`;
   titleCache.set(segment, title);
   return title;
+}
+
+/** What selection mapping (`mapReaderSelection`) finds a clickable run by. */
+function selectionAttributes(target: ReaderHighlight): Record<string, string | number> {
+  return 'line' in target
+    ? { 'data-entry': entryKey(target) }
+    : // A unit index is only unique within its chunk, so it needs both.
+      { 'data-unit-index': target.unitIndex, 'data-chunk-key': target.chunkKey };
 }
 
 /** Which Appearance section's font this panel renders in. */
@@ -116,38 +108,37 @@ export interface ReaderPanelProps {
  * 75,000-line book.
  */
 const SegmentedLine: React.FC<{
-  segments: readonly ReaderSegment[];
+  segments: readonly RowRun[];
   highlight: ReaderHighlight | null;
   onSegmentClick: (highlight: ReaderHighlight) => void;
 }> = React.memo(({ segments, highlight, onSegmentClick }) => (
   <>
-    {segments.map((segment) =>
-      segment.isPending ? (
+    {segments.map((segment) => {
+      if (segment.isPending) {
         // Chinese no landed chunk has translated yet, in an otherwise Vietnamese row:
         // dimmed like a pending row, so the reader can see what is still untranslated.
-        <span key={segment.lineStart} lang="zh" className={styles.pending}>
-          {segment.text}
-        </span>
-      ) : segment.chunkKey === '' ? (
-        <span key={segment.lineStart}>{segment.text}</span>
-      ) : (
+        return (
+          <span key={segment.lineStart} lang="zh" className={styles.pending}>
+            {segment.text}
+          </span>
+        );
+      }
+      const target = highlightOf(segment);
+      if (target === null) return <span key={segment.lineStart}>{segment.text}</span>;
+      return (
         <span
           key={segment.lineStart}
-          data-unit-index={segment.unitIndex}
-          // A unit index is only unique within its chunk — selection mapping needs both.
-          data-chunk-key={segment.chunkKey}
+          {...selectionAttributes(target)}
           className={`${styles.clickableSegment} ${
-            isLit(segment, highlight) ? styles.clickableSegmentHighlighted : ''
+            isSameHighlight(target, highlight) ? styles.clickableSegmentHighlighted : ''
           }`}
           title={segmentTitle(segment)}
-          onClick={() =>
-            onSegmentClick({ chunkKey: segment.chunkKey, unitIndex: segment.unitIndex })
-          }
+          onClick={() => onSegmentClick(target)}
         >
           {segment.text}
         </span>
-      )
-    )}
+      );
+    })}
   </>
 ));
 

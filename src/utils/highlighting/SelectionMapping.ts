@@ -19,7 +19,8 @@
  */
 
 import type { SemanticArrays } from '../../types/SemanticTypes';
-import type { ReaderSegment } from '../reader/LineSegments';
+import { entryKey } from '../reader/ReaderHighlight';
+import type { RowRun } from '../reader/ReaderHighlight';
 import { precomputeOriginalSegments } from './SegmentPrecomputer';
 import { logger } from '../logger';
 
@@ -76,15 +77,17 @@ export function mapSelectedUnits(
  *
  * Null when the range is not wholly inside the container, or touches no unit — both mean
  * "not a translation-panel selection", which the caller answers with the raw text. A unit
- * is an element carrying a non-negative `data-unit-index`; runs no unit produced carry -1
- * or no attribute at all.
+ * is an element carrying a non-negative `data-unit-index`, or a `data-entry` where the native
+ * engine translated; runs no unit produced carry -1 or no attribute at all.
  * Exported as the DOM test seam of the two mappers (ADR-049 addendum).
  */
 export function touchedUnits(range: Range, container: HTMLElement): HTMLElement[] | null {
   if (!container.contains(range.commonAncestorContainer)) return null;
-  const elements = Array.from(container.querySelectorAll<HTMLElement>('[data-unit-index]')).filter(
-    (element) => Number(element.dataset.unitIndex) >= 0 && range.intersectsNode(element)
-  );
+  const elements = Array.from(
+    container.querySelectorAll<HTMLElement>('[data-unit-index], [data-entry]')
+  )
+    .filter(({ dataset }) => dataset.entry !== undefined || Number(dataset.unitIndex) >= 0)
+    .filter((element) => range.intersectsNode(element));
   return elements.length === 0 ? null : elements;
 }
 
@@ -111,7 +114,7 @@ export function mapTranslatorSelection(
 /** A Reader row's Chinese, as its Original panel draws it. */
 interface ReaderOriginalRow {
   text: string | undefined;
-  segments?: readonly ReaderSegment[];
+  segments?: readonly RowRun[];
 }
 
 const readerKey = (chunkKey: string, unitIndex: number | string): string =>
@@ -119,7 +122,8 @@ const readerKey = (chunkKey: string, unitIndex: number | string): string =>
 
 /**
  * The Reader's Translation panel: a unit index is only unique within its chunk, so units
- * are keyed by chunk and index, and matched against the same row of the Original panel.
+ * are keyed by chunk and index, and matched against the same row of the Original panel. The native
+ * engine's entries are keyed by the Chinese they cover.
  * A selection over more than one row is refused — rows are the book's lines.
  */
 export function mapReaderSelection(
@@ -137,15 +141,16 @@ export function mapReaderSelection(
   const [rowIndex] = rows;
   const row = rowIndex === undefined ? undefined : originalRow(Number(rowIndex));
   if (!row?.text || !row.segments) return UNMAPPED;
-  const runs = row.segments
-    .filter((segment) => segment.chunkKey !== '')
-    .map((segment) => ({
-      key: readerKey(segment.chunkKey, segment.unitIndex),
-      start: segment.lineStart,
-      end: segment.lineStart + segment.text.length,
-    }));
-  const keys = selected.map((element) =>
-    readerKey(element.dataset.chunkKey ?? '', element.dataset.unitIndex ?? '')
+  const runs = row.segments.flatMap((segment): SourceRun[] => {
+    const start = segment.lineStart;
+    const end = start + segment.text.length;
+    if ('entry' in segment)
+      return segment.entry ? [{ key: entryKey(segment.entry), start, end }] : [];
+    if (segment.chunkKey === '') return [];
+    return [{ key: readerKey(segment.chunkKey, segment.unitIndex), start, end }];
+  });
+  const keys = selected.map(
+    ({ dataset }) => dataset.entry ?? readerKey(dataset.chunkKey ?? '', dataset.unitIndex ?? '')
   );
   return mapSelectedUnits(keys, runs, row.text);
 }

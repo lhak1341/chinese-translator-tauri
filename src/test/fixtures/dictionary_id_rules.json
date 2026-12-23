@@ -97,6 +97,9 @@
     },
     "resumeOnLaunch": {
       "role": "other"
+    },
+    "nativeEngine": {
+      "role": "other"
     }
   },
   "idValidity": [

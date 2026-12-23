@@ -28,6 +28,7 @@ let sync: EngineIndexSync;
 let indexes: Array<{ active: string[]; files: Dictionaries }>;
 const rebuild = vi.fn();
 const recountAtLaunch = vi.fn();
+const onBuilt = vi.fn();
 
 beforeEach(async () => {
   fake = fakeDictionaryDisk({ [A]: { 张三: entry('Trương Tam') }, [B]: {} });
@@ -38,12 +39,14 @@ beforeEach(async () => {
     indexes.push({ active, files: structuredClone(fake.files) });
     return { indexVersion: indexes.length, unread: [], countError: null };
   });
+  onBuilt.mockReset();
   recountAtLaunch.mockReset().mockResolvedValue(undefined);
   sync = createEngineIndexSync({
     onSaved: store.onSaved,
     onRename: store.onRename,
     betweenWrites: store.betweenWrites,
     rebuild,
+    onBuilt,
     recountAtLaunch,
   });
   sync.open();
@@ -56,6 +59,15 @@ test('the first list builds the index, and the same list again builds nothing', 
   sync.setActive([A]);
   await flush();
   expect(lists()).toEqual([[A]]);
+});
+
+test('each index built is reported with its version, and a failed build is not', async () => {
+  sync.setActive([A]);
+  await flush();
+  rebuild.mockRejectedValueOnce(new Error('no'));
+  sync.setActive([B]);
+  await flush();
+  expect(onBuilt.mock.calls).toEqual([[1]]);
 });
 
 test('a save before the list is known builds nothing; the list then does', async () => {
@@ -247,6 +259,7 @@ test('stopped, it hears no more saves', async () => {
       indexes.push({ active: ['other', ...active], files: {} });
       return { indexVersion: 1, unread: [], countError: null };
     },
+    onBuilt,
     recountAtLaunch,
   });
   const stop = other.open();
