@@ -53,6 +53,7 @@ Ranges count UTF-16 units, as JavaScript strings do. Spaces the engine adds belo
 ## Consequence
 
 - A phrase that only overlaps a name may now win (`穆家人马`), which drops half of ADR-119. A name cut this way is fixed by adding a longer entry.
+- A phrase that only overlaps a number may win too, where ADR-120 kept the number: with `十分钟` in `phrases` and no `分钟`, `三十分钟` reads as `三` and `十分钟`. Accepted on 2026-12-23 rather than adding a guard against cutting a number.
 - Two engines exist until the trial ends, and today's is not fixed meanwhile.
 - The ADRs this replaces are marked superseded in the deletion step, not here.
 - Not proven yet: that one walk reproduces today's finished text outside the changes the spec lists (#160).

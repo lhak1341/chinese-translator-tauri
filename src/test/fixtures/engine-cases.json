@@ -1395,6 +1395,48 @@
           ]
         }
       }
+    },
+    {
+      "name": "a phrase that cuts a number wins when that takes fewer entries",
+      "text": "三十分钟",
+      "dictionaries": {
+        "phrases": {
+          "十分钟": "mười phút"
+        },
+        "characters": {
+          "三": "Tam",
+          "十": "thập",
+          "分": "phân",
+          "钟": "chung"
+        }
+      },
+      "full": {
+        "text": "Tam mười phút",
+        "spans": [
+          ["三", "character", "Tam"],
+          ["十分钟", "phrase", "mười phút"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Tam thập phân chung",
+        "spans": [
+          ["三", "character", "Tam"],
+          ["十", "character", "thập"],
+          ["分", "character", "phân"],
+          ["钟", "character", "chung"]
+        ]
+      },
+      "today": {
+        "why": "Today's engine keeps a number that a phrase only overlaps (ADR-120). The new rule counts entries, two against three, for numbers as for names. An entry for the rest of the text (分钟) makes it a tie, which the number wins as the longer first entry (ADR-121).",
+        "full": {
+          "text": "30 phân chung",
+          "spans": [
+            ["三十", "number", "30"],
+            ["分", "character", "phân"],
+            ["钟", "character", "chung"]
+          ]
+        }
+      }
     }
   ]
 }
