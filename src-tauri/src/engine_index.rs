@@ -15,7 +15,7 @@ use serde_json::Map;
 use tauri::{AppHandle, State};
 
 use crate::dictionary_commands::{
-    get_app_data_dir, read_dictionary_uncached, validate_dictionary_id,
+    get_app_data_dir, read_dictionary_file, validate_dictionary_id,
 };
 use crate::engine::{read_with, Engine, Readings, Translation};
 use crate::book_commands::default_library_path;
@@ -74,7 +74,7 @@ impl EngineIndex {
         let folder = app_dir.join("dictionaries");
         let read: Vec<_> = ids
             .par_iter()
-            .map(|id| read_dictionary_uncached(&folder.join(format!("{id}.json")), id))
+            .map(|id| read_dictionary_file(&folder.join(format!("{id}.json")), id))
             .collect();
         let (mut dictionaries, mut unread) = (Map::new(), vec![]);
         for (id, read) in ids.into_iter().zip(read) {

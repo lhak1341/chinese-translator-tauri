@@ -754,11 +754,11 @@ const Translator = ({ isActive }) => {
       {poisoning !== null && (
         <div className={styles.criticalWarningBanner} role="alert">
           <div className={styles.errorHeader}>
-            <strong className={styles.errorTitle}>🚨 Critical: Dictionary Cache Corruption</strong>
+            <strong className={styles.errorTitle}>🚨 Critical: Book Cache Error</strong>
           </div>
           <div className={styles.errorMessage}>
-            Dictionary cache corruption has been detected ({poisoning.count} event(s)). This may
-            cause incorrect translations or degraded performance.
+            An operation on the open book failed partway ({poisoning.count} event(s)). The book is
+            still open, but the Reader may not work correctly until a restart.
           </div>
           <div className={styles.errorMessage}>
             <strong>Recommended action:</strong>{' '}

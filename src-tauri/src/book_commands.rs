@@ -48,7 +48,7 @@ struct CachedBook {
 
 /// Holds the one decoded book. A poisoned mutex is recovered and used rather than
 /// propagated as an error, because a panic in an unrelated command must not make the Reader
-/// permanently unusable. Unlike `LruCache` it keeps its contents: the book is an
+/// permanently unusable. It keeps its contents: the book is an
 /// `Arc<BookContent>` replaced whole and never edited in place, so a panic while the lock
 /// was held (a bad range in `slice`) cannot have left it half-written. The poisoning is
 /// reported once through `on_poison` and cleared, so later accesses neither report again

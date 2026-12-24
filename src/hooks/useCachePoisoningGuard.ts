@@ -36,7 +36,7 @@ export function useCachePoisoningGuard(listenFn: ListenFn = listen): CachePoison
           (event) => {
             if (!isMounted) return;
 
-            logger.error('🚨 Dictionary cache critical error detected:', event.payload);
+            logger.error('🚨 Book cache critical error detected:', event.payload);
 
             const { event_count, message, recommendation } = event.payload;
 

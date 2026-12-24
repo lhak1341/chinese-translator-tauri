@@ -1,6 +1,6 @@
 # ADR-068: One LRU Module Under Both Dictionary Caches
 
-**Status:** Decided
+**Status:** Superseded (2026-12-24): both caches are deleted, `TrieCache` by ADR-108 and `DictionaryCache` by #177
 **Date:** 2026-10-03
 
 ## Context
@@ -28,3 +28,5 @@ Add `src-tauri/src/lru_cache.rs`: a generic `LruCache<K, V>` holding each value 
 - `DictionaryCache`/`TrieCache` tests that read `access_order` (six) were deleted; their invariants moved to `lru_cache.rs`, which also tests eviction order, a `get` protecting an entry, and a poisoned lock being reported once.
 - The event count behind `emit_poisoning_event`'s escalation (`> 10`, `> 100`) now counts poisonings, not operations after one. Escalation thresholds fire later than before for the same incident. (The thresholds and the `auto_restart_recommended_in_seconds` field were deleted with `emit_poisoning_event`, which moved to `poison_report.rs` as `PoisonGate::record`: nothing consumed them.)
 - Do not re-propose splitting `dictionary_commands.rs` by concern on this ADR's account; it does not reopen ADR-031.
+
+**2026-12-24 addendum (#177).** `DictionaryCache` was the last user, and it is deleted with `lru_cache.rs`. Every caller of the batch load wants the files as they are on disk (startup, Cmd-R, the Reload button, after a create, a rename or an import), and the cache could answer with a copy older than a change made outside the app, which the next in-app edit then saved over that change. Having only a reload go past the cache was not chosen: no other kind of load is left to serve. The frontend's Dictionary Store holds the loaded copy.

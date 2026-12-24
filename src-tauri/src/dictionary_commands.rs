@@ -3,11 +3,10 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use tauri::{Manager, State};
+use tauri::Manager;
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 use rayon::prelude::*;
-use crate::lru_cache::LruCache;
 
 // ============================================================================
 // SECURITY: Constants and Validation Functions
@@ -132,60 +131,6 @@ fn collision_message(new_path: &Path, new_dictionary_id: &str, label: &str) -> O
     }
 }
 
-// Dictionary cache with LRU eviction to prevent unbounded memory growth
-// Max size: 5 dictionaries (~270MB assuming 27K entries × 2KB/entry)
-const MAX_CACHE_ENTRIES: usize = 5;
-
-/// Loaded dictionary JSON by dictionary id. The eviction, recency and poisoned-lock recovery
-/// are `LruCache`'s; this adds the id-keyed invalidation the write commands call.
-pub struct DictionaryCache {
-    lru: LruCache<String, serde_json::Value>,
-    /// Bumped by every invalidation. A loader that read the file before an invalidation
-    /// must not cache what it read after it (`set_if_current`), or a stale copy outlives the
-    /// write that replaced it.
-    generation: AtomicU64,
-}
-
-impl DictionaryCache {
-    pub fn new() -> Self {
-        Self {
-            lru: LruCache::new("Dictionary", MAX_CACHE_ENTRIES, crate::poison_report::record_mutex_poisoning),
-            generation: AtomicU64::new(0),
-        }
-    }
-
-    pub fn get(&self, key: &str) -> Option<serde_json::Value> {
-        self.lru.get(key)
-    }
-
-    #[cfg(test)]
-    pub fn set(&self, key: String, value: serde_json::Value) {
-        self.lru.set(key, value);
-    }
-
-    /// The invalidation count, read before a load touches the file.
-    pub fn generation(&self) -> u64 {
-        self.generation.load(Ordering::SeqCst)
-    }
-
-    /// Cache `value` only if nothing was invalidated since `generation` was read.
-    pub fn set_if_current(&self, key: String, value: serde_json::Value, generation: u64) {
-        if self.generation() == generation {
-            self.lru.set(key, value);
-        }
-    }
-
-    /// Drop one dictionary's entry, or every entry for `None`. Keys are bare dictionary ids
-    /// (e.g. "phrases", "properNouns-MyNovel"), so a targeted invalidation is an exact match.
-    pub fn invalidate(&self, dictionary_id: Option<&str>) {
-        self.generation.fetch_add(1, Ordering::SeqCst);
-        match dictionary_id {
-            Some(id) => self.lru.remove(id),
-            None => self.lru.clear(),
-        }
-    }
-}
-
 #[derive(Serialize, Deserialize)]
 pub struct DictionaryResponse {
     success: bool,
@@ -245,14 +190,6 @@ fn get_or_create_dictionary_dir(app_handle: &tauri::AppHandle) -> Result<PathBuf
     let path = get_dictionary_path(app_handle)?;
     fs::create_dir_all(&path).map_err(|e| sanitize_io_error(e, "dictionary directory"))?;
     Ok(path)
-}
-
-// Get cache key for dictionary.
-// All dictionaries live in the same directory, so dictionary_id alone is sufficient.
-// Never use file_path.display() here — it embeds the full OS path (e.g. /Users/...),
-// which must not appear in any value that could be serialized or logged.
-fn get_cache_key(dictionary_id: &str) -> String {
-    dictionary_id.to_string()
 }
 
 #[tauri::command]
@@ -323,11 +260,10 @@ pub async fn list_fiction_pattern_dictionaries(app_handle: tauri::AppHandle) -> 
 #[tauri::command]
 pub async fn create_structural_patterns_dictionary(
     app_handle: tauri::AppHandle,
-    cache: State<'_, DictionaryCache>,
     dictionary_id: String,
 ) -> Result<DictionaryResponse, String> {
     let dictionary_path = get_or_create_dictionary_dir(&app_handle)?;
-    create_structural_patterns_dictionary_impl(&dictionary_path, &cache, &dictionary_id)
+    create_structural_patterns_dictionary_impl(&dictionary_path, &dictionary_id)
 }
 
 /// Creates an empty `patterns-*` structural patterns dictionary file at
@@ -335,7 +271,6 @@ pub async fn create_structural_patterns_dictionary(
 /// directly unit-testable against a temp directory.
 fn create_structural_patterns_dictionary_impl(
     dictionary_path: &Path,
-    cache: &DictionaryCache,
     dictionary_id: &str,
 ) -> Result<DictionaryResponse, String> {
     validate_dictionary_id(dictionary_id)?;
@@ -352,8 +287,6 @@ fn create_structural_patterns_dictionary_impl(
 
     let empty_dict = serde_json::json!({});
     save_json_file(&file_path, &empty_dict)?;
-
-    cache.invalidate(Some(dictionary_id));
 
     Ok(DictionaryResponse::ok())
 }
@@ -384,7 +317,6 @@ fn create_proper_noun_file(dictionary_path: &Path, dictionary_id: &str) -> Resul
 #[tauri::command]
 pub async fn create_proper_nouns_dictionary(
     app_handle: tauri::AppHandle,
-    cache: State<'_, DictionaryCache>,
     dictionary_id: String,
 ) -> Result<DictionaryResponse, String> {
     // SECURITY: Validate dictionary ID to prevent path traversal
@@ -402,9 +334,6 @@ pub async fn create_proper_nouns_dictionary(
     if let Err(err) = create_proper_noun_file(&dictionary_path, &dictionary_id) {
         return Ok(DictionaryResponse::err(err));
     }
-
-    // Invalidate any stale cache entry for this dictionary (defensive: handles delete/re-create cycles)
-    cache.invalidate(Some(&dictionary_id));
 
     Ok(DictionaryResponse::ok())
 }
@@ -431,7 +360,6 @@ fn to_patterns_id(proper_noun_id: &str) -> String {
 #[tauri::command]
 pub async fn create_fiction_dictionary_pair(
     app_handle: tauri::AppHandle,
-    cache: State<'_, DictionaryCache>,
     proper_noun_id: String,
 ) -> Result<DictionaryResponse, String> {
     // SECURITY: Validate ID to prevent path traversal
@@ -460,20 +388,17 @@ pub async fn create_fiction_dictionary_pair(
     if let Err(err) = create_proper_noun_file(&dictionary_path, &proper_noun_id) {
         return Ok(DictionaryResponse::err(err));
     }
-    cache.invalidate(Some(&proper_noun_id));
 
     let empty_dict = serde_json::json!({});
     if let Err(err) = save_json_file(&patterns_file_path, &empty_dict) {
         // Roll back the properNouns half so callers never see a half-created pair.
         let proper_noun_file_path = dictionary_path.join(format!("{}.json", proper_noun_id));
         let _ = fs::remove_file(&proper_noun_file_path);
-        cache.invalidate(Some(&proper_noun_id));
         return Ok(DictionaryResponse::err(format!(
             "Failed to create paired patterns dictionary: {}. Rolled back.",
             err
         )));
     }
-    cache.invalidate(Some(&patterns_id));
 
     Ok(DictionaryResponse::ok())
 }
@@ -481,7 +406,6 @@ pub async fn create_fiction_dictionary_pair(
 #[tauri::command]
 pub async fn save_dictionary(
     app_handle: tauri::AppHandle,
-    cache: State<'_, DictionaryCache>,
     dictionary_id: String,
     data: serde_json::Value,
 ) -> Result<DictionaryResponse, String> {
@@ -505,7 +429,7 @@ pub async fn save_dictionary(
         ));
     }
 
-    write_dictionary_bytes(&file_path, json_string.as_bytes(), &cache, &dictionary_id)?;
+    write_atomic(&file_path, json_string.as_bytes(), "dictionary file")?;
 
     // No echo of the saved dictionary: callers check only `success` (EditCommitter, the trie
     // cache writer), and echoing a large dictionary cost a second full IPC transfer per edit.
@@ -564,36 +488,8 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8], context: &str) -> Result<(
     Ok(())
 }
 
-/// The shared write half of the protocol: invalidate-before → atomic write →
-/// invalidate-after. Takes already-serialized bytes so callers control their own byte
-/// representation — save_dictionary re-serializes via serde_json; import_dictionaries
-/// writes the imported file's bytes verbatim, preserving its on-disk format.
-fn write_dictionary_bytes(
-    path: &Path,
-    bytes: &[u8],
-    cache: &DictionaryCache,
-    dictionary_id: &str,
-) -> Result<(), String> {
-    // M1: Invalidate cache before the write so a concurrent load between
-    // write completion and post-write invalidation cannot return stale data.
-    cache.invalidate(Some(dictionary_id));
-
-    // C2: Atomic write — write to a sibling temp file, then rename. fs::rename
-    // is atomic on the same filesystem, so a crash mid-write leaves the
-    // original file intact. fs::write alone truncates+writes in place and can
-    // leave a partial/corrupt file on crash or concurrent saves.
-    write_atomic(path, bytes, "dictionary file")?;
-
-    // Defensive second invalidation — closes the very narrow window where a
-    // load between the pre-write invalidate and rename completion could
-    // re-cache the previous file's contents.
-    cache.invalidate(Some(dictionary_id));
-
-    Ok(())
-}
-
-/// Why a dictionary file could not be read. The batch loader reports each one as that id's
-/// failure; a missing file is not one of them (see `read_dictionary_file`).
+/// Why a dictionary file could not be read. `read_dictionary_file` turns each one into
+/// its message; a missing file is not one of them (see `read_dictionary_file`).
 #[derive(Debug)]
 enum LoadFailure {
     /// Over the size limit, or its metadata could not be read. The message is already sanitized.
@@ -615,44 +511,15 @@ impl LoadFailure {
     }
 }
 
-/// The single read protocol for a dictionary file: cache first, else `read_dictionary_file`.
-/// The write-side twin is `write_dictionary_bytes`.
-fn load_dictionary_file(
-    path: &PathBuf,
-    cache: &DictionaryCache,
-    dictionary_id: &str,
-) -> Result<serde_json::Value, LoadFailure> {
-    if let Some(cached) = cache.get(&get_cache_key(dictionary_id)) {
-        return Ok(cached);
-    }
-    read_dictionary_file(path, cache, dictionary_id, cache.generation())
-}
-
-/// Read, guard and cache one dictionary file. `generation` is the cache's invalidation count
-/// read BEFORE this call touches the file, so a write that lands meanwhile stops the stale
-/// bytes being cached (`DictionaryCache::set_if_current`).
+/// The one way to load a dictionary's entries, always from the disk. There is no cache in front of it:
+/// Cmd-R means "read the files again", and an earlier copy, once edited in the app, would be
+/// saved over a change made outside it (#177).
 ///
 /// A file that does not exist is an empty dictionary, not an unread one: nothing seeds the
 /// dictionary directory, so a fresh install or a reset has no `phrases.json` until the first
 /// Add creates it. Only a file that exists and cannot be read is a failure; the TS side
-/// refuses to save over those (GLOSSARY.md "Unread dictionary", ADR-053). Empty is not cached,
-/// so the first save's file is what the next load reads.
-fn read_dictionary_file(
-    path: &PathBuf,
-    cache: &DictionaryCache,
-    dictionary_id: &str,
-    generation: u64,
-) -> Result<serde_json::Value, LoadFailure> {
-    let Some(data) = read_guarded(path)? else {
-        return Ok(serde_json::json!({}));
-    };
-    cache.set_if_current(get_cache_key(dictionary_id), data.clone(), generation);
-    Ok(data)
-}
-
-/// One dictionary file under the same guards, past the cache: the word counts read every
-/// dictionary there is, which would push the ones in use out of it.
-pub(crate) fn read_dictionary_uncached(
+/// refuses to save over those (GLOSSARY.md "Unread dictionary", ADR-053).
+pub(crate) fn read_dictionary_file(
     path: &PathBuf,
     dictionary_id: &str,
 ) -> Result<serde_json::Value, String> {
@@ -998,7 +865,6 @@ fn export_dictionaries_impl(
 #[tauri::command]
 pub async fn import_dictionaries(
     app_handle: tauri::AppHandle,
-    cache: State<'_, DictionaryCache>,
 ) -> Result<DictionaryResponse, String> {
     let dictionary_path = get_or_create_dictionary_dir(&app_handle)?;
 
@@ -1015,7 +881,7 @@ pub async fn import_dictionaries(
         None => return Ok(DictionaryResponse::err("Import cancelled")),
     };
 
-    import_dictionaries_impl(&dictionary_path, &file_path, &cache)
+    import_dictionaries_impl(&dictionary_path, &file_path)
 }
 
 /// Extracts every valid `*.json` entry from the ZIP archive at `zip_file_path` into
@@ -1025,7 +891,6 @@ pub async fn import_dictionaries(
 fn import_dictionaries_impl(
     dictionary_path: &Path,
     zip_file_path: &Path,
-    cache: &DictionaryCache,
 ) -> Result<DictionaryResponse, String> {
     // Open ZIP file
     let zip_file = fs::File::open(zip_file_path).map_err(|e| sanitize_io_error(e, "import file"))?;
@@ -1039,8 +904,7 @@ fn import_dictionaries_impl(
     for i in 0..archive.len() {
         // Use match instead of ? so a single corrupted entry accumulates an error and
         // continues, consistent with the rest of the loop body.  Using ? here would
-        // abort the whole import, lose progress on already-written files, and skip the
-        // cache.invalidate(None) call below.
+        // abort the whole import and leave the already-written files unreported.
         let file = match archive.by_index(i) {
             Ok(f) => f,
             Err(_) => {
@@ -1124,7 +988,7 @@ fn import_dictionaries_impl(
                 // file's on-disk format exactly.
                 let output_path = dictionary_path.join(format!("{}.json", base_name));
                 if let Err(e) =
-                    write_dictionary_bytes(&output_path, contents.as_bytes(), cache, base_name)
+                    write_atomic(&output_path, contents.as_bytes(), "dictionary file")
                 {
                     errors.push(format!("{}: write error: {}", filename, e));
                     continue;
@@ -1184,20 +1048,18 @@ pub struct BatchDictionaryResponse {
 #[tauri::command]
 pub async fn load_dictionaries_parallel(
     app_handle: tauri::AppHandle,
-    cache: State<'_, DictionaryCache>,
     dictionary_ids: Vec<String>,
 ) -> Result<BatchDictionaryResponse, String> {
     let dictionary_path = get_dictionary_path(&app_handle)?;
 
-    Ok(load_dictionaries_parallel_impl(&dictionary_path, &cache, &dictionary_ids))
+    Ok(load_dictionaries_parallel_impl(&dictionary_path, &dictionary_ids))
 }
 
 /// Loads every dictionary in `dictionary_ids` from `dictionary_path` in parallel across all
-/// CPU cores, consulting `cache` first. Pure filesystem function — no `AppHandle` — directly
-/// unit-testable against a temp directory.
+/// CPU cores. Pure filesystem function — no `AppHandle` — directly unit-testable against a
+/// temp directory.
 fn load_dictionaries_parallel_impl(
     dictionary_path: &Path,
-    cache: &DictionaryCache,
     dictionary_ids: &[String],
 ) -> BatchDictionaryResponse {
     // Use Rayon to load dictionaries in parallel across all CPU cores
@@ -1210,9 +1072,9 @@ fn load_dictionaries_parallel_impl(
             }
 
             let file_path = dictionary_path.join(format!("{}.json", dictionary_id));
-            match load_dictionary_file(&file_path, cache, dictionary_id) {
+            match read_dictionary_file(&file_path, dictionary_id) {
                 Ok(data) => BatchDictionaryResult::ok(dictionary_id, data),
-                Err(failure) => BatchDictionaryResult::err(dictionary_id, failure.message(dictionary_id)),
+                Err(message) => BatchDictionaryResult::err(dictionary_id, message),
             }
         })
         .collect();
@@ -1260,7 +1122,6 @@ fn substitute_dictionary_reference(config: &mut serde_json::Value, old: &str, ne
 #[tauri::command]
 pub async fn rename_proper_nouns_dictionary(
     app_handle: tauri::AppHandle,
-    cache: State<'_, DictionaryCache>,
     old_dictionary_id: String,
     new_dictionary_id: String,
 ) -> Result<DictionaryResponse, String> {
@@ -1270,7 +1131,6 @@ pub async fn rename_proper_nouns_dictionary(
     rename_proper_nouns_dictionary_impl(
         &dictionary_path,
         &config_path,
-        &cache,
         &old_dictionary_id,
         &new_dictionary_id,
     )
@@ -1283,7 +1143,6 @@ pub async fn rename_proper_nouns_dictionary(
 fn rename_proper_nouns_dictionary_impl(
     dictionary_path: &Path,
     config_path: &Path,
-    cache: &DictionaryCache,
     old_dictionary_id: &str,
     new_dictionary_id: &str,
 ) -> Result<DictionaryResponse, String> {
@@ -1340,9 +1199,6 @@ fn rename_proper_nouns_dictionary_impl(
     // Rename the file
     fs::rename(&old_file_path, &new_file_path).map_err(|e| sanitize_io_error(e, "dictionary file"))?;
 
-    // Invalidate cache for old dictionary
-    cache.invalidate(Some(old_dictionary_id));
-
     // Save the prepared config; on failure, roll back the file rename so the
     // dictionary file and config remain consistent.
     if let Some(config) = prepared_config {
@@ -1350,7 +1206,6 @@ fn rename_proper_nouns_dictionary_impl(
             // Best-effort rollback. If this also fails the user is in a degraded
             // state, but they keep their original on-disk file.
             let _ = fs::rename(&new_file_path, &old_file_path);
-            cache.invalidate(Some(old_dictionary_id));
             return Err(save_err);
         }
     }
@@ -1369,7 +1224,6 @@ fn rename_proper_nouns_dictionary_impl(
                 // Patterns rename failed (or its target already exists) — roll
                 // back properNouns rename and config
                 let _ = fs::rename(&new_file_path, &old_file_path);
-                cache.invalidate(Some(old_dictionary_id));
                 // Reverse the config substitution: swap new_dictionary_id back to old
                 let config_restored = match fs::read_to_string(config_path) {
                     Ok(contents) => match serde_json::from_str::<serde_json::Value>(&contents) {
@@ -1392,7 +1246,6 @@ fn rename_proper_nouns_dictionary_impl(
                 }
                 return Ok(DictionaryResponse::err(message));
             }
-            cache.invalidate(Some(&old_patterns_id));
         }
     }
 
@@ -1408,153 +1261,6 @@ fn rename_proper_nouns_dictionary_impl(
 #[allow(clippy::disallowed_methods)]
 mod tests {
     use super::*;
-
-    fn make_cache() -> DictionaryCache {
-        DictionaryCache::new()
-    }
-
-    // ── Basic get / set ──────────────────────────────────────────────────────
-
-    #[test]
-    fn test_get_returns_none_for_missing_key() {
-        let cache = make_cache();
-        assert!(cache.get("missing_key").is_none());
-    }
-
-    #[test]
-    fn test_set_then_get_round_trips_value() {
-        let cache = make_cache();
-        let value = serde_json::json!({"chinese": "你好", "vietnamese": "xin chào"});
-        cache.set("phrases".to_string(), value.clone());
-        assert_eq!(cache.get("phrases"), Some(value));
-    }
-
-    #[test]
-    fn test_set_overwrites_existing_key() {
-        let cache = make_cache();
-        cache.set("key".to_string(), serde_json::json!({"v": 1}));
-        cache.set("key".to_string(), serde_json::json!({"v": 2}));
-        assert_eq!(cache.get("key"), Some(serde_json::json!({"v": 2})));
-    }
-
-    #[test]
-    fn test_set_if_current_drops_a_load_that_raced_an_invalidation() {
-        let cache = DictionaryCache::new();
-        let generation = cache.generation();
-        cache.invalidate(Some("phrases")); // a write lands while the loader holds old bytes
-        cache.set_if_current("phrases".to_string(), serde_json::json!({"old": 1}), generation);
-        assert!(cache.get("phrases").is_none());
-
-        let generation = cache.generation();
-        cache.set_if_current("phrases".to_string(), serde_json::json!({"new": 1}), generation);
-        assert!(cache.get("phrases").is_some());
-    }
-
-    #[test]
-    fn test_get_returns_none_for_key_with_no_prior_set() {
-        let cache = make_cache();
-        cache.set("phrases".to_string(), serde_json::json!({}));
-        // Different key — should still be missing
-        assert!(cache.get("properNouns-MyNovel").is_none());
-    }
-
-    // ── invalidate by dictionary ID ──────────────────────────────────────────
-
-    #[test]
-    fn test_invalidate_by_id_removes_exact_key_only() {
-        // Keys are bare dictionary IDs — get_cache_key() returns dictionary_id directly.
-        // invalidate(Some(id)) must remove the entry whose key == id and leave others intact.
-        let cache = make_cache();
-        cache.set("dict1".to_string(), serde_json::json!({"a": 1}));
-        cache.set("dict2".to_string(), serde_json::json!({"c": 3}));
-
-        cache.invalidate(Some("dict1"));
-
-        assert!(cache.get("dict1").is_none(), "dict1 should be evicted");
-        assert!(cache.get("dict2").is_some(), "dict2 should be untouched");
-    }
-
-    #[test]
-    fn test_invalidate_by_id_does_not_remove_nonexistent_key() {
-        let cache = make_cache();
-        cache.set("dict1".to_string(), serde_json::json!(null));
-
-        // Invalidating an ID that doesn't exist should be a no-op
-        cache.invalidate(Some("ghost_dict"));
-
-        assert!(cache.get("dict1").is_some(), "unrelated entry should survive");
-    }
-
-    // ── invalidate(None) — full clear ────────────────────────────────────────
-
-    #[test]
-    fn test_invalidate_none_clears_all_entries() {
-        let cache = make_cache();
-        cache.set("dict1".to_string(), serde_json::json!(null));
-        cache.set("dict2".to_string(), serde_json::json!(null));
-
-        cache.invalidate(None);
-
-        assert!(cache.get("dict1").is_none());
-        assert!(cache.get("dict2").is_none());
-    }
-
-    #[test]
-    fn test_invalidate_none_on_empty_cache_is_safe() {
-        let cache = make_cache();
-        // Should not panic
-        cache.invalidate(None);
-        assert!(cache.get("anything").is_none());
-    }
-
-    // ── LRU eviction when cache is full ──────────────────────────────────────
-
-    #[test]
-    fn test_cache_does_not_exceed_max_entries() {
-        let cache = make_cache();
-
-        // Insert MAX_CACHE_ENTRIES + 1 distinct entries
-        for i in 0..=MAX_CACHE_ENTRIES {
-            cache.set(format!("dict{}:path", i), serde_json::json!({"id": i}));
-        }
-
-        assert_eq!(cache.lru.len(), MAX_CACHE_ENTRIES,
-            "Cache size should not exceed MAX_CACHE_ENTRIES after LRU eviction");
-    }
-
-    #[test]
-    fn test_newly_inserted_key_is_retrievable_after_eviction() {
-        let cache = make_cache();
-
-        // Fill to capacity
-        for i in 0..MAX_CACHE_ENTRIES {
-            cache.set(format!("dict{}:path", i), serde_json::json!({"id": i}));
-        }
-
-        // One more entry triggers eviction
-        cache.set("newest:path".to_string(), serde_json::json!({"id": 999}));
-
-        // The newest entry must still be present
-        assert!(cache.get("newest:path").is_some(),
-            "The most recently inserted entry should survive LRU eviction");
-    }
-
-    // ── No deadlock: invalidate does not nested-lock ──────────────────────────
-
-    #[test]
-    fn test_invalidate_then_set_and_get_are_consistent() {
-        // If invalidate() deadlocked, this test would hang.
-        // Running in a unit test with a timeout via the test harness is the
-        // practical check; the structural fix is verified by code inspection.
-        // invalidate() uses exact-key match — keys are bare IDs (not colon-separated).
-        let cache = make_cache();
-        cache.set("phrases".to_string(), serde_json::json!("before"));
-        cache.invalidate(Some("phrases"));
-        assert!(cache.get("phrases").is_none());
-
-        cache.set("phrases".to_string(), serde_json::json!("after"));
-        assert_eq!(cache.get("phrases"), Some(serde_json::json!("after")));
-    }
 
     // ── DictionaryResponse constructors ──────────────────────────────────────
 
@@ -1638,27 +1344,6 @@ mod tests {
         let data = serde_json::json!({ "entry": value });
         let err = validate_dictionary_payload(&data).unwrap_err();
         assert!(err.contains("nesting too deep"));
-    }
-
-    // ── write_dictionary_bytes ───────────────────────────────────────────────
-
-    #[test]
-    fn test_write_dictionary_bytes_writes_file_and_invalidates_cache() {
-        let cache = make_cache();
-        cache.set("test-dict".to_string(), serde_json::json!({"stale": true}));
-
-        let path = std::env::temp_dir()
-            .join(format!("write_dictionary_bytes_test_{}.json", std::process::id()));
-        let bytes = b"{\"a\":\"b\"}";
-
-        let result = write_dictionary_bytes(&path, bytes, &cache, "test-dict");
-        assert!(result.is_ok());
-
-        let on_disk = std::fs::read(&path).expect("file should exist after write");
-        assert_eq!(on_disk, bytes);
-        assert!(cache.get("test-dict").is_none(), "write must invalidate any pre-existing cache entry");
-
-        let _ = std::fs::remove_file(&path);
     }
 
     // ── create_proper_noun_file ───
@@ -1871,19 +1556,16 @@ mod tests {
     // architecture review 2026-07-18, candidate 3.
 
     #[test]
-    fn test_create_structural_patterns_creates_empty_file_and_invalidates_cache() {
+    fn test_create_structural_patterns_creates_empty_file() {
         let dir = temp_test_dir("create_patterns_happy_path");
-        let cache = make_cache();
-        cache.set("patterns-f_Test".to_string(), serde_json::json!({"stale": true}));
 
         let response =
-            create_structural_patterns_dictionary_impl(&dir, &cache, "patterns-f_Test").unwrap();
+            create_structural_patterns_dictionary_impl(&dir, "patterns-f_Test").unwrap();
 
         assert!(response.success);
         assert!(dir.join("patterns-f_Test.json").exists());
         let contents = fs::read_to_string(dir.join("patterns-f_Test.json")).unwrap();
         assert_eq!(contents.trim(), "{}");
-        assert!(cache.get("patterns-f_Test").is_none(), "create must invalidate stale cache entry");
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1891,10 +1573,9 @@ mod tests {
     #[test]
     fn test_create_structural_patterns_rejects_wrong_prefix() {
         let dir = temp_test_dir("create_patterns_wrong_prefix");
-        let cache = make_cache();
 
         let response =
-            create_structural_patterns_dictionary_impl(&dir, &cache, "properNouns-f_Test").unwrap();
+            create_structural_patterns_dictionary_impl(&dir, "properNouns-f_Test").unwrap();
 
         assert!(!response.success);
         assert_eq!(response.error.as_deref(), Some("Dictionary ID must start with 'patterns-'"));
@@ -1906,9 +1587,8 @@ mod tests {
     #[test]
     fn test_create_structural_patterns_rejects_path_traversal_id() {
         let dir = temp_test_dir("create_patterns_traversal");
-        let cache = make_cache();
 
-        let result = create_structural_patterns_dictionary_impl(&dir, &cache, "patterns-../evil");
+        let result = create_structural_patterns_dictionary_impl(&dir, "patterns-../evil");
 
         match result {
             Err(e) => assert_eq!(e, "Invalid dictionary ID: path separators not allowed"),
@@ -1921,11 +1601,10 @@ mod tests {
     #[test]
     fn test_create_structural_patterns_rejects_when_file_already_exists() {
         let dir = temp_test_dir("create_patterns_already_exists");
-        let cache = make_cache();
         fs::write(dir.join("patterns-f_Test.json"), "{}").unwrap();
 
         let response =
-            create_structural_patterns_dictionary_impl(&dir, &cache, "patterns-f_Test").unwrap();
+            create_structural_patterns_dictionary_impl(&dir, "patterns-f_Test").unwrap();
 
         assert!(!response.success);
         assert_eq!(response.error.as_deref(), Some("Dictionary already exists"));
@@ -2134,38 +1813,37 @@ mod tests {
     // ── load_dictionaries_parallel_impl ───────────────────────────────────────
 
     #[test]
-    fn test_load_parallel_reads_and_caches_valid_dictionaries() {
+    fn test_load_parallel_reads_valid_dictionaries() {
         let dir = temp_test_dir("load_parallel_valid");
         fs::write(dir.join("phrases.json"), r#"{"你好":"xin chào"}"#).unwrap();
         fs::write(dir.join("characters.json"), r#"{"你":"ban"}"#).unwrap();
-        let cache = make_cache();
 
         let response = load_dictionaries_parallel_impl(
             &dir,
-            &cache,
             &["phrases".to_string(), "characters".to_string()],
         );
 
         assert_eq!(response.total, 2);
         assert_eq!(response.successful, 2);
         assert_eq!(response.failed, 0);
-        assert!(cache.get("phrases").is_some(), "successful loads should populate the cache");
 
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn test_load_parallel_second_call_hits_cache_without_touching_disk() {
-        let dir = temp_test_dir("load_parallel_cache_hit");
-        fs::write(dir.join("phrases.json"), r#"{"a":"b"}"#).unwrap();
-        let cache = make_cache();
+    fn test_load_parallel_reads_a_file_changed_outside_the_app() {
+        // Cmd-R and the Reload button come through here. Answering with an earlier copy would let
+        // the next in-app edit save that copy over the outside change (#177).
+        let dir = temp_test_dir("load_parallel_outside_change");
+        fs::write(dir.join("phrases.json"), r#"{"a":"old"}"#).unwrap();
+        let ids = ["phrases".to_string()];
 
-        load_dictionaries_parallel_impl(&dir, &cache, &["phrases".to_string()]);
-        fs::remove_file(dir.join("phrases.json")).unwrap(); // prove the 2nd call doesn't hit disk
+        let first = load_dictionaries_parallel_impl(&dir, &ids);
+        assert_eq!(first.results[0].data, Some(serde_json::json!({"a": "old"})));
 
-        let response = load_dictionaries_parallel_impl(&dir, &cache, &["phrases".to_string()]);
-
-        assert_eq!(response.successful, 1, "cache hit should succeed even though the file is gone");
+        fs::write(dir.join("phrases.json"), r#"{"a":"new"}"#).unwrap();
+        let second = load_dictionaries_parallel_impl(&dir, &ids);
+        assert_eq!(second.results[0].data, Some(serde_json::json!({"a": "new"})));
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -2173,9 +1851,8 @@ mod tests {
     #[test]
     fn test_load_parallel_rejects_path_traversal_id() {
         let dir = temp_test_dir("load_parallel_traversal");
-        let cache = make_cache();
 
-        let response = load_dictionaries_parallel_impl(&dir, &cache, &["../evil".to_string()]);
+        let response = load_dictionaries_parallel_impl(&dir, &["../evil".to_string()]);
 
         assert_eq!(response.failed, 1);
         assert!(!response.results[0].success);
@@ -2189,9 +1866,8 @@ mod tests {
         // an unread dictionary refuses every save, which would make a fresh install's
         // hard-coded dictionaries (`phrases`, `patterns`, ...) impossible to add to.
         let dir = temp_test_dir("load_parallel_missing");
-        let cache = make_cache();
 
-        let response = load_dictionaries_parallel_impl(&dir, &cache, &["phrases".to_string()]);
+        let response = load_dictionaries_parallel_impl(&dir, &["phrases".to_string()]);
 
         assert_eq!(response.failed, 0);
         assert!(response.results[0].success);
@@ -2201,42 +1877,19 @@ mod tests {
     }
 
     #[test]
-    fn test_load_dictionary_file_rejects_an_oversize_file_before_reading_it() {
+    fn test_read_dictionary_file_rejects_an_oversize_file_before_reading_it() {
         let dir = temp_test_dir("load_oversize");
         let path = dir.join("phrases.json");
         // A sparse file one byte over the limit: the size guard must refuse it from metadata alone.
         fs::File::create(&path).unwrap().set_len(MAX_JSON_SIZE_BYTES as u64 + 1).unwrap();
-        let cache = make_cache();
 
-        match load_dictionary_file(&path, &cache, "phrases") {
-            Err(LoadFailure::Rejected(message)) => assert!(message.contains("too large"), "{message}"),
-            other => panic!("expected Rejected, got {other:?}"),
+        match read_dictionary_file(&path, "phrases") {
+            Err(message) => assert!(message.contains("too large"), "{message}"),
+            other => panic!("expected a refusal, got {other:?}"),
         }
-        assert!(cache.get("phrases").is_none(), "a refused file must not be cached");
 
-        let response = load_dictionaries_parallel_impl(&dir, &cache, &["phrases".to_string()]);
+        let response = load_dictionaries_parallel_impl(&dir, &["phrases".to_string()]);
         assert_eq!(response.failed, 1);
-
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn test_read_dictionary_file_does_not_cache_a_read_that_raced_an_invalidation() {
-        let dir = temp_test_dir("load_raced_invalidation");
-        let path = dir.join("phrases.json");
-        fs::write(&path, r#"{"old":"cũ"}"#).unwrap();
-        let cache = make_cache();
-
-        let generation = cache.generation();
-        cache.invalidate(Some("phrases")); // a save lands after the loader took its generation
-        let data = read_dictionary_file(&path, &cache, "phrases", generation).unwrap();
-
-        assert_eq!(data, serde_json::json!({"old": "cũ"}), "the read itself still answers");
-        assert!(cache.get("phrases").is_none(), "stale bytes must not outlive the invalidation");
-
-        // The next load starts from the current generation and does cache.
-        load_dictionary_file(&path, &cache, "phrases").unwrap();
-        assert!(cache.get("phrases").is_some());
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -2245,9 +1898,8 @@ mod tests {
     fn test_load_parallel_reports_invalid_json() {
         let dir = temp_test_dir("load_parallel_bad_json");
         fs::write(dir.join("phrases.json"), "{not valid json").unwrap();
-        let cache = make_cache();
 
-        let response = load_dictionaries_parallel_impl(&dir, &cache, &["phrases".to_string()]);
+        let response = load_dictionaries_parallel_impl(&dir, &["phrases".to_string()]);
 
         assert_eq!(response.failed, 1);
         assert!(response.results[0].error.as_ref().unwrap().contains("Invalid JSON"));
@@ -2259,9 +1911,8 @@ mod tests {
     fn test_load_parallel_reports_non_object_payload() {
         let dir = temp_test_dir("load_parallel_non_object");
         fs::write(dir.join("phrases.json"), "[1,2,3]").unwrap();
-        let cache = make_cache();
 
-        let response = load_dictionaries_parallel_impl(&dir, &cache, &["phrases".to_string()]);
+        let response = load_dictionaries_parallel_impl(&dir, &["phrases".to_string()]);
 
         assert_eq!(response.failed, 1);
         assert!(response.results[0]
@@ -2285,9 +1936,8 @@ mod tests {
             serde_json::to_string(&serde_json::Value::Object(obj)).unwrap(),
         )
         .unwrap();
-        let cache = make_cache();
 
-        let response = load_dictionaries_parallel_impl(&dir, &cache, &["phrases".to_string()]);
+        let response = load_dictionaries_parallel_impl(&dir, &["phrases".to_string()]);
 
         assert_eq!(response.failed, 1);
         assert!(response.results[0]
@@ -2304,11 +1954,9 @@ mod tests {
         let dir = temp_test_dir("load_parallel_mixed");
         fs::write(dir.join("phrases.json"), r#"{"a":"b"}"#).unwrap();
         fs::write(dir.join("broken.json"), "{ not json").unwrap();
-        let cache = make_cache();
 
         let response = load_dictionaries_parallel_impl(
             &dir,
-            &cache,
             &["phrases".to_string(), "broken".to_string()],
         );
 
@@ -2398,17 +2046,14 @@ mod tests {
         let dir = temp_test_dir("import_valid");
         let zip_path = dir.join("in.zip");
         build_test_zip(&zip_path, &[("phrases.json", r#"{"a":"b"}"#)]);
-        let cache = make_cache();
-        cache.set("phrases".to_string(), serde_json::json!({"stale": true}));
 
-        let result = import_dictionaries_impl(&dir, &zip_path, &cache);
+        let result = import_dictionaries_impl(&dir, &zip_path);
 
         assert!(result.is_ok());
         let response = result.unwrap();
         assert!(response.success);
         assert!(response.message.as_ref().unwrap().contains("Imported 1 dictionaries successfully"));
         assert_eq!(fs::read_to_string(dir.join("phrases.json")).unwrap(), r#"{"a":"b"}"#);
-        assert!(cache.get("phrases").is_none(), "import must invalidate any pre-existing cache entry");
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -2418,9 +2063,8 @@ mod tests {
         let dir = temp_test_dir("import_skips_trie");
         let zip_path = dir.join("in.zip");
         build_test_zip(&zip_path, &[("phrases.trie.json", "{}")]);
-        let cache = make_cache();
 
-        let result = import_dictionaries_impl(&dir, &zip_path, &cache);
+        let result = import_dictionaries_impl(&dir, &zip_path);
 
         assert!(!result.unwrap().success, "an all-skipped import has file_count=0 -> success=false");
         assert!(!dir.join("phrases.trie.json").exists());
@@ -2433,9 +2077,8 @@ mod tests {
         let dir = temp_test_dir("import_traversal");
         let zip_path = dir.join("in.zip");
         build_test_zip(&zip_path, &[("../evil.json", "{}")]);
-        let cache = make_cache();
 
-        let result = import_dictionaries_impl(&dir, &zip_path, &cache);
+        let result = import_dictionaries_impl(&dir, &zip_path);
 
         let response = result.unwrap();
         assert!(!response.success);
@@ -2449,9 +2092,8 @@ mod tests {
         let dir = temp_test_dir("import_bad_json");
         let zip_path = dir.join("in.zip");
         build_test_zip(&zip_path, &[("phrases.json", "{not valid")]);
-        let cache = make_cache();
 
-        let result = import_dictionaries_impl(&dir, &zip_path, &cache);
+        let result = import_dictionaries_impl(&dir, &zip_path);
 
         let response = result.unwrap();
         assert!(!response.success);
@@ -2465,9 +2107,8 @@ mod tests {
         let dir = temp_test_dir("import_non_object");
         let zip_path = dir.join("in.zip");
         build_test_zip(&zip_path, &[("phrases.json", "[1,2,3]")]);
-        let cache = make_cache();
 
-        let result = import_dictionaries_impl(&dir, &zip_path, &cache);
+        let result = import_dictionaries_impl(&dir, &zip_path);
 
         let response = result.unwrap();
         assert!(!response.success);
@@ -2484,9 +2125,8 @@ mod tests {
             &zip_path,
             &[("phrases.json", r#"{"a":"b"}"#), ("characters.json", "{not valid")],
         );
-        let cache = make_cache();
 
-        let result = import_dictionaries_impl(&dir, &zip_path, &cache);
+        let result = import_dictionaries_impl(&dir, &zip_path);
 
         let response = result.unwrap();
         assert!(response.success, "success=true whenever at least one entry imports");
@@ -2502,9 +2142,8 @@ mod tests {
         let dir = temp_test_dir("import_corrupt_zip");
         let zip_path = dir.join("in.zip");
         fs::write(&zip_path, b"this is not a zip file").unwrap();
-        let cache = make_cache();
 
-        let result = import_dictionaries_impl(&dir, &zip_path, &cache);
+        let result = import_dictionaries_impl(&dir, &zip_path);
 
         assert!(result.is_err());
 
@@ -2523,13 +2162,10 @@ mod tests {
             r#"{"activeProperNouns": ["properNouns-Old"], "lastSelectedDictionary": "properNouns-Old", "defaultQuickAddDictionary": "properNouns-Old"}"#,
         )
         .unwrap();
-        let cache = make_cache();
-        cache.set("properNouns-Old".to_string(), serde_json::json!({"stale": true}));
 
         let result = rename_proper_nouns_dictionary_impl(
             &dir,
             &config_path,
-            &cache,
             "properNouns-Old",
             "properNouns-New",
         );
@@ -2544,7 +2180,6 @@ mod tests {
         assert_eq!(config["activeProperNouns"], serde_json::json!(["properNouns-New"]));
         assert_eq!(config["lastSelectedDictionary"], serde_json::json!("properNouns-New"));
         assert_eq!(config["defaultQuickAddDictionary"], serde_json::json!("properNouns-New"));
-        assert!(cache.get("properNouns-Old").is_none());
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -2556,12 +2191,10 @@ mod tests {
         fs::write(dir.join("patterns-f_Old.json"), "{}").unwrap();
         let config_path = dir.join("config.json");
         fs::write(&config_path, r#"{"activeProperNouns": ["properNouns-f_Old"]}"#).unwrap();
-        let cache = make_cache();
 
         let result = rename_proper_nouns_dictionary_impl(
             &dir,
             &config_path,
-            &cache,
             "properNouns-f_Old",
             "properNouns-f_New",
         );
@@ -2581,12 +2214,10 @@ mod tests {
         fs::write(dir.join("patterns-_Old.json"), "{}").unwrap();
         let config_path = dir.join("config.json");
         fs::write(&config_path, r#"{"activeProperNouns": ["properNouns-_Old"]}"#).unwrap();
-        let cache = make_cache();
 
         let result = rename_proper_nouns_dictionary_impl(
             &dir,
             &config_path,
-            &cache,
             "properNouns-_Old",
             "properNouns-_New",
         );
@@ -2608,12 +2239,10 @@ mod tests {
         fs::write(dir.join("patterns-f_X.json"), "{}").unwrap();
         let config_path = dir.join("config.json");
         fs::write(&config_path, r#"{"activeProperNouns": ["properNouns-f_X"]}"#).unwrap();
-        let cache = make_cache();
 
         let result = rename_proper_nouns_dictionary_impl(
             &dir,
             &config_path,
-            &cache,
             "properNouns-f_X",
             "properNouns-_X",
         );
@@ -2647,12 +2276,10 @@ mod tests {
         fs::write(dir.join("patterns-f_New.json"), r#"{"marker":"preexisting"}"#).unwrap();
         let config_path = dir.join("config.json");
         fs::write(&config_path, r#"{"activeProperNouns": ["properNouns-f_Old"]}"#).unwrap();
-        let cache = make_cache();
 
         let result = rename_proper_nouns_dictionary_impl(
             &dir,
             &config_path,
-            &cache,
             "properNouns-f_Old",
             "properNouns-f_New",
         );
@@ -2674,10 +2301,9 @@ mod tests {
     fn test_rename_rejects_default_proper_nouns_dictionary() {
         let dir = temp_test_dir("rename_rejects_default");
         let config_path = dir.join("config.json");
-        let cache = make_cache();
 
         let result =
-            rename_proper_nouns_dictionary_impl(&dir, &config_path, &cache, "properNouns", "properNouns-New");
+            rename_proper_nouns_dictionary_impl(&dir, &config_path, "properNouns", "properNouns-New");
 
         let response = result.unwrap();
         assert!(!response.success);
@@ -2690,10 +2316,9 @@ mod tests {
     fn test_rename_rejects_ids_not_starting_with_proper_nouns_dash() {
         let dir = temp_test_dir("rename_rejects_prefix");
         let config_path = dir.join("config.json");
-        let cache = make_cache();
 
         let result =
-            rename_proper_nouns_dictionary_impl(&dir, &config_path, &cache, "properNouns-Old", "phrases");
+            rename_proper_nouns_dictionary_impl(&dir, &config_path, "properNouns-Old", "phrases");
 
         let response = result.unwrap();
         assert!(!response.success);
@@ -2706,12 +2331,10 @@ mod tests {
     fn test_rename_errors_when_old_file_not_found() {
         let dir = temp_test_dir("rename_old_missing");
         let config_path = dir.join("config.json");
-        let cache = make_cache();
 
         let result = rename_proper_nouns_dictionary_impl(
             &dir,
             &config_path,
-            &cache,
             "properNouns-Old",
             "properNouns-New",
         );
@@ -2729,12 +2352,10 @@ mod tests {
         fs::write(dir.join("properNouns-Old.json"), "{}").unwrap();
         fs::write(dir.join("properNouns-New.json"), "{}").unwrap();
         let config_path = dir.join("config.json");
-        let cache = make_cache();
 
         let result = rename_proper_nouns_dictionary_impl(
             &dir,
             &config_path,
-            &cache,
             "properNouns-Old",
             "properNouns-New",
         );
@@ -2755,12 +2376,10 @@ mod tests {
         // >50 levels deep — fails save_json_file's check_json_depth guard, forcing the
         // rollback branch (H3: file rename reversed, config never written).
         fs::write(&config_path, serde_json::to_string(&deeply_nested_json(60)).unwrap()).unwrap();
-        let cache = make_cache();
 
         let result = rename_proper_nouns_dictionary_impl(
             &dir,
             &config_path,
-            &cache,
             "properNouns-Old",
             "properNouns-New",
         );
@@ -2781,12 +2400,10 @@ mod tests {
         fs::write(dir.join("properNouns-Old.json"), "{}").unwrap();
         let config_path = dir.join("config.json");
         fs::write(&config_path, "{ not json").unwrap();
-        let cache = make_cache();
 
         let response = rename_proper_nouns_dictionary_impl(
             &dir,
             &config_path,
-            &cache,
             "properNouns-Old",
             "properNouns-New",
         )
@@ -2806,12 +2423,10 @@ mod tests {
         let dir = temp_test_dir("rename_missing_config");
         fs::write(dir.join("properNouns-Old.json"), "{}").unwrap();
         let config_path = dir.join("config.json");
-        let cache = make_cache();
 
         let response = rename_proper_nouns_dictionary_impl(
             &dir,
             &config_path,
-            &cache,
             "properNouns-Old",
             "properNouns-New",
         )
@@ -2834,12 +2449,10 @@ mod tests {
         fs::create_dir(dir.join("patterns-f_New.json")).unwrap();
         let config_path = dir.join("config.json");
         fs::write(&config_path, r#"{"activeProperNouns": ["properNouns-f_Old"]}"#).unwrap();
-        let cache = make_cache();
 
         let result = rename_proper_nouns_dictionary_impl(
             &dir,
             &config_path,
-            &cache,
             "properNouns-f_Old",
             "properNouns-f_New",
         );

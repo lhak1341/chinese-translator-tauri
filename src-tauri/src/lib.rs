@@ -4,7 +4,6 @@ mod book_index;
 mod candidate_finder_commands;
 mod chapter_outline_commands;
 mod dictionary_commands;
-mod lru_cache;
 mod poison_report;
 pub mod book_loader;
 pub mod candidate_finder;
@@ -16,7 +15,6 @@ pub mod word_counts;
 
 use book_commands::BookCache;
 use candidate_finder_commands::CandidateRuns;
-use dictionary_commands::DictionaryCache;
 use engine_index::EngineIndex;
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
@@ -37,8 +35,6 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        // Manage dictionary cache state
-        .manage(DictionaryCache::new())
         // Reader: one decoded book at a time (see book_commands.rs)
         .manage(BookCache::new())
         // Candidate finder: cancel flags of the runs in flight

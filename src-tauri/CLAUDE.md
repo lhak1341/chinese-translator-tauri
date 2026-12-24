@@ -7,13 +7,12 @@ Rules for `wasm-core/` are in [`wasm-core/CLAUDE.md`](../wasm-core/CLAUDE.md), f
 The compiler asks for none of these, and a new command starts with none of them.
 
 - **Writing any file: `write_atomic`.** Clippy rejects `fs::write`. Its `context` names the file in the user's error message, so pass the right noun.
-- **Writing a dictionary: `write_dictionary_bytes`**, which drops the cached copy before and after the write; both are needed. Get the folder from `get_or_create_dictionary_dir`, since `get_dictionary_path` does not create it.
-- **Reading a dictionary: `read_guarded`, by one of two doors.** `load_dictionary_file` serves the frontend through `DictionaryCache`. `read_dictionary_uncached` is for a job that reads many at once (`word_counts.rs`, `engine_index.rs`) and would push the ones in use out of the 5-entry cache. **A missing file is `{}`, not a failure, and is not cached** (ADR-053).
+- **Writing a dictionary: `write_atomic` too.** Get the folder from `get_or_create_dictionary_dir`, since `get_dictionary_path` does not create it.
+- **Reading a dictionary: `read_dictionary_file`, always from the disk.** Put no cache in front of it: Cmd-R once got an old copy, which the next edit would have saved over a change made outside the app (#177). **A missing file is `{}`, not a failure** (ADR-053).
 - **Dictionary JSON from outside: `validate_dictionary_payload`**, on every path in. Do not write its checks out again.
 - **An id that becomes a file name: `validate_dictionary_id`.**
 - **`config.json` and the other single JSON files: `load_json_file_with_default` and `save_json_file`** (size cap, depth cap, atomic). Reading one this way renames a damaged file aside, so a background job that only reads takes its own read (`read_json` in `word_counts.rs`).
 - **A ZIP entry: `.take(MAX + 1)` while reading, then check the length.** The size the archive reports is the attacker's.
-- **Cache keys are bare dictionary ids** (`get_cache_key`). A path would leak into logs, and a prefixed key makes every targeted invalidation do nothing, silently.
 
 **A new App File** is one `BlobKind` variant and two one-line commands. In TS it also needs its `createAppFile` module, `CMD` entries and wrappers in `tauriAPI.ts`, and a row in `emptyAppFilePayloads.test.ts` and `UnreadFileNeverSavedOver.test.ts`. In docs: its filename in `EXTERNAL_PATHS` (`scripts/check-doc-claims.ts`), GLOSSARY.md "App file", the invalidate list in `docs/guides/gotchas.md` and the app-owned list in the root CLAUDE.md.
 
@@ -36,7 +35,7 @@ The compiler asks for none of these, and a new command starts with none of them.
 
 - **Never compute while holding a lock other commands need.** Clone the `Arc` out, release, then scan: `open_book_handle` for the open book, the one way in from outside `book_commands.rs`.
 - **A command outlives the page that called it.** A reload (WebKit's crash recovery, the error screens' buttons) starts new frontend queues while the old command still runs, so order kept only in TypeScript breaks. A slow command that reads files and then replaces shared state holds a Rust lock over both (`turn` in `engine_index.rs`, #164).
-- **One `Mutex` per cache** (ADR-068). A second one is what the old phantom-entry patches were for. After a panic `LruCache` empties itself, since its contents are suspect; `BookCache` keeps the open book on purpose, since an `Arc` replaced whole is never half-written.
+- **One `Mutex` per cache**: value and bookkeeping under two locks drifted apart (ADR-068). After a panic `BookCache` keeps the open book on purpose, since an `Arc` replaced whole is never half-written; a cache edited in place would have to empty itself.
 - **`SystemTime` can go backwards**: subtract timestamps with `saturating_sub`.
 
 ## Text
@@ -55,7 +54,6 @@ The compiler asks for none of these, and a new command starts with none of them.
 
 - **Put the work in an `_impl` function that takes paths and plain borrows**; the command only resolves the path, the dialog or the `State`. Test the `_impl` over a temp folder (`temp_test_dir`), with no `AppHandle` mock. For an open book use `book_commands::tests::cache_with_open_book`.
 - **`DictionaryResponse` has no `Debug` or `PartialEq`**, so `assert_eq!` and `unwrap_err` on it do not compile: `match` instead.
-- **What an LRU cache evicts is tested in `lru_cache.rs`.** `DictionaryCache`'s tests cover only its size and `invalidate`.
 
 ## Reader corpus tests
 

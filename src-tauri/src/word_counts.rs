@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 
 use crate::book_commands::{modified_ms, read_book_bytes, resolve_book_path};
 use crate::book_loader::{fnv1a64, index_lines, load_text};
-use crate::dictionary_commands::{read_dictionary_uncached, sanitize_io_error, write_atomic};
+use crate::dictionary_commands::{read_dictionary_file, sanitize_io_error, write_atomic};
 use crate::engine::{Counter, Counts};
 
 pub const FILE_NAME: &str = "word-counts.json";
@@ -356,7 +356,7 @@ fn read_dictionaries(folder: &Path) -> Result<Map<String, Value>, String> {
         let Some(id) = name.strip_suffix(".json").filter(|id| !id.ends_with(".trie")) else {
             continue;
         };
-        dictionaries.insert(id.to_string(), read_dictionary_uncached(&path, id)?);
+        dictionaries.insert(id.to_string(), read_dictionary_file(&path, id)?);
     }
     Ok(dictionaries)
 }

@@ -1,8 +1,8 @@
 //! Tells the frontend that a lock was poisoned, at most once a minute.
 //!
-//! Every cache that recovers from a poisoned lock (`LruCache`, `BookCache`) calls
-//! `record_mutex_poisoning` as its `on_poison` hook. After a poisoning, every cache access
-//! (100+ per translation) can find the lock poisoned again, so the report is rate limited:
+//! A cache that recovers from a poisoned lock (today only `BookCache`) calls
+//! `record_mutex_poisoning` as its `on_poison` hook. A panic that repeats poisons the
+//! lock again each time, so the report is rate limited:
 //! the first one emits at once, later ones inside the cooldown only count.
 //!
 //! The decision is `PoisonGate::record`, a pure function of the count, the last notification
