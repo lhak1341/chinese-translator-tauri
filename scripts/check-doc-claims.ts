@@ -11,7 +11,8 @@
  *               only in a comment is gone.
  *   path        `src/utils/TokenClaim.ts`, `TokenClaim.ts`, `../logger.js`: exists if it
  *               matches a tracked file or directory by suffix (an extensionless import
- *               specifier tries the source extensions), or is on disk (generated, gitignored).
+ *               specifier tries the source extensions), or is in GENERATED_DIRS or
+ *               IGNORED_DIRS. Being on disk is not enough: CI's fresh checkout lacks it.
  *
  *   fenced      inside a code fence, only a path rooted at a tracked top-level directory
  *               (`// src/utils/wasm/WasmSharedModule.js`, `grep x src-tauri/src/lib.rs:12`).
@@ -142,9 +143,16 @@ const GENERATED_DIRS = ['src/wasm'];
 
 /**
  * Gitignored directories a doc may name by themselves. They exist on a dev machine but not in a
- * fresh CI checkout, so the on-disk fallback in pathExists would pass locally and fail in CI.
+ * fresh CI checkout, so each is listed here and never looked up on disk.
  */
-const IGNORED_DIRS = new Set(['temp', 'temp/profile-reader']);
+const IGNORED_DIRS = new Set([
+  ...GENERATED_DIRS,
+  'temp',
+  'temp/profile-reader',
+  'src-tauri/target',
+  'src-tauri/target/release',
+  'wasm-core/target',
+]);
 
 const git = (args: string[]): string[] =>
   execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
@@ -221,7 +229,7 @@ function isCodeShaped(token: string): boolean {
   return /^.+[A-Z]/.test(token); // camelCase
 }
 
-function pathExists(token: string, doc: string): boolean {
+function pathExists(token: string): boolean {
   const bare = token.replace(/^(\.{1,2}\/)+|^\//, '').replace(/\/$/, '');
   // An import specifier names a `.ts` file with `.js` (TS ESM), or omits the extension.
   const candidates = !HAS_EXT.test(bare)
@@ -232,8 +240,6 @@ function pathExists(token: string, doc: string): boolean {
   for (const c of candidates) {
     if (allPaths.has(c) || IGNORED_DIRS.has(c)) return true;
     if (pathList.some((p) => p.endsWith(`/${c}`))) return true;
-    if (existsSync(path.join(root, c)) || existsSync(path.join(root, path.dirname(doc), c)))
-      return true;
   }
   return false;
 }
@@ -257,7 +263,7 @@ for (const doc of docs) {
       for (const [raw] of line.matchAll(FENCED_PATH)) {
         const file = raw.replace(/:\d+(-\d+)?$/, '').replace(/[.,;:)]+$/, '');
         claims++;
-        if (!pathExists(file, doc)) failures.push({ doc, line: i + 1, token: file, kind: 'path' });
+        if (!pathExists(file)) failures.push({ doc, line: i + 1, token: file, kind: 'path' });
       }
       return;
     }
@@ -286,7 +292,7 @@ for (const doc of docs) {
           : file.split('/')[0];
         if (packages.has(pkgName)) continue;
         claims++;
-        if (!pathExists(file, doc)) failures.push({ doc, line: i + 1, token, kind: 'path' });
+        if (!pathExists(file)) failures.push({ doc, line: i + 1, token, kind: 'path' });
         const fn = member?.replace(/\(\)$/, '');
         if (fn && /^[A-Za-z_$][\w$]*$/.test(fn)) {
           claims++;

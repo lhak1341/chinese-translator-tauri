@@ -14,7 +14,7 @@ Covers `Translator.jsx` and `EngineContext.jsx` (one folder up), `full-translati
 
 Only one engine may exist at a time: the WASM pattern and number processors are module-scope singletons. `EngineContext.d.ts` lists the exposed fields. What it cannot tell you:
 
-- **`EngineProvider`'s `ErrorBoundary` never sees an init failure.** The provider's own hooks run outside it, and `reinitializeEngine` reports through `initError`. So each tab shows one itself (the Translator's error panel, `ReaderEngineErrorBanner`).
+- **`EngineProvider`'s `ErrorBoundary` never sees an init failure.** The provider's own hooks run outside it, and `reinitializeEngine` reports through `initError`. So each tab shows one itself (the Translator's error panel, `ReaderEngineErrorBanner`). The native engine's failures never reach `initError`: they are the index fault that `EngineIndexBanner` shows in both tabs.
 - **A tab that moves to the native engine stops following today's engine's state, not only its calls.** Replacing the translate calls leaves everything that reads `enginePhase`, `initError` or `engineVersion`: `ReaderEngineErrorBanner` still said "this book stays in Chinese" over a translated page (#166), and readiness and cache versions had to change too. Grep the tab for all three when moving it.
 - **`engineVersion` counts constructed engines, not dictionary edits.** A dictionary edited on disk without a reload does not bump it, correctly: the running engine has not seen the edit either.
 - **`reinitializeEngine(rawDictionaries, options)` is the only door, and never throws.** It resolves `{ ok: true } | { ok: false, error }`; read that outcome outside React, since `enginePhase` is async state. Pass raw, unfiltered dictionaries. For a force reload pass `forceConfigReload: true` instead of calling `invalidateAppConfig` yourself.
@@ -45,6 +45,7 @@ Only one engine may exist at a time: the WASM pattern and number processors are 
 - **The setting is taken up when the tab is shown**, since `EngineAccess` refuses a hidden Translator: turned off behind another tab, the text would stay untranslated.
 - **A Reader-triggered reload defers nothing here** (`handleReaderReload`). The deferred retranslate and the trigger would both run once the setting is off, and the second cancels the first with an error toast.
 - **What a store's notification puts in a ref (`held`, each panel's top line) is cleared after every draw**, by a layout effect with no deps. A run ended and begun in one update publishes twice and draws the same values, so an effect keyed on them is skipped, and the old place undid the user's scrolling later.
+- **Word a failure's message for everything that can cause it, not the case that prompted it: list the callers first.** An index rebuild follows an edit, but also opening a book, a toggle and Cmd-R, so "Your last dictionary change is saved but not used…" was untrue after a book opened or Cmd-R (#181). Say what is true of the text now.
 - **The panels are not virtualized**, as on today's engine: a text is pasted, not a whole book, and a click redraws two lines at most (`NativeTextPanel`). Measure a tab switch with a very long text before changing that.
 - **Translate stays enabled during a run**, and the same text pasted again goes on after Stop or a failure (`translateAgain`): the input does not change then, so no effect would see it.
 
