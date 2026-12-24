@@ -1,5 +1,6 @@
 // @ts-check
 import { NumberProcessor } from '../NumberProcessor.js';
+import { MAX_NUMERAL_SPAN, NUMERAL_CHARS } from './Numerals';
 
 /**
  * Number variable for patterns: `#` in "#大X之一" → "một trong # đại X".
@@ -12,9 +13,6 @@ import { NumberProcessor } from '../NumberProcessor.js';
  */
 export const NUMBER_VARIABLE = '#';
 export const NUMBER_VARIABLE_TYPE = 'number';
-
-// Longest numeral NumberProcessor converts without a 百分之/点 prefix: 七千七百七十七.
-export const MAX_NUMERAL_SPAN = 8;
 
 /** @type {Record<string, number>} */
 const NUMERAL_VALUES = {
@@ -31,7 +29,6 @@ const NUMERAL_VALUES = {
   九: 9,
   十: 10,
 };
-export const NUMERAL_CHARS = new Set([...Object.keys(NUMERAL_VALUES), '百', '千', '万']);
 
 // Up to ten reads as Vietnamese words; above ten stays as NumberProcessor's digits.
 const SMALL_NUMBER_WORDS = [

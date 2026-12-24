@@ -166,6 +166,17 @@
       ]
     },
     {
+      "name": "thousands with zero + ten 一千零十五",
+      "text": "一千零十五",
+      "converted": [
+        {
+          "start": 0,
+          "length": 5,
+          "translated": "1,015"
+        }
+      ]
+    },
+    {
       "name": "truncated short-form thousands 三千三 is 3,300, not 3,003",
       "text": "三千三",
       "converted": [

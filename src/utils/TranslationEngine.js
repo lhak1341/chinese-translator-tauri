@@ -131,7 +131,7 @@ import { PatternStore } from './pattern/PatternStore.js';
 import { TextChunker, findKeyOccurrences } from './text/TextChunker.js';
 import { ChunkPostProcessor } from './text/ChunkPostProcessor.js';
 import { NumberProcessor } from './NumberProcessor.js';
-import { NUMERAL_CHARS } from './pattern/NumberVariable.js';
+import { NUMERAL_CHARS } from './pattern/Numerals';
 import { fixNumberPlusLiang } from './NumberLiangFix';
 import { cleanupFormatting } from './text/FormattingPasses';
 import { assembleCharOnlyResult } from './text/CharOnlyAssembly';

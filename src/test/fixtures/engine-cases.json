@@ -5722,6 +5722,1681 @@
       }
     },
     {
+      "name": "only a book’s own and a general name dictionary have patterns of their own, and the root names are read only when active",
+      "text": "张三见大山",
+      "active": ["properNouns-Mine"],
+      "dictionaries": {
+        "patterns-Mine": {
+          "X见": {
+            "translation": "gặp X"
+          }
+        },
+        "properNouns": {
+          "大山": "Đại Sơn"
+        },
+        "properNouns-Mine": {
+          "张三": "Trương Tam"
+        },
+        "characters": {
+          "张": "trương",
+          "三": "tam",
+          "见": "kiến",
+          "大": "đại",
+          "山": "sơn"
+        }
+      },
+      "full": {
+        "text": "Trương Tam kiến đại sơn",
+        "spans": [
+          ["张三", "name", "Trương Tam"],
+          ["见", "character", "kiến"],
+          ["大", "character", "đại"],
+          ["山", "character", "sơn"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Trương tam kiến đại sơn",
+        "spans": [
+          ["张", "character", "Trương"],
+          ["三", "character", "tam"],
+          ["见", "character", "kiến"],
+          ["大", "character", "đại"],
+          ["山", "character", "sơn"]
+        ]
+      }
+    },
+    {
+      "name": "a range is not read downwards (二十八三)",
+      "text": "二十八三",
+      "dictionaries": {
+        "characters": {
+          "二": "nhị",
+          "十": "thập",
+          "八": "bát",
+          "三": "tam"
+        }
+      },
+      "full": {
+        "text": "28 tam",
+        "spans": [
+          ["二十八", "number", "28"],
+          ["三", "character", "tam"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Nhị thập bát tam",
+        "spans": [
+          ["二", "character", "Nhị"],
+          ["十", "character", "thập"],
+          ["八", "character", "bát"],
+          ["三", "character", "tam"]
+        ]
+      }
+    },
+    {
+      "name": "a name reads through a space",
+      "text": "墨 子说张 三你好",
+      "dictionaries": {
+        "properNouns": {
+          "墨子": "Mặc Tử",
+          "张三": "Trương Tam"
+        },
+        "phrases": {
+          "你好": "xin chào"
+        },
+        "characters": {
+          "墨": "mặc",
+          "子": "tử",
+          "说": "nói",
+          "张": "trương",
+          "三": "tam",
+          "你": "nhĩ",
+          "好": "hảo"
+        }
+      },
+      "full": {
+        "spans": [
+          ["墨 子", "name", "Mặc Tử"],
+          ["说", "character", "nói"],
+          ["张 三", "name", "Trương Tam"],
+          ["你好", "phrase", "xin chào"]
+        ],
+        "text": "Mặc Tử nói Trương Tam xin chào"
+      },
+      "characterOnly": {
+        "spans": [
+          ["墨", "character", "Mặc"],
+          [" ", "plain", " "],
+          ["子", "character", "tử"],
+          ["说", "character", "nói"],
+          ["张", "character", "trương"],
+          [" ", "plain", " "],
+          ["三", "character", "tam"],
+          ["你", "character", "nhĩ"],
+          ["好", "character", "hảo"]
+        ],
+        "text": "Mặc tử nói trương tam nhĩ hảo"
+      }
+    },
+    {
+      "name": "a name is not matched across a digit its key does not hold",
+      "text": "王5五说",
+      "dictionaries": {
+        "properNouns": {
+          "王五": "Vương Ngũ"
+        },
+        "characters": {
+          "王": "vương",
+          "五": "ngũ",
+          "说": "nói"
+        }
+      },
+      "full": {
+        "spans": [
+          ["王", "character", "Vương"],
+          ["5", "plain", "5"],
+          ["五", "character", "ngũ"],
+          ["说", "character", "nói"]
+        ],
+        "text": "Vương 5 ngũ nói"
+      },
+      "characterOnly": {
+        "spans": [
+          ["王", "character", "Vương"],
+          ["5", "plain", "5"],
+          ["五", "character", "ngũ"],
+          ["说", "character", "nói"]
+        ],
+        "text": "Vương 5 ngũ nói"
+      }
+    },
+    {
+      "name": "a name is not matched across a mark other than its own",
+      "text": "南希·丽诺说",
+      "dictionaries": {
+        "properNouns": {
+          "南希-丽诺": "Nancy-Lino"
+        },
+        "punctuation": {
+          "·": "·"
+        },
+        "characters": {
+          "南": "nam",
+          "希": "hi",
+          "丽": "lệ",
+          "诺": "nặc",
+          "说": "nói"
+        }
+      },
+      "full": {
+        "spans": [
+          ["南", "character", "Nam"],
+          ["希", "character", "hi"],
+          ["·", "punctuation", "·"],
+          ["丽", "character", "lệ"],
+          ["诺", "character", "nặc"],
+          ["说", "character", "nói"]
+        ],
+        "text": "Nam hi· lệ nặc nói"
+      },
+      "characterOnly": {
+        "spans": [
+          ["南", "character", "Nam"],
+          ["希", "character", "hi"],
+          ["·", "punctuation", "·"],
+          ["丽", "character", "lệ"],
+          ["诺", "character", "nặc"],
+          ["说", "character", "nói"]
+        ],
+        "text": "Nam hi· lệ nặc nói"
+      },
+      "today": {
+        "why": "Today's character-only reading puts no space after a middle dot, full translation does. The new engine joins both readings by one rule.",
+        "characterOnly": {
+          "text": "Nam hi·lệ nặc nói",
+          "spans": [
+            ["南", "character", "Nam"],
+            ["希", "character", "hi"],
+            ["·", "punctuation", "·"],
+            ["丽", "character", "lệ"],
+            ["诺", "character", "nặc"],
+            ["说", "character", "nói"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a name may hold a symbol, and never part of a run of Latin letters",
+      "text": "甲+乙说战警XY",
+      "dictionaries": {
+        "properNouns": {
+          "甲+乙": "Alpha+B",
+          "战警X": "X-Cop"
+        },
+        "characters": {
+          "甲": "giáp",
+          "乙": "ất",
+          "说": "nói",
+          "战": "chiến",
+          "警": "cảnh"
+        }
+      },
+      "full": {
+        "spans": [
+          ["甲+乙", "name", "Alpha+B"],
+          ["说", "character", "nói"],
+          ["战", "character", "chiến"],
+          ["警", "character", "cảnh"],
+          ["XY", "plain", "XY"]
+        ],
+        "text": "Alpha+B nói chiến cảnh XY"
+      },
+      "characterOnly": {
+        "spans": [
+          ["甲", "character", "Giáp"],
+          ["+", "punctuation", "+"],
+          ["乙", "character", "ất"],
+          ["说", "character", "nói"],
+          ["战", "character", "chiến"],
+          ["警", "character", "cảnh"],
+          ["XY", "plain", "XY"]
+        ],
+        "text": "Giáp+ ất nói chiến cảnh XY"
+      },
+      "today": {
+        "why": "Today's character-only reading puts no space after a symbol, full translation does. The new engine joins both readings by one rule.",
+        "characterOnly": {
+          "text": "Giáp+ất nói chiến cảnh XY",
+          "spans": [
+            ["甲", "character", "Giáp"],
+            ["+", "punctuation", "+"],
+            ["乙", "character", "ất"],
+            ["说", "character", "nói"],
+            ["战", "character", "chiến"],
+            ["警", "character", "cảnh"],
+            ["XY", "plain", "XY"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a name of one character wins over the character",
+      "text": "他在龙上",
+      "dictionaries": {
+        "properNouns": {
+          "龙": "Rồng"
+        },
+        "characters": {
+          "他": "hắn",
+          "在": "tại",
+          "龙": "long",
+          "上": "thượng"
+        }
+      },
+      "full": {
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["在", "character", "tại"],
+          ["龙", "name", "Rồng"],
+          ["上", "character", "thượng"]
+        ],
+        "text": "Hắn tại Rồng thượng"
+      },
+      "characterOnly": {
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["在", "character", "tại"],
+          ["龙", "character", "long"],
+          ["上", "character", "thượng"]
+        ],
+        "text": "Hắn tại long thượng"
+      }
+    },
+    {
+      "name": "a name that holds a character outside the basic plane is matched",
+      "text": "他𠮷野说",
+      "dictionaries": {
+        "properNouns": {
+          "𠮷野": "Yoshino"
+        },
+        "characters": {
+          "他": "hắn",
+          "野": "dã",
+          "说": "nói"
+        }
+      },
+      "full": {
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["𠮷野", "name", "Yoshino"],
+          ["说", "character", "nói"]
+        ],
+        "text": "Hắn Yoshino nói"
+      },
+      "characterOnly": {
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["𠮷", "untranslated", "𠮷"],
+          ["野", "character", "dã"],
+          ["说", "character", "nói"]
+        ],
+        "text": "Hắn 𠮷 dã nói"
+      },
+      "today": {
+        "why": "Today only Han characters of the basic plane are Han: 𠮷 is typed as punctuation, which never starts a name, and the character-only reading puts no space after it. The new engine reads it as Han.",
+        "full": {
+          "text": "Hắn 𠮷 dã nói",
+          "spans": [
+            ["他", "character", "Hắn"],
+            ["𠮷", "punctuation", "𠮷"],
+            ["野", "character", "dã"],
+            ["说", "character", "nói"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Hắn 𠮷dã nói",
+          "spans": [
+            ["他", "character", "Hắn"],
+            ["𠮷", "untranslated", "𠮷"],
+            ["野", "character", "dã"],
+            ["说", "character", "nói"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "the longest of phrases inside each other wins, wherever it fits",
+      "text": "中国人说中国话，国人说",
+      "dictionaries": {
+        "phrases": {
+          "中国": "Trung Hoa",
+          "中国人": "người Trung Hoa",
+          "国人": "người trong nước"
+        },
+        "punctuation": {
+          "，": ","
+        },
+        "characters": {
+          "中": "trung",
+          "国": "quốc",
+          "人": "nhân",
+          "说": "nói",
+          "话": "thoại"
+        }
+      },
+      "full": {
+        "spans": [
+          ["中国人", "phrase", "Người Trung Hoa"],
+          ["说", "character", "nói"],
+          ["中国", "phrase", "Trung Hoa"],
+          ["话", "character", "thoại"],
+          ["，", "punctuation", ","],
+          ["国人", "phrase", "người trong nước"],
+          ["说", "character", "nói"]
+        ],
+        "text": "Người Trung Hoa nói Trung Hoa thoại, người trong nước nói"
+      },
+      "characterOnly": {
+        "spans": [
+          ["中", "character", "Trung"],
+          ["国", "character", "quốc"],
+          ["人", "character", "nhân"],
+          ["说", "character", "nói"],
+          ["中", "character", "trung"],
+          ["国", "character", "quốc"],
+          ["话", "character", "thoại"],
+          ["，", "punctuation", ","],
+          ["国", "character", "quốc"],
+          ["人", "character", "nhân"],
+          ["说", "character", "nói"]
+        ],
+        "text": "Trung quốc nhân nói trung quốc thoại, quốc nhân nói"
+      }
+    },
+    {
+      "name": "a phrase that holds two numbers wins over both",
+      "text": "十二比十三大",
+      "dictionaries": {
+        "phrases": {
+          "十二比十三": "tỉ số sít sao"
+        },
+        "characters": {
+          "十": "thập",
+          "二": "nhị",
+          "比": "tỉ",
+          "三": "tam",
+          "大": "đại"
+        }
+      },
+      "full": {
+        "spans": [
+          ["十二比十三", "phrase", "Tỉ số sít sao"],
+          ["大", "character", "đại"]
+        ],
+        "text": "Tỉ số sít sao đại"
+      },
+      "characterOnly": {
+        "spans": [
+          ["十", "character", "Thập"],
+          ["二", "character", "nhị"],
+          ["比", "character", "tỉ"],
+          ["十", "character", "thập"],
+          ["三", "character", "tam"],
+          ["大", "character", "đại"]
+        ],
+        "text": "Thập nhị tỉ thập tam đại"
+      }
+    },
+    {
+      "name": "an entry with an empty translation is no entry",
+      "text": "空好山河大名",
+      "dictionaries": {
+        "phrases": {
+          "山河": ""
+        },
+        "properNouns": {
+          "大名": ""
+        },
+        "characters": {
+          "好": "hảo",
+          "山": "sơn",
+          "河": "hà",
+          "大": "đại",
+          "名": "danh",
+          "空": ""
+        }
+      },
+      "full": {
+        "spans": [
+          ["空", "untranslated", "空"],
+          ["好", "character", "hảo"],
+          ["山", "character", "sơn"],
+          ["河", "character", "hà"],
+          ["大", "character", "đại"],
+          ["名", "character", "danh"]
+        ],
+        "text": "空 hảo sơn hà đại danh"
+      },
+      "characterOnly": {
+        "spans": [
+          ["空", "untranslated", "空"],
+          ["好", "character", "hảo"],
+          ["山", "character", "sơn"],
+          ["河", "character", "hà"],
+          ["大", "character", "đại"],
+          ["名", "character", "danh"]
+        ],
+        "text": "空 hảo sơn hà đại danh"
+      },
+      "today": {
+        "why": "Today's full translation takes the phrase or the name and writes nothing, and writes the empty text of a character too, so the text is lost. Its character-only reading takes such an entry for a miss. No dictionary has one (2026-12-24).",
+        "full": {
+          "text": "Hảo",
+          "spans": [
+            ["空", "untranslated", null],
+            ["好", "character", "Hảo"],
+            ["山河", "phrase", ""],
+            ["大名", "name", ""]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a mark with an empty translation stays, and a longer key with one gives way to a shorter",
+      "text": "你，好！？好！！好",
+      "dictionaries": {
+        "punctuation": {
+          "，": "",
+          "！？": "",
+          "！": "!",
+          "？": "?",
+          "！！": "!!!"
+        },
+        "characters": {
+          "你": "nhĩ",
+          "好": "hảo"
+        }
+      },
+      "full": {
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["，", "punctuation", "，"],
+          ["好", "character", "hảo"],
+          ["！", "punctuation", "!"],
+          ["？", "punctuation", "?"],
+          ["好", "character", "Hảo"],
+          ["！！", "punctuation", "!!!"],
+          ["好", "character", "Hảo"]
+        ],
+        "text": "Nhĩ， hảo!? Hảo!!! Hảo"
+      },
+      "characterOnly": {
+        "spans": [
+          ["你", "character", "Nhĩ"],
+          ["，", "punctuation", "，"],
+          ["好", "character", "hảo"],
+          ["！", "punctuation", "!"],
+          ["？", "punctuation", "?"],
+          ["好", "character", "Hảo"],
+          ["！！", "punctuation", "!!!"],
+          ["好", "character", "Hảo"]
+        ],
+        "text": "Nhĩ， hảo!? Hảo!!! Hảo"
+      },
+      "today": {
+        "why": "Today's character-only reading spaces each of two marks side by side. Full translation does not.",
+        "characterOnly": {
+          "text": "Nhĩ， hảo! ? Hảo! ! ! Hảo",
+          "spans": [
+            ["你", "character", "Nhĩ"],
+            ["，", "punctuation", "，"],
+            ["好", "character", "hảo"],
+            ["！", "punctuation", "!"],
+            ["？", "punctuation", "?"],
+            ["好", "character", "Hảo"],
+            ["！！", "punctuation", "!!!"],
+            ["好", "character", "Hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a Han character of an extension block and an iteration mark",
+      "text": "好㐀好々好",
+      "dictionaries": {
+        "characters": {
+          "好": "hảo",
+          "㐀": "khâu"
+        }
+      },
+      "full": {
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["㐀", "character", "khâu"],
+          ["好", "character", "hảo"],
+          ["々", "plain", "々"],
+          ["好", "character", "hảo"]
+        ],
+        "text": "Hảo khâu hảo 々 hảo"
+      },
+      "characterOnly": {
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["㐀", "character", "khâu"],
+          ["好", "character", "hảo"],
+          ["々", "plain", "々"],
+          ["好", "character", "hảo"]
+        ],
+        "text": "Hảo khâu hảo 々 hảo"
+      },
+      "today": {
+        "why": "Today's character-only reading types 々 as punctuation and puts no space after it, full translation does. The new engine joins both readings by one rule.",
+        "characterOnly": {
+          "text": "Hảo khâu hảo 々hảo",
+          "spans": [
+            ["好", "character", "Hảo"],
+            ["㐀", "character", "khâu"],
+            ["好", "character", "hảo"],
+            ["々", "plain", "々"],
+            ["好", "character", "hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "#o reads a number above ten in digits",
+      "text": "第十四名",
+      "dictionaries": {
+        "patterns": {
+          "第#名": "Hạng #o"
+        },
+        "characters": {
+          "第": "đệ",
+          "十": "thập",
+          "四": "tứ",
+          "名": "danh"
+        }
+      },
+      "full": {
+        "spans": [["第十四名", "pattern", "Hạng 14", [["#", "十四", "14"]]]],
+        "text": "Hạng 14"
+      },
+      "characterOnly": {
+        "spans": [
+          ["第", "character", "Đệ"],
+          ["十", "character", "thập"],
+          ["四", "character", "tứ"],
+          ["名", "character", "danh"]
+        ],
+        "text": "Đệ thập tứ danh"
+      }
+    },
+    {
+      "name": "#o and # in one translation each have their own reading",
+      "text": "第一名",
+      "dictionaries": {
+        "patterns": {
+          "第#名": "Hạng #o (#)"
+        },
+        "characters": {
+          "第": "đệ",
+          "一": "nhất",
+          "名": "danh"
+        }
+      },
+      "full": {
+        "spans": [["第一名", "pattern", "Hạng nhất (một)", [["#", "一", "nhất"]]]],
+        "text": "Hạng nhất (một)"
+      },
+      "characterOnly": {
+        "spans": [
+          ["第", "character", "Đệ"],
+          ["一", "character", "nhất"],
+          ["名", "character", "danh"]
+        ],
+        "text": "Đệ nhất danh"
+      }
+    },
+    {
+      "name": "# next to a letter in the translation is still the number",
+      "text": "第3名",
+      "dictionaries": {
+        "patterns": {
+          "第#名": "Hạng#"
+        },
+        "characters": {
+          "第": "đệ",
+          "名": "danh"
+        }
+      },
+      "full": {
+        "spans": [["第3名", "pattern", "Hạng3", [["#", "3", "3"]]]],
+        "text": "Hạng3"
+      },
+      "characterOnly": {
+        "spans": [
+          ["第", "character", "Đệ"],
+          ["3", "plain", "3"],
+          ["名", "character", "danh"]
+        ],
+        "text": "Đệ 3 danh"
+      },
+      "today": {
+        "why": "Today a letter is spaced from a digit inside any translation that is no name, so the text has a space that the unit does not. The new engine writes a translation as the dictionary has it.",
+        "full": {
+          "text": "Hạng 3",
+          "spans": [["第3名", "pattern", "Hạng3", [["#", "3", "3"]]]]
+        }
+      }
+    },
+    {
+      "name": "a letter inside a word of the translation is no variable",
+      "text": "赤姓老者说",
+      "dictionaries": {
+        "patterns": {
+          "赤姓X": "X họ Xích"
+        },
+        "phrases": {
+          "老者": {
+            "translation": "lão giả",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "赤": "xích",
+          "姓": "tính",
+          "老": "lão",
+          "者": "giả",
+          "说": "nói"
+        }
+      },
+      "full": {
+        "spans": [
+          ["赤姓老者", "pattern", "Lão giả họ Xích", [["X", "老者", "Lão giả"]]],
+          ["说", "character", "nói"]
+        ],
+        "text": "Lão giả họ Xích nói"
+      },
+      "characterOnly": {
+        "spans": [
+          ["赤", "character", "Xích"],
+          ["姓", "character", "tính"],
+          ["老", "character", "lão"],
+          ["者", "character", "giả"],
+          ["说", "character", "nói"]
+        ],
+        "text": "Xích tính lão giả nói"
+      }
+    },
+    {
+      "name": "a letter that the translation writes twice is filled both times",
+      "text": "各种书籍",
+      "dictionaries": {
+        "patterns": {
+          "各种X": "X và X"
+        },
+        "phrases": {
+          "书籍": {
+            "translation": "sách",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "各": "các",
+          "种": "chủng",
+          "书": "thư",
+          "籍": "tịch"
+        }
+      },
+      "full": {
+        "spans": [["各种书籍", "pattern", "Sách và sách", [["X", "书籍", "Sách"]]]],
+        "text": "Sách và sách"
+      },
+      "characterOnly": {
+        "spans": [
+          ["各", "character", "Các"],
+          ["种", "character", "chủng"],
+          ["书", "character", "thư"],
+          ["籍", "character", "tịch"]
+        ],
+        "text": "Các chủng thư tịch"
+      }
+    },
+    {
+      "name": "two variables side by side divide the text so that both are filled",
+      "text": "给那些人",
+      "dictionaries": {
+        "patterns": {
+          "给XY": "cho X Y"
+        },
+        "phrases": {
+          "那些": {
+            "translation": "những kia",
+            "allowAsPatternVariable": true
+          },
+          "那些人": {
+            "translation": "những người kia",
+            "allowAsPatternVariable": true
+          },
+          "人": {
+            "translation": "người",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "给": "cấp",
+          "那": "na",
+          "些": "ta",
+          "人": "nhân"
+        }
+      },
+      "full": {
+        "spans": [
+          [
+            "给那些人",
+            "pattern",
+            "Cho những kia người",
+            [
+              ["X", "那些", "những kia"],
+              ["Y", "人", "người"]
+            ]
+          ]
+        ],
+        "text": "Cho những kia người"
+      },
+      "characterOnly": {
+        "spans": [
+          ["给", "character", "Cấp"],
+          ["那", "character", "na"],
+          ["些", "character", "ta"],
+          ["人", "character", "nhân"]
+        ],
+        "text": "Cấp na ta nhân"
+      }
+    },
+    {
+      "name": "a pattern may start with two variables side by side",
+      "text": "他见张三李四先生",
+      "dictionaries": {
+        "patterns": {
+          "XY先生": "hai ngài X và Y"
+        },
+        "properNouns": {
+          "张三": "Trương Tam",
+          "李四": "Lý Tứ"
+        },
+        "characters": {
+          "他": "hắn",
+          "见": "kiến",
+          "张": "trương",
+          "三": "tam",
+          "李": "lý",
+          "四": "tứ",
+          "先": "tiên",
+          "生": "sinh"
+        }
+      },
+      "full": {
+        "text": "Hắn kiến hai ngài Trương Tam và Lý Tứ",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["见", "character", "kiến"],
+          [
+            "张三李四先生",
+            "pattern",
+            "hai ngài Trương Tam và Lý Tứ",
+            [
+              ["X", "张三", "Trương Tam"],
+              ["Y", "李四", "Lý Tứ"]
+            ]
+          ]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hắn kiến trương tam lý tứ tiên sinh",
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["见", "character", "kiến"],
+          ["张", "character", "trương"],
+          ["三", "character", "tam"],
+          ["李", "character", "lý"],
+          ["四", "character", "tứ"],
+          ["先", "character", "tiên"],
+          ["生", "character", "sinh"]
+        ]
+      }
+    },
+    {
+      "name": "a variable at the end takes a shorter entry when the longer has a type it does not allow",
+      "text": "女子手中的法盘中",
+      "dictionaries": {
+        "patterns": {
+          "X手中的Y": {
+            "translation": "Y trong tay X",
+            "allowedVariableTypes": {
+              "Y": ["object"]
+            },
+            "allowAsPatternVariable": false
+          }
+        },
+        "properNouns": {
+          "法盘": {
+            "translation": "Pháp Bàn",
+            "semanticType": "object"
+          },
+          "法盘中": {
+            "translation": "Pháp Bàn Trung",
+            "semanticType": "organization"
+          }
+        },
+        "phrases": {
+          "女子": {
+            "translation": "nữ tử",
+            "allowAsPatternVariable": true,
+            "semanticType": "character"
+          }
+        },
+        "characters": {
+          "女": "nữ",
+          "子": "tử",
+          "手": "thủ",
+          "中": "trung",
+          "的": "đích",
+          "法": "pháp",
+          "盘": "bàn"
+        }
+      },
+      "full": {
+        "spans": [
+          [
+            "女子手中的法盘",
+            "pattern",
+            "Pháp Bàn trong tay nữ tử",
+            [
+              ["X", "女子", "nữ tử"],
+              ["Y", "法盘", "Pháp Bàn"]
+            ]
+          ],
+          ["中", "character", "trung"]
+        ],
+        "text": "Pháp Bàn trong tay nữ tử trung"
+      },
+      "characterOnly": {
+        "spans": [
+          ["女", "character", "Nữ"],
+          ["子", "character", "tử"],
+          ["手", "character", "thủ"],
+          ["中", "character", "trung"],
+          ["的", "character", "đích"],
+          ["法", "character", "pháp"],
+          ["盘", "character", "bàn"],
+          ["中", "character", "trung"]
+        ],
+        "text": "Nữ tử thủ trung đích pháp bàn trung"
+      }
+    },
+    {
+      "name": "a pattern whose fixed text is another pattern wins over the one inside it",
+      "text": "在别院中的那个人",
+      "dictionaries": {
+        "patterns": {
+          "别院": {
+            "translation": "biệt viện",
+            "allowAsPatternVariable": true
+          },
+          "那个X": {
+            "translation": "cái X kia",
+            "allowAsPatternVariable": true
+          },
+          "在X中的那个人": "người kia trong X"
+        },
+        "phrases": {
+          "人": {
+            "translation": "người",
+            "allowAsPatternVariable": true,
+            "semanticType": "character"
+          }
+        },
+        "characters": {
+          "在": "tại",
+          "别": "biệt",
+          "院": "viện",
+          "中": "trung",
+          "的": "đích",
+          "那": "na",
+          "个": "cá",
+          "人": "nhân"
+        }
+      },
+      "full": {
+        "spans": [
+          ["在别院中的那个人", "pattern", "Người kia trong biệt viện", [["X", "别院", "biệt viện"]]]
+        ],
+        "text": "Người kia trong biệt viện"
+      },
+      "characterOnly": {
+        "spans": [
+          ["在", "character", "Tại"],
+          ["别", "character", "biệt"],
+          ["院", "character", "viện"],
+          ["中", "character", "trung"],
+          ["的", "character", "đích"],
+          ["那", "character", "na"],
+          ["个", "character", "cá"],
+          ["人", "character", "nhân"]
+        ],
+        "text": "Tại biệt viện trung đích na cá nhân"
+      }
+    },
+    {
+      "name": "a variable takes the pattern that reaches further, not the entry it starts with",
+      "text": "这种传奇级武器",
+      "dictionaries": {
+        "patterns": {
+          "这种X": {
+            "translation": "loại X này",
+            "allowAsPatternVariable": true
+          },
+          "传奇级X": {
+            "translation": "X cấp truyền kỳ",
+            "allowAsPatternVariable": true
+          }
+        },
+        "phrases": {
+          "传奇": {
+            "translation": "truyền kỳ",
+            "allowAsPatternVariable": true
+          },
+          "武器": {
+            "translation": "vũ khí",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "这": "giá",
+          "种": "chủng",
+          "传": "truyền",
+          "奇": "kỳ",
+          "级": "cấp",
+          "武": "vũ",
+          "器": "khí"
+        }
+      },
+      "full": {
+        "spans": [
+          [
+            "这种传奇级武器",
+            "pattern",
+            "Loại vũ khí cấp truyền kỳ này",
+            [["X", "传奇级武器", "vũ khí cấp truyền kỳ"]]
+          ]
+        ],
+        "text": "Loại vũ khí cấp truyền kỳ này"
+      },
+      "characterOnly": {
+        "spans": [
+          ["这", "character", "Giá"],
+          ["种", "character", "chủng"],
+          ["传", "character", "truyền"],
+          ["奇", "character", "kỳ"],
+          ["级", "character", "cấp"],
+          ["武", "character", "vũ"],
+          ["器", "character", "khí"]
+        ],
+        "text": "Giá chủng truyền kỳ cấp vũ khí"
+      }
+    },
+    {
+      "name": "a longer pattern wins over a shorter one that starts the same",
+      "text": "有他的手腕上",
+      "dictionaries": {
+        "patterns": {
+          "X的手腕": {
+            "translation": "cổ tay X",
+            "allowAsPatternVariable": true
+          },
+          "X的手腕上": "trên cổ tay X"
+        },
+        "phrases": {
+          "他": {
+            "translation": "hắn",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "有": "hữu",
+          "他": "hắn",
+          "的": "đích",
+          "手": "thủ",
+          "腕": "oản",
+          "上": "thượng"
+        }
+      },
+      "full": {
+        "spans": [
+          ["有", "character", "Hữu"],
+          ["他的手腕上", "pattern", "trên cổ tay hắn", [["X", "他", "hắn"]]]
+        ],
+        "text": "Hữu trên cổ tay hắn"
+      },
+      "characterOnly": {
+        "spans": [
+          ["有", "character", "Hữu"],
+          ["他", "character", "hắn"],
+          ["的", "character", "đích"],
+          ["手", "character", "thủ"],
+          ["腕", "character", "oản"],
+          ["上", "character", "thượng"]
+        ],
+        "text": "Hữu hắn đích thủ oản thượng"
+      }
+    },
+    {
+      "name": "a pattern whose variable takes another pattern wins over a longer entry that leaves text outside",
+      "text": "这只刍吾的速度",
+      "dictionaries": {
+        "patterns": {
+          "刍吾的速度": {
+            "translation": "tốc độ sinh vật",
+            "semanticType": "concept",
+            "allowAsPatternVariable": true
+          },
+          "这只X": {
+            "translation": "con X này",
+            "allowedVariableTypes": {
+              "X": ["character"]
+            },
+            "semanticType": "$X",
+            "allowAsPatternVariable": true
+          },
+          "X的速度": {
+            "translation": "tốc độ của X",
+            "allowedVariableTypes": {
+              "X": ["character"]
+            },
+            "allowAsPatternVariable": false
+          }
+        },
+        "phrases": {
+          "刍吾": {
+            "translation": "sinh vật",
+            "allowAsPatternVariable": true,
+            "semanticType": "character"
+          }
+        },
+        "characters": {
+          "这": "giá",
+          "只": "chích",
+          "刍": "sô",
+          "吾": "ngô",
+          "的": "đích",
+          "速": "tốc",
+          "度": "độ"
+        }
+      },
+      "full": {
+        "spans": [
+          [
+            "这只刍吾的速度",
+            "pattern",
+            "Tốc độ của con sinh vật này",
+            [["X", "这只刍吾", "con sinh vật này"]]
+          ]
+        ],
+        "text": "Tốc độ của con sinh vật này"
+      },
+      "characterOnly": {
+        "spans": [
+          ["这", "character", "Giá"],
+          ["只", "character", "chích"],
+          ["刍", "character", "sô"],
+          ["吾", "character", "ngô"],
+          ["的", "character", "đích"],
+          ["速", "character", "tốc"],
+          ["度", "character", "độ"]
+        ],
+        "text": "Giá chích sô ngô đích tốc độ"
+      }
+    },
+    {
+      "name": "a pattern needs its fixed text at both ends, and one that has it at one end changes nothing",
+      "text": "肖姓女子手中的法盘中",
+      "dictionaries": {
+        "patterns": {
+          "肖姓X": {
+            "translation": "X họ Tiêu",
+            "allowedVariableTypes": {
+              "X": ["character"]
+            },
+            "semanticType": "$X",
+            "allowAsPatternVariable": true
+          },
+          "X手中的Y": {
+            "translation": "Y trong tay X",
+            "allowedVariableTypes": {
+              "X": ["character"],
+              "Y": ["object"]
+            },
+            "allowAsPatternVariable": true
+          },
+          "在X中": "trong X"
+        },
+        "phrases": {
+          "女子": {
+            "translation": "nữ tử",
+            "allowAsPatternVariable": true,
+            "semanticType": "character"
+          },
+          "法盘": {
+            "translation": "pháp bàn",
+            "allowAsPatternVariable": true,
+            "semanticType": "object"
+          }
+        },
+        "characters": {
+          "肖": "tiêu",
+          "姓": "tính",
+          "女": "nữ",
+          "子": "tử",
+          "手": "thủ",
+          "中": "trung",
+          "的": "đích",
+          "法": "pháp",
+          "盘": "bàn"
+        }
+      },
+      "full": {
+        "spans": [
+          [
+            "肖姓女子手中的法盘",
+            "pattern",
+            "Pháp bàn trong tay nữ tử họ Tiêu",
+            [
+              ["X", "肖姓女子", "nữ tử họ Tiêu"],
+              ["Y", "法盘", "Pháp bàn"]
+            ]
+          ],
+          ["中", "character", "trung"]
+        ],
+        "text": "Pháp bàn trong tay nữ tử họ Tiêu trung"
+      },
+      "characterOnly": {
+        "spans": [
+          ["肖", "character", "Tiêu"],
+          ["姓", "character", "tính"],
+          ["女", "character", "nữ"],
+          ["子", "character", "tử"],
+          ["手", "character", "thủ"],
+          ["中", "character", "trung"],
+          ["的", "character", "đích"],
+          ["法", "character", "pháp"],
+          ["盘", "character", "bàn"],
+          ["中", "character", "trung"]
+        ],
+        "text": "Tiêu tính nữ tử thủ trung đích pháp bàn trung"
+      }
+    },
+    {
+      "name": "the last variable takes the longest entry, and the first a pattern",
+      "text": "肖姓女子手中的厨师帽子",
+      "dictionaries": {
+        "patterns": {
+          "肖姓X": {
+            "translation": "X họ Tiêu",
+            "allowedVariableTypes": {
+              "X": ["character"]
+            },
+            "semanticType": "character",
+            "allowAsPatternVariable": true
+          },
+          "X手中的Y": {
+            "translation": "Y trong tay X",
+            "allowedVariableTypes": {
+              "X": ["character"],
+              "Y": ["object"]
+            },
+            "semanticType": "object",
+            "allowAsPatternVariable": true
+          }
+        },
+        "phrases": {
+          "女子": {
+            "translation": "nữ tử",
+            "allowAsPatternVariable": true,
+            "semanticType": "character"
+          },
+          "厨师": {
+            "translation": "đầu bếp",
+            "allowAsPatternVariable": true,
+            "semanticType": "character"
+          },
+          "帽子": {
+            "translation": "mũ",
+            "allowAsPatternVariable": true,
+            "semanticType": "object"
+          },
+          "厨师帽子": {
+            "translation": "mũ đầu bếp",
+            "allowAsPatternVariable": true,
+            "semanticType": "object"
+          }
+        },
+        "characters": {
+          "肖": "tiêu",
+          "姓": "tính",
+          "女": "nữ",
+          "子": "tử",
+          "手": "thủ",
+          "中": "trung",
+          "的": "đích",
+          "厨": "trù",
+          "师": "sư",
+          "帽": "mạo"
+        }
+      },
+      "full": {
+        "spans": [
+          [
+            "肖姓女子手中的厨师帽子",
+            "pattern",
+            "Mũ đầu bếp trong tay nữ tử họ Tiêu",
+            [
+              ["X", "肖姓女子", "nữ tử họ Tiêu"],
+              ["Y", "厨师帽子", "Mũ đầu bếp"]
+            ]
+          ]
+        ],
+        "text": "Mũ đầu bếp trong tay nữ tử họ Tiêu"
+      },
+      "characterOnly": {
+        "spans": [
+          ["肖", "character", "Tiêu"],
+          ["姓", "character", "tính"],
+          ["女", "character", "nữ"],
+          ["子", "character", "tử"],
+          ["手", "character", "thủ"],
+          ["中", "character", "trung"],
+          ["的", "character", "đích"],
+          ["厨", "character", "trù"],
+          ["师", "character", "sư"],
+          ["帽", "character", "mạo"],
+          ["子", "character", "tử"]
+        ],
+        "text": "Tiêu tính nữ tử thủ trung đích trù sư mạo tử"
+      }
+    },
+    {
+      "name": "a pattern that spells the number out wins over #",
+      "text": "第一层的禁地第三层的禁地",
+      "dictionaries": {
+        "patterns": {
+          "第一层的X": "X tầng trệt",
+          "第#层的X": "X tầng thứ #"
+        },
+        "phrases": {
+          "禁地": {
+            "translation": "cấm địa",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "第": "đệ",
+          "一": "nhất",
+          "层": "tầng",
+          "的": "đích",
+          "禁": "cấm",
+          "地": "địa",
+          "三": "tam"
+        }
+      },
+      "full": {
+        "spans": [
+          ["第一层的禁地", "pattern", "Cấm địa tầng trệt", [["X", "禁地", "Cấm địa"]]],
+          [
+            "第三层的禁地",
+            "pattern",
+            "cấm địa tầng thứ ba",
+            [
+              ["#", "三", "ba"],
+              ["X", "禁地", "cấm địa"]
+            ]
+          ]
+        ],
+        "text": "Cấm địa tầng trệt cấm địa tầng thứ ba"
+      },
+      "characterOnly": {
+        "spans": [
+          ["第", "character", "Đệ"],
+          ["一", "character", "nhất"],
+          ["层", "character", "tầng"],
+          ["的", "character", "đích"],
+          ["禁", "character", "cấm"],
+          ["地", "character", "địa"],
+          ["第", "character", "đệ"],
+          ["三", "character", "tam"],
+          ["层", "character", "tầng"],
+          ["的", "character", "đích"],
+          ["禁", "character", "cấm"],
+          ["地", "character", "địa"]
+        ],
+        "text": "Đệ nhất tầng đích cấm địa đệ tam tầng đích cấm địa"
+      }
+    },
+    {
+      "name": "a pattern may start with #, and hold another variable",
+      "text": "一千二百三十四大禁地之一",
+      "dictionaries": {
+        "patterns": {
+          "#大X之一": "một trong # đại X"
+        },
+        "phrases": {
+          "禁地": {
+            "translation": "cấm địa",
+            "allowAsPatternVariable": true
+          }
+        },
+        "characters": {
+          "一": "nhất",
+          "千": "thiên",
+          "二": "nhị",
+          "百": "bách",
+          "三": "tam",
+          "十": "thập",
+          "四": "tứ",
+          "大": "đại",
+          "禁": "cấm",
+          "地": "địa",
+          "之": "chi"
+        }
+      },
+      "full": {
+        "spans": [
+          [
+            "一千二百三十四大禁地之一",
+            "pattern",
+            "Một trong 1,234 đại cấm địa",
+            [
+              ["#", "一千二百三十四", "1,234"],
+              ["X", "禁地", "cấm địa"]
+            ]
+          ]
+        ],
+        "text": "Một trong 1,234 đại cấm địa"
+      },
+      "characterOnly": {
+        "spans": [
+          ["一", "character", "Nhất"],
+          ["千", "character", "thiên"],
+          ["二", "character", "nhị"],
+          ["百", "character", "bách"],
+          ["三", "character", "tam"],
+          ["十", "character", "thập"],
+          ["四", "character", "tứ"],
+          ["大", "character", "đại"],
+          ["禁", "character", "cấm"],
+          ["地", "character", "địa"],
+          ["之", "character", "chi"],
+          ["一", "character", "nhất"]
+        ],
+        "text": "Nhất thiên nhị bách tam thập tứ đại cấm địa chi nhất"
+      }
+    },
+    {
+      "name": "a pattern takes the type of its second variable, or one of its own",
+      "text": "看王五去北京了看王五的书了",
+      "dictionaries": {
+        "patterns": {
+          "X去Y": {
+            "translation": "X đi Y",
+            "semanticType": "$Y",
+            "allowAsPatternVariable": true
+          },
+          "X的书": {
+            "translation": "sách của X",
+            "semanticType": "location",
+            "allowAsPatternVariable": true
+          },
+          "看X了": {
+            "translation": "đã xem X",
+            "allowedVariableTypes": {
+              "X": ["location"]
+            },
+            "allowAsPatternVariable": false
+          }
+        },
+        "properNouns": {
+          "王五": {
+            "translation": "Vương Ngũ",
+            "semanticType": "character"
+          },
+          "北京": {
+            "translation": "Bắc Kinh",
+            "semanticType": "location"
+          }
+        },
+        "characters": {
+          "看": "khán",
+          "王": "vương",
+          "五": "ngũ",
+          "去": "khứ",
+          "北": "bắc",
+          "京": "kinh",
+          "了": "liễu",
+          "的": "đích",
+          "书": "thư"
+        }
+      },
+      "full": {
+        "spans": [
+          [
+            "看王五去北京了",
+            "pattern",
+            "Đã xem Vương Ngũ đi Bắc Kinh",
+            [["X", "王五去北京", "Vương Ngũ đi Bắc Kinh"]]
+          ],
+          [
+            "看王五的书了",
+            "pattern",
+            "đã xem sách của Vương Ngũ",
+            [["X", "王五的书", "sách của Vương Ngũ"]]
+          ]
+        ],
+        "text": "Đã xem Vương Ngũ đi Bắc Kinh đã xem sách của Vương Ngũ"
+      },
+      "characterOnly": {
+        "spans": [
+          ["看", "character", "Khán"],
+          ["王", "character", "vương"],
+          ["五", "character", "ngũ"],
+          ["去", "character", "khứ"],
+          ["北", "character", "bắc"],
+          ["京", "character", "kinh"],
+          ["了", "character", "liễu"],
+          ["看", "character", "khán"],
+          ["王", "character", "vương"],
+          ["五", "character", "ngũ"],
+          ["的", "character", "đích"],
+          ["书", "character", "thư"],
+          ["了", "character", "liễu"]
+        ],
+        "text": "Khán vương ngũ khứ bắc kinh liễu khán vương ngũ đích thư liễu"
+      }
+    },
+    {
+      "name": "a pattern with the type of its variable has none that a list allows when what fills it has none",
+      "text": "这位王五的剑",
+      "dictionaries": {
+        "patterns": {
+          "这位X": {
+            "translation": "vị X này",
+            "semanticType": "$X",
+            "allowAsPatternVariable": true
+          },
+          "X的剑": {
+            "translation": "kiếm của X",
+            "allowedVariableTypes": {
+              "X": ["character"]
+            }
+          }
+        },
+        "properNouns": {
+          "王五": "Vương Ngũ"
+        },
+        "characters": {
+          "这": "giá",
+          "位": "vị",
+          "王": "vương",
+          "五": "ngũ",
+          "的": "đích",
+          "剑": "kiếm"
+        }
+      },
+      "full": {
+        "text": "Vị Vương Ngũ này đích kiếm",
+        "spans": [
+          ["这位王五", "pattern", "Vị Vương Ngũ này", [["X", "王五", "Vương Ngũ"]]],
+          ["的", "character", "đích"],
+          ["剑", "character", "kiếm"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Giá vị vương ngũ đích kiếm",
+        "spans": [
+          ["这", "character", "Giá"],
+          ["位", "character", "vị"],
+          ["王", "character", "vương"],
+          ["五", "character", "ngũ"],
+          ["的", "character", "đích"],
+          ["剑", "character", "kiếm"]
+        ]
+      }
+    },
+    {
+      "name": "a long name fills a variable, and a pattern around it fills another",
+      "text": "看亚利桑德罗冈萨雷斯伊纳里多的电影",
+      "dictionaries": {
+        "patterns": {
+          "X的电影": {
+            "translation": "phim của X",
+            "allowAsPatternVariable": true
+          },
+          "看X": "xem X"
+        },
+        "properNouns": {
+          "亚利桑德罗冈萨雷斯伊纳里多": "Iñárritu"
+        },
+        "characters": {
+          "看": "khán",
+          "亚": "á",
+          "利": "lợi",
+          "桑": "tang",
+          "德": "đức",
+          "罗": "la",
+          "冈": "cương",
+          "萨": "tát",
+          "雷": "lôi",
+          "斯": "tư",
+          "伊": "y",
+          "纳": "nạp",
+          "里": "lý",
+          "多": "đa",
+          "的": "đích",
+          "电": "điện",
+          "影": "ảnh"
+        }
+      },
+      "full": {
+        "spans": [
+          [
+            "看亚利桑德罗冈萨雷斯伊纳里多的电影",
+            "pattern",
+            "Xem phim của Iñárritu",
+            [["X", "亚利桑德罗冈萨雷斯伊纳里多的电影", "phim của Iñárritu"]]
+          ]
+        ],
+        "text": "Xem phim của Iñárritu"
+      },
+      "characterOnly": {
+        "spans": [
+          ["看", "character", "Khán"],
+          ["亚", "character", "á"],
+          ["利", "character", "lợi"],
+          ["桑", "character", "tang"],
+          ["德", "character", "đức"],
+          ["罗", "character", "la"],
+          ["冈", "character", "cương"],
+          ["萨", "character", "tát"],
+          ["雷", "character", "lôi"],
+          ["斯", "character", "tư"],
+          ["伊", "character", "y"],
+          ["纳", "character", "nạp"],
+          ["里", "character", "lý"],
+          ["多", "character", "đa"],
+          ["的", "character", "đích"],
+          ["电", "character", "điện"],
+          ["影", "character", "ảnh"]
+        ],
+        "text": "Khán á lợi tang đức la cương tát lôi tư y nạp lý đa đích điện ảnh"
+      }
+    },
+    {
+      "name": "a variable does not start after a mark inside the pattern",
+      "text": "那柄『天琊』",
+      "dictionaries": {
+        "patterns": {
+          "那柄X": "thanh X kia"
+        },
+        "properNouns": {
+          "天琊": "Thiên Gia"
+        },
+        "punctuation": {
+          "『": "‘",
+          "』": "’"
+        },
+        "characters": {
+          "那": "na",
+          "柄": "bính",
+          "天": "thiên",
+          "琊": "nha"
+        }
+      },
+      "full": {
+        "spans": [
+          ["那", "character", "Na"],
+          ["柄", "character", "bính"],
+          ["『", "punctuation", "‘"],
+          ["天琊", "name", "Thiên Gia"],
+          ["』", "punctuation", "’"]
+        ],
+        "text": "Na bính ‘Thiên Gia’"
+      },
+      "characterOnly": {
+        "spans": [
+          ["那", "character", "Na"],
+          ["柄", "character", "bính"],
+          ["『", "punctuation", "‘"],
+          ["天", "character", "thiên"],
+          ["琊", "character", "nha"],
+          ["』", "punctuation", "’"]
+        ],
+        "text": "Na bính ‘thiên nha’"
+      },
+      "today": {
+        "why": "Today's character-only reading asks the source mark whether it opens, and 『 is not in its list, so it puts no space before it. Full translation asks the translated mark and spaces it. The new engine joins both readings by one rule.",
+        "characterOnly": {
+          "text": "Na bính‘thiên nha’",
+          "spans": [
+            ["那", "character", "Na"],
+            ["柄", "character", "bính"],
+            ["『", "punctuation", "‘"],
+            ["天", "character", "thiên"],
+            ["琊", "character", "nha"],
+            ["』", "punctuation", "’"]
+          ]
+        }
+      }
+    },
+    {
       "name": "finishing: a text and each line start with a capital",
       "text": "你好\n世界",
       "dictionaries": {
@@ -9196,6 +10871,833 @@
             ["好", "character", "hảo"],
             ["。", "punctuation", "."],
             ["\"", "punctuation", "\""]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: a translation with marks of its own, or that starts with a digit, is kept in any sentence",
+      "text": "他说豆先生好。大道好。特警好。版好",
+      "dictionaries": {
+        "properNouns": {
+          "豆先生": "Mr.Bean",
+          "大道": "5th Avenue",
+          "特警": "S.W.A.T."
+        },
+        "phrases": {
+          "版": "director’s cut"
+        },
+        "punctuation": {
+          "。": "."
+        },
+        "characters": {
+          "他": "hắn",
+          "说": "nói",
+          "豆": "đậu",
+          "先": "tiên",
+          "生": "sinh",
+          "好": "hảo",
+          "大": "đại",
+          "道": "đạo",
+          "特": "đặc",
+          "警": "cảnh",
+          "版": "bản"
+        }
+      },
+      "full": {
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["说", "character", "nói"],
+          ["豆先生", "name", "Mr.Bean"],
+          ["好", "character", "hảo"],
+          ["。", "punctuation", "."],
+          ["大道", "name", "5th Avenue"],
+          ["好", "character", "hảo"],
+          ["。", "punctuation", "."],
+          ["特警", "name", "S.W.A.T."],
+          ["好", "character", "hảo"],
+          ["。", "punctuation", "."],
+          ["版", "phrase", "Director’s cut"],
+          ["好", "character", "hảo"]
+        ],
+        "text": "Hắn nói Mr.Bean hảo. 5th Avenue hảo. S.W.A.T. hảo. Director’s cut hảo"
+      },
+      "characterOnly": {
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["说", "character", "nói"],
+          ["豆", "character", "đậu"],
+          ["先", "character", "tiên"],
+          ["生", "character", "sinh"],
+          ["好", "character", "hảo"],
+          ["。", "punctuation", "."],
+          ["大", "character", "Đại"],
+          ["道", "character", "đạo"],
+          ["好", "character", "hảo"],
+          ["。", "punctuation", "."],
+          ["特", "character", "Đặc"],
+          ["警", "character", "cảnh"],
+          ["好", "character", "hảo"],
+          ["。", "punctuation", "."],
+          ["版", "character", "Bản"],
+          ["好", "character", "hảo"]
+        ],
+        "text": "Hắn nói đậu tiên sinh hảo. Đại đạo hảo. Đặc cảnh hảo. Bản hảo"
+      }
+    },
+    {
+      "name": "finishing: a converted number keeps its own marks",
+      "text": "百分之九十九点九的人，一千二百！",
+      "dictionaries": {
+        "punctuation": {
+          "，": ",",
+          "！": "!"
+        },
+        "characters": {
+          "百": "bách",
+          "分": "phân",
+          "之": "chi",
+          "九": "cửu",
+          "十": "thập",
+          "点": "điểm",
+          "的": "đích",
+          "人": "nhân",
+          "一": "nhất",
+          "千": "thiên",
+          "二": "nhị"
+        }
+      },
+      "full": {
+        "spans": [
+          ["百分之九十九点九", "number", "99.9%"],
+          ["的", "character", "đích"],
+          ["人", "character", "nhân"],
+          ["，", "punctuation", ","],
+          ["一千二百", "number", "1,200"],
+          ["！", "punctuation", "!"]
+        ],
+        "text": "99.9% đích nhân, 1,200!"
+      },
+      "characterOnly": {
+        "spans": [
+          ["百", "character", "Bách"],
+          ["分", "character", "phân"],
+          ["之", "character", "chi"],
+          ["九", "character", "cửu"],
+          ["十", "character", "thập"],
+          ["九", "character", "cửu"],
+          ["点", "character", "điểm"],
+          ["九", "character", "cửu"],
+          ["的", "character", "đích"],
+          ["人", "character", "nhân"],
+          ["，", "punctuation", ","],
+          ["一", "character", "nhất"],
+          ["千", "character", "thiên"],
+          ["二", "character", "nhị"],
+          ["百", "character", "bách"],
+          ["！", "punctuation", "!"]
+        ],
+        "text": "Bách phân chi cửu thập cửu điểm cửu đích nhân, nhất thiên nhị bách!"
+      }
+    },
+    {
+      "name": "finishing: a mark before a closing single quote stays on it",
+      "text": "说『别。』单说『别，』单",
+      "dictionaries": {
+        "punctuation": {
+          "『": "‘",
+          "。": ".",
+          "』": "’",
+          "，": ","
+        },
+        "characters": {
+          "说": "nói",
+          "别": "biệt",
+          "单": "đơn"
+        }
+      },
+      "full": {
+        "spans": [
+          ["说", "character", "Nói"],
+          ["『", "punctuation", "‘"],
+          ["别", "character", "biệt"],
+          ["。", "punctuation", "."],
+          ["』", "punctuation", "’"],
+          ["单", "character", "Đơn"],
+          ["说", "character", "nói"],
+          ["『", "punctuation", "‘"],
+          ["别", "character", "biệt"],
+          ["，", "punctuation", ","],
+          ["』", "punctuation", "’"],
+          ["单", "character", "đơn"]
+        ],
+        "text": "Nói ‘biệt.’ Đơn nói ‘biệt,’ đơn"
+      },
+      "characterOnly": {
+        "spans": [
+          ["说", "character", "Nói"],
+          ["『", "punctuation", "‘"],
+          ["别", "character", "biệt"],
+          ["。", "punctuation", "."],
+          ["』", "punctuation", "’"],
+          ["单", "character", "Đơn"],
+          ["说", "character", "nói"],
+          ["『", "punctuation", "‘"],
+          ["别", "character", "biệt"],
+          ["，", "punctuation", ","],
+          ["』", "punctuation", "’"],
+          ["单", "character", "đơn"]
+        ],
+        "text": "Nói ‘biệt.’ Đơn nói ‘biệt,’ đơn"
+      },
+      "today": {
+        "why": "Today's character-only reading asks the source mark whether it opens, and 『 is not in its list, so it puts no space before it. Full translation asks the translated mark and spaces it. The new engine joins both readings by one rule.",
+        "characterOnly": {
+          "text": "Nói‘biệt.’ Đơn nói‘biệt,’ đơn",
+          "spans": [
+            ["说", "character", "Nói"],
+            ["『", "punctuation", "‘"],
+            ["别", "character", "biệt"],
+            ["。", "punctuation", "."],
+            ["』", "punctuation", "’"],
+            ["单", "character", "Đơn"],
+            ["说", "character", "nói"],
+            ["『", "punctuation", "‘"],
+            ["别", "character", "biệt"],
+            ["，", "punctuation", ","],
+            ["』", "punctuation", "’"],
+            ["单", "character", "đơn"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: opening marks stay together through a space",
+      "text": "《　“你好。《　“你好，《　“你好",
+      "dictionaries": {
+        "punctuation": {
+          "《": "《",
+          "“": "“",
+          "。": ".",
+          "，": ","
+        },
+        "characters": {
+          "你": "nhĩ",
+          "好": "hảo"
+        }
+      },
+      "full": {
+        "spans": [
+          ["《", "punctuation", "《"],
+          ["　", "plain", null],
+          ["“", "punctuation", "“"],
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["。", "punctuation", "."],
+          ["《", "punctuation", "《"],
+          ["　", "plain", null],
+          ["“", "punctuation", "“"],
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["，", "punctuation", ","],
+          ["《", "punctuation", "《"],
+          ["　", "plain", null],
+          ["“", "punctuation", "“"],
+          ["你", "character", "nhĩ"],
+          ["好", "character", "hảo"]
+        ],
+        "text": "《“Nhĩ hảo. 《“Nhĩ hảo, 《“nhĩ hảo"
+      },
+      "characterOnly": {
+        "spans": [
+          ["《", "punctuation", "《"],
+          ["　", "plain", null],
+          ["“", "punctuation", "“"],
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["。", "punctuation", "."],
+          ["《", "punctuation", "《"],
+          ["　", "plain", null],
+          ["“", "punctuation", "“"],
+          ["你", "character", "Nhĩ"],
+          ["好", "character", "hảo"],
+          ["，", "punctuation", ","],
+          ["《", "punctuation", "《"],
+          ["　", "plain", null],
+          ["“", "punctuation", "“"],
+          ["你", "character", "nhĩ"],
+          ["好", "character", "hảo"]
+        ],
+        "text": "《“Nhĩ hảo. 《“Nhĩ hảo, 《“nhĩ hảo"
+      },
+      "today": {
+        "why": "Today's full translation trims the book's space away and puts one of its own before the second opening mark, and none after the full stop before 《; character-only keeps the book's space as it is.",
+        "full": {
+          "text": "《 “Nhĩ hảo.《 “Nhĩ hảo, 《 “nhĩ hảo",
+          "spans": [
+            ["《", "punctuation", "《"],
+            ["　", "plain", null],
+            ["“", "punctuation", "“"],
+            ["你", "character", "Nhĩ"],
+            ["好", "character", "hảo"],
+            ["。", "punctuation", "."],
+            ["《", "punctuation", "《"],
+            ["　", "plain", null],
+            ["“", "punctuation", "“"],
+            ["你", "character", "Nhĩ"],
+            ["好", "character", "hảo"],
+            ["，", "punctuation", ","],
+            ["《", "punctuation", "《"],
+            ["　", "plain", null],
+            ["“", "punctuation", "“"],
+            ["你", "character", "nhĩ"],
+            ["好", "character", "hảo"]
+          ]
+        },
+        "characterOnly": {
+          "text": "《　“Nhĩ hảo. 《　“Nhĩ hảo, 《　“nhĩ hảo",
+          "spans": [
+            ["《", "punctuation", "《"],
+            ["　", "plain", null],
+            ["“", "punctuation", "“"],
+            ["你", "character", "Nhĩ"],
+            ["好", "character", "hảo"],
+            ["。", "punctuation", "."],
+            ["《", "punctuation", "《"],
+            ["　", "plain", null],
+            ["“", "punctuation", "“"],
+            ["你", "character", "Nhĩ"],
+            ["好", "character", "hảo"],
+            ["，", "punctuation", ","],
+            ["《", "punctuation", "《"],
+            ["　", "plain", null],
+            ["“", "punctuation", "“"],
+            ["你", "character", "nhĩ"],
+            ["好", "character", "hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: a capital goes through a line break and an opening quote, and follows ．",
+      "text": "说：\n「说．好",
+      "dictionaries": {
+        "punctuation": {
+          "：": ":",
+          "「": "“"
+        },
+        "characters": {
+          "说": "nói",
+          "好": "hảo"
+        }
+      },
+      "full": {
+        "spans": [
+          ["说", "character", "Nói"],
+          ["：", "punctuation", ":"],
+          ["\n", "plain", "\n"],
+          ["「", "punctuation", "“"],
+          ["说", "character", "Nói"],
+          ["．", "punctuation", "．"],
+          ["好", "character", "Hảo"]
+        ],
+        "text": "Nói:\n“Nói． Hảo"
+      },
+      "characterOnly": {
+        "spans": [
+          ["说", "character", "Nói"],
+          ["：", "punctuation", ":"],
+          ["\n", "plain", "\n"],
+          ["「", "punctuation", "“"],
+          ["说", "character", "Nói"],
+          ["．", "punctuation", "．"],
+          ["好", "character", "Hảo"]
+        ],
+        "text": "Nói:\n“Nói． Hảo"
+      },
+      "today": {
+        "why": "Today's character-only reading does not know ．, so the word after it has neither a space nor a capital. Full translation gives it both.",
+        "characterOnly": {
+          "text": "Nói:\n“Nói．hảo",
+          "spans": [
+            ["说", "character", "Nói"],
+            ["：", "punctuation", ":"],
+            ["\n", "plain", "\n"],
+            ["「", "punctuation", "“"],
+            ["说", "character", "Nói"],
+            ["．", "punctuation", "．"],
+            ["好", "character", "hảo"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: a closing mark is spaced from any opening one",
+      "text": "《你》《好》「你」《好》",
+      "dictionaries": {
+        "punctuation": {
+          "《": "《",
+          "》": "》",
+          "「": "“",
+          "」": "”"
+        },
+        "characters": {
+          "你": "nhĩ",
+          "好": "hảo"
+        }
+      },
+      "full": {
+        "spans": [
+          ["《", "punctuation", "《"],
+          ["你", "character", "Nhĩ"],
+          ["》", "punctuation", "》"],
+          ["《", "punctuation", "《"],
+          ["好", "character", "hảo"],
+          ["》", "punctuation", "》"],
+          ["「", "punctuation", "“"],
+          ["你", "character", "nhĩ"],
+          ["」", "punctuation", "”"],
+          ["《", "punctuation", "《"],
+          ["好", "character", "hảo"],
+          ["》", "punctuation", "》"]
+        ],
+        "text": "《Nhĩ》 《hảo》 “nhĩ” 《hảo》"
+      },
+      "characterOnly": {
+        "spans": [
+          ["《", "punctuation", "《"],
+          ["你", "character", "Nhĩ"],
+          ["》", "punctuation", "》"],
+          ["《", "punctuation", "《"],
+          ["好", "character", "hảo"],
+          ["》", "punctuation", "》"],
+          ["「", "punctuation", "“"],
+          ["你", "character", "nhĩ"],
+          ["」", "punctuation", "”"],
+          ["《", "punctuation", "《"],
+          ["好", "character", "hảo"],
+          ["》", "punctuation", "》"]
+        ],
+        "text": "《Nhĩ》 《hảo》 “nhĩ” 《hảo》"
+      },
+      "today": {
+        "why": "Today's full translation puts no space between a closing mark and an opening bracket, and its character-only reading does not take 「 for an opening mark.",
+        "full": {
+          "text": "《Nhĩ》《hảo》 “nhĩ”《hảo》",
+          "spans": [
+            ["《", "punctuation", "《"],
+            ["你", "character", "Nhĩ"],
+            ["》", "punctuation", "》"],
+            ["《", "punctuation", "《"],
+            ["好", "character", "hảo"],
+            ["》", "punctuation", "》"],
+            ["「", "punctuation", "“"],
+            ["你", "character", "nhĩ"],
+            ["」", "punctuation", "”"],
+            ["《", "punctuation", "《"],
+            ["好", "character", "hảo"],
+            ["》", "punctuation", "》"]
+          ]
+        },
+        "characterOnly": {
+          "text": "《Nhĩ》 《hảo》“nhĩ” 《hảo》",
+          "spans": [
+            ["《", "punctuation", "《"],
+            ["你", "character", "Nhĩ"],
+            ["》", "punctuation", "》"],
+            ["《", "punctuation", "《"],
+            ["好", "character", "hảo"],
+            ["》", "punctuation", "》"],
+            ["「", "punctuation", "“"],
+            ["你", "character", "nhĩ"],
+            ["」", "punctuation", "”"],
+            ["《", "punctuation", "《"],
+            ["好", "character", "hảo"],
+            ["》", "punctuation", "》"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: an opening bracket after a mark",
+      "text": "好。（你），[你]你",
+      "dictionaries": {
+        "punctuation": {
+          "。": ".",
+          "（": "(",
+          "）": ")",
+          "，": ","
+        },
+        "characters": {
+          "好": "hảo",
+          "你": "nhĩ"
+        }
+      },
+      "full": {
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["。", "punctuation", "."],
+          ["（", "punctuation", "("],
+          ["你", "character", "Nhĩ"],
+          ["）", "punctuation", ")"],
+          ["，", "punctuation", ","],
+          ["[", "punctuation", "["],
+          ["你", "character", "nhĩ"],
+          ["]", "punctuation", "]"],
+          ["你", "character", "nhĩ"]
+        ],
+        "text": "Hảo. (Nhĩ), [nhĩ] nhĩ"
+      },
+      "characterOnly": {
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["。", "punctuation", "."],
+          ["（", "punctuation", "("],
+          ["你", "character", "Nhĩ"],
+          ["）", "punctuation", ")"],
+          ["，", "punctuation", ","],
+          ["[", "punctuation", "["],
+          ["你", "character", "nhĩ"],
+          ["]", "punctuation", "]"],
+          ["你", "character", "nhĩ"]
+        ],
+        "text": "Hảo. (Nhĩ), [nhĩ] nhĩ"
+      },
+      "today": {
+        "why": "Today's character-only reading puts no space after a closing bracket, full translation does.",
+        "characterOnly": {
+          "text": "Hảo. (Nhĩ), [nhĩ]nhĩ",
+          "spans": [
+            ["好", "character", "Hảo"],
+            ["。", "punctuation", "."],
+            ["（", "punctuation", "("],
+            ["你", "character", "Nhĩ"],
+            ["）", "punctuation", ")"],
+            ["，", "punctuation", ","],
+            ["[", "punctuation", "["],
+            ["你", "character", "nhĩ"],
+            ["]", "punctuation", "]"],
+            ["你", "character", "nhĩ"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: a letter that is neither Han nor ASCII is spaced as a word",
+      "text": "于Ж于𝒜于é于Ⅳ于ʰ于",
+      "dictionaries": {
+        "characters": {
+          "于": "vu"
+        }
+      },
+      "full": {
+        "spans": [
+          ["于", "character", "Vu"],
+          ["Ж", "plain", "Ж"],
+          ["于", "character", "vu"],
+          ["𝒜", "plain", "𝒜"],
+          ["于", "character", "vu"],
+          ["é", "plain", "é"],
+          ["于", "character", "vu"],
+          ["Ⅳ", "plain", "Ⅳ"],
+          ["于", "character", "vu"],
+          ["ʰ", "plain", "ʰ"],
+          ["于", "character", "vu"]
+        ],
+        "text": "Vu Ж vu 𝒜 vu é vu Ⅳ vu ʰ vu"
+      },
+      "characterOnly": {
+        "spans": [
+          ["于", "character", "Vu"],
+          ["Ж", "plain", "Ж"],
+          ["于", "character", "vu"],
+          ["𝒜", "plain", "𝒜"],
+          ["于", "character", "vu"],
+          ["é", "plain", "é"],
+          ["于", "character", "vu"],
+          ["Ⅳ", "plain", "Ⅳ"],
+          ["于", "character", "vu"],
+          ["ʰ", "plain", "ʰ"],
+          ["于", "character", "vu"]
+        ],
+        "text": "Vu Ж vu 𝒜 vu é vu Ⅳ vu ʰ vu"
+      },
+      "today": {
+        "why": "Today such a letter is typed as punctuation: character-only puts no space after it, and neither reading puts one before Ⅳ, which Unicode has as a number.",
+        "full": {
+          "text": "Vu Ж vu 𝒜 vu é vuⅣ vu ʰ vu",
+          "spans": [
+            ["于", "character", "Vu"],
+            ["Ж", "plain", "Ж"],
+            ["于", "character", "vu"],
+            ["𝒜", "plain", "𝒜"],
+            ["于", "character", "vu"],
+            ["é", "plain", "é"],
+            ["于", "character", "vu"],
+            ["Ⅳ", "plain", "Ⅳ"],
+            ["于", "character", "vu"],
+            ["ʰ", "plain", "ʰ"],
+            ["于", "character", "vu"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Vu Жvu 𝒜vu évuⅣvu ʰvu",
+          "spans": [
+            ["于", "character", "Vu"],
+            ["Ж", "plain", "Ж"],
+            ["于", "character", "vu"],
+            ["𝒜", "plain", "𝒜"],
+            ["于", "character", "vu"],
+            ["é", "plain", "é"],
+            ["于", "character", "vu"],
+            ["Ⅳ", "plain", "Ⅳ"],
+            ["于", "character", "vu"],
+            ["ʰ", "plain", "ʰ"],
+            ["于", "character", "vu"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: an underscore and a hyphen are spaced from the word after them only",
+      "text": "他_好-你",
+      "dictionaries": {
+        "characters": {
+          "他": "hắn",
+          "好": "hảo",
+          "你": "nhĩ"
+        }
+      },
+      "full": {
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["_", "punctuation", "_"],
+          ["好", "character", "hảo"],
+          ["-", "punctuation", "-"],
+          ["你", "character", "nhĩ"]
+        ],
+        "text": "Hắn_ hảo- nhĩ"
+      },
+      "characterOnly": {
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["_", "punctuation", "_"],
+          ["好", "character", "hảo"],
+          ["-", "punctuation", "-"],
+          ["你", "character", "nhĩ"]
+        ],
+        "text": "Hắn_ hảo- nhĩ"
+      },
+      "today": {
+        "why": "Today's character-only reading puts no space after either, full translation does. The new engine joins both readings by one rule.",
+        "characterOnly": {
+          "text": "Hắn_hảo-nhĩ",
+          "spans": [
+            ["他", "character", "Hắn"],
+            ["_", "punctuation", "_"],
+            ["好", "character", "hảo"],
+            ["-", "punctuation", "-"],
+            ["你", "character", "nhĩ"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: a run of spaces of the book is one space",
+      "text": "他a   b好：  你",
+      "dictionaries": {
+        "punctuation": {
+          "：": ":"
+        },
+        "characters": {
+          "他": "hắn",
+          "好": "hảo",
+          "你": "nhĩ"
+        }
+      },
+      "full": {
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["a", "plain", "a"],
+          ["   ", "plain", " "],
+          ["b", "plain", "b"],
+          ["好", "character", "hảo"],
+          ["：", "punctuation", ":"],
+          ["  ", "plain", " "],
+          ["你", "character", "Nhĩ"]
+        ],
+        "text": "Hắn a b hảo: Nhĩ"
+      },
+      "characterOnly": {
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["a", "plain", "a"],
+          ["   ", "plain", " "],
+          ["b", "plain", "b"],
+          ["好", "character", "hảo"],
+          ["：", "punctuation", ":"],
+          ["  ", "plain", " "],
+          ["你", "character", "Nhĩ"]
+        ],
+        "text": "Hắn a b hảo: Nhĩ"
+      }
+    },
+    {
+      "name": "finishing, change 3: a capital follows an ellipsis through an opening quote",
+      "text": "好……「说」",
+      "dictionaries": {
+        "punctuation": {
+          "……": "…",
+          "「": "“",
+          "」": "”"
+        },
+        "characters": {
+          "好": "hảo",
+          "说": "nói"
+        }
+      },
+      "full": {
+        "text": "Hảo… “Nói”",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["……", "punctuation", "…"],
+          ["「", "punctuation", "“"],
+          ["说", "character", "Nói"],
+          ["」", "punctuation", "”"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Hảo… “Nói”",
+        "spans": [
+          ["好", "character", "Hảo"],
+          ["……", "punctuation", "…"],
+          ["「", "punctuation", "“"],
+          ["说", "character", "Nói"],
+          ["」", "punctuation", "”"]
+        ]
+      },
+      "today": {
+        "why": "Today's full translation spaces a whole run of marks from the word before it when the run holds an opening quote, the ellipsis included. Its character-only reading has neither a space nor a capital after an ellipsis.",
+        "full": {
+          "text": "Hảo … “Nói”",
+          "spans": [
+            ["好", "character", "Hảo"],
+            ["……", "punctuation", "…"],
+            ["「", "punctuation", "“"],
+            ["说", "character", "Nói"],
+            ["」", "punctuation", "”"]
+          ]
+        },
+        "characterOnly": {
+          "text": "Hảo…“nói”",
+          "spans": [
+            ["好", "character", "Hảo"],
+            ["……", "punctuation", "…"],
+            ["「", "punctuation", "“"],
+            ["说", "character", "nói"],
+            ["」", "punctuation", "”"]
+          ]
+        }
+      }
+    },
+    {
+      "name": "finishing: a mark may start a line",
+      "text": "  他好\n。",
+      "dictionaries": {
+        "punctuation": {
+          "。": "."
+        },
+        "characters": {
+          "他": "hắn",
+          "好": "hảo"
+        }
+      },
+      "full": {
+        "spans": [
+          ["  ", "plain", null],
+          ["他", "character", "Hắn"],
+          ["好", "character", "hảo"],
+          ["\n", "plain", "\n"],
+          ["。", "punctuation", "."]
+        ],
+        "text": "Hắn hảo\n."
+      },
+      "characterOnly": {
+        "spans": [
+          ["  ", "plain", null],
+          ["他", "character", "Hắn"],
+          ["好", "character", "hảo"],
+          ["\n", "plain", "\n"],
+          ["。", "punctuation", "."]
+        ],
+        "text": "Hắn hảo\n."
+      }
+    },
+    {
+      "name": "finishing: a text of spaces alone is empty",
+      "text": "   ",
+      "dictionaries": {
+        "characters": {}
+      },
+      "full": {
+        "spans": [["   ", "plain", null]],
+        "text": ""
+      },
+      "characterOnly": {
+        "spans": [["   ", "plain", null]],
+        "text": ""
+      },
+      "today": {
+        "why": "Today such a text is returned as it is, before any reading.",
+        "full": {
+          "text": "   ",
+          "spans": [["   ", "plain", null]]
+        },
+        "characterOnly": {
+          "text": "   ",
+          "spans": [["   ", "plain", null]]
+        }
+      }
+    },
+    {
+      "name": "finishing, change 6: a straight apostrophe inside a Latin word stays in it",
+      "text": "他it's好",
+      "dictionaries": {
+        "characters": {
+          "他": "hắn",
+          "好": "hảo"
+        }
+      },
+      "full": {
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["it", "plain", "it"],
+          ["'", "punctuation", "'"],
+          ["s", "plain", "s"],
+          ["好", "character", "hảo"]
+        ],
+        "text": "Hắn it's hảo"
+      },
+      "characterOnly": {
+        "spans": [
+          ["他", "character", "Hắn"],
+          ["it", "plain", "it"],
+          ["'", "punctuation", "'"],
+          ["s", "plain", "s"],
+          ["好", "character", "hảo"]
+        ],
+        "text": "Hắn it's hảo"
+      },
+      "today": {
+        "why": "Today's full translation takes the apostrophe for the end of a chunk and puts a space after it.",
+        "full": {
+          "text": "Hắn it' s hảo",
+          "spans": [
+            ["他", "character", "Hắn"],
+            ["it", "plain", "it"],
+            ["'", "punctuation", "'"],
+            ["s", "plain", "s"],
+            ["好", "character", "hảo"]
           ]
         }
       }

@@ -1,6 +1,6 @@
 import { hasPairedPatterns, toPatternsId } from '../dictionary/DictionaryIdClassifier';
 import { PatternTemplateEngine } from '../pattern/PatternTemplateEngine.js';
-import { MAX_NUMERAL_SPAN, NUMERAL_CHARS } from '../pattern/NumberVariable.js';
+import { MAX_NUMERAL_SPAN, NUMERAL_CHARS } from '../pattern/Numerals';
 
 /**
  * Candidates a Phase 1 pattern already reads whole (ADR-111). The Rust coverage mask only
@@ -18,7 +18,7 @@ import { MAX_NUMERAL_SPAN, NUMERAL_CHARS } from '../pattern/NumberVariable.js';
  * survivors and the 4,082 root patterns, the index about 35 ms (2026-10-26, Bun).
  */
 
-// A numeral run as `NumberVariable` reads one.
+// A numeral run as a pattern's `#` reads one.
 const NUMERAL_RUN = `[${[...NUMERAL_CHARS].join('')}]{1,${MAX_NUMERAL_SPAN}}`;
 
 /** The patterns dictionaries a book's Phase 1 reads: the root, and the pair of each active

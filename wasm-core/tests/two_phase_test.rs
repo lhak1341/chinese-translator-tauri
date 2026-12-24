@@ -1480,7 +1480,7 @@ fn test_ordinal_marker_reads_the_ordinal_form_of_a_number() {
 }
 
 // A `#` variable can take a numeral longer than a letter variable can take any value: the cache
-// holds numerals up to 8 characters (`NumberVariable.js`'s MAX_NUMERAL_SPAN), and a heading such
+// holds numerals up to 8 characters (`MAX_NUMERAL_SPAN` in `Numerals.ts`), and a heading such
 // as 第一千二百三十四章 has a 7-character one. With the letter variable's cap of 6 it never matched
 // on the WASM path while the JS fallback matched it.
 

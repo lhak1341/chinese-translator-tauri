@@ -63,7 +63,7 @@ describe('patternCoverage', () => {
     expect(bare('三滕青山')).toBe(false);
   });
 
-  it('reads # with the numerals NumberVariable reads, up to its longest span', () => {
+  it('reads # with the numerals a pattern takes, up to the longest span', () => {
     const numbers = patternCoverage({ patterns: { '#层': {} } }, []);
     expect(numbers('两层')).toBe(true);
     expect(numbers('八千八百八十八万层')).toBe(true);

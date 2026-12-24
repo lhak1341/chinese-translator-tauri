@@ -9,7 +9,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAX_NUMERAL_SPAN } from '../pattern/NumberVariable.js';
+import { MAX_NUMERAL_SPAN } from '../pattern/Numerals';
 
 const matcherRs = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

@@ -275,7 +275,7 @@ pub const NUMBER_VARIABLE_TYPE: &str = "number";
 
 /// Longest token span a `#` variable is tried with. A numeral such as 一千二百三十四 is 7 tokens,
 /// past [`DEFAULT_MAX_VARIABLE_SPAN`], so `#` gets its own bound: the longest numeral the JS cache
-/// supplies (`MAX_NUMERAL_SPAN` in `NumberVariable.js`; `NumberVariableSpan.sourceScan.test.js`
+/// supplies (`MAX_NUMERAL_SPAN` in `Numerals.ts`; `NumberVariableSpan.sourceScan.test.js`
 /// keeps the two equal). Letter variables have no keys that long, so they keep the default and
 /// the candidate index keeps its narrow window for them.
 pub const NUMBER_VARIABLE_SPAN: usize = 8;
