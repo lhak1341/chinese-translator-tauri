@@ -11,6 +11,8 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { createTranslationEngine } from '../../src/utils/TranslationEngine.js';
+import { activeProperNounsOfBook } from '../../src/utils/reader/BindingActivation';
+import { validateBookRecord } from '../../src/utils/reader/BookRecordValidation';
 import { isWasmPatternProcessorReady } from '../../src/utils/wasm/WasmPatternProcessor.js';
 import { isConsumedSource, isPatternSource } from '../../src/utils/TranslationSourcePriority';
 
@@ -40,13 +42,6 @@ const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 function loadDictionaries(dir) {
   const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json') && !f.endsWith('.trie.json'));
   return Object.fromEntries(files.map((f) => [f.slice(0, -5), readJson(path.join(dir, f))]));
-}
-
-/** The name dictionaries a book is read with, as `novels` in src-tauri/src/word_counts.rs has them. */
-function activeFor(book) {
-  const set = book.dictionarySet?.activeProperNouns ?? ['properNouns'];
-  const own = book.binding?.fictionDictionary;
-  return [...set.filter((id) => !id.startsWith('properNouns-f_')), ...(own ? [own] : [])];
 }
 
 /** A novel's text, by the encoding its book record says; without one, by what its bytes are. */
@@ -111,14 +106,15 @@ test('today', { timeout: 3_600_000 }, async () => {
     path.join(os.homedir(), 'Downloads/_FICTION');
   const books = [];
   let unread = 0;
-  for (const book of Object.values(readJson(path.join(APP, 'books.json')))) {
-    const file = path.join(library, book.lastKnownPath ?? '');
-    if (!book.lastKnownPath || !fs.existsSync(file)) {
+  for (const [id, raw] of Object.entries(readJson(path.join(APP, 'books.json')))) {
+    const book = validateBookRecord(id, raw);
+    const file = path.join(library, book?.lastKnownPath ?? '');
+    if (!book?.lastKnownPath || !fs.existsSync(file)) {
       unread++;
       continue;
     }
     const decoded = decode(fs.readFileSync(file), book.encodingLabel);
-    const active = activeFor(book);
+    const active = activeProperNounsOfBook(book);
     const engine = createTranslationEngine();
     await engine.initialize(dictionaries, { activeProperNouns: active });
     // Full translation's finishing on the character-only reading's words.

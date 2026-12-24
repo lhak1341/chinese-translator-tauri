@@ -1,6 +1,6 @@
 import { isFictionProperNounsId } from '../dictionary/DictionaryIdClassifier';
 import type { QuickAddView } from '../dictionary/QuickAddTarget';
-import type { BookBinding, BookDictionarySet } from '../../types/ReaderTypes';
+import type { BookBinding, BookDictionarySet, BookRecord } from '../../types/ReaderTypes';
 
 /**
  * Turning a book's binding into the config the engine initializes from.
@@ -96,6 +96,27 @@ export function activeProperNounsForBinding(
     ? dictionarySet.activeProperNouns.filter((id) => !isFictionProperNounsId(id))
     : current.filter((id) => !isFictionProperNounsId(id));
   return bound ? [...kept, bound] : kept;
+}
+
+/**
+ * The name dictionaries a book is read with, in order, from its answers alone: its dictionary
+ * set (the default one when none is saved), then its bound fiction dictionary.
+ *
+ * `answers` is a repaired record's (`validateBookRecord`). Rust reads `books.json` itself and
+ * has its own copy (`active_names` in src-tauri/src/word_counts.rs); both are held to
+ * src/test/fixtures/book-active-names.json.
+ *
+ * Whether a dictionary still exists is not asked: an id with no file adds no names. Opening a
+ * book does ask, since it writes the list to config (`existingDictionarySet`, `dictionaryInUse`).
+ */
+export function activeProperNounsOfBook(
+  answers: Pick<BookRecord, 'binding' | 'dictionarySet'>
+): string[] {
+  return activeProperNounsForBinding(
+    [],
+    answers.binding?.fictionDictionary ?? null,
+    answers.dictionarySet ?? DEFAULT_DICTIONARY_SET
+  );
 }
 
 /**

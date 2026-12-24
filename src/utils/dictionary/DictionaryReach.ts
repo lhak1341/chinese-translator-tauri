@@ -1,7 +1,6 @@
 import type { BookRecord, BookRecords } from '../../types/ReaderTypes';
-import { DEFAULT_DICTIONARY_SET } from '../reader/BindingActivation';
+import { activeProperNounsOfBook } from '../reader/BindingActivation';
 import {
-  isFictionProperNounsId,
   isPairedPatternsId,
   isProperNounsDict,
   tierOf,
@@ -14,13 +13,6 @@ import {
  * records (`books.json`): every record counts, a never-opened one included. The no-book active
  * list in config does not, since the next book opened replaces it.
  */
-
-/** Whether `record` reads the proper-nouns dictionary `id`. */
-function readsProperNouns(record: BookRecord, id: string): boolean {
-  if (isFictionProperNounsId(id)) return record.binding?.fictionDictionary === id;
-  // A book with no set saved reads with the default one (`properNouns` only).
-  return (record.dictionarySet ?? DEFAULT_DICTIONARY_SET).activeProperNouns.includes(id);
-}
 
 /**
  * The proper-nouns id a book's binding or dictionary set names when it reads `dictionaryId`:
@@ -36,7 +28,9 @@ export function bookSetIdOf(dictionaryId: string): string | null {
 /** Whether `record` reads `dictionaryId`. */
 function reads(record: BookRecord, dictionaryId: string): boolean {
   const setId = bookSetIdOf(dictionaryId);
-  return setId === null ? tierOf(dictionaryId) === 'root' : readsProperNouns(record, setId);
+  return setId === null
+    ? tierOf(dictionaryId) === 'root'
+    : activeProperNounsOfBook(record).includes(setId);
 }
 
 /** The fingerprints of the books that read `dictionaryId`. */

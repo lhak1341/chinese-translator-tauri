@@ -182,30 +182,32 @@ fn a_dictionary_that_cannot_be_read_stops_the_count() {
     assert_eq!(load(&app.0), old);
 }
 
+/// The app's half is `BookActiveNames.parity.test.ts`.
 #[test]
-fn a_record_gives_the_names_its_book_is_read_with() {
+fn a_record_gives_the_names_the_app_reads_its_book_with() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../src/test/fixtures/book-active-names.json")).unwrap();
+    let cases = fixture["cases"].as_array().unwrap();
+    assert!(!cases.is_empty());
+    for case in cases {
+        let mut record = case["record"].clone();
+        record["lastKnownPath"] = json!("a.txt");
+        let read = novels(json!({ "a": record }).as_object().unwrap());
+        assert_eq!(json!(read[0].active), case["active"], "{}", case["name"]);
+    }
+}
+
+#[test]
+fn a_record_gives_the_file_and_encoding_of_its_novel() {
     let records = json!({
-        "a": {
-            "lastKnownPath": "a.txt",
-            "encodingLabel": "GBK",
-            "binding": { "fictionDictionary": "properNouns-f_a" },
-            "dictionarySet": { "activeProperNouns": ["properNouns-_x", "properNouns-f_old"] },
-        },
-        "b": { "lastKnownPath": "b.txt", "encodingLabel": "", "binding": null, "dictionarySet": null },
+        "a": { "lastKnownPath": "a.txt", "encodingLabel": "GBK" },
+        "b": { "lastKnownPath": "b.txt", "encodingLabel": "" },
         "c": { "lastKnownPath": "" },
     });
-    let novel = |file_name: &str, label: Option<&str>, active: &[&str]| Novel {
-        file_name: file_name.to_string(),
-        encoding_label: label.map(str::to_string),
-        active: active.iter().map(|id| id.to_string()).collect(),
-    };
-    assert_eq!(
-        novels(records.as_object().unwrap()),
-        [
-            novel("a.txt", Some("GBK"), &["properNouns-_x", "properNouns-f_a"]),
-            novel("b.txt", None, &["properNouns"]),
-        ]
-    );
+    let read = novels(records.as_object().unwrap());
+    let read: Vec<_> =
+        read.iter().map(|n| (n.file_name.as_str(), n.encoding_label.as_deref())).collect();
+    assert_eq!(read, [("a.txt", Some("GBK")), ("b.txt", None)]);
 }
 
 #[test]

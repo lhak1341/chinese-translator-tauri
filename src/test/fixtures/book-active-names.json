@@ -1,0 +1,141 @@
+{
+  "_comment": "The name dictionaries a book is read with, in order, from its record as books.json holds it, damaged ones included. Run by BookActiveNames.parity.test.ts (validateBookRecord, then activeProperNounsOfBook) and by src-tauri/tests/word_counts.rs (novels). Change this file first.",
+  "cases": [
+    {
+      "name": "nothing saved: the default set",
+      "record": {
+        "binding": null,
+        "dictionarySet": null
+      },
+      "active": ["properNouns"]
+    },
+    {
+      "name": "a record from before either answer existed",
+      "record": {},
+      "active": ["properNouns"]
+    },
+    {
+      "name": "the default set, then the bound dictionary",
+      "record": {
+        "binding": {
+          "fictionDictionary": "properNouns-f_A"
+        },
+        "dictionarySet": null
+      },
+      "active": ["properNouns", "properNouns-f_A"]
+    },
+    {
+      "name": "the saved set in its order, a custom dictionary included, then the bound one",
+      "record": {
+        "binding": {
+          "fictionDictionary": "properNouns-f_A"
+        },
+        "dictionarySet": {
+          "activeProperNouns": ["properNouns-_X", "properNouns-Custom", "properNouns"],
+          "defaultQuickAddDictionary": null
+        }
+      },
+      "active": ["properNouns-_X", "properNouns-Custom", "properNouns", "properNouns-f_A"]
+    },
+    {
+      "name": "answered \"no fiction dictionary\"",
+      "record": {
+        "binding": {
+          "fictionDictionary": null
+        },
+        "dictionarySet": {
+          "activeProperNouns": ["properNouns", "properNouns-_X"],
+          "defaultQuickAddDictionary": null
+        }
+      },
+      "active": ["properNouns", "properNouns-_X"]
+    },
+    {
+      "name": "an empty saved set is not the default one",
+      "record": {
+        "binding": null,
+        "dictionarySet": {
+          "activeProperNouns": [],
+          "defaultQuickAddDictionary": null
+        }
+      },
+      "active": []
+    },
+    {
+      "name": "the default for Cmd-5 is not read unless the set holds it",
+      "record": {
+        "binding": null,
+        "dictionarySet": {
+          "activeProperNouns": ["properNouns"],
+          "defaultQuickAddDictionary": "properNouns-_X"
+        }
+      },
+      "active": ["properNouns"]
+    },
+    {
+      "name": "damaged: another book's dictionary in the set",
+      "record": {
+        "binding": {
+          "fictionDictionary": "properNouns-f_A"
+        },
+        "dictionarySet": {
+          "activeProperNouns": ["properNouns", "properNouns-f_Old"],
+          "defaultQuickAddDictionary": null
+        }
+      },
+      "active": ["properNouns", "properNouns-f_A"]
+    },
+    {
+      "name": "damaged: a dictionary in the set twice",
+      "record": {
+        "binding": null,
+        "dictionarySet": {
+          "activeProperNouns": ["properNouns", "properNouns-_X", "properNouns"],
+          "defaultQuickAddDictionary": null
+        }
+      },
+      "active": ["properNouns", "properNouns-_X"]
+    },
+    {
+      "name": "damaged: values in the set that name no names dictionary",
+      "record": {
+        "binding": null,
+        "dictionarySet": {
+          "activeProperNouns": ["phrases", "properNounsX", "", 7, null, "properNouns"],
+          "defaultQuickAddDictionary": null
+        }
+      },
+      "active": ["properNouns"]
+    },
+    {
+      "name": "damaged: a set without a list is no set",
+      "record": {
+        "binding": null,
+        "dictionarySet": {
+          "activeProperNouns": "properNouns-_X"
+        }
+      },
+      "active": ["properNouns"]
+    },
+    {
+      "name": "damaged: bound to a dictionary that is no book's own",
+      "record": {
+        "binding": {
+          "fictionDictionary": "properNouns-_X"
+        },
+        "dictionarySet": null
+      },
+      "active": ["properNouns"]
+    },
+    {
+      "name": "damaged: a binding that is not text",
+      "record": {
+        "binding": {
+          "fictionDictionary": 7
+        },
+        "dictionarySet": null
+      },
+      "active": ["properNouns"]
+    }
+  ]
+}

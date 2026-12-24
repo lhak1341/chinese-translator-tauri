@@ -13,6 +13,8 @@ import fs from 'fs';
 import path from 'path';
 import { createTranslationEngine } from '../../src/utils/TranslationEngine.js';
 import { activePatternIds } from '../../src/utils/reader/CandidatePatternCoverage';
+import { activeProperNounsOfBook } from '../../src/utils/reader/BindingActivation';
+import { validateBookRecord } from '../../src/utils/reader/BookRecordValidation';
 import { isSemanticTokenType } from '../../src/utils/TokenHelpers';
 
 const capture = vi.hoisted(() => ({ calls: [], current: null }));
@@ -96,19 +98,17 @@ function resolveActive() {
       from: 'config.json activeProperNouns (the Translator tab, or the book open last)',
     };
   }
-  const books = Object.values(readJson(path.join(APP, 'books.json')));
-  const hits = books.filter((b) => (b.title ?? '').includes(BOOK));
+  const books = Object.entries(readJson(path.join(APP, 'books.json'))).map(([id, raw]) =>
+    validateBookRecord(id, raw)
+  );
+  const hits = books.filter((b) => b?.title.includes(BOOK));
   if (hits.length !== 1) {
     const names = hits.map((b) => b.title).join(' | ');
     throw new Error(`--book "${BOOK}" matched ${hits.length} books${names ? ': ' + names : ''}`);
   }
   const b = hits[0];
-  const fiction = b.binding?.fictionDictionary;
   return {
-    active: [
-      ...(b.dictionarySet?.activeProperNouns ?? ['properNouns']),
-      ...(fiction ? [fiction] : []),
-    ],
+    active: activeProperNounsOfBook(b),
     from: `book "${b.title}" (its dictionary set + fiction dictionary)`,
   };
 }

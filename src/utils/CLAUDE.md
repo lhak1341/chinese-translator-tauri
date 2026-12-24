@@ -37,11 +37,12 @@ Confirm an entry still has a production caller before honoring it: two here once
 
 Two copies of one rule drift, and no test sees it at the seam. Derive the copy from one owner, or pin both with a shared fixture; change the fixture first. Logic that uses the same data at a different granularity is not a copy.
 
-| Rule                                               | Copies                                                                                                                      | Pinned by                                             |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Number conversion (Phase 3)                        | `NumberProcessor.js`; `wasm-core/src/number_processor.rs` (spec only, ADR-041); `src-tauri/src/engine/numbers.rs` (ADR-121) | `test-fixtures/number-parity.json`                    |
-| 两 after a number (`lượng`)                        | `NumberLiangFix.ts`; `alone_after` in `src-tauri/src/engine/split.rs`                                                       | the 两 cases of `src/test/fixtures/engine-cases.json` |
-| Phase 2 matching (leftmost, longer wins, deferral) | `applyProperNouns()`; `mask_spans` in `src-tauri/src/candidate_finder.rs`, which leaves out ADR-119's phrases on purpose    | `src/test/fixtures/coverage-mask-parity.json`         |
+| Rule                                               | Copies                                                                                                                              | Pinned by                                             |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Number conversion (Phase 3)                        | `NumberProcessor.js`; `wasm-core/src/number_processor.rs` (spec only, ADR-041); `src-tauri/src/engine/numbers.rs` (ADR-121)         | `test-fixtures/number-parity.json`                    |
+| 两 after a number (`lượng`)                        | `NumberLiangFix.ts`; `alone_after` in `src-tauri/src/engine/split.rs`                                                               | the 两 cases of `src/test/fixtures/engine-cases.json` |
+| Phase 2 matching (leftmost, longer wins, deferral) | `applyProperNouns()`; `mask_spans` in `src-tauri/src/candidate_finder.rs`, which leaves out ADR-119's phrases on purpose            | `src/test/fixtures/coverage-mask-parity.json`         |
+| The names a book is read with                      | `validateBookRecord` then `activeProperNounsOfBook()`; `active_names` in `src-tauri/src/word_counts.rs`, which reads the raw record | `src/test/fixtures/book-active-names.json`            |
 
 Pattern variables are in `pattern/CLAUDE.md`, spacing and quotes in `text/CLAUDE.md`.
 

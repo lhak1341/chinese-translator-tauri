@@ -47,22 +47,37 @@ impl Novel {
     }
 }
 
-/// The novels of `books.json`, each with the dictionaries it is read with: the ones of its set that
-/// are no book's own, then its bound one (`activeProperNounsForBinding` in `BindingActivation.ts`).
+/// The name dictionaries a book is read with: the ones of its set that are no book's own, then its
+/// bound one. The record comes straight from the file, so what the app repairs on loading is left
+/// out here too. `src/test/fixtures/book-active-names.json` holds this to the app's own rule
+/// (`validateBookRecord`, then `activeProperNounsOfBook`).
+fn active_names(record: &Value) -> Vec<String> {
+    let is_name = |id: &str| id == "properNouns" || id.starts_with("properNouns-");
+    let is_own = |id: &str| id.starts_with("properNouns-f_");
+    let mut active: Vec<String> = Vec::new();
+    match record["dictionarySet"]["activeProperNouns"].as_array() {
+        Some(ids) => {
+            for id in ids.iter().filter_map(Value::as_str) {
+                if is_name(id) && !is_own(id) && !active.iter().any(|known| known == id) {
+                    active.push(id.to_string());
+                }
+            }
+        }
+        None => active.push("properNouns".to_string()),
+    }
+    let bound = record["binding"]["fictionDictionary"].as_str().filter(|id| is_own(id));
+    active.extend(bound.map(str::to_string));
+    active
+}
+
+/// The novels of `books.json`, each with the dictionaries it is read with.
 pub fn novels(records: &Map<String, Value>) -> Vec<Novel> {
     let text = |value: &Value| value.as_str().filter(|text| !text.is_empty()).map(str::to_string);
     let novel = |record: &Value| {
-        let set = record["dictionarySet"]["activeProperNouns"].as_array();
-        let mut active: Vec<String> = match set {
-            Some(ids) => ids.iter().filter_map(text).collect(),
-            None => vec!["properNouns".to_string()],
-        };
-        active.retain(|id| !id.starts_with("properNouns-f_"));
-        active.extend(text(&record["binding"]["fictionDictionary"]));
         Some(Novel {
             file_name: text(&record["lastKnownPath"])?,
             encoding_label: text(&record["encodingLabel"]),
-            active,
+            active: active_names(record),
         })
     };
     records.values().filter_map(novel).collect()
