@@ -10,6 +10,11 @@ import { yieldFrame } from '../frameYield';
  * 20 ms kept every open frame at 50 ms or less). */
 export const FRAME_BUDGET_MS = 20;
 
+/** The same for the native engine's lines landing, which costs more than starting a call: the frame
+ * that draws them still has rows to measure. Lines that landed 10-13 ms into one made frames of
+ * 52-65 ms in 3 of 96 opens (#180). */
+export const LANDING_BUDGET_MS = 8;
+
 /** After this many frames waited, the work runs anyway. */
 const MAX_FRAME_YIELDS = 3;
 
@@ -26,10 +31,13 @@ export interface FramePacing {
  * `MAX_FRAME_YIELDS` later. One `yieldFrame` is not enough by itself: it resolves after the next
  * frame's own style, layout and resize work, which can have spent that frame too (#178).
  */
-export async function holdFrameBudget(pacing: FramePacing): Promise<void> {
+export async function holdFrameBudget(
+  pacing: FramePacing,
+  budgetMs: number = FRAME_BUDGET_MS
+): Promise<void> {
   for (
     let yields = 0;
-    yields < MAX_FRAME_YIELDS && pacing.sinceFrameStart() > FRAME_BUDGET_MS;
+    yields < MAX_FRAME_YIELDS && pacing.sinceFrameStart() > budgetMs;
     yields += 1
   ) {
     await pacing.yieldFrame();

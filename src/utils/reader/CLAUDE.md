@@ -56,7 +56,7 @@ The modules and their roles: GLOSSARY.md "Window Filler".
 - **The index version reaches `BookReader` only while the setting is on**, or every dictionary edit renders the Reader (`BookReader.memoization.test.tsx`).
 - **A highlight is kept over an edit** and matched by overlap (`isSameHighlight`), so it grows to the entry that now holds its characters; only a change of engine clears it (#167). The anchor follows `translationVersion`, which an index rebuild changes, not `engineVersion`.
 - **What won over an added entry is asked in a `betweenWrites` turn**, which comes after the rebuild from that save (`useDictionaryModals`). Asked sooner, the old index answers that the entry is not used.
-- **Every landing calls `holdFrameBudget` just before it draws, then checks its result is still wanted** (#178). A `yieldFrame` alone does not do (`FramePacing.ts`). If the gate fails again, split the landing of the screen's lines: drawing them nearly fills a frame.
+- **Only `landWaiting` lands lines: once per frame, in one that has only begun** (`LANDING_BUDGET_MS`; a `yieldFrame` alone does not do, `FramePacing.ts`). A call that landed its own lines would share a frame with another's, and calls that took turns would keep the screen waiting behind old lines on a scroll, which the open's gate does not show (#180).
 - **A cache version names its engine** (titles, finder readings, Add preview; #166): the two count apart, so a bare number can match across a change of setting. Titles take no queue turn here, so `mayStart` is checked at the call.
 - **A reopen warms nothing while the setting is on**: the warm-up fills today's engine's cache.
 

@@ -5,6 +5,15 @@ import type { ChunkTranslationResult, GlossResult } from '../useWindowedTranslat
 import { fakeNativeEngine, WORDS } from '../../utils/reader/__tests__/fakeNativeEngine';
 import { PACED, type PaceableCall } from '../../utils/reader/ReaderEngine';
 
+// Every frame has only just begun: on the real clock a loaded machine lands lines a frame late.
+vi.mock(import('../../utils/reader/FramePacing'), async (importOriginal) => {
+  const original = await importOriginal();
+  return {
+    ...original,
+    rafFramePacing: () => ({ ...original.rafFramePacing(), sinceFrameStart: () => 0 }),
+  };
+});
+
 /**
  * The React adapter over the Window Filler (`src/utils/reader/WindowFiller.ts`): that inputs
  * reach it, that its rows reach the panels, and that unmount disposes it. The fill's own
