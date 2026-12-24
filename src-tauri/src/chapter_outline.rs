@@ -100,6 +100,15 @@ const REGULARITY_TOLERANCE: f64 = 4.0;
 /// Candidates whose median gap is at most this fraction above the smallest one are tied,
 /// and the tie goes to the earliest in `PATTERN_ORDER`. See the module doc for why.
 const NEAR_TIE: f64 = 0.05;
+/// A hit line longer than this (trimmed, in characters) is prose that mentions a chapter, not
+/// a header (#83). Over the 57 corpus books (2026-12-24) the longest header whose number
+/// continues its neighbours' is 35 characters, and 93 of about 52,700 hit lines are over 40.
+/// Up to three of those are a real heading joined to the end of a paragraph, lost on purpose.
+///
+/// Applied to the header list only, never to the hits election counts: there, a limit of 35,
+/// 50 or 60 lets the stray volume mentions of `Thôn phệ tinh không 吞噬星空` pass
+/// `MIN_REGULARITY` and take the election from its 1,486 chapters.
+const MAX_HEADER_CHARS: usize = 40;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -184,9 +193,13 @@ fn hit_lines(lines: &[&str], pattern: PatternId) -> Vec<usize> {
         .collect()
 }
 
+/// The headers among `hits`: every hit line of at most `MAX_HEADER_CHARS`. Election counts
+/// the long ones too (see the constant), so a pattern's `hit_count` can exceed its headers.
 fn build_headers(lines: &[&str], hits: &[usize]) -> Vec<ChapterHeader> {
     hits.iter()
-        .map(|&line| ChapterHeader { line, title: lines[line].trim().to_string() })
+        .map(|&line| (line, lines[line].trim()))
+        .filter(|(_, title)| title.chars().count() <= MAX_HEADER_CHARS)
+        .map(|(line, title)| ChapterHeader { line, title: title.to_string() })
         .collect()
 }
 
@@ -446,6 +459,38 @@ mod tests {
         assert_eq!(headers[0].title, "第1卷 卷标题");
     }
 
+    /// Eight chapters, the last with a title that makes its line exactly `MAX_HEADER_CHARS`
+    /// long, then a prose line one character longer that mentions a chapter.
+    fn book_with_a_prose_mention() -> String {
+        let mut text = String::new();
+        for n in 1..=7 {
+            text.push_str(&format!("第{n}章 标题{n}\n正文正文\n"));
+        }
+        text.push_str(&format!("　　第8章{}\n正文正文\n", "题".repeat(37)));
+        text.push_str(&format!("　　{}第9章\n", "文".repeat(38)));
+        text
+    }
+
+    #[test]
+    fn a_line_over_the_length_limit_is_prose_not_a_header() {
+        let text = book_with_a_prose_mention();
+        let lines = lines_of(&text);
+        let outline = elect(&lines);
+        assert_eq!(outline.elected, Some(PatternId::Chapter));
+        let header_lines: Vec<usize> = outline.headers.iter().map(|h| h.line).collect();
+        assert_eq!(header_lines, vec![0, 2, 4, 6, 8, 10, 12, 14]);
+        // A pattern picked by hand gets the same list.
+        assert_eq!(headers_for_pattern(&lines, PatternId::Chapter), outline.headers);
+    }
+
+    #[test]
+    fn election_still_counts_a_line_over_the_length_limit() {
+        let text = book_with_a_prose_mention();
+        let outline = elect(&lines_of(&text));
+        assert_eq!(outline.candidates[0].pattern, PatternId::Chapter);
+        assert_eq!(outline.candidates[0].hit_count, 9);
+    }
+
     #[test]
     fn a_bare_arabic_line_amid_prose_is_not_mistaken_for_a_header() {
         // "5." at the start of a prose line (an author's numbered list) must not match the
@@ -560,6 +605,11 @@ mod tests {
             let expected = expected_pattern(&file_name);
             assert_eq!(outline.elected, expected, "{}", file_name);
             assert_eq!(outline.headers.is_empty(), expected.is_none(), "{}", file_name);
+            assert!(
+                outline.headers.iter().all(|h| h.title.chars().count() <= MAX_HEADER_CHARS),
+                "{}: a prose line became a header",
+                file_name
+            );
             // Headers must be in ascending line order — jump navigation depends on it.
             assert!(
                 outline.headers.windows(2).all(|w| w[0].line < w[1].line),
