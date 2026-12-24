@@ -60,35 +60,20 @@ async function openModalAndCreate(name: string) {
 
 describe('ConfigurationManager — each tab’s engine', () => {
   test.each([
-    [
-      'the Reader',
-      /Read books with the new engine/,
-      true,
-      'nativeEngine',
-      'translatorNativeEngine',
-    ],
-    [
-      'the Translator',
-      /Translator tab with the new/,
-      false,
-      'translatorNativeEngine',
-      'nativeEngine',
-    ],
-  ])(
-    '%s: its default shows, and a click saves it alone',
-    async (_tab, name, isOn, field, other) => {
-      await mount(['properNouns']);
-      const box = await screen.findByRole('checkbox', { name });
-      expect(box.getAttribute('aria-checked')).toBe(String(isOn));
-      fireEvent.click(box);
-      await waitFor(() => expect(h.disk.disk.raw[field]).toBe(!isOn));
-      expect(box.getAttribute('aria-checked')).toBe(String(!isOn));
-      // The other tab keeps its own default.
-      expect(h.disk.disk.raw[other]).toBe(!isOn);
-      fireEvent.click(box);
-      await waitFor(() => expect(h.disk.disk.raw[field]).toBe(isOn));
-    }
-  );
+    ['the Reader', /Read books with the new engine/, 'nativeEngine', 'translatorNativeEngine'],
+    ['the Translator', /Translator tab with the new/, 'translatorNativeEngine', 'nativeEngine'],
+  ])('%s: on until unticked, and a click saves it alone', async (_tab, name, field, other) => {
+    await mount(['properNouns']);
+    const box = await screen.findByRole('checkbox', { name });
+    expect(box.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(box);
+    await waitFor(() => expect(h.disk.disk.raw[field]).toBe(false));
+    expect(box.getAttribute('aria-checked')).toBe('false');
+    // The other tab keeps its own default.
+    expect(h.disk.disk.raw[other]).toBe(true);
+    fireEvent.click(box);
+    await waitFor(() => expect(h.disk.disk.raw[field]).toBe(true));
+  });
 });
 
 describe('ConfigurationManager handleCreateDictionary', () => {

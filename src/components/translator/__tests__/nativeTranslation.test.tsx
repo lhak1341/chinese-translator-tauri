@@ -115,8 +115,9 @@ const answerAll = async (words?: Words) => {
   }
 };
 
-async function mount({ nativeOn = true, isActive = true } = {}) {
+async function mount({ nativeOn = true, isActive = true, isUnreadable = false } = {}) {
   const disk = installFakeConfigDisk({ translatorNativeEngine: nativeOn });
+  if (isUnreadable) disk.loadConfiguration.mockResolvedValue({ success: false, data: {} });
   window.electronAPI = {
     ...window.electronAPI,
     translateWithIndex: (text: string) =>
@@ -152,6 +153,21 @@ describe('the setting', () => {
     expect(native.isOn).toBe(false);
     expect(native.view).toBeNull();
     expect(requests).toEqual([]);
+  });
+
+  it('is its default when config.json cannot be read, as the checkbox shows', async () => {
+    await mount({ nativeOn: false, isUnreadable: true });
+    expect(native.isOn).toBe(true);
+  });
+
+  it('keeps its last answer when config.json can no longer be read', async () => {
+    const { disk } = await mount({ nativeOn: false });
+    disk.loadConfiguration.mockResolvedValue({ success: false, data: {} });
+    const { invalidateAppConfig } = await import('../../../utils/appConfig');
+    await act(async () => invalidateAppConfig());
+    await waitFor(() => expect(disk.loadConfiguration).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(native.isOn).toBe(false);
   });
 
   it('is taken up when the tab is shown, not behind it', async () => {

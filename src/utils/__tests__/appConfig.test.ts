@@ -170,16 +170,17 @@ describe('subscribeAppConfig', () => {
 
 describe('which engine each tab uses', () => {
   test.each([
-    ['no choice saved', {}, true],
-    ['switched back', { nativeEngine: false }, false],
-    ['switched on', { nativeEngine: true }, true],
-  ])('the Reader, %s', async (_case, saved, expected) => {
+    ['no choice saved', {}, true, true],
+    ['the Reader switched back', { nativeEngine: false }, false, true],
+    ['the Translator switched back', { translatorNativeEngine: false }, true, false],
+    ['both switched on', { nativeEngine: true, translatorNativeEngine: true }, true, true],
+  ])('%s', async (_case, saved, reader, translator) => {
     window.electronAPI.loadConfiguration = vi
       .fn()
       .mockResolvedValue({ success: true, data: rawConfig(saved) });
     const config = await loadAppConfig();
-    expect(config.reader.nativeEngine).toBe(expected);
-    expect(config.translator.nativeEngine).toBe(false);
+    expect(config.reader.nativeEngine).toBe(reader);
+    expect(config.translator.nativeEngine).toBe(translator);
   });
 });
 

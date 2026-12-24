@@ -35,8 +35,8 @@ export interface ReaderConfig {
 }
 
 export interface TranslatorConfig {
-  /** Translate the Translator tab's text with the native engine. Off by default. Temporary,
-   * as the Reader's. */
+  /** Translate the Translator tab's text with the native engine: on unless switched back (#171).
+   * Temporary, as the Reader's. */
   nativeEngine: boolean;
 }
 
@@ -76,7 +76,7 @@ function fromRaw(raw: Record<string, unknown>): AppConfig {
       resumeOnLaunch: raw.resumeOnLaunch === true,
       nativeEngine: raw.nativeEngine !== false,
     },
-    translator: { nativeEngine: raw.translatorNativeEngine === true },
+    translator: { nativeEngine: raw.translatorNativeEngine !== false },
   };
 }
 

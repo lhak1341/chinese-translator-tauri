@@ -8,7 +8,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { RefObject } from 'react';
-import { appConfigFile } from '../utils/appConfig';
+import { appConfigFile, DEFAULT_APP_CONFIG } from '../utils/appConfig';
 import { extractErrorMessage } from '../utils/errorHelpers';
 import { HIGHLIGHT_SCROLL_DELAY_MS, scrollToCenter } from '../utils/highlighting/ScrollHelpers';
 import {
@@ -88,10 +88,15 @@ export function useNativeTranslation({
   characterOnlyTextRef,
   onTranslated,
 }: UseNativeTranslationOptions): NativeTranslationState {
-  const wanted = useAppFile(appConfigFile, ({ value }) => value?.translator.nativeEngine);
-  const [isOn, setIsOn] = useState(false);
-  // `undefined` while config is read again: the last answer stands.
-  if (isActive && wanted !== undefined && wanted !== isOn) setIsOn(wanted);
+  const saved = useAppFile(appConfigFile, ({ value }) => value?.translator.nativeEngine);
+  const isUnreadable = useAppFile(appConfigFile, ({ status }) => status === 'unreadable');
+  const [taken, setTaken] = useState<boolean | null>(null);
+  // While config is read again, or once it cannot be, the last answer stands; with none, an
+  // unreadable config means the default, as in `useAppConfig`.
+  const wanted =
+    saved ?? taken ?? (isUnreadable ? DEFAULT_APP_CONFIG.translator.nativeEngine : null);
+  if (isActive && wanted !== taken) setTaken(wanted);
+  const isOn = taken ?? false;
 
   const indexVersion = useEngineIndexVersion(isOn);
   const problem = useMemo(

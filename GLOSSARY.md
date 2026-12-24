@@ -2,7 +2,7 @@
 
 ## Native engine
 
-The Rust engine being built to replace `TranslationEngine` (ADR-121, `src-tauri/src/engine`). The Reader reads books with it while `config.reader.nativeEngine` is on (the Configuration tab's checkbox, on by default since #169; unticked, the Reader goes back to today's engine at once); chapter titles, the Candidate finder's readings and the Add form's "Full" line opened from the Reader come from it too (#166). The Translator tab uses it while `config.translator.nativeEngine` is on, a second checkbox beside the first, off by default (#170; "Native document"). `bun run explain` prints its result, and what lost to it and why (the **explain request**, `Engine::explain`: never part of a translation).
+The Rust engine being built to replace `TranslationEngine` (ADR-121, `src-tauri/src/engine`). The Reader reads books with it while `config.reader.nativeEngine` is on (the Configuration tab's checkbox, on by default since #169; unticked, the Reader goes back to today's engine at once); chapter titles, the Candidate finder's readings and the Add form's "Full" line opened from the Reader come from it too (#166). The Translator tab uses it while `config.translator.nativeEngine` is on, a second checkbox beside the first, on by default since #171 ("Native document"). `bun run explain` prints its result, and what lost to it and why (the **explain request**, `Engine::explain`: never part of a translation).
 
 - **Reading**: finished text plus its spans. One request returns two: the full translation, and character-only (every character by itself).
 - **Span**: a stretch of the source, what it became, and where it sits in both texts. The spans of a reading cover every source character exactly once.
