@@ -37,6 +37,7 @@ The modules and their roles: GLOSSARY.md "Window Filler".
 
 - **The anchor is `computeAnchor`'s line, never the virtualizer's first row**, which is up to `OVERSCAN_ROWS` above the screen. `firstIndex`/`lastIndex` are only for the prefetch range.
 - **A programmatic scroll's own `scroll` event is never the reader moving.** Saving what it measures walks the position back on every open (#72). Go through `scrollToLine` or the restore in `ReadingAnchor`; a bare `scrollToIndex` skips their guards.
+- **Hold a place inside a line; never restore it once.** After `scrollToIndex` the virtualizer re-aims at the line's top as rows measure, which drops the fraction (#84). Anything that changes row heights goes through `#startReanchor`.
 - **No `wheel` listener on `window` or `document`** (`src/components/CLAUDE.md`, WebKit; #87). It is a React `onWheel` on the reading surface, so a wheel elsewhere does not end a re-anchor (accepted, #89).
 
 ## Clickable highlighting is chunk-scoped, and a row's runs must equal its plain text
@@ -74,7 +75,7 @@ Checked on macOS WebKit only (Reader spec #21).
 - **Relayout through `remeasureRows`.** A bare `virtualizer.measure()` leaves mounted rows at their estimates, overlapping.
 - **A row is measured only once its line is loaded** (#99, `ReaderPanel.measure.test.tsx`).
 - **Never assign the virtualizer's `shouldAdjustScrollPositionOnItemSizeChange`**: it brings back one rebuild per resized row, about 2 s on a cold open (#79, `ResizeBatchRebuilds.test.ts`).
-- **Test against a real `Virtualizer`, not a mock that records calls**; mocks passed while rows overlapped. Copy the setup in `RowRemeasure.test.ts`, whose header lists the traps.
+- **Test against a real `Virtualizer`, not a mock that records calls**; mocks passed while rows overlapped. Copy the setup in `RowRemeasure.test.ts`, whose header lists the traps, or `ReadingAnchor.relayout.test.ts` when scroll events and frames matter.
 
 ## The steps before the Reader mounts are timed
 

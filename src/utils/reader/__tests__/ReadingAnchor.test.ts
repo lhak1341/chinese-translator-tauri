@@ -756,11 +756,11 @@ describe('ReadingAnchor — relayout after an Appearance change', () => {
     expect(relayout).toHaveBeenCalledTimes(1);
   });
 
-  it('puts the reader back on their line, on the master, one frame later', () => {
-    const { anchor, master, runFrame } = relayoutSetup();
+  it('puts the reader back on their line, on the master, whenever the new heights move it', () => {
+    const { anchor, master, scrollEl, runFrame } = relayoutSetup();
 
     anchor.appearanceChanged();
-    expect(master.scrollToIndex).not.toHaveBeenCalled();
+    scrollEl.scrollTop = 0;
     runFrame();
 
     expect(master.scrollToIndex).toHaveBeenCalledWith(4200, { align: 'start' });
@@ -779,7 +779,7 @@ describe('ReadingAnchor — relayout after an Appearance change', () => {
   it('relayouts on return when the change happened while the Reader was hidden', () => {
     // Appearance is its own tab, so the Reader is always hidden when a font changes, and
     // the relayout waits for the return.
-    const { anchor, master, relayout, runFrame } = relayoutSetup();
+    const { anchor, master, relayout, scrollEl, runFrame } = relayoutSetup();
     anchor.setActive(false);
 
     anchor.appearanceChanged();
@@ -788,6 +788,7 @@ describe('ReadingAnchor — relayout after an Appearance change', () => {
 
     anchor.setActive(true);
     expect(relayout).toHaveBeenCalledTimes(1);
+    scrollEl.scrollTop = 0;
     runFrame();
 
     expect(master.scrollToIndex).toHaveBeenCalledWith(4200, { align: 'start' });
@@ -809,6 +810,19 @@ describe('ReadingAnchor — relayout after an Appearance change', () => {
     scrollEl.scrollTop = 0;
     runFrame();
     expect(master.scrollToIndex).toHaveBeenCalledTimes(2);
+  });
+
+  it('measures the view on return when there is nothing to put back', () => {
+    // A window resize while hidden moves rows with no signal of its own.
+    const { anchor, scrollEl } = relayoutSetup();
+    anchor.setActive(false);
+    scrollEl.scrollTop = 4205 * 40;
+    anchor.onScroll();
+    expect(anchor.readLine()).toBe(4200);
+
+    anchor.setActive(true);
+
+    expect(anchor.readLine()).toBe(4205);
   });
 
   it('forgets deferred work when the book closes', () => {

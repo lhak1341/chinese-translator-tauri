@@ -246,7 +246,6 @@ export class ReadingAnchor {
 
   #restoreFrame: number | null = null;
   #reanchorFrame: number | null = null;
-  #relayoutFrame: number | null = null;
 
   /** Row heights changed while the Reader was hidden; fix them when it is shown. */
   #relayoutOnReturn = false;
@@ -294,8 +293,6 @@ export class ReadingAnchor {
     this.#cancelFrame(this.#restoreFrame);
     this.#restoreFrame = null;
     this.#stopReanchor();
-    this.#cancelFrame(this.#relayoutFrame);
-    this.#relayoutFrame = null;
     this.#relayoutOnReturn = false;
     this.#reanchorOnReturn = false;
     this.#anchor = null;
@@ -319,11 +316,12 @@ export class ReadingAnchor {
     const reanchor = this.#reanchorOnReturn;
     this.#relayoutOnReturn = false;
     this.#reanchorOnReturn = false;
-    if (relayout) this.#measureAllPanels();
-    // The re-anchor loop restores on its first step and every frame after, which covers
-    // the relayout's single restore too.
-    if (reanchor) this.#startReanchor();
-    else if (relayout) this.#scheduleRelayoutRestore();
+    if (relayout) this.#inputs.relayout();
+    if (relayout || reanchor) this.#startReanchor();
+    // Nothing to put back, so the anchor follows the view: rows may have resized while hidden
+    // (a window resize), and those measurements were not taken. Not on the mount, whose first
+    // measurement belongs to the open.
+    else if (this.#anchor) this.#measure(!this.#isHeld());
   }
 
   /** Write the pending position now — the tab-away, close and app-exit path. Never rejects. */
@@ -417,8 +415,10 @@ export class ReadingAnchor {
       this.#relayoutOnReturn = true;
       return;
     }
-    this.#measureAllPanels();
-    this.#scheduleRelayoutRestore();
+    this.#inputs.relayout();
+    // Held, not restored once (#84): the virtualizer re-aims at the line's top as the rows
+    // around it measure, which drops the fraction, and the scroll that makes would be saved.
+    this.#startReanchor();
   }
 
   /** The reader touched the controls: a re-anchor in progress hands the view back. */
@@ -431,9 +431,13 @@ export class ReadingAnchor {
 
   // ── Internals ─────────────────────────────────────────────────────────────
 
-  /** Whether a restore or a re-anchor owns the position, so that no measurement may set it. */
+  /**
+   * Whether no measurement may set the anchor: a restore or a re-anchor owns it, or the Reader
+   * is hidden. Nobody scrolls a hidden Reader, but its rows still resize, and measuring that
+   * walks the anchor off the line it is about to be put back on (#84).
+   */
   #isHeld(): boolean {
-    return this.#restoreFrame !== null || this.#reanchorFrame !== null;
+    return !this.#isActive || this.#restoreFrame !== null || this.#reanchorFrame !== null;
   }
 
   /**
@@ -514,24 +518,6 @@ export class ReadingAnchor {
     this.#anchor = { line, fraction: position.fraction };
     this.#publish({ anchorLine: line });
     this.#skipNextMeasure = true;
-  }
-
-  #measureAllPanels(): void {
-    this.#inputs.relayout();
-  }
-
-  /** Next frame: the relayout's new heights move the rows on the next layout, and restoring
-   * before that would aim at the heights just discarded. One restore, not a window of
-   * them — the new heights land in a single layout pass. */
-  #scheduleRelayoutRestore(): void {
-    const captured = this.#anchor;
-    if (!captured) return;
-    this.#cancelFrame(this.#relayoutFrame);
-    this.#relayoutFrame = this.#frames.request(() => {
-      this.#relayoutFrame = null;
-      const { master, lineCount } = this.#inputs;
-      tryRestorePosition(master.scrollRef.current, master.virtualizer, lineCount, captured);
-    });
   }
 
   /**

@@ -889,10 +889,10 @@ How the position is kept:
 
 - **Writing.** Writes to `books.json` are debounced by 1.5s. A pending write is flushed when the Reader tab loses `isActive`, when the book closes, and on app exit. App exit reaches it through the one-slot `PendingPositionFlush.ts` registry, from `App.jsx`'s `onCloseRequested`.
 - **Restoring on open.** `scrollToIndex` runs on the next frame, retrying each frame while the panel has no layout yet. Once the row is measured, `scrollTop` is nudged by the stored fraction. Then the restored position is held like a reload's anchor (below) until the first fill settles, because the rows above it are still estimates that measure taller as they render (#72).
-- **Holding.** While the restore is pending or a re-anchor runs, a scroll is measured but not saved: the anchor is the one being held. The reader's own input ends the hold.
+- **Holding.** While the restore is pending or a re-anchor runs, a scroll is measured but not saved: the anchor is the one being held. The reader's own input ends the hold. A hidden Reader's anchor is held too, since only its rows can move; an explicit jump still sets it.
 - **Dictionary reload.** The anchor is re-applied every frame until the refill has been quiet for 250ms. A 1.5s grace period covers a refill that has not started yet, and there is a hard ceiling of 15s. The reader's own input ends it at once.
-- **Appearance change.** Every panel's measurement cache is dropped, and the anchor is restored once on the next frame.
-- **While the Reader is hidden.** Both of the last two wait until the Reader is shown again. If both happened, the panels are measured first and the reload loop does the restoring.
+- **Appearance change.** Every panel's measurement cache is dropped, and the anchor is held as after a dictionary reload. Restoring it once lost the fraction, because the virtualizer re-aims at the line's top as the rows around it measure (#84).
+- **While the Reader is hidden.** Both of the last two wait until the Reader is shown again. If both happened, the panels are measured first and one hold does the restoring. With neither, the anchor is measured once on return.
 
 ### Reader Panels
 
