@@ -37,6 +37,7 @@ import type { ReaderEngineCalls } from '../../utils/reader/ReaderEngine';
 import type { BookLinesStore } from '../../utils/reader/BookLinesStore';
 import type { TranslationChunkCache } from '../../utils/reader/TranslationChunkCache';
 import { readerTextKey } from '../../utils/reader/RowSizeSeeds';
+import EngineIndexBanner from '../EngineIndexBanner';
 import ReaderEngineErrorBanner from './ReaderEngineErrorBanner';
 import ReaderPanel from './ReaderPanel';
 import styles from '../../styles/Reader.module.css';
@@ -383,7 +384,7 @@ const BookReader: React.FC<BookReaderProps> = ({
 
       <BindingNotices fileName={book.fileName} />
 
-      {!isNativeEngineOn && <ReaderEngineErrorBanner />}
+      {isNativeEngineOn ? <EngineIndexBanner /> : <ReaderEngineErrorBanner />}
 
       {error && (
         <div className={styles.error}>

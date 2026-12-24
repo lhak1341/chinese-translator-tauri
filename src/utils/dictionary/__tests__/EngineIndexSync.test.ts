@@ -29,6 +29,7 @@ let indexes: Array<{ active: string[]; files: Dictionaries }>;
 const rebuild = vi.fn();
 const recountAtLaunch = vi.fn();
 const onBuilt = vi.fn();
+const onFailed = vi.fn();
 
 beforeEach(async () => {
   fake = fakeDictionaryDisk({ [A]: { 张三: entry('Trương Tam') }, [B]: {} });
@@ -40,6 +41,7 @@ beforeEach(async () => {
     return { indexVersion: indexes.length, unread: [], countError: null };
   });
   onBuilt.mockReset();
+  onFailed.mockReset();
   recountAtLaunch.mockReset().mockResolvedValue(undefined);
   sync = createEngineIndexSync({
     onSaved: store.onSaved,
@@ -47,6 +49,7 @@ beforeEach(async () => {
     betweenWrites: store.betweenWrites,
     rebuild,
     onBuilt,
+    onFailed,
     recountAtLaunch,
   });
   sync.open();
@@ -61,13 +64,20 @@ test('the first list builds the index, and the same list again builds nothing', 
   expect(lists()).toEqual([[A]]);
 });
 
-test('each index built is reported with its version, and a failed build is not', async () => {
+test('a build is reported with its version and the files it lacks, a failed one as failed', async () => {
   sync.setActive([A]);
   await flush();
   rebuild.mockRejectedValueOnce(new Error('no'));
   sync.setActive([B]);
   await flush();
-  expect(onBuilt.mock.calls).toEqual([[1]]);
+  expect(onBuilt.mock.calls).toEqual([[1, []]]);
+  expect(onFailed).toHaveBeenCalledTimes(1);
+
+  rebuild.mockResolvedValueOnce({ indexVersion: 2, unread: [B], countError: null });
+  await store.loadAll();
+  await flush();
+  expect(onBuilt).toHaveBeenLastCalledWith(2, [B]);
+  expect(onFailed).toHaveBeenCalledTimes(1);
 });
 
 test('a save before the list is known builds nothing; the list then does', async () => {
@@ -98,6 +108,18 @@ test('a full reload (Cmd-R) reads files changed outside the app', async () => {
   await flush();
   fake.files[A] = { 张三: entry('changed on disk') };
   await store.loadAll();
+  await flush();
+
+  expect(indexes).toHaveLength(2);
+  expect(indexes[1].files[A]).toEqual({ 张三: entry('changed on disk') });
+});
+
+test('a full reload that fails still asks for the index, from the files Rust can read', async () => {
+  sync.setActive([A]);
+  await flush();
+  fake.files[A] = { 张三: entry('changed on disk') };
+  fake.deps.listDictionaries.mockRejectedValueOnce(new Error('ipc down'));
+  await expect(store.loadAll()).rejects.toThrow('ipc down');
   await flush();
 
   expect(indexes).toHaveLength(2);
@@ -260,6 +282,7 @@ test('stopped, it hears no more saves', async () => {
       return { indexVersion: 1, unread: [], countError: null };
     },
     onBuilt,
+    onFailed,
     recountAtLaunch,
   });
   const stop = other.open();

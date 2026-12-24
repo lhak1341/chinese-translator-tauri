@@ -17,8 +17,10 @@ export interface EngineIndexSyncDeps {
   onRename: DictionaryStore['onRename'];
   betweenWrites: DictionaryStore['betweenWrites'];
   rebuild: (active: string[], added: string[]) => Promise<EngineIndexRebuilt>;
-  /** An index is in place, with this version. */
-  onBuilt: (indexVersion: number) => void;
+  /** An index is in place, with this version, without the dictionaries of `unread`. */
+  onBuilt: (indexVersion: number, unread: string[]) => void;
+  /** A rebuild failed; the index before it, if any, stays in use. */
+  onFailed: () => void;
   /** Resolves once the files are read; the count goes on without the queue. */
   recountAtLaunch: () => Promise<void>;
 }
@@ -50,7 +52,7 @@ export function createEngineIndexSync(deps: EngineIndexSyncDeps): EngineIndexSyn
     try {
       const { indexVersion, unread, countError } = await deps.rebuild([...active], uncounted);
       built = active;
-      deps.onBuilt(indexVersion);
+      deps.onBuilt(indexVersion, unread);
       // What could not be counted is tried again with the next rebuild.
       if (countError) logger.warn(`New entries have no word counts yet: ${countError}`);
       else uncounted = [];
@@ -59,6 +61,7 @@ export function createEngineIndexSync(deps: EngineIndexSyncDeps): EngineIndexSyn
       }
     } catch (error) {
       logger.error("Could not rebuild the native engine's index:", error);
+      deps.onFailed();
       return;
     }
     // After the first index, so that it never waits for this.

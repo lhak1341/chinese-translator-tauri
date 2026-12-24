@@ -18,6 +18,7 @@ import TranslatorControls from './translator/TranslatorControls';
 import TranslatorDisplayPanels from './translator/TranslatorDisplayPanels';
 import { useEngine } from './EngineContext';
 import AppReadinessOverlay from './AppReadinessOverlay';
+import EngineIndexBanner from './EngineIndexBanner';
 import { usePerformanceMonitoring } from '../hooks/usePerformanceMonitoring';
 import { useStreamingTranslation } from '../hooks/useStreamingTranslation';
 import styles from '../styles/Translator.module.css';
@@ -750,6 +751,9 @@ const Translator = ({ isActive }) => {
           </div>
         </div>
       )}
+
+      {/* With no dictionary loaded at all, the banner above already says so. */}
+      {native.isOn && !loadError && <EngineIndexBanner />}
 
       {poisoning !== null && (
         <div className={styles.criticalWarningBanner} role="alert">

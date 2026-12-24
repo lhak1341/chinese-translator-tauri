@@ -628,7 +628,13 @@ describe('telling the engine what was saved (onSaved)', () => {
     await store.loadAll();
     await store.loadAll();
 
-    expect(added.map((keys) => keys.sort())).toEqual([[], ['王五'], ['孙七', '赵六'].sort(), []]);
+    expect(added.map((keys) => keys.sort())).toEqual([
+      [],
+      [],
+      ['王五'],
+      ['孙七', '赵六'].sort(),
+      [],
+    ]);
   });
 
   test('an import after a failed load tells it only what the files gained', async () => {
@@ -640,7 +646,7 @@ describe('telling the engine what was saved (onSaved)', () => {
     });
     await store.importAll();
 
-    expect(added).toEqual([['王五']]);
+    expect(added).toEqual([[], ['王五']]);
   });
 
   test('once read again, what a dictionary held at the failed load is forgotten', async () => {
@@ -653,7 +659,7 @@ describe('telling the engine what was saved (onSaved)', () => {
     fake.unreadable.delete(A);
     await store.reload(A);
 
-    expect(added).toEqual([[], ['王五'], [], []]);
+    expect(added).toEqual([[], [], ['王五'], [], []]);
   });
 
   test('an import whose re-read fails for one file tells it what that file gained, once it reads', async () => {
@@ -704,14 +710,19 @@ describe('telling the engine what was saved (onSaved)', () => {
     expect(told).toHaveLength(1);
   });
 
-  test('a cancelled import, and a load that throws, tell it nothing', async () => {
+  test('a cancelled import, and a reload of one dictionary that throws, tell it nothing', async () => {
     fake.deps.importFiles.mockResolvedValue({ success: false, error: 'No file selected' });
     await store.importAll();
     fake.deps.load.mockRejectedValue(new Error('disk gone'));
-    await store.loadAll().catch(() => undefined);
     await store.reload(A);
 
     expect(told).toEqual([]);
+  });
+
+  test('a full load that throws tells it once: it reads the files itself', async () => {
+    fake.deps.load.mockRejectedValue(new Error('disk gone'));
+    await expect(store.loadAll()).rejects.toThrow('disk gone');
+    expect(added).toEqual([[]]);
   });
 
   test('the next save waits until the engine has read the files, but the edit itself does not', async () => {

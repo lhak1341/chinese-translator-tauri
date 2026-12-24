@@ -122,7 +122,8 @@ export interface DictionaryStore extends EditCommitter {
   onRename: (listener: (renames: readonly DictionaryRename[]) => void) => () => void;
   /**
    * Calls `listener` once after each operation that left new files for the native engine to read:
-   * a saved commit however many dictionaries it touched, an import, a load, a reload, a rename. A
+   * a saved commit however many dictionaries it touched, an import, a full load even if it throws
+   * (the listener may read what this could not), a reload, a rename. A
    * commit that saved nothing, or rolled back, calls nothing. The operation's caller does not wait
    * for the listener, but the next operation does: until its promise settles, the files hold what
    * was saved and no half of the next edit. A failure is logged. Returns the unsubscribe.
@@ -343,9 +344,12 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
     loadAll(options) {
       return enqueue(async () => {
         const before = snapshot;
-        const result = await loadAllNow(options);
-        tellAdded(before);
-        return result;
+        try {
+          return await loadAllNow(options);
+        } finally {
+          // Even if memory could not be read: the native engine reads the files itself (#181).
+          tellAdded(before);
+        }
       });
     },
 

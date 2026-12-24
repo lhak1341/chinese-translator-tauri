@@ -12,7 +12,10 @@ import {
 } from '../../components/configuration/__tests__/realStores';
 import { saveAppConfig } from '../../utils/appConfig';
 import { planAdd } from '../../utils/dictionary/DictionaryEdit';
-import { getEngineIndexVersion } from '../../utils/dictionary/EngineIndexVersion';
+import {
+  getEngineIndexFault,
+  getEngineIndexVersion,
+} from '../../utils/dictionary/EngineIndexVersion';
 import { useEngineIndex } from '../useEngineIndex';
 
 vi.mock(import('../../utils/reader/BookRecordsBackend'), () => ({
@@ -91,6 +94,29 @@ test('the version of the index just built is published for the Reader', async ()
   rebuild.mockResolvedValue({ indexVersion: 7, unread: [], countError: null });
   await mount([ROOT]);
   expect(getEngineIndexVersion()).toBe(7);
+});
+
+test('a failed rebuild and an unread file are published, and Cmd-R clears them', async () => {
+  let version = 100;
+  const built = (unread: string[]) => ({ indexVersion: (version += 1), unread, countError: null });
+  rebuild.mockResolvedValue(built([]));
+  await mount([ROOT]);
+  expect(getEngineIndexFault()).toBeNull();
+
+  rebuild.mockRejectedValueOnce(new Error('disk gone'));
+  await act(() => h.store.commit((d) => planAdd(d, ROOT, '张三', 'Trương Tam')));
+  await settle();
+  expect(getEngineIndexFault()).toEqual({ kind: 'outdated' });
+
+  rebuild.mockResolvedValueOnce(built([GENERIC]));
+  await act(() => h.store.loadAll());
+  await settle();
+  expect(getEngineIndexFault()).toEqual({ kind: 'unread', ids: [GENERIC] });
+
+  rebuild.mockResolvedValueOnce(built([]));
+  await act(() => h.store.loadAll());
+  await settle();
+  expect(getEngineIndexFault()).toBeNull();
 });
 
 test('opening a book rebuilds once, with its own dictionaries and not the last book’s', async () => {

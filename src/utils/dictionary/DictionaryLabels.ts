@@ -12,8 +12,8 @@ import {
  *
  * - `getDictionaryLabel` — the short name in a provenance column (duplicate rows, rule
  *   matches), where the column already says what it is.
- * - `getDictionaryDropdownLabel` — the move dialogs, where the root dictionary needs "(Base)"
- *   to stay apart from a novel's.
+ * - `getDictionaryDropdownLabel` — the move dialogs and the index banner, where the root
+ *   dictionary needs "(Base)" to stay apart from a novel's.
  * - `dictionarySelectorLabel` — the Dictionary tab's selector.
  * - `configurationDictionaryName` — the Configuration screen's rows and headings.
  * - `readableDictionaryName` — the dictionary picker's rows, where a kind glyph and a tier tag

@@ -11,6 +11,7 @@ import type { DictionaryModalsOptions } from '../../hooks/useDictionaryModals';
 import { installFakeConfigDisk } from '../../test/fakeConfigDisk';
 import {
   getEngineIndexVersion,
+  publishEngineIndexFailure,
   publishEngineIndexVersion,
 } from '../../utils/dictionary/EngineIndexVersion';
 import { fakeNativeEngine, WORDS } from '../../utils/reader/__tests__/fakeNativeEngine';
@@ -138,6 +139,9 @@ describe('with the setting off', () => {
     await settle();
     expect(todays.translateWithSegments).toHaveBeenCalledTimes(2);
     expect(translateWithIndex).not.toHaveBeenCalled();
+
+    act(() => publishEngineIndexFailure());
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 
@@ -219,6 +223,15 @@ describe('with the setting on', () => {
     await mount(true);
     expect(screen.queryByText(/no WASM/)).toBeNull();
     expect(screen.queryByText(/Initializing translation engine/)).toBeNull();
+  });
+
+  it('says when a dictionary change could not be used, but not beside a failed load', async () => {
+    const { show } = await mount(true);
+    act(() => publishEngineIndexFailure());
+    expect(screen.getByRole('alert').textContent).toContain('not using your latest dictionaries');
+    seen.dictionaries = { ...seen.dictionaries, loadError: 'no dictionary loaded' };
+    show(false);
+    expect(screen.getByRole('alert').textContent).toContain('no dictionary loaded');
   });
 
   it("turned off, translates the text once with today's engine when the tab is shown", async () => {

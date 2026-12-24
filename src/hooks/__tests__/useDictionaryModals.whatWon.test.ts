@@ -64,6 +64,7 @@ function setup(options: { whatWon?: WhatWon } = { whatWon }) {
             : resolve({ indexVersion: (version += 1), unread: [], countError: null });
       }),
     onBuilt: publishEngineIndexVersion,
+    onFailed: () => {},
     recountAtLaunch: async () => {},
   });
   stop = sync.open();

@@ -105,6 +105,7 @@ import { createReaderEngine } from '../../../utils/reader/ReaderEngine';
 import { fakeNativeEngine, WORDS } from '../../../utils/reader/__tests__/fakeNativeEngine';
 import {
   getEngineIndexVersion,
+  publishEngineIndexFailure,
   publishEngineIndexVersion,
 } from '../../../utils/dictionary/EngineIndexVersion';
 
@@ -135,8 +136,11 @@ describe('BookReader on the native engine, before the first index', () => {
     render(<BookReader {...props} />);
     expect(chapters().titleGate.opening).toBeNull();
     expect(candidates().canTranslate).toBe(false);
+    act(() => publishEngineIndexFailure());
+    expect(screen.getByRole('alert').textContent).toContain('the text stays in Chinese');
 
     act(editDictionary);
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(chapters().titleGate.opening).toBe(1);
     expect(candidates().canTranslate).toBe(true);
   });
@@ -150,6 +154,15 @@ describe('BookReader on the native engine', () => {
     expect(screen.queryByText("Today's engine failed")).toBeNull();
     view.rerender(<BookReader {...props} isNativeEngineOn={false} />);
     expect(screen.queryByText("Today's engine failed")).not.toBeNull();
+  });
+
+  it('says when a dictionary change could not be used, only while it reads with this engine', () => {
+    const view = render(<BookReader {...props} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    act(() => publishEngineIndexFailure());
+    expect(screen.getByRole('alert').textContent).toContain('not using your latest dictionaries');
+    view.rerender(<BookReader {...props} isNativeEngineOn={false} />);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it("titles, candidates and the Add form's preview use it, and today's engine is never asked", async () => {
