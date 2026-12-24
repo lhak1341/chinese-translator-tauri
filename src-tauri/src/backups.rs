@@ -23,21 +23,13 @@ use zip::{ZipArchive, ZipWriter};
 use crate::book_loader::fnv1a64;
 use crate::dictionary_commands::{
     get_app_data_dir, sanitize_io_error, validate_dictionary_id, validate_dictionary_payload,
-    write_atomic, DictionaryResponse, MAX_JSON_SIZE_BYTES,
+    write_atomic, AppFile, DictionaryResponse, MAX_JSON_SIZE_BYTES,
 };
 use crate::word_counts::read_json;
 
-/// The app's own files a copy holds. Word counts and the book index are rebuilt, so they stay out.
-const APP_FILES: [&str; 5] = [
-    "transform-rules.json",
-    "books.json",
-    "config.json",
-    "appearance.json",
-    "intentional-duplicates.json",
-];
 /// The app file whose change calls for a new copy, as a dictionary's does. The others change
 /// whenever the user reads.
-const RULES_FILE: &str = "transform-rules.json";
+const RULES: AppFile = AppFile::TransformRules;
 const MANIFEST: &str = "backup/manifest.json";
 const TIME_FORMAT: &str = "%Y-%m-%dT%H-%M-%S";
 
@@ -192,7 +184,7 @@ impl Folders {
     fn new(app_data: PathBuf) -> Result<Self, String> {
         let mut main = app_data.clone().into_os_string();
         main.push(".backups");
-        let chosen = read_json(&app_data, "config.json")
+        let chosen = read_json(&app_data, AppFile::Config)
             // A damaged settings file is copied like any other; it only cannot name a folder.
             .ok()
             .and_then(|config| config.get("backupFolder")?.as_str().map(str::to_string))
@@ -270,7 +262,8 @@ fn read_sources(folders: &Folders) -> Result<Vec<Source>, String> {
         let damaged = bytes.as_deref().and_then(parse_dictionary).is_none();
         sources.push(Source { id, is_dictionary: true, bytes, damaged });
     }
-    for name in APP_FILES {
+    // Every App File; word counts and the book index are rebuilt, so they stay out.
+    for name in AppFile::ALL.iter().map(|file| file.filename()) {
         let bytes = match fs::read(folders.app_data.join(name)) {
             Ok(bytes) => Some(bytes),
             Err(e) if e.kind() == ErrorKind::NotFound => continue,
@@ -286,7 +279,7 @@ fn read_sources(folders: &Folders) -> Result<Vec<Source>, String> {
 
 /// What a copy is compared by: the dictionaries and the rules, not the files reading changes.
 fn fingerprint(sources: &[Source]) -> String {
-    let rules = RULES_FILE.trim_end_matches(".json");
+    let rules = RULES.filename().trim_end_matches(".json");
     let lines: Vec<String> = sources
         .iter()
         .filter(|source| source.is_dictionary || source.id == rules)
@@ -481,7 +474,7 @@ fn read_copy(path: &Path) -> Result<BTreeMap<String, Option<Vec<u8>>>, String> {
         dictionaries.insert(id.to_string(), bytes);
     }
     for id in manifest.damaged {
-        if !APP_FILES.contains(&format!("{id}.json").as_str()) {
+        if !AppFile::ALL.iter().any(|file| file.filename() == format!("{id}.json")) {
             dictionaries.entry(id).or_insert(None);
         }
     }
@@ -736,6 +729,21 @@ mod tests {
         back_up(folders, reason, at(time)).unwrap().made.expect("a copy")
     }
 
+    /// `CopyName::parse` knows a reason only from `Reason::ALL`: a copy made for one that is not in
+    /// it is never listed or cleaned up.
+    #[test]
+    fn every_reason_is_in_the_list_names_are_read_with() {
+        // Exhaustive: a new reason does not compile here until it is added, to the array too.
+        let listed = |reason: Reason| match reason {
+            Reason::Daily | Reason::Manual | Reason::BeforeImport | Reason::BeforeRestore => {
+                Reason::ALL.contains(&reason)
+            }
+        };
+        for reason in [Reason::Daily, Reason::Manual, Reason::BeforeImport, Reason::BeforeRestore] {
+            assert!(listed(reason), "{reason:?} is not in Reason::ALL");
+        }
+    }
+
     #[test]
     fn a_name_is_read_back_and_nothing_else_is_a_copy() {
         for reason in Reason::ALL {
@@ -767,7 +775,7 @@ mod tests {
         assert!(!next("2026-12-02 08:00"), "reading is not a change");
         write(&f, "phrases", r#"{"一":"b"}"#);
         assert!(next("2026-12-03 08:00"));
-        fs::write(f.app_data.join(RULES_FILE), "[]").unwrap();
+        fs::write(f.app_data.join(RULES.filename()), "[]").unwrap();
         assert!(next("2026-12-04 08:00"));
         assert!(!next("2026-12-05 08:00"));
         assert!(back_up(&f, Reason::Manual, at("2026-12-05 09:00")).unwrap().made.is_some());
@@ -779,13 +787,14 @@ mod tests {
         write(&f, "phrases", "{}");
         write(&f, "phrases.trie", "{}");
         fs::write(f.dictionaries().join("phrases.json.bak"), "{}").unwrap();
-        for name in APP_FILES.iter().chain(&["word-counts.json"]) {
+        let app_files = || AppFile::ALL.iter().map(|file| file.filename());
+        for name in app_files().chain(["word-counts.json"]) {
             fs::write(f.app_data.join(name), "{}").unwrap();
         }
         let name = make(&f, Reason::Daily, "2026-12-01 08:00");
         let zip = open_zip(&f.main.join(name)).unwrap();
         let held: BTreeSet<String> = zip.file_names().map(|name| name.unwrap().into_owned()).collect();
-        let mut expected: BTreeSet<String> = APP_FILES.iter().map(|n| format!("app/{n}")).collect();
+        let mut expected: BTreeSet<String> = app_files().map(|n| format!("app/{n}")).collect();
         expected.extend([MANIFEST.to_string(), "dictionaries/phrases.json".to_string()]);
         assert_eq!(held, expected);
     }

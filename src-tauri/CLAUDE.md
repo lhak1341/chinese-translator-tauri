@@ -14,9 +14,11 @@ The compiler asks for none of these, and a new command starts with none of them.
 - **An App File read in Rust is unrepaired; the app reads the same file only after its TypeScript repair.** So a value the app treats as absent still counts here (a book bound to a generic dictionary). Make the same repairs, and pin both sides with a fixture of raw records, damaged ones included (`book-active-names.json`): a fixture of valid ones agrees while the two differ.
 - **A ZIP entry: `.take(MAX + 1)` while reading, then check the length.** The size the archive reports is the attacker's.
 
-**A new App File** is one `BlobKind` variant, two one-line commands and a name in `APP_FILES` (`backups.rs`), without which no backup holds it and nothing says so. In TS it also needs its `createAppFile` module, `CMD` entries and wrappers in `tauriAPI.ts`, and a row in `emptyAppFilePayloads.test.ts` and `UnreadFileNeverSavedOver.test.ts`. In docs: its filename in `EXTERNAL_PATHS` (`scripts/check-doc-claims.ts`), GLOSSARY.md "App file", the invalidate list in `docs/guides/gotchas.md` and the app-owned list in the root CLAUDE.md.
+**A new App File** is one row in `app_files!` (`dictionary_commands.rs`), which also puts it in every backup, two one-line commands and its name in `test_app_file_filenames_are_the_ones_on_disk`. In TS it also needs its `createAppFile` module, `CMD` entries and wrappers in `tauriAPI.ts`, and a row in `emptyAppFilePayloads.test.ts` and `UnreadFileNeverSavedOver.test.ts`. In docs: its filename in `EXTERNAL_PATHS` (`scripts/check-doc-claims.ts`), GLOSSARY.md "App file", the invalidate list in `docs/guides/gotchas.md` and the app-owned list in the root CLAUDE.md.
 
 **A command that rewrites many dictionary files at once** starts with a safety copy and does not run without it (`backups::before_import`, ADR-122).
+
+**Rust cannot list an enum's variants, so a hand-written `ALL` can miss a new one and nothing fails.** Generate the enum and its list from one table (`app_files!`), or, for a list whose order matters, write an exhaustive `match` in a test, so a new variant does not compile until someone looks at the list (`pattern_ids_match_the_typescript_list`).
 
 ## What an error may say, and what it must
 

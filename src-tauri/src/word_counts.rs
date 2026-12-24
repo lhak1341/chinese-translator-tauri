@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 
 use crate::book_commands::{modified_ms, read_book_bytes, resolve_book_path};
 use crate::book_loader::{fnv1a64, index_lines, load_text};
-use crate::dictionary_commands::{read_dictionary_file, sanitize_io_error, write_atomic};
+use crate::dictionary_commands::{read_dictionary_file, sanitize_io_error, write_atomic, AppFile};
 use crate::engine::{Counter, Counts};
 
 pub const FILE_NAME: &str = "word-counts.json";
@@ -94,18 +94,19 @@ impl Library {
     /// As the app's own files have it: the folder of `config.json`, else `default_folder`, and the
     /// books of `books.json`.
     pub fn read(app_dir: &Path, default_folder: &Path) -> Result<Self, String> {
-        let config = read_json(app_dir, "config.json")?;
+        let config = read_json(app_dir, AppFile::Config)?;
         let chosen = config.get("libraryPath").and_then(Value::as_str);
         let chosen = chosen.filter(|path| !path.trim().is_empty());
         Ok(Library {
             folder: chosen.map_or_else(|| default_folder.to_path_buf(), PathBuf::from),
-            novels: novels(&read_json(app_dir, "books.json")?),
+            novels: novels(&read_json(app_dir, AppFile::Books)?),
         })
     }
 }
 
 /// One of the app's own files; empty when there is none.
-pub(crate) fn read_json(app_dir: &Path, name: &str) -> Result<Map<String, Value>, String> {
+pub(crate) fn read_json(app_dir: &Path, file: AppFile) -> Result<Map<String, Value>, String> {
+    let name = file.filename();
     match fs::read(app_dir.join(name)) {
         Ok(json) => serde_json::from_slice(&json).map_err(|_| format!("Invalid JSON in {name}")),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(Map::new()),

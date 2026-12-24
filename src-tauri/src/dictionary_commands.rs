@@ -142,7 +142,7 @@ pub struct DictionaryResponse {
     dictionaries: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     message: Option<String>,
-    /// Set by `load_blob` when the file existed but could not be read as JSON and was renamed
+    /// Set by `load_app_file` when the file existed but could not be read as JSON and was renamed
     /// aside — the new file name, for the one-time warning (`utils/appFile.ts`).
     #[serde(skip_serializing_if = "Option::is_none")]
     quarantined: Option<String>,
@@ -642,68 +642,67 @@ fn save_json_file(
     Ok(DictionaryResponse::ok())
 }
 
-/// The 5 single-JSON-blob persistence kinds sharing `load_json_file_with_default`/
-/// `save_json_file` (architecture review 2026-09-08, candidate #2 grilling). Each
-/// `#[tauri::command]` pair below is a 1-line delegation to `load_blob`/`save_blob` —
-/// this enum is the single place that knows about all 5 kinds, so a 6th blob type is
-/// one match arm here instead of 2 new near-duplicate command functions. Kept as an
-/// internal Rust-only enum, never serialized across IPC: the 10 command names and their
-/// `tauriAPI.ts`/`ElectronTypes.d.ts` call sites are unchanged, since collapsing the IPC
-/// surface itself would touch unrelated TS modules for the same organizational win.
-///
-/// Rust owns each file's *shape* only. What an absent or set-aside file holds is the
-/// kind's empty value; the app's defaults (fonts, the active dictionary list…) live in the
-/// TS module that wraps the file (`appearanceConfig.ts`, `appConfig.ts`), which parses the
-/// empty value into them (2026-10-03, architecture review candidate #3 grilling).
-enum BlobKind {
-    Config,
-    TransformRules,
-    Appearance,
-    /// Reader book records (`docs`-referenced ticket "Book records: resume where you
-    /// stopped"): a map of fingerprint -> record, each record an authoritative half
-    /// (fingerprint, reading position) plus a regenerable cached half (title,
-    /// last-known path, line count, encoding, size/mtime, availability). The
-    /// reconciliation logic (lazy fingerprint recompute, relink-on-move, unavailable
-    /// marking) lives entirely in TS (`src/utils/reader/`) — this is just the 4th
-    /// blob kind, same shape as the other 3.
-    Books,
+/// Generates `AppFile` from one row per file. Rust cannot list an enum's variants, and a list kept
+/// by hand can miss one without failing; here a file that is not in `ALL` cannot be written.
+macro_rules! app_files {
+    ($($(#[$doc:meta])* $kind:ident: $filename:literal, $empty:tt;)+) => {
+        /// The app's own JSON files (GLOSSARY.md "App file"): the one list of them in Rust. Loading,
+        /// saving and backups (`backups.rs`) all take the files from here, so a new row is backed
+        /// up without a second edit. Never serialized across IPC: each file keeps its own pair of
+        /// commands below.
+        ///
+        /// Rust owns each file's *shape* only. What an absent or set-aside file holds is the
+        /// kind's empty value; the app's defaults (fonts, the active dictionary list…) live in the
+        /// TS module that wraps the file (`appearanceConfig.ts`, `appConfig.ts`), which parses the
+        /// empty value into them.
+        #[derive(Clone, Copy)]
+        pub(crate) enum AppFile {
+            $($(#[$doc])* $kind,)+
+        }
+
+        impl AppFile {
+            pub(crate) const ALL: &'static [AppFile] = &[$(AppFile::$kind),+];
+
+            pub(crate) fn filename(self) -> &'static str {
+                match self {
+                    $(AppFile::$kind => $filename,)+
+                }
+            }
+
+            /// What an absent or quarantined file reads as: the kind's shape, no content.
+            fn empty_value(self) -> serde_json::Value {
+                match self {
+                    $(AppFile::$kind => serde_json::json!($empty),)+
+                }
+            }
+        }
+    };
+}
+
+app_files! {
+    Config: "config.json", {};
+    TransformRules: "transform-rules.json", [];
+    Appearance: "appearance.json", {};
+    /// Reader book records: a map of fingerprint -> record, each record an authoritative half
+    /// (fingerprint, reading position) plus a regenerable cached half (title, last-known path,
+    /// line count, encoding, size/mtime, availability). The reconciliation logic (lazy
+    /// fingerprint recompute, relink-on-move, unavailable marking) lives entirely in TS
+    /// (`src/utils/reader/`).
+    Books: "books.json", {};
     /// The Worklist's intentional-duplicate marks (GLOSSARY.md "Intentional duplicate"):
     /// `{ "marks": [{ family, source, dictionaryIds }] }`. Keys, validation and the rename
     /// carry live in TS (`IntentionalMarksBackend.ts`).
-    IntentionalMarks,
+    IntentionalMarks: "intentional-duplicates.json", {};
 }
 
-impl BlobKind {
-    fn filename(&self) -> &'static str {
-        match self {
-            BlobKind::Config => "config.json",
-            BlobKind::TransformRules => "transform-rules.json",
-            BlobKind::Appearance => "appearance.json",
-            BlobKind::Books => "books.json",
-            BlobKind::IntentionalMarks => "intentional-duplicates.json",
-        }
-    }
-
-    /// What an absent or quarantined file reads as: the kind's shape, no content.
-    fn empty_value(&self) -> serde_json::Value {
-        match self {
-            BlobKind::TransformRules => serde_json::json!([]),
-            BlobKind::Config
-            | BlobKind::Appearance
-            | BlobKind::Books
-            | BlobKind::IntentionalMarks => serde_json::json!({}),
-        }
-    }
-}
-
-fn load_blob(app_handle: &tauri::AppHandle, kind: BlobKind) -> Result<DictionaryResponse, String> {
+fn load_app_file(app_handle: &tauri::AppHandle, kind: AppFile) -> Result<DictionaryResponse, String> {
     let path = get_app_data_dir(app_handle)?.join(kind.filename());
     load_json_file_with_default(&path, kind.empty_value())
 }
 
-fn save_blob(
+fn save_app_file(
     app_handle: &tauri::AppHandle,
-    kind: BlobKind,
+    kind: AppFile,
     data: &serde_json::Value,
 ) -> Result<DictionaryResponse, String> {
     let path = get_app_data_dir(app_handle)?.join(kind.filename());
@@ -712,7 +711,7 @@ fn save_blob(
 
 #[tauri::command]
 pub async fn load_configuration(app_handle: tauri::AppHandle) -> Result<DictionaryResponse, String> {
-    load_blob(&app_handle, BlobKind::Config)
+    load_app_file(&app_handle, AppFile::Config)
 }
 
 #[tauri::command]
@@ -720,12 +719,12 @@ pub async fn save_configuration(
     app_handle: tauri::AppHandle,
     config: serde_json::Value,
 ) -> Result<DictionaryResponse, String> {
-    save_blob(&app_handle, BlobKind::Config, &config)
+    save_app_file(&app_handle, AppFile::Config, &config)
 }
 
 #[tauri::command]
 pub async fn load_transform_rules(app_handle: tauri::AppHandle) -> Result<DictionaryResponse, String> {
-    load_blob(&app_handle, BlobKind::TransformRules)
+    load_app_file(&app_handle, AppFile::TransformRules)
 }
 
 #[tauri::command]
@@ -733,12 +732,12 @@ pub async fn save_transform_rules(
     app_handle: tauri::AppHandle,
     rules: serde_json::Value,
 ) -> Result<DictionaryResponse, String> {
-    save_blob(&app_handle, BlobKind::TransformRules, &rules)
+    save_app_file(&app_handle, AppFile::TransformRules, &rules)
 }
 
 #[tauri::command]
 pub async fn load_appearance_settings(app_handle: tauri::AppHandle) -> Result<DictionaryResponse, String> {
-    load_blob(&app_handle, BlobKind::Appearance)
+    load_app_file(&app_handle, AppFile::Appearance)
 }
 
 #[tauri::command]
@@ -746,12 +745,12 @@ pub async fn save_appearance_settings(
     app_handle: tauri::AppHandle,
     appearance_settings: serde_json::Value,
 ) -> Result<DictionaryResponse, String> {
-    save_blob(&app_handle, BlobKind::Appearance, &appearance_settings)
+    save_app_file(&app_handle, AppFile::Appearance, &appearance_settings)
 }
 
 #[tauri::command]
 pub async fn load_book_records(app_handle: tauri::AppHandle) -> Result<DictionaryResponse, String> {
-    load_blob(&app_handle, BlobKind::Books)
+    load_app_file(&app_handle, AppFile::Books)
 }
 
 #[tauri::command]
@@ -759,14 +758,14 @@ pub async fn save_book_records(
     app_handle: tauri::AppHandle,
     records: serde_json::Value,
 ) -> Result<DictionaryResponse, String> {
-    save_blob(&app_handle, BlobKind::Books, &records)
+    save_app_file(&app_handle, AppFile::Books, &records)
 }
 
 #[tauri::command]
 pub async fn load_intentional_marks(
     app_handle: tauri::AppHandle,
 ) -> Result<DictionaryResponse, String> {
-    load_blob(&app_handle, BlobKind::IntentionalMarks)
+    load_app_file(&app_handle, AppFile::IntentionalMarks)
 }
 
 #[tauri::command]
@@ -774,7 +773,7 @@ pub async fn save_intentional_marks(
     app_handle: tauri::AppHandle,
     marks: serde_json::Value,
 ) -> Result<DictionaryResponse, String> {
-    save_blob(&app_handle, BlobKind::IntentionalMarks, &marks)
+    save_app_file(&app_handle, AppFile::IntentionalMarks, &marks)
 }
 
 #[tauri::command]
@@ -1132,7 +1131,7 @@ pub async fn rename_proper_nouns_dictionary(
     new_dictionary_id: String,
 ) -> Result<DictionaryResponse, String> {
     let dictionary_path = get_or_create_dictionary_dir(&app_handle)?;
-    let config_path = get_app_data_dir(&app_handle)?.join("config.json");
+    let config_path = get_app_data_dir(&app_handle)?.join(AppFile::Config.filename());
 
     rename_proper_nouns_dictionary_impl(
         &dictionary_path,
@@ -1368,14 +1367,8 @@ mod tests {
     }
 
     #[test]
-    fn test_blob_kind_filenames_are_distinct() {
-        let filenames = [
-            BlobKind::Config.filename(),
-            BlobKind::TransformRules.filename(),
-            BlobKind::Appearance.filename(),
-            BlobKind::Books.filename(),
-            BlobKind::IntentionalMarks.filename(),
-        ];
+    fn test_app_file_filenames_are_the_ones_on_disk() {
+        let filenames: Vec<&str> = AppFile::ALL.iter().map(|file| file.filename()).collect();
         assert_eq!(
             filenames,
             [
@@ -1389,25 +1382,25 @@ mod tests {
     }
 
     #[test]
-    fn test_blob_kind_empty_values_carry_a_shape_and_no_content() {
-        assert_eq!(BlobKind::TransformRules.empty_value(), serde_json::json!([]));
+    fn test_app_file_empty_values_carry_a_shape_and_no_content() {
+        assert_eq!(AppFile::TransformRules.empty_value(), serde_json::json!([]));
         for kind in [
-            BlobKind::Config,
-            BlobKind::Appearance,
-            BlobKind::Books,
-            BlobKind::IntentionalMarks,
+            AppFile::Config,
+            AppFile::Appearance,
+            AppFile::Books,
+            AppFile::IntentionalMarks,
         ] {
             assert_eq!(kind.empty_value(), serde_json::json!({}), "{}", kind.filename());
         }
     }
 
     /// Exercises the same `load_json_file_with_default`/`save_json_file` round trip
-    /// `load_blob`/`save_blob` delegate to, for every `BlobKind` — `load_blob`/`save_blob`
-    /// themselves need a real `AppHandle` (path resolution only) so aren't unit-tested
-    /// directly; this covers the part that actually varies per kind.
+    /// `load_app_file`/`save_app_file` delegate to, for every `AppFile`. Those two need a real
+    /// `AppHandle` (path resolution only) so aren't unit-tested directly; this covers the part
+    /// that actually varies per kind.
     #[test]
-    fn test_blob_save_failure_names_the_config_file_not_a_dictionary() {
-        let dir = temp_test_dir("blob_save_failure_context");
+    fn test_app_file_save_failure_names_the_config_file_not_a_dictionary() {
+        let dir = temp_test_dir("app_file_save_failure_context");
         let missing_parent = dir.join("no-such-dir").join("appearance.json");
 
         let err = save_json_file(&missing_parent, &serde_json::json!({}))
@@ -1419,15 +1412,9 @@ mod tests {
     }
 
     #[test]
-    fn test_blob_load_save_round_trip_for_every_kind() {
-        for kind in [
-            BlobKind::Config,
-            BlobKind::TransformRules,
-            BlobKind::Appearance,
-            BlobKind::Books,
-            BlobKind::IntentionalMarks,
-        ] {
-            let dir = temp_test_dir(&format!("blob_round_trip_{}", kind.filename()));
+    fn test_app_file_load_save_round_trip_for_every_kind() {
+        for kind in AppFile::ALL {
+            let dir = temp_test_dir(&format!("app_file_round_trip_{}", kind.filename()));
             let path = dir.join(kind.filename());
 
             // Missing file returns the kind's empty value.
@@ -1445,15 +1432,9 @@ mod tests {
     }
 
     #[test]
-    fn test_blob_with_invalid_json_is_set_aside_and_defaults_are_returned() {
-        for kind in [
-            BlobKind::Config,
-            BlobKind::TransformRules,
-            BlobKind::Appearance,
-            BlobKind::Books,
-            BlobKind::IntentionalMarks,
-        ] {
-            let dir = temp_test_dir(&format!("blob_quarantine_{}", kind.filename()));
+    fn test_app_file_with_invalid_json_is_set_aside_and_defaults_are_returned() {
+        for kind in AppFile::ALL {
+            let dir = temp_test_dir(&format!("app_file_quarantine_{}", kind.filename()));
             let path = dir.join(kind.filename());
             fs::write(&path, "{ not json").unwrap();
 
@@ -1473,8 +1454,8 @@ mod tests {
     }
 
     #[test]
-    fn test_blob_that_is_not_utf8_is_set_aside() {
-        let dir = temp_test_dir("blob_quarantine_utf8");
+    fn test_app_file_that_is_not_utf8_is_set_aside() {
+        let dir = temp_test_dir("app_file_quarantine_utf8");
         let path = dir.join("books.json");
         fs::write(&path, [0xff, 0xfe, 0x00]).unwrap();
 
@@ -1486,8 +1467,8 @@ mod tests {
     }
 
     #[test]
-    fn test_blob_over_the_size_limit_is_set_aside() {
-        let dir = temp_test_dir("blob_quarantine_size");
+    fn test_app_file_over_the_size_limit_is_set_aside() {
+        let dir = temp_test_dir("app_file_quarantine_size");
         let path = dir.join("books.json");
         let file = fs::File::create(&path).unwrap();
         file.set_len(MAX_JSON_SIZE_BYTES as u64 + 1).unwrap();
@@ -1500,8 +1481,8 @@ mod tests {
     }
 
     #[test]
-    fn test_blob_that_loads_is_never_marked_quarantined() {
-        let dir = temp_test_dir("blob_quarantine_none");
+    fn test_app_file_that_loads_is_never_marked_quarantined() {
+        let dir = temp_test_dir("app_file_quarantine_none");
         let path = dir.join("books.json");
         fs::write(&path, "{}").unwrap();
         let loaded = load_json_file_with_default(&path, serde_json::json!({})).unwrap();
