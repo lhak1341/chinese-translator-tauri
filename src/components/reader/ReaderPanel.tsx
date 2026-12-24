@@ -6,7 +6,7 @@ import type { PanelRow } from '../../utils/reader/PanelRows';
 import { segmentTitle } from '../../utils/reader/RunTitle';
 import styles from '../../styles/Reader.module.css';
 
-/** What selection mapping (`mapReaderSelection`) finds a clickable run by. */
+/** What selection mapping (`mapPanelSelection`) finds a clickable run by. */
 function selectionAttributes(target: ReaderHighlight): Record<string, string | number> {
   return 'line' in target
     ? { 'data-entry': entryKey(target) }

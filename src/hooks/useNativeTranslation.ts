@@ -11,11 +11,7 @@ import type { RefObject } from 'react';
 import { appConfigFile, DEFAULT_APP_CONFIG } from '../utils/appConfig';
 import { extractErrorMessage } from '../utils/errorHelpers';
 import { HIGHLIGHT_SCROLL_DELAY_MS, scrollToCenter } from '../utils/highlighting/ScrollHelpers';
-import {
-  mapOriginalSelection,
-  mapReaderSelection,
-  type SelectionMapper,
-} from '../utils/highlighting/SelectionMapping';
+import { mapPanelSelection, type SelectionMapper } from '../utils/highlighting/SelectionMapping';
 import { logger } from '../utils/logger';
 import { NativeDocument, type NativeDocumentSnapshot } from '../utils/NativeDocument';
 import type { NativeEntry } from '../utils/reader/NativeLines';
@@ -185,10 +181,12 @@ export function useNativeTranslation({
         text: texts[index],
         segments: made[index]?.rows.original.runs,
       });
-      const mapping = mapReaderSelection(range, scrollers.translation.current, row);
-      return mapping.kind === 'unmapped'
-        ? mapOriginalSelection(range, scrollers.original.current, row)
-        : mapping;
+      const { translation, original } = scrollers;
+      return mapPanelSelection(
+        range,
+        { translation: translation.current, original: original.current },
+        row
+      );
     },
     [store, scrollers]
   );

@@ -15,10 +15,7 @@ import { OVERSCAN_ROWS } from '../../hooks/useReaderPanel';
 import { useReaderPanels } from '../../hooks/useReaderPanels';
 import { useReaderCommands } from '../../hooks/useReaderCommands';
 import { useSelectionMapper } from '../../hooks/useSelectionMapper';
-import {
-  mapOriginalSelection,
-  mapReaderSelection,
-} from '../../utils/highlighting/SelectionMapping';
+import { mapPanelSelection } from '../../utils/highlighting/SelectionMapping';
 import { BindingButton, BindingNotices, BookBindingDialog } from './ReaderBinding';
 import CandidateFinderPanel from './CandidateFinderPanel';
 import ChapterPanel from './ChapterPanel';
@@ -216,16 +213,16 @@ const BookReader: React.FC<BookReaderProps> = ({
 
   // Cmd-1..7 over a Translation-panel selection add the Chinese it came from; over the Original
   // panel, the Chinese selected there. Both say where it is, for `whatWon`.
-  useSelectionMapper((range) => {
-    const mapping = mapReaderSelection(
+  useSelectionMapper((range) =>
+    mapPanelSelection(
       range,
-      panels.translation.scrollRef.current,
+      {
+        translation: panels.translation.scrollRef.current,
+        original: panels.original.scrollRef.current,
+      },
       getRow.original
-    );
-    return mapping.kind === 'unmapped'
-      ? mapOriginalSelection(range, panels.original.scrollRef.current, getRow.original)
-      : mapping;
-  });
+    )
+  );
 
   // Title translation runs in the background, not just while the panel is open — the
   // chapter-strip button shows the current title too, and waiting for the reader to open

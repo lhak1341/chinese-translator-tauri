@@ -26,3 +26,7 @@ Future reviews should not re-flag the registry's global `Set` or its first-answe
 ## Addendum (2026-10-10)
 
 Architecture review round 25 (candidate #4) un-exported `mapSelectionRange`: `resolveQuickAddSource` is its only caller, and the registry's behavior (first recognising mapper wins, a throwing mapper counts as unmapped, no selection asks no mapper) is tested through it. `mapSelectedUnits` and `touchedUnits` stay exported on purpose. They are the pure and DOM cores of `mapTranslatorSelection` and `mapReaderSelection`, with direct tests on span order, line-break refusal and snapping to whole units; routing those through the mappers needs a full Translator or Reader fixture each time. A review that sees them exported with no production caller should find this first.
+
+## Addendum (2026-12-24)
+
+Each mapper now covers two panels, not one: the Reader's, and the Translator's on the native engine, map the Original panel as well as the Translation panel. Both call `mapPanelSelection` (architecture review 2026-12-24, candidate #4), which replaced `mapReaderSelection` and `mapOriginalSelection` and tells by itself which panel holds the selection. The decision stands: the panels of both tabs are still disjoint DOM subtrees, so at most one mapper answers. `mapSelectedUnits` and `touchedUnits` stay exported, now as the cores of `mapTranslatorSelection` and `mapPanelSelection`.

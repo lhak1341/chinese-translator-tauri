@@ -5,8 +5,7 @@ import {
   registerSelectionMapper,
   resolveQuickAddSource,
   mapTranslatorSelection,
-  mapReaderSelection,
-  mapOriginalSelection,
+  mapPanelSelection,
   type SourceRun,
 } from '../highlighting/SelectionMapping';
 import type { SemanticArrays } from '../../types/SemanticTypes';
@@ -140,7 +139,14 @@ describe('mapTranslatorSelection', () => {
   });
 });
 
-describe('mapReaderSelection', () => {
+/** Both panels on the page, the other one empty: a tab always passes both. */
+const inTranslation = (translation: HTMLElement) => ({
+  translation,
+  original: renderTranslation(''),
+});
+const inOriginal = (original: HTMLElement) => ({ translation: renderTranslation(''), original });
+
+describe('mapPanelSelection in the Translation panel', () => {
   afterEach(() => {
     document.body.innerHTML = '';
   });
@@ -169,7 +175,7 @@ describe('mapReaderSelection', () => {
     );
     const spans = container.querySelectorAll('span[data-unit-index]');
     const range = select(spans[1].firstChild!, 0, spans[1].firstChild!, 3);
-    expect(mapReaderSelection(range, container, originalRow)).toMatchObject({
+    expect(mapPanelSelection(range, inTranslation(container), originalRow)).toMatchObject({
       kind: 'mapped',
       source: '林风',
     });
@@ -190,12 +196,12 @@ describe('mapReaderSelection', () => {
     ];
     const nativeRow = () => ({ text: LINE, segments });
     const one = select(spans[1].firstChild!, 0, spans[1].firstChild!, 3);
-    expect(mapReaderSelection(one, container, nativeRow)).toMatchObject({
+    expect(mapPanelSelection(one, inTranslation(container), nativeRow)).toMatchObject({
       kind: 'mapped',
       source: '林风',
     });
     const both = select(spans[0].firstChild!, 0, spans[1].firstChild!, 3);
-    expect(mapReaderSelection(both, container, nativeRow)).toMatchObject({
+    expect(mapPanelSelection(both, inTranslation(container), nativeRow)).toMatchObject({
       kind: 'mapped',
       source: '林风来了',
     });
@@ -207,14 +213,14 @@ describe('mapReaderSelection', () => {
     );
     const spans = container.querySelectorAll('span[data-unit-index]');
     const range = select(spans[0].firstChild!, 0, spans[1].firstChild!, 2);
-    expect(mapReaderSelection(range, container, originalRow).kind).toBe('refused');
+    expect(mapPanelSelection(range, inTranslation(container), originalRow).kind).toBe('refused');
   });
 
   test('is unmapped when the row has no Chinese segments yet', () => {
     const container = renderTranslation(row(3, unit('c1', 5, 'Lâm Phong')));
     const span = container.querySelector('span')!;
     const range = select(span.firstChild!, 0, span.firstChild!, 3);
-    expect(mapReaderSelection(range, container, originalRow).kind).toBe('unmapped');
+    expect(mapPanelSelection(range, inTranslation(container), originalRow).kind).toBe('unmapped');
   });
 });
 
@@ -243,10 +249,18 @@ describe('the place of a selection', () => {
     const container = rows();
     const [, name, came] = container.querySelectorAll('span');
     expect(
-      mapOriginalSelection(select(name.firstChild!, 2, came.firstChild!, 1), container, rowOf)
+      mapPanelSelection(
+        select(name.firstChild!, 2, came.firstChild!, 1),
+        inOriginal(container),
+        rowOf
+      )
     ).toEqual({ kind: 'mapped', source: '风来', place: { text: TEXT, start: 4, end: 6 } });
     expect(
-      mapOriginalSelection(select(name.firstChild!, 0, name.firstChild!, 2), container, rowOf)
+      mapPanelSelection(
+        select(name.firstChild!, 0, name.firstChild!, 2),
+        inOriginal(container),
+        rowOf
+      )
     ).toEqual({ kind: 'mapped', source: '林', place: { text: TEXT, start: 3, end: 4 } });
   });
 
@@ -255,11 +269,63 @@ describe('the place of a selection', () => {
     const other = rows(8);
     const inside = container.querySelector('span')!.firstChild!;
     const stale = other.querySelector('span')!.firstChild!;
-    expect(mapOriginalSelection(select(inside, 0, inside, 1), other, rowOf).kind).toBe('unmapped');
-    expect(mapOriginalSelection(select(stale, 0, stale, 1), other, rowOf).kind).toBe('unmapped');
+    expect(mapPanelSelection(select(inside, 0, inside, 1), inOriginal(other), rowOf).kind).toBe(
+      'unmapped'
+    );
+    expect(mapPanelSelection(select(stale, 0, stale, 1), inOriginal(other), rowOf).kind).toBe(
+      'unmapped'
+    );
     expect(
-      mapOriginalSelection(select(inside, 0, inside, 1), container, () => ({ text: '别的' })).kind
+      mapPanelSelection(select(inside, 0, inside, 1), inOriginal(container), () => ({
+        text: '别的',
+      })).kind
     ).toBe('unmapped');
+  });
+
+  test('is unmapped for a selection across the two panels, or before they mount', () => {
+    const translation = renderTranslation(
+      '<div data-index="7"><span data-entry="3-5">Lâm Phong</span></div>'
+    );
+    const original = rows();
+    const from = translation.querySelector('span')!.firstChild!;
+    const to = original.querySelector('span')!.firstChild!;
+    const across = select(from, 0, to, 1);
+    expect(mapPanelSelection(across, { translation, original }, rowOf).kind).toBe('unmapped');
+    const unmounted = { translation: null, original: null };
+    expect(mapPanelSelection(select(to, 0, to, 1), unmounted, rowOf).kind).toBe('unmapped');
+  });
+
+  describe('over more than one line of the Original panel', () => {
+    const lines = ['林风', '', '来了'];
+    const lineOf = (index: number) => ({ text: lines[index] });
+    const panel = () => {
+      const container = renderTranslation(
+        lines.map((line, index) => `<div data-index="${index}"><p>${line}</p></div>`).join('')
+      );
+      const [first, blank, last] = container.querySelectorAll('p');
+      return { container, first, blank, last };
+    };
+
+    test('is refused', () => {
+      const { container, first, last } = panel();
+      const drag = select(first.firstChild!, 1, last.firstChild!, 1);
+      expect(mapPanelSelection(drag, inOriginal(container), lineOf).kind).toBe('refused');
+    });
+
+    test('counts only lines with selected text, so a triple-click keeps its line', () => {
+      const { container, first, blank, last } = panel();
+      const whole = { kind: 'mapped', source: '林风', place: { text: '林风', start: 0, end: 2 } };
+      for (const end of [blank, last, last.firstChild!]) {
+        const tripleClick = select(first.firstChild!, 0, end, 0);
+        expect(mapPanelSelection(tripleClick, inOriginal(container), lineOf)).toEqual(whole);
+      }
+      const fromLineEnd = select(first.firstChild!, 2, last.firstChild!, 1);
+      expect(mapPanelSelection(fromLineEnd, inOriginal(container), lineOf)).toEqual({
+        kind: 'mapped',
+        source: '来',
+        place: { text: '来了', start: 0, end: 1 },
+      });
+    });
   });
 
   test('goes with the source an Add starts from', async () => {
@@ -377,5 +443,31 @@ describe('resolveQuickAddSource', () => {
       throw new Error('denied');
     });
     expect(result).toEqual({ kind: 'source', text: '' });
+  });
+});
+
+describe('an Add from text no panel maps', () => {
+  const selecting = (text: string) =>
+    ({ rangeCount: 0, toString: () => text }) as unknown as Selection;
+
+  test('is refused when the selected text spans lines', async () => {
+    const readClipboard = vi.fn(async () => '林风');
+    for (const text of ['林风\n来了', '林风\r来了']) {
+      expect((await resolveQuickAddSource(selecting(text), readClipboard)).kind).toBe('refused');
+    }
+    expect(readClipboard).not.toHaveBeenCalled();
+  });
+
+  test('keeps one line whose selection or copy ends in a line break', async () => {
+    const source = { kind: 'source', text: '林风' };
+    expect(await resolveQuickAddSource(selecting('林风\n'), vi.fn())).toEqual(source);
+    expect(await resolveQuickAddSource(selecting(''), async () => '\n林风\r\n')).toEqual(source);
+  });
+
+  test('starts empty when the clipboard holds several lines', async () => {
+    expect(await resolveQuickAddSource(selecting(''), async () => '林风\n来了')).toEqual({
+      kind: 'source',
+      text: '',
+    });
   });
 });

@@ -13,7 +13,8 @@
  * registration asks the same registry, and only the mapper whose panel holds the selection
  * answers.
  *
- * The Reader's Original panel is mapped too, exactly as selected, only for the selected place.
+ * Where panels are drawn by row (`mapPanelSelection`), the Original panel is mapped too, exactly as
+ * selected, for the selected place.
  *
  * `resolveQuickAddSource` is the whole question every Add route asks — the keys and the
  * Reader's palette alike: the mapped Chinese, else the plain selected text, else the
@@ -54,7 +55,7 @@ export const CROSSES_LINE_REASON = 'Selection spans more than one line — selec
 
 /**
  * The covering span of the units named by `keys`, over `sourceText`. Exported as the pure
- * test seam of `mapTranslatorSelection` and `mapReaderSelection` (ADR-049 addendum).
+ * test seam of `mapTranslatorSelection` and `mapPanelSelection` (ADR-049 addendum).
  *
  * Refused when the span crosses a line break: no dictionary entry spans lines, so a span
  * that does is a drag that went further than meant.
@@ -128,27 +129,51 @@ export function mapTranslatorSelection(
   return mapSelectedUnits(keys, runs, originalText);
 }
 
-/** A Reader row's Chinese, as its Original panel draws it. */
-interface ReaderOriginalRow {
+/** A row's Chinese, as the Original panel draws it. */
+interface OriginalRow {
   text: string | undefined;
   segments?: readonly RowRun[];
 }
 
-const readerKey = (chunkKey: string, unitIndex: number | string): string =>
+type OriginalRowAt = (index: number) => OriginalRow | undefined;
+
+/** The scroll elements of the panels a selection can be mapped in; `null` before they mount. */
+export interface MappedPanels {
+  translation: HTMLElement | null;
+  original: HTMLElement | null;
+}
+
+/**
+ * A selection in panels drawn by row (`data-index`), one row to a line of text: the Reader's, and
+ * the Translator's on the native engine. In the Translation panel it is the Chinese of the whole
+ * units touched; in the Original panel, exactly the Chinese selected. Refused in both when it
+ * takes in more than one line, and unmapped anywhere else, across the two panels included.
+ * `originalRow` gives a line's Chinese by its row index.
+ */
+export function mapPanelSelection(
+  range: Range,
+  { translation, original }: MappedPanels,
+  originalRow: OriginalRowAt
+): SelectionMapping {
+  const node = range.commonAncestorContainer;
+  if (translation?.contains(node)) return mapTranslationRows(range, translation, originalRow);
+  if (original?.contains(node)) return mapOriginalRows(range, original, originalRow);
+  return UNMAPPED;
+}
+
+const chunkUnitKey = (chunkKey: string, unitIndex: number | string): string =>
   `${chunkKey}:${unitIndex}`;
 
 /**
- * The Reader's Translation panel: a unit index is only unique within its chunk, so units
- * are keyed by chunk and index, and matched against the same row of the Original panel. The native
- * engine's entries are keyed by the Chinese they cover.
- * A selection over more than one row is refused — rows are the book's lines.
+ * A unit index is only unique within its chunk, so units are keyed by chunk and index, and
+ * matched against the same row of the Original panel. The native engine's entries are keyed by
+ * the Chinese they cover.
  */
-export function mapReaderSelection(
+function mapTranslationRows(
   range: Range,
-  container: HTMLElement | null,
-  originalRow: (index: number) => ReaderOriginalRow | undefined
+  container: HTMLElement,
+  originalRow: OriginalRowAt
 ): SelectionMapping {
-  if (!container) return UNMAPPED;
   const selected = touchedUnits(range, container);
   if (!selected) return UNMAPPED;
   const rows = new Set(
@@ -164,37 +189,53 @@ export function mapReaderSelection(
     if ('entry' in segment)
       return segment.entry ? [{ key: entryKey(segment.entry), start, end }] : [];
     if (segment.chunkKey === '') return [];
-    return [{ key: readerKey(segment.chunkKey, segment.unitIndex), start, end }];
+    return [{ key: chunkUnitKey(segment.chunkKey, segment.unitIndex), start, end }];
   });
   const keys = selected.map(
-    ({ dataset }) => dataset.entry ?? readerKey(dataset.chunkKey ?? '', dataset.unitIndex ?? '')
+    ({ dataset }) => dataset.entry ?? chunkUnitKey(dataset.chunkKey ?? '', dataset.unitIndex ?? '')
   );
   return mapSelectedUnits(keys, runs, row.text);
 }
 
 /**
- * The Reader's Original panel: the selected Chinese itself, exactly as selected, with its place in
- * the line. Unmapped when it is not inside one row, or the row's text is not what is on the page;
- * the caller then keeps the selected text, which knows no place.
+ * Unmapped when the row's text is not what is on the page; the caller then keeps the selected
+ * text, which knows no place.
  */
-export function mapOriginalSelection(
+function mapOriginalRows(
   range: Range,
-  container: HTMLElement | null,
-  originalRow: (index: number) => ReaderOriginalRow | undefined
+  container: HTMLElement,
+  originalRow: OriginalRowAt
 ): SelectionMapping {
-  const { commonAncestorContainer: node } = range;
-  if (!container?.contains(node)) return UNMAPPED;
-  const element = node instanceof Element ? node : node.parentElement;
-  const rowElement = element?.closest<HTMLElement>('[data-index]');
-  if (!rowElement) return UNMAPPED;
-  const text = originalRow(Number(rowElement.dataset.index))?.text;
+  // A row counts only when some of its text is selected: a triple-click can end at the start of
+  // the next row, and a drag can pass over a blank one.
+  const parts = Array.from(container.querySelectorAll<HTMLElement>('[data-index]'))
+    .filter((row) => range.intersectsNode(row))
+    .map((row) => ({ row, part: partInside(range, row) }))
+    .filter(({ part }) => part.toString().trim() !== '');
+  if (parts.length === 0) return UNMAPPED;
+  if (parts.length > 1) return { kind: 'refused', reason: CROSSES_LINE_REASON };
+  const [{ row, part }] = parts;
+  const text = originalRow(Number(row.dataset.index))?.text;
   const before = document.createRange();
-  before.selectNodeContents(rowElement);
-  before.setEnd(range.startContainer, range.startOffset);
+  before.selectNodeContents(row);
+  before.setEnd(part.startContainer, part.startOffset);
   const start = before.toString().length;
-  const selected = range.toString();
+  const selected = part.toString();
   if (!text || text.slice(start, start + selected.length) !== selected) return UNMAPPED;
   return mappedRange(text, start, start + selected.length);
+}
+
+/** The part of `range` inside `element`, which it touches. */
+function partInside(range: Range, element: HTMLElement): Range {
+  const part = document.createRange();
+  part.selectNodeContents(element);
+  if (range.compareBoundaryPoints(Range.START_TO_START, part) > 0) {
+    part.setStart(range.startContainer, range.startOffset);
+  }
+  if (range.compareBoundaryPoints(Range.END_TO_END, part) < 0) {
+    part.setEnd(range.endContainer, range.endOffset);
+  }
+  return part;
 }
 
 const mappers = new Set<SelectionMapper>();
@@ -231,11 +272,18 @@ export type QuickAddSource =
   { kind: 'source'; text: string; place?: SelectedPlace } | { kind: 'refused'; reason: string };
 
 /**
+ * No entry spans lines, and the form's one-line fields would hide a break they were filled with.
+ */
+const hasLineBreak = (text: string): boolean => /[\r\n]/.test(text);
+
+/**
  * What an Add (Cmd-1..7, or a Reader palette Add row) starts from: a selection in a mapped
  * panel as its Chinese; a selection the mappers refuse, refused; any other selection as
  * its plain text; and with nothing selected, the clipboard — "add what I'm pointing at, else
  * what I copied". Reads the clipboard only in that last case and never writes it, so the
- * user's copied text survives the key press. A clipboard that cannot be read gives `''`.
+ * user's copied text survives the key press. Selected text over more than one line is refused in
+ * any panel. A clipboard that holds several lines, or cannot be read, gives `''`: the user did not
+ * point at it, so it must not keep the form from opening.
  */
 export async function resolveQuickAddSource(
   selection: Selection | null = window.getSelection(),
@@ -248,9 +296,11 @@ export async function resolveQuickAddSource(
     return { kind: 'source', text: mapping.source, place: mapping.place };
   }
   const selected = selection?.toString().trim() ?? '';
+  if (hasLineBreak(selected)) return { kind: 'refused', reason: CROSSES_LINE_REASON };
   if (selected) return { kind: 'source', text: selected };
   try {
-    return { kind: 'source', text: (await readClipboard()).trim() };
+    const copied = (await readClipboard()).trim();
+    return { kind: 'source', text: hasLineBreak(copied) ? '' : copied };
   } catch (cause) {
     logger.warn('Could not read the clipboard for an Add:', cause);
     return { kind: 'source', text: '' };
