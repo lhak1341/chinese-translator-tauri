@@ -90,7 +90,7 @@ impl Library {
 }
 
 /// One of the app's own files; empty when there is none.
-fn read_json(app_dir: &Path, name: &str) -> Result<Map<String, Value>, String> {
+pub(crate) fn read_json(app_dir: &Path, name: &str) -> Result<Map<String, Value>, String> {
     match fs::read(app_dir.join(name)) {
         Ok(json) => serde_json::from_slice(&json).map_err(|_| format!("Invalid JSON in {name}")),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(Map::new()),

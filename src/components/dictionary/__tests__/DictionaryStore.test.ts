@@ -169,6 +169,41 @@ describe('import', () => {
   });
 });
 
+describe('a restore from a backup', () => {
+  test('takes a turn, re-reads everything, and drops a dictionary it removed', async () => {
+    const onApplied = vi.fn();
+    const restoring = store.restoreFiles(async () => {
+      fake.files[A] = { 张三: entry('restored') };
+      delete fake.files[B];
+      return { success: true, message: 'Restored 2 dictionaries' };
+    }, onApplied);
+    const committing = store.commit((d) => planAdd(d, A, '王五', 'Vương Ngũ'));
+    const outcome = await restoring;
+    await committing;
+
+    expect(outcome).toEqual({ status: 'imported', message: 'Restored 2 dictionaries' });
+    expect(onApplied).toHaveBeenCalledOnce();
+    expect(fake.files[A]).toEqual({ 张三: entry('restored'), 王五: entry('Vương Ngũ') });
+    expect(B in memory()).toBe(false);
+    expect(B in store.getSnapshot().dictionaryTypes).toBe(false);
+  });
+
+  test('a failed one is re-read too, since a file may not have been put back', async () => {
+    const onApplied = vi.fn();
+    const saved = vi.fn();
+    store.onSaved(saved);
+    const outcome = await store.restoreFiles(async () => {
+      fake.files[A] = { 张三: entry('half restored') };
+      return { success: false, error: 'disk full' };
+    }, onApplied);
+
+    expect(outcome).toEqual({ status: 'failed', error: 'disk full' });
+    expect(memory()[A]).toEqual({ 张三: entry('half restored') });
+    expect(onApplied).not.toHaveBeenCalled();
+    expect(saved).toHaveBeenCalledOnce();
+  });
+});
+
 describe('a full reload', () => {
   test('lists a dictionary that appeared on disk', async () => {
     fake.files['properNouns-C'] = {};

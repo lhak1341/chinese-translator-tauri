@@ -71,7 +71,7 @@ export interface LoadAllOptions {
   onApplied?: () => void;
 }
 
-/** What an import did. `reload-failed`: the files were rewritten but memory could not be re-read. */
+/** What an import, or a restore from a backup, did. `reload-failed`: the files were rewritten but memory could not be re-read. */
 export type ImportOutcome =
   | { status: 'imported'; message?: string }
   | { status: 'reload-failed'; message?: string }
@@ -103,6 +103,15 @@ export interface DictionaryStore extends EditCommitter {
    * turn once memory holds the result (import clears history there). Never rejects.
    */
   importAll: (onApplied?: () => void) => Promise<ImportOutcome>;
+  /**
+   * Runs `restore`, which rewrites dictionary files from a backup, as `importAll` runs the import.
+   * Unlike an import it re-reads every dictionary after a failure too: a restore that could not
+   * put a file back leaves the disk ahead of memory. Never rejects.
+   */
+  restoreFiles: (
+    restore: () => Promise<DictionaryOperationResult>,
+    onApplied?: () => void
+  ) => Promise<ImportOutcome>;
   /**
    * Reads one dictionary from disk. A clean read replaces memory and lifts an unread mark; a
    * failed one drops the in-memory copy and marks it unread, so nothing saves over the file
@@ -319,6 +328,38 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
     return { stillFailedIds, total, dictionaries, outcome };
   }
 
+  /** The turn of an import or a restore: `rewrite` changes the files, then everything is re-read. */
+  async function rewriteNow(
+    rewrite: () => Promise<DictionaryOperationResult>,
+    { onApplied, rereadOnFailure }: { onApplied?: () => void; rereadOnFailure: boolean }
+  ): Promise<ImportOutcome> {
+    const before = snapshot;
+    let result: DictionaryOperationResult;
+    try {
+      result = await rewrite();
+    } catch (error) {
+      logger.error('Error rewriting the dictionary files:', error);
+      result = { success: false, error: extractErrorMessage(error) };
+    }
+    if (!result.success && !rereadOnFailure) return { status: 'failed', error: result.error };
+    // The files are new. One that was unread, or fails its re-read, is not the old file readable
+    // again: what it holds may be new, now or at the first load that reads it.
+    const unread = before.unreadDictionaryIds.map((id) => [id, {}]);
+    lastKnown = { ...Object.fromEntries(unread), ...lastKnown, ...before.dictionaries };
+    try {
+      await loadAllNow({ onApplied: result.success ? onApplied : undefined });
+    } catch (error) {
+      logger.error('Failed to reload dictionaries after their files were rewritten:', error);
+      if (result.success) return { status: 'reload-failed', message: result.message };
+    } finally {
+      // Whether or not memory could be read from the new files.
+      tellAdded(before);
+    }
+    return result.success
+      ? { status: 'imported', message: result.message }
+      : { status: 'failed', error: result.error };
+  }
+
   return {
     getSnapshot: () => snapshot,
 
@@ -354,31 +395,11 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
     },
 
     importAll(onApplied) {
-      return enqueue(async (): Promise<ImportOutcome> => {
-        const before = snapshot;
-        let result: DictionaryOperationResult;
-        try {
-          result = await deps.importFiles();
-        } catch (error) {
-          logger.error('Error importing dictionaries:', error);
-          return { status: 'failed', error: extractErrorMessage(error) };
-        }
-        if (!result.success) return { status: 'failed', error: result.error };
-        // The files are new. One that was unread, or fails its re-read, is not the old file readable
-        // again: what it holds may be new, now or at the first load that reads it.
-        const unread = before.unreadDictionaryIds.map((id) => [id, {}]);
-        lastKnown = { ...Object.fromEntries(unread), ...lastKnown, ...before.dictionaries };
-        try {
-          await loadAllNow({ onApplied });
-        } catch (error) {
-          logger.error('Failed to reload dictionaries after import:', error);
-          return { status: 'reload-failed', message: result.message };
-        } finally {
-          // Whether or not memory could be read from the new files.
-          tellAdded(before);
-        }
-        return { status: 'imported', message: result.message };
-      });
+      return enqueue(() => rewriteNow(deps.importFiles, { onApplied, rereadOnFailure: false }));
+    },
+
+    restoreFiles(restore, onApplied) {
+      return enqueue(() => rewriteNow(restore, { onApplied, rereadOnFailure: true }));
     },
 
     reload(dictionaryId) {

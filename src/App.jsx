@@ -3,6 +3,7 @@ import TabbedInterface from './components/TabbedInterface';
 import { DictionaryProvider } from './components/dictionary/DictionaryContext';
 import { EngineProvider } from './components/EngineContext';
 import { BookBindingProvider } from './components/BookBindingContext';
+import { useBackupSchedule } from './hooks/useBackupSchedule';
 import { useEngineIndex } from './hooks/useEngineIndex';
 import { VisibleTabProvider } from './components/VisibleTabContext';
 import { ToastProvider, useToast, setGlobalToast } from './components/ToastContext';
@@ -90,6 +91,7 @@ function EngineIndex() {
 // Inner component to register global toast API
 function AppContent() {
   const toast = useToast();
+  useBackupSchedule();
 
   useEffect(() => {
     setGlobalToast(toast);

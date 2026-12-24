@@ -13,7 +13,9 @@ The compiler asks for none of these, and a new command starts with none of them.
 - **`config.json` and the other single JSON files: `load_json_file_with_default` and `save_json_file`** (size cap, depth cap, atomic). Reading one this way renames a damaged file aside, so a background job that only reads takes its own read (`read_json` in `word_counts.rs`).
 - **A ZIP entry: `.take(MAX + 1)` while reading, then check the length.** The size the archive reports is the attacker's.
 
-**A new App File** is one `BlobKind` variant and two one-line commands. In TS it also needs its `createAppFile` module, `CMD` entries and wrappers in `tauriAPI.ts`, and a row in `emptyAppFilePayloads.test.ts` and `UnreadFileNeverSavedOver.test.ts`. In docs: its filename in `EXTERNAL_PATHS` (`scripts/check-doc-claims.ts`), GLOSSARY.md "App file", the invalidate list in `docs/guides/gotchas.md` and the app-owned list in the root CLAUDE.md.
+**A new App File** is one `BlobKind` variant, two one-line commands and a name in `APP_FILES` (`backups.rs`), without which no backup holds it and nothing says so. In TS it also needs its `createAppFile` module, `CMD` entries and wrappers in `tauriAPI.ts`, and a row in `emptyAppFilePayloads.test.ts` and `UnreadFileNeverSavedOver.test.ts`. In docs: its filename in `EXTERNAL_PATHS` (`scripts/check-doc-claims.ts`), GLOSSARY.md "App file", the invalidate list in `docs/guides/gotchas.md` and the app-owned list in the root CLAUDE.md.
+
+**A command that rewrites many dictionary files at once** starts with a safety copy and does not run without it (`backups::before_import`, ADR-122).
 
 ## What an error may say, and what it must
 
@@ -47,6 +49,7 @@ The compiler asks for none of these, and a new command starts with none of them.
 - **Bare `cargo check` skips the test modules**: a broken test signature shows only in `cargo check --tests` or `cargo test`.
 - **CI builds on Linux, and with its own Rust version** (`wasm-core/CLAUDE.md`, "Toolchain posture"). An item whose only caller is behind `#[cfg(target_os = "macos")]` is dead code there, and fails there alone: give it the same cfg.
 - **A measurement after a failed build runs the old binary.** A `grep` on the build's output hid the error, and a 30-run sweep gave one result for every setting. Build alone, check the exit status, and make one run that must differ before a sweep.
+- **To try a private module on real data**, copy the app data to the scratchpad and append a temporary `#[test]` that reads the folder from an env var; run it with `--release … -- --nocapture`, then write the file back and delete the copy. An example cannot reach private functions, and no command has to run on the live folder.
 - **A `tauriAPI` wrapper proves nothing about use**, since `IpcCommands.parity.test.ts` demands one for every command. Count callers outside `tauriAPI.ts`, `lib.rs`, `.d.ts` files and the command's own tests.
 
 ## Testing commands

@@ -98,6 +98,9 @@
     "resumeOnLaunch": {
       "role": "other"
     },
+    "backupFolder": {
+      "role": "other"
+    },
     "nativeEngine": {
       "role": "other"
     },

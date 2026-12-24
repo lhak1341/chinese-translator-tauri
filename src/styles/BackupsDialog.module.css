@@ -1,0 +1,140 @@
+/* The Backups window. The box, title and close button are the kit Dialog's. */
+.modal {
+  width: 760px;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.bar,
+.confirm,
+.row,
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.folder {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+}
+
+.missing {
+  color: var(--warning-color);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 0.75rem;
+  height: 340px;
+}
+
+.copies,
+.details {
+  overflow-y: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+}
+
+.copies,
+.rows {
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+}
+
+.details > p {
+  padding: 0.75rem;
+}
+
+.copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  padding: 0.375rem 0.5rem;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-color);
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.copy:hover:not(:disabled) {
+  background: var(--surface-color);
+}
+
+.copy:active:not(:disabled) {
+  transform: none;
+}
+
+.copy[aria-pressed='true'],
+.copy[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--lk-accent);
+  color: var(--lk-text-on-accent);
+}
+
+.copy[aria-pressed='true'] .hint {
+  color: inherit;
+}
+
+.row {
+  padding: 0.375rem 0.5rem;
+}
+
+.rowText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+
+.hint {
+  margin: 0;
+  color: var(--lk-text-muted);
+  font-size: 0.75rem;
+}
+
+.confirm {
+  padding: 0.75rem;
+  border: 1px solid var(--warning-color);
+  border-radius: 6px;
+  background: var(--warning-subtle);
+}
+
+.problem,
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  font-size: 0.875rem;
+}
+
+.problem {
+  background: var(--warning-subtle);
+  color: var(--warning-color);
+}
+
+.error {
+  background: var(--danger-button-bg);
+  color: var(--danger-button-text);
+}
+
+.footer {
+  justify-content: flex-end;
+  margin-top: 0.75rem;
+}

@@ -13,7 +13,7 @@ use rayon::prelude::*;
 // ============================================================================
 
 // Size limits to prevent DoS attacks
-const MAX_JSON_SIZE_BYTES: usize = 10 * 1024 * 1024; // 10MB
+pub(crate) const MAX_JSON_SIZE_BYTES: usize = 10 * 1024 * 1024; // 10MB
 const MAX_DICTIONARY_ENTRIES: usize = 50_000;
 const MAX_DICTIONARY_ID_LENGTH: usize = 100;
 
@@ -165,7 +165,7 @@ impl DictionaryResponse {
     }
 
     /// Success carrying a human-readable message.
-    fn ok_with_message(message: impl Into<String>) -> Self {
+    pub(crate) fn ok_with_message(message: impl Into<String>) -> Self {
         Self { success: true, data: None, error: None, dictionaries: None, message: Some(message.into()), quarantined: None }
     }
 
@@ -439,7 +439,7 @@ pub async fn save_dictionary(
 /// SECURITY: The shared guard sequence for dictionary JSON from an untrusted source —
 /// reject non-objects, enforce the entry-count cap, enforce nesting depth. Shared by
 /// every site that accepts dictionary data: direct save, ZIP import, and file load.
-fn validate_dictionary_payload(data: &serde_json::Value) -> Result<(), String> {
+pub(crate) fn validate_dictionary_payload(data: &serde_json::Value) -> Result<(), String> {
     // SECURITY: Require a JSON object — arrays and other types bypass entry-count validation
     let obj = data
         .as_object()
@@ -879,6 +879,12 @@ pub async fn import_dictionaries(
     let file_path = match file_path {
         Some(path) => path.as_path().ok_or("Invalid file path")?.to_path_buf(),
         None => return Ok(DictionaryResponse::err("Import cancelled")),
+    };
+
+    // An import can stop halfway, so a copy of today comes first, and no import without it (ADR-122).
+    let _turn = match crate::backups::before_import(&app_handle) {
+        Ok(turn) => turn,
+        Err(error) => return Ok(DictionaryResponse::err(error)),
     };
 
     import_dictionaries_impl(&dictionary_path, &file_path)

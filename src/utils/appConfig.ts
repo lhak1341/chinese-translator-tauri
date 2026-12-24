@@ -40,12 +40,19 @@ export interface TranslatorConfig {
   nativeEngine: boolean;
 }
 
+export interface BackupConfig {
+  /** The second folder each backup is also written to; `null` until one is chosen. Rust reads it
+   * from the file itself (`backupFolder`, `backups.rs`). */
+  folder: string | null;
+}
+
 export interface AppConfig {
   engine: EngineConfig;
   ui: UIConfig;
   session: SessionConfig;
   reader: ReaderConfig;
   translator: TranslatorConfig;
+  backup: BackupConfig;
 }
 
 const ENGINE_DEFAULTS: EngineConfig = {
@@ -77,6 +84,7 @@ function fromRaw(raw: Record<string, unknown>): AppConfig {
       nativeEngine: raw.nativeEngine !== false,
     },
     translator: { nativeEngine: raw.translatorNativeEngine !== false },
+    backup: { folder: typeof raw.backupFolder === 'string' ? raw.backupFolder : null },
   };
 }
 
@@ -91,6 +99,7 @@ function toRaw(config: AppConfig): AppConfiguration {
     resumeOnLaunch: config.reader.resumeOnLaunch,
     nativeEngine: config.reader.nativeEngine,
     translatorNativeEngine: config.translator.nativeEngine,
+    backupFolder: config.backup.folder,
   } as unknown as AppConfiguration;
 }
 
@@ -140,6 +149,7 @@ export function saveAppConfig(patch: {
   session?: Partial<SessionConfig>;
   reader?: Partial<ReaderConfig>;
   translator?: Partial<TranslatorConfig>;
+  backup?: Partial<BackupConfig>;
 }): Promise<void> {
   return transformAppConfig((current) => ({
     value: {
@@ -148,6 +158,7 @@ export function saveAppConfig(patch: {
       session: { ...current.session, ...patch.session },
       reader: { ...current.reader, ...patch.reader },
       translator: { ...current.translator, ...patch.translator },
+      backup: { ...current.backup, ...patch.backup },
     },
     result: undefined,
   }));

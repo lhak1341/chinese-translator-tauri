@@ -13,12 +13,14 @@ import {
   X,
   RotateCw,
   Layers,
+  History,
 } from 'lucide-react';
 import { Select } from '@lhak/style/react';
 import { dictionaryOptionLabel } from './DictionaryTypes';
 import { useDictionary } from './DictionaryContext';
 import EnhancedVirtualizedDictionaryTable from './EnhancedVirtualizedDictionaryTable';
 import DictionaryEntry from './DictionaryEntry';
+import BackupsDialog from './BackupsDialog';
 import HotkeyHandler from '../HotkeyHandler';
 import type { DictionaryTypesCollection } from '../../types/ComponentTypes';
 import styles from '../../styles/DictionaryManager.module.css';
@@ -95,6 +97,7 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
 
   // Local state management for UI controls and feedback
   const [showAddEntry, setShowAddEntry] = useState<boolean>(false);
+  const [showBackups, setShowBackups] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoadingDictionary, setIsLoadingDictionary] = useState<boolean>(false);
   const [selectionState, setSelectionState] = useState<SelectionState | null>(null);
@@ -512,6 +515,16 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
           </button>
 
           <button
+            onClick={() => setShowBackups(true)}
+            className={`secondary ${styles.button}`}
+            title="See the dated backups and restore from one"
+            disabled={isLoadingDictionary}
+          >
+            <History size={15} />
+            Backups
+          </button>
+
+          <button
             onClick={handleOpenFolder}
             className={`secondary ${styles.button}`}
             title="Show dictionaries folder in Finder"
@@ -568,6 +581,8 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
           />
         </div>
       )}
+
+      {showBackups && <BackupsDialog onClose={() => setShowBackups(false)} />}
 
       {showAddEntry && (
         <DictionaryEntry

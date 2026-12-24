@@ -39,6 +39,7 @@ import type {
   LibraryScan,
   OpenBookResult,
 } from './types/ReaderTypes';
+import type { BackupList, BackupReport, RestorePreview } from './types/BackupTypes';
 import type { TransformRule } from './types/TransformRuleTypes';
 import type {
   EngineIndexRebuilt,
@@ -67,6 +68,10 @@ export const CMD = {
   SAVE_TRANSFORM_RULES: 'save_transform_rules',
   EXPORT_DICTIONARIES: 'export_dictionaries',
   IMPORT_DICTIONARIES: 'import_dictionaries',
+  BACK_UP_DICTIONARIES: 'back_up_dictionaries',
+  LIST_BACKUPS: 'list_backups',
+  PREVIEW_BACKUP: 'preview_backup',
+  RESTORE_BACKUP: 'restore_backup',
   SCAN_LIBRARY: 'scan_library',
   OPEN_BOOK: 'open_book',
   READ_BOOK_LINES: 'read_book_lines',
@@ -475,6 +480,30 @@ const tauriAPI = {
       CMD.IMPORT_DICTIONARIES,
       undefined,
       'importDictionaries'
+    ),
+
+  // The first three reject, as the Reader's do: each caller has a place for the error.
+  /** Copies the dictionaries and the app files; an automatic copy only if something changed. */
+  backUpDictionaries: async (manual: boolean): Promise<BackupReport> =>
+    callReaderCommand<BackupReport>(CMD.BACK_UP_DICTIONARIES, { manual }, 'backUpDictionaries'),
+
+  listBackups: async (): Promise<BackupList> =>
+    callReaderCommand<BackupList>(CMD.LIST_BACKUPS, undefined, 'listBackups'),
+
+  /** What restoring each dictionary from the copy would change. */
+  previewBackup: async (name: string): Promise<RestorePreview[]> =>
+    callReaderCommand<RestorePreview[]>(CMD.PREVIEW_BACKUP, { name }, 'previewBackup'),
+
+  /** Restores one dictionary, or all of them for `null`. Only inside the Dictionary Store's
+   * `restoreFiles`. */
+  restoreBackup: async (
+    name: string,
+    dictionaryId: string | null
+  ): Promise<DictionaryOperationResult> =>
+    callTauriCommand<DictionaryOperationResult>(
+      CMD.RESTORE_BACKUP,
+      { name, dictionaryId },
+      'restoreBackup'
     ),
 };
 

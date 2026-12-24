@@ -79,6 +79,9 @@ export const TOAST_IDS = {
   /** Dictionary loading failure */
   DICT_LOAD_FAILED: 'dict-load-failed',
 
+  /** An automatic backup failed or is incomplete */
+  BACKUP_PROBLEM: 'backup-problem',
+
   /** Dictionary corruption detected (CODE REVIEW FIX HIGH-3) */
   DICT_CORRUPTION: 'dict-corruption',
 

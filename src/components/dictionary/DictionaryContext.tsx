@@ -24,6 +24,7 @@ import { useDictionaryHistory } from './useDictionaryHistory';
 import { useDictionaryCRUD } from '../../hooks/useDictionaryCRUD';
 import { createDictionaryStore } from './DictionaryStore';
 import type { DictionaryStore, ImportOutcome } from './DictionaryStore';
+import type { DictionaryOperationResult } from '../../types/ElectronTypes';
 import { loadAllDictionaries } from '../../utils/dictionary/DictionaryBackend';
 import { renamedId } from '../../utils/dictionary/DictionaryIdClassifier';
 import { renameRecentMoveTargets } from '../../utils/dictionary/RecentMoveTargets';
@@ -61,6 +62,8 @@ export interface DictionaryActions {
   /** For whoever reads the dictionary files, not memory: the native engine's index. */
   onSaved: DictionaryStore['onSaved'];
   betweenWrites: DictionaryStore['betweenWrites'];
+  /** Restores dictionary files from a backup; clears history, as an import does. */
+  restoreFiles: (restore: () => Promise<DictionaryOperationResult>) => Promise<ImportOutcome>;
 }
 
 const DictionaryActionsContext = createContext<DictionaryActions | undefined>(undefined);
@@ -270,7 +273,7 @@ export function DictionaryProvider({ children }: DictionaryProviderProps): React
     ]
   );
 
-  // Every member is built from `store` alone, so this value is made once.
+  // Every member is built from `store` and the stable `clearHistory` alone, so this value is made once.
   const actions = useMemo(
     (): DictionaryActions => ({
       getDictionaries,
@@ -279,8 +282,9 @@ export function DictionaryProvider({ children }: DictionaryProviderProps): React
       subscribeRenames: store.onRename,
       onSaved: store.onSaved,
       betweenWrites: store.betweenWrites,
+      restoreFiles: (restore) => store.restoreFiles(restore, clearHistory),
     }),
-    [getDictionaries, getDictionarySnapshot, store]
+    [getDictionaries, getDictionarySnapshot, store, clearHistory]
   );
 
   return (

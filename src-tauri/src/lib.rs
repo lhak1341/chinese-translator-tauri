@@ -1,4 +1,5 @@
 // Dictionary commands module
+mod backups;
 mod book_commands;
 mod book_index;
 mod candidate_finder_commands;
@@ -71,6 +72,10 @@ pub fn run() {
             dictionary_commands::save_intentional_marks,
             dictionary_commands::export_dictionaries,
             dictionary_commands::import_dictionaries,
+            backups::back_up_dictionaries,
+            backups::list_backups,
+            backups::preview_backup,
+            backups::restore_backup,
             book_commands::scan_library,
             book_commands::open_book,
             book_commands::read_book_lines,

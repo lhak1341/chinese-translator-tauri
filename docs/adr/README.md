@@ -191,6 +191,7 @@ Every ADR is listed: the five foundational ones in full below, the rest in the t
 | [ADR-119](./ADR-119-a-name-never-wins-inside-a-longer-phrase.md)                    | A name never wins inside a longer phrase                     | Decided                           | A `phrases` entry that holds a whole shorter name takes its place in Phase 2.                                                                        |
 | [ADR-120](./ADR-120-a-number-never-wins-inside-a-longer-phrase.md)                  | A number never wins inside a longer phrase                   | Decided                           | A `phrases` entry that holds a whole shorter number takes its place in Phase 3.                                                                      |
 | [ADR-121](./ADR-121-one-score-over-all-matches-and-a-span-list.md)                  | One score over all matches, and a span list as output        | Decided (being built)             | A native engine picks the fewest entries, then word counts; spans carry both ranges.                                                                 |
+| [ADR-122](./ADR-122-dated-backups-beside-the-app-data.md)                           | Dated backups beside the app data                            | Accepted                          | Daily ZIPs of the dictionaries and app files, thinned with age; a restore is all or nothing.                                                         |
 
 ## ADR Format
 
@@ -263,4 +264,5 @@ Write an ADR when making decisions about:
 - **2026-12-10**: ADR-118; ADR-119
 - **2026-12-22**: ADR-120
 - **2026-12-23**: ADR-121
+- **2026-12-24**: ADR-122
 - **Future ADRs**: WASM memory configuration, new phase addition, `useTranslatorEngine` hook scope
