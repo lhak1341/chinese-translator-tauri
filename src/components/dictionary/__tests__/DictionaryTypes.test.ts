@@ -1,10 +1,11 @@
 /**
  * `getDictionaryTypes` lists the proper-nouns and pattern dictionaries that exist. A failed
- * list — whether the command reports `success: false` or the call rejects — must say so and
- * leave the built-in set, `properNouns` included, rather than silently showing a shorter one.
+ * list — whether the command reports `success: false` or the call rejects — throws: a shorter
+ * list would read as dictionaries that are gone. `builtInDictionaryTypes` is what startup opens
+ * with then, and it says so.
  */
 import { describe, test, expect, beforeEach, vi } from 'vitest';
-import { getDictionaryTypes } from '../DictionaryTypes';
+import { builtInDictionaryTypes, getDictionaryTypes } from '../DictionaryTypes';
 
 const toastWarning = vi.hoisted(() => vi.fn());
 vi.mock('../../../utils/toast', () => ({ default: { warning: toastWarning } }));
@@ -72,10 +73,13 @@ describe('getDictionaryTypes', () => {
         listFictionPatternDictionaries: async () => ({ success: true, dictionaries: [] }),
       },
     ],
-  ])('%s warns and keeps the built-in set, properNouns included', async (_name, api) => {
+  ])('%s throws', async (_name, api) => {
     installApi(api);
+    await expect(getDictionaryTypes()).rejects.toThrow(/disk|ipc/);
+  });
 
-    const types = await getDictionaryTypes();
+  test('the built-in set warns, and includes properNouns', () => {
+    const types = builtInDictionaryTypes();
 
     expect(toastWarning).toHaveBeenCalledTimes(1);
     expect(Object.keys(types)).toEqual(

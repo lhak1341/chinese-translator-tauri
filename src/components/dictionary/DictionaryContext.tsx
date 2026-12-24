@@ -14,7 +14,7 @@ import React, {
 } from 'react';
 import { usePersistSelectedDictionary } from '../../hooks/usePersistSelectedDictionary';
 import toast from '../../utils/toast';
-import { getDictionaryTypes } from './DictionaryTypes';
+import { builtInDictionaryTypes, getDictionaryTypes } from './DictionaryTypes';
 import type { DictionaryTypesCollection } from '../../types/ComponentTypes';
 import { logger } from '../../utils/logger';
 import { TOAST_DURATIONS, TOAST_IDS } from '../../constants/toastConfig';
@@ -87,6 +87,7 @@ export function DictionaryProvider({ children }: DictionaryProviderProps): React
   const [store] = useState(() =>
     createDictionaryStore({
       listDictionaries: () => getDictionaryTypes() as Promise<DictionaryTypesCollection>,
+      listBuiltIn: () => builtInDictionaryTypes(),
       load: loadAllDictionaries,
       save: (dictionaryId, entries) => window.electronAPI.saveDictionary(dictionaryId, entries),
       importFiles: () => window.electronAPI.importDictionaries(),

@@ -46,6 +46,7 @@ let stop: () => void;
 function setup(options: { whatWon?: WhatWon } = { whatWon }) {
   const store = createDictionaryStore({
     listDictionaries: async () => ({ phrases: { label: 'Phrases' } }) as never,
+    listBuiltIn: () => ({}),
     load: async () => ({ loadedDictionaries: { phrases: {} }, stillFailedIds: [], total: 1 }),
     save: async () => ({ success: true }),
     importFiles: async () => ({ success: true }),

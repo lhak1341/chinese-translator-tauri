@@ -534,7 +534,7 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
           <AlertCircle size={15} />
           <span>
             Couldn&apos;t read {selectedDictionary}.json, so it shows no entries and edits to it are
-            refused rather than saved over the file. Fix the file, then Reload.
+            refused rather than saved over the file. Reload it; if that fails, fix the file first.
           </span>
           <button
             type="button"

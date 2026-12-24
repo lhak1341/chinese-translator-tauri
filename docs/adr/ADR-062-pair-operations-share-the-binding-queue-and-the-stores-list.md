@@ -29,3 +29,5 @@ The hook also chose between `createFictionDictionary`/`renameFictionDictionary` 
 ## Consequence
 
 A new way of creating, renaming or moving a dictionary is an operation on the binding store, not a call to `DictionaryPairs` from a component. The tab no longer shows an on-screen error when listing fails: `getDictionaryTypes` toasts and falls back to the built-in set, and the tab lists that.
+
+**Addendum 2026-12-24 (#179):** `getDictionaryTypes` no longer falls back when listing fails; it throws. Only the first load opens with the built-in set and the toast. A create or rename whose listing fails keeps the list in memory with the new id in it, and a full reload makes every dictionary unread (ADR-053 addendum).

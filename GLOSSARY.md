@@ -205,10 +205,10 @@ The protocol is pinned once by `appFile.test.ts`, each file's wiring by `UnreadF
 
 A dictionary whose file exists but failed to load: invalid JSON, over 10 MB or 50,000 entries, nested too deep, or a read error that survived the retry. It is **left out of the provider's `dictionaries`** and listed in `unreadDictionaryIds` (both kept by the Dictionary Store), and nothing saves over its file until a Reload reads it cleanly (ADR-053). Until then the load protocol put `{}` in its place, the planners accepted it as an empty dictionary, and the next Add saved a one-entry file over everything it held.
 
-- **Not quarantined**, unlike the app files: the file stays where it is. You fix it by hand and press Reload (the Dictionary tab's notice, or force reload, which retries every unread id).
+- **Not quarantined**, unlike the app files: the file stays where it is. You press Reload, after fixing the file by hand if it is broken (the Dictionary tab's notice, or force reload, which retries every unread id).
 - **Every edit refuses it for free**: the plans already reject a dictionary that is not in memory, and `EditCommitter` names the reason ("Couldn't read X.json; not saving over it"). Undo and redo refuse too, since the dictionary counts as changed.
-- **A failed Reload of a loaded dictionary makes it unread.** Reload means "trust the disk", so the in-memory copy is dropped instead of saved over the file.
-- **A missing file is not unread.** Nothing seeds the dictionary directory, so `patterns`, `phrases` and the other hard-coded ids have no file on a fresh install or after a reset. The parallel loader returns `{}` for them, and the first Add creates the file.
+- **A failed Reload of a loaded dictionary makes it unread.** Reload means "trust the disk", so the in-memory copy is dropped instead of saved over the file. A full load that cannot even list the dictionaries does this to all of them, an import's re-read included.
+- **A missing file is not unread** (unless a full load failed, which marks every id). Nothing seeds the dictionary directory, so `patterns`, `phrases` and the other hard-coded ids have no file on a fresh install or after a reset. The parallel loader returns `{}` for them, and the first Add creates the file.
 - **Translation runs without it.** The engine skips an absent id. The selector and the Add form label it "— couldn't read", and Cmd-6 says `unread`, not `pairMissing`.
 
 Pinned by `DictionaryContext.unread.test.tsx` (the whole chain over a fake IPC) and `test_load_parallel_loads_a_missing_file_as_empty` in `dictionary_commands.rs`.
@@ -398,10 +398,12 @@ Operations, each one turn of the queue: `loadAll(options?)` (startup and force r
 - **Memory is the source of truth.** Selecting a dictionary reads nothing from disk; opening the cross-dictionary workspace reloads nothing.
 - **The snapshot's `lastLoad` is how the last full load went** — startup, force reload or an import's re-read, classified by `classifyLoadResult` (`ok`, `warning` naming the unread ids, `critical` when none read or the load threw), `null` before the first. `DictionaryProvider` derives `loadError` (the Translator's banner) from it and toasts each new one, so a good force reload clears the banner and a partial one warns as startup does; a critical force reload leaves the engine down. A reload or rename of one dictionary leaves it alone (ADR-072 addendum 2026-10-21).
 - **A reload of one dictionary keeps history.** An undo whose keys the reload changed is refused by the changed-key check, like any stale undo.
-- **Every operation that saved or re-read the files tells the native engine once, inside its turn** (`onSaved`), with the keys that are new: a commit over several dictionaries is one, and one that failed, rolled back or changed nothing is none. The caller does not wait for the listener; the next operation does, so the files the index is built from hold no half of an edit. A reader no save set off (a dictionary turned on) takes a turn of its own with `betweenWrites(read)`.
+- **Every operation that saved or re-read the files tells the native engine once, inside its turn** (`onSaved`), with the keys that are new: a commit over several dictionaries is one, and one that failed, rolled back or changed nothing is none. Keys a file gained while a failed full load or an import kept it unread are told when it is read again. The caller does not wait for the listener; the next operation does, so the files the index is built from hold no half of an edit. A reader no save set off (a dictionary turned on) takes a turn of its own with `betweenWrites(read)`.
 - **No operation reaches today's running engine** (ADR-106). Its lookups are fixed at `initialize`, so an edit, reload, rename or import shows in translations only after the engine is rebuilt from the store's dictionaries: a force reload (Cmd/Ctrl-R, `reloadAllDictionaries` resolves to what the engine is built from, with the load's outcome) or a binding change.
 
-Deps: `listDictionaries` (`getDictionaryTypes`), `load` (`loadAllDictionaries`), `save`, `importFiles`. Tested without React over a fake disk (`DictionaryStore.test.ts`, `EditCommitter.test.ts`, `__tests__/fakeDictionaryDisk.ts`).
+- **A failed listing is never a shorter list.** At the first load the store opens with the built-in dictionaries (`listBuiltIn`) and a warning; later, a full load throws and every dictionary becomes unread, and a create or rename keeps the list in memory.
+
+Deps: `listDictionaries` (`getDictionaryTypes`, which throws), `listBuiltIn` (`builtInDictionaryTypes`), `load` (`loadAllDictionaries`), `save`, `importFiles`. Tested without React over a fake disk (`DictionaryStore.test.ts`, `EditCommitter.test.ts`, `__tests__/fakeDictionaryDisk.ts`).
 
 ## MoveDialog
 

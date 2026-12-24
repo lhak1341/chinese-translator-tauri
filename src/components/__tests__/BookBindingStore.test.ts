@@ -495,6 +495,15 @@ describe('a result that lands after its book was left', () => {
     expect(disk.saveConfiguration).not.toHaveBeenCalled();
   });
 
+  test('with no dictionary in memory, refuses to rebuild the engine and says why', async () => {
+    const store = setup();
+    getDictionaries.mockImplementation(() => ({}));
+    await store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
+
+    expect(reinitializeEngine).not.toHaveBeenCalled();
+    expect(snap().applyError).toMatch(/No dictionary is loaded/);
+  });
+
   test("a failed apply's message does not follow the reader to the next book", async () => {
     const store = setup();
     reinitializeEngine.mockResolvedValueOnce({ ok: false, error: 'boom' });

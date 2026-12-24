@@ -268,11 +268,17 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
    * stored. Handed over rather than read back with `forceConfigReload`: the reload re-read
    * `config.json` from disk in the open's frames for a list this store already holds (#128).
    * The map is read now, not captured earlier: a pair just loaded or renamed is in it before
-   * React re-renders. Rejects when the build failed, which is how `applyError` and a tier
+   * React re-renders. With none in memory (a full reload failed, ADR-053) it refuses: the build
+   * would succeed over nothing and report ready. The config is written, so the next good reload
+   * builds with this list. Rejects when the build failed, which is how `applyError` and a tier
    * move's failure learn.
    */
   async function rebuildEngine(activeProperNouns: string[]): Promise<void> {
-    const outcome = await deps.reinitializeEngine(deps.getDictionaries(), { activeProperNouns });
+    const dictionaries = deps.getDictionaries();
+    if (Object.keys(dictionaries).length === 0) {
+      throw new Error('No dictionary is loaded. Use Reload Dictionary.');
+    }
+    const outcome = await deps.reinitializeEngine(dictionaries, { activeProperNouns });
     if (!outcome.ok) throw new Error(outcome.error);
   }
 

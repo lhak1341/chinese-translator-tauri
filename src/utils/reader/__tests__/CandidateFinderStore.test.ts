@@ -208,7 +208,8 @@ describe('CandidateFinderStore', () => {
 
     expect(store.getSnapshot()).toEqual({
       status: 'error',
-      message: "Can't run: f_Novel couldn't be read. Repair the file and Reload, then run again.",
+      message:
+        "Can't run: f_Novel couldn't be read. Reload it, then run again; if that fails, fix the file first.",
     });
     expect(findCandidates).not.toHaveBeenCalled();
     expect(cancelCandidateRun).not.toHaveBeenCalled();

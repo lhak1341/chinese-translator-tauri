@@ -33,7 +33,7 @@ export function snapshotFinderDictionaries(
     const names = unread.map(getDictionaryLabel).join(', ');
     return {
       ok: false,
-      message: `Can't run: ${names} couldn't be read. Repair the file and Reload, then run again.`,
+      message: `Can't run: ${names} couldn't be read. Reload it, then run again; if that fails, fix the file first.`,
     };
   }
 

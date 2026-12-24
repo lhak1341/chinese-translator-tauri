@@ -33,7 +33,7 @@ export interface QuickAddView {
 export type QuickAddTarget =
   | { kind: 'open'; dictionaryId: string }
   /** `pairMissing`: the patterns file is gone. `unread`: it is there but failed to load
-   * (GLOSSARY.md "Unread dictionary") — the fix is to repair the file and Reload. */
+   * (GLOSSARY.md "Unread dictionary") — the fix is to Reload, and to repair the file if that fails. */
   | { kind: 'none'; reason: 'pairMissing' | 'unread'; patternsId: string };
 
 /** Fallback order when the default is unusable. Root is never picked here — it is the last
@@ -152,7 +152,7 @@ export function quickAddShortlist(
 /** What to tell the user when Cmd-6 has nowhere to go. */
 export function quickAddMissMessage(miss: Extract<QuickAddTarget, { kind: 'none' }>): string {
   if (miss.reason === 'unread') {
-    return `Couldn't read the structural pattern dictionary ${miss.patternsId}. Fix the file, then Reload.`;
+    return `Couldn't read the structural pattern dictionary ${miss.patternsId}. Reload it; if that fails, fix the file first.`;
   }
   return `The structural pattern dictionary ${miss.patternsId} is missing`;
 }

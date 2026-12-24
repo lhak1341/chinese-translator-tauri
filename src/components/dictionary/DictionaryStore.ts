@@ -27,7 +27,9 @@ import type {
 import type { DictionaryTypesCollection } from '../../types/ComponentTypes';
 import type { DictionaryData } from '../../types/DictionaryTypes';
 import type { DictionaryOperationResult } from '../../types/ElectronTypes';
+import { renamedId } from '../../utils/dictionary/DictionaryIdClassifier';
 import type { DictionaryRename } from '../../utils/dictionary/DictionaryIdClassifier';
+import { dictionarySelectorLabel } from '../../utils/dictionary/DictionaryLabels';
 import { classifyLoadResult } from '../../utils/dictionary/DictionaryLoadClassifier';
 import type { LoadOutcome } from '../../utils/dictionary/DictionaryLoadClassifier';
 import { extractErrorMessage } from '../../utils/errorHelpers';
@@ -38,7 +40,8 @@ import type { CommitResult, EditCommitter } from './EditCommitter';
 export interface DictionarySnapshot {
   /** Every dictionary that loaded, sorted. An unread one is absent, never `{}` (ADR-053). */
   dictionaries: Dictionaries;
-  /** Dictionaries whose file failed to load (GLOSSARY.md "Unread dictionary"). */
+  /** Dictionaries whose file failed to load, or all of them after a full load that threw
+   * (GLOSSARY.md "Unread dictionary"). */
   unreadDictionaryIds: string[];
   /** Every dictionary that exists, with its label — what the dropdowns list. */
   dictionaryTypes: DictionaryTypesCollection;
@@ -51,8 +54,10 @@ export interface DictionarySnapshot {
 }
 
 export interface DictionaryStoreDeps {
-  /** Every dictionary that exists (`getDictionaryTypes`). */
+  /** Every dictionary that exists (`getDictionaryTypes`). Throws when it cannot tell. */
   listDictionaries: () => Promise<DictionaryTypesCollection>;
+  /** What the first load opens with when the listing fails (`builtInDictionaryTypes`). */
+  listBuiltIn: () => DictionaryTypesCollection;
   /** The load protocol (`loadAllDictionaries`, ADR-014). */
   load: (dictionaryIds: string[]) => Promise<BatchLoadResult>;
   save: (dictionaryId: string, entries: DictionaryData) => Promise<{ success: boolean }>;
@@ -88,7 +93,8 @@ export type SavedListener = (added: string[]) => void | Promise<void>;
 export interface DictionaryStore extends EditCommitter {
   getSnapshot: () => DictionarySnapshot;
   subscribe: (listener: () => void) => () => void;
-  /** Lists and loads every dictionary, replacing memory with what is on disk. */
+  /** Lists and loads every dictionary, replacing memory with what is on disk. If it throws, every
+   * dictionary is unread until a load reads it: memory may be older than the files (ADR-053). */
   loadAll: (options?: LoadAllOptions) => Promise<LoadAllResult>;
   /**
    * Imports dictionary files and re-reads every dictionary, as one operation: no edit can save
@@ -122,7 +128,8 @@ export interface DictionaryStore extends EditCommitter {
    * was saved and no half of the next edit. A failure is logged. Returns the unsubscribe.
    *
    * `added` lists the keys that are new in some dictionary: what the engine has to count. A changed
-   * translation or type adds none, nor does the first load or a file that is readable again.
+   * translation or type adds none, nor does the first load or an old file that is readable
+   * again. What a file gained while a failed full load or an import kept it unread is new.
    */
   onSaved: (listener: SavedListener) => () => void;
   /** Runs `read` in a turn of its own, for a reader of the files that no save set off (a
@@ -141,14 +148,26 @@ function without<T>(record: Record<string, T>, id: string): Record<string, T> {
   return next;
 }
 
-/** Every key that some dictionary holds now and did not before. */
-function addedKeys(before: DictionarySnapshot, after: DictionarySnapshot): string[] {
+function underNewIds(dicts: Dictionaries, renames: readonly DictionaryRename[]): Dictionaries {
+  return Object.fromEntries(
+    Object.entries(dicts).map(([id, data]) => [renamedId(id, renames), data])
+  );
+}
+
+/** Every key that some dictionary holds now and did not before. `lastKnown` is what an unread
+ * dictionary held; one absent from it is the old file readable again, with nothing new. `{}`
+ * there means its contents were never known, so every key counts. */
+function addedKeys(
+  before: DictionarySnapshot,
+  after: DictionarySnapshot,
+  lastKnown: Dictionaries
+): string[] {
   // Nothing was known yet, so nothing is new.
   if (Object.keys(before.dictionaryTypes).length === 0) return [];
   const added = new Set<string>();
   for (const [id, data] of Object.entries(after.dictionaries)) {
-    const old = before.dictionaries[id];
-    if (old === data || before.unreadDictionaryIds.includes(id)) continue;
+    const old = before.dictionaries[id] ?? lastKnown[id];
+    if (old === data || (!old && before.unreadDictionaryIds.includes(id))) continue;
     for (const key of Object.keys(data)) {
       if (!old || !Object.prototype.hasOwnProperty.call(old, key)) added.add(key);
     }
@@ -169,6 +188,12 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
   let tail: Promise<unknown> = Promise.resolve();
   /** Settles when the `onSaved` listeners are done with the last operation's files. */
   let filesRead: Promise<unknown> = Promise.resolve();
+  /**
+   * What each dictionary held when a full load failed or an import rewrote the files, kept until
+   * it is read again: only so `onSaved` can tell which keys are new then. `{}` for one that was
+   * already unread at an import. Never shown, never saved.
+   */
+  let lastKnown: Dictionaries = {};
 
   function set(next: Partial<DictionarySnapshot>): void {
     snapshot = { ...snapshot, ...next };
@@ -193,6 +218,16 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
         }
       })
     );
+  }
+
+  /** `tellSaved` with the keys that are new since `before`. Then forgets the last known contents
+   * of every dictionary that is in memory again. */
+  function tellAdded(before: DictionarySnapshot): void {
+    const added = addedKeys(before, snapshot, lastKnown);
+    lastKnown = Object.fromEntries(
+      Object.entries(lastKnown).filter(([id]) => !(id in snapshot.dictionaries))
+    );
+    tellSaved(added);
   }
 
   /** Puts one load's outcome for `id` into memory. */
@@ -221,15 +256,50 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
     isUnread: (id: string) => snapshot.unreadDictionaryIds.includes(id),
   };
 
+  /** What a full load reads. At the first one nothing is known, so a failed listing opens with the
+   * built-in dictionaries; after that it throws, since a shorter list would drop the others. */
+  async function listForLoad(): Promise<DictionaryTypesCollection> {
+    try {
+      return await deps.listDictionaries();
+    } catch (error) {
+      if (Object.keys(snapshot.dictionaryTypes).length > 0) throw error;
+      logger.error('Could not list the dictionaries; opening with the built-in ones:', error);
+      return deps.listBuiltIn();
+    }
+  }
+
+  /** The list after `ids` were created or renamed. A failed listing says nothing about the rest,
+   * so `known` stands, with `ids` added. */
+  async function listWith(
+    ids: readonly string[],
+    known: DictionaryTypesCollection
+  ): Promise<DictionaryTypesCollection> {
+    try {
+      return await deps.listDictionaries();
+    } catch (error) {
+      logger.warn('Could not list the dictionaries; keeping the list in memory:', error);
+      const added = ids.map((id) => [
+        id,
+        { id, label: dictionarySelectorLabel(id), description: '', data: null },
+      ]);
+      return { ...known, ...Object.fromEntries(added) };
+    }
+  }
+
   /** The body of `loadAll`, for an operation that is already in its turn. */
   async function loadAllNow({ onApplied }: LoadAllOptions = {}): Promise<LoadAllResult> {
     let dictionaryTypes: DictionaryTypesCollection;
     let batch: BatchLoadResult;
     try {
-      dictionaryTypes = await deps.listDictionaries();
+      dictionaryTypes = await listForLoad();
       batch = await deps.load(Object.keys(dictionaryTypes));
     } catch (error) {
+      // The files may be newer than memory, so a save from it could overwrite them (ADR-053).
+      lastKnown = { ...lastKnown, ...snapshot.dictionaries };
+      const known = [snapshot.dictionaryTypes, snapshot.dictionaries].flatMap(Object.keys);
       set({
+        dictionaries: {},
+        unreadDictionaryIds: [...new Set([...snapshot.unreadDictionaryIds, ...known])],
         lastLoad: {
           severity: 'critical',
           message: `Failed to load dictionaries: ${extractErrorMessage(error)}`,
@@ -264,7 +334,7 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
         const before = snapshot;
         const result = await commitEdit(commitDeps, plan, onCommitted);
         if (result.status === 'ok' && result.edit.changes.length > 0) {
-          tellSaved(addedKeys(before, snapshot));
+          tellAdded(before);
         }
         return result;
       });
@@ -274,7 +344,7 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
       return enqueue(async () => {
         const before = snapshot;
         const result = await loadAllNow(options);
-        tellSaved(addedKeys(before, snapshot));
+        tellAdded(before);
         return result;
       });
     },
@@ -290,15 +360,18 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
           return { status: 'failed', error: extractErrorMessage(error) };
         }
         if (!result.success) return { status: 'failed', error: result.error };
+        // The files are new. One that was unread, or fails its re-read, is not the old file readable
+        // again: what it holds may be new, now or at the first load that reads it.
+        const unread = before.unreadDictionaryIds.map((id) => [id, {}]);
+        lastKnown = { ...Object.fromEntries(unread), ...lastKnown, ...before.dictionaries };
         try {
           await loadAllNow({ onApplied });
         } catch (error) {
           logger.error('Failed to reload dictionaries after import:', error);
           return { status: 'reload-failed', message: result.message };
         } finally {
-          // The files are new, whether or not memory could be read from them. One that was unread is
-          // not the old file readable again: whatever it holds may be new.
-          tellSaved(addedKeys({ ...before, unreadDictionaryIds: [] }, snapshot));
+          // Whether or not memory could be read from the new files.
+          tellAdded(before);
         }
         return { status: 'imported', message: result.message };
       });
@@ -309,9 +382,9 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
         const before = snapshot;
         try {
           applyLoad(dictionaryId, await deps.load([dictionaryId]));
-          tellSaved(addedKeys(before, snapshot));
+          tellAdded(before);
           if (!(dictionaryId in snapshot.dictionaryTypes)) {
-            set({ dictionaryTypes: await deps.listDictionaries() });
+            set({ dictionaryTypes: await listWith([dictionaryId], snapshot.dictionaryTypes) });
           }
         } catch (error) {
           logger.error(`Error loading dictionary ${dictionaryId}:`, error);
@@ -321,6 +394,7 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
 
     rename(renames) {
       return enqueue(async () => {
+        const before = snapshot;
         const newIds = renames.map(([, to]) => to);
         let batch: BatchLoadResult;
         try {
@@ -329,9 +403,13 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
           logger.error(`Error loading renamed dictionaries ${newIds.join(', ')}:`, error);
           batch = { loadedDictionaries: {}, stillFailedIds: newIds, total: newIds.length };
         }
-        const dictionaryTypes = await deps.listDictionaries();
-
         const gone = new Set(renames.map(([from]) => from));
+        const dictionaryTypes = await listWith(
+          newIds,
+          Object.fromEntries(
+            Object.entries(snapshot.dictionaryTypes).filter(([id]) => !gone.has(id))
+          )
+        );
         const dictionaries = Object.fromEntries(
           Object.entries(snapshot.dictionaries).filter(([id]) => !gone.has(id))
         );
@@ -352,9 +430,15 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
           unreadDictionaryIds: [...unread],
           dictionaryTypes,
         };
+        lastKnown = underNewIds(lastKnown, renames);
         for (const listener of renameListeners) listener(renames);
         for (const listener of listeners) listener();
-        tellSaved([]); // The same entries under another id.
+        // The same entries under another id, unless the file was read again after a failed load.
+        tellAdded({
+          ...before,
+          dictionaries: underNewIds(before.dictionaries, renames),
+          unreadDictionaryIds: before.unreadDictionaryIds.map((id) => renamedId(id, renames)),
+        });
       });
     },
 

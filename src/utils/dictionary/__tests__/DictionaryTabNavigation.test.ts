@@ -85,7 +85,7 @@ describe('Cmd-6 (structural pattern quick nav)', () => {
     expect(await result).toEqual({
       kind: 'refused',
       message:
-        "Couldn't read the structural pattern dictionary patterns-f_Novel. Fix the file, then Reload.",
+        "Couldn't read the structural pattern dictionary patterns-f_Novel. Reload it; if that fails, fix the file first.",
     });
   });
 

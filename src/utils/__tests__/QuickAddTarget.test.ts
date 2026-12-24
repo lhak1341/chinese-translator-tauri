@@ -148,7 +148,7 @@ describe('quickAddMissMessage', () => {
 
   test('tells an unread patterns dictionary apart from a missing one', () => {
     expect(quickAddMissMessage({ kind: 'none', reason: 'unread', patternsId: 'patterns-_X' })).toBe(
-      "Couldn't read the structural pattern dictionary patterns-_X. Fix the file, then Reload."
+      "Couldn't read the structural pattern dictionary patterns-_X. Reload it; if that fails, fix the file first."
     );
   });
 });

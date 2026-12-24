@@ -20,6 +20,9 @@ export function fakeDictionaryDisk(initial: Dictionaries) {
         ids.map((id) => [id, { id, label: id, description: '', data: null }])
       );
     }),
+    listBuiltIn: vi.fn((): DictionaryTypesCollection => ({
+      properNouns: { id: 'properNouns', label: 'Proper Nouns', description: '', data: null },
+    })),
     load: vi.fn(async (ids: string[]) => {
       const loadedDictionaries: Dictionaries = {};
       const stillFailedIds: string[] = [];

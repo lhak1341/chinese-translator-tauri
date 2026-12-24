@@ -4,7 +4,6 @@ import phrasesDict from '../../dictionaries/phrases.json';
 import charactersDict from '../../dictionaries/characters.json';
 import conversionDict from '../../dictionaries/conversion.json';
 import punctuationDict from '../../dictionaries/punctuation.json';
-import { logger } from '../../utils/logger.js';
 import toast from '../../utils/toast';
 import { TOAST_DURATIONS, TOAST_IDS } from '../../constants/toastConfig';
 import type { DictionaryData } from '../../types/DictionaryTypes.js';
@@ -55,7 +54,6 @@ const baseDictionaryTypes: Record<string, DictionaryTypeDefinition> = {
   },
 };
 
-// Function to generate dictionary types including all proper nouns dictionaries
 /** A dropdown label that says when the dictionary's file failed to load (GLOSSARY.md "Unread
  * dictionary") — its table is empty and its edits are refused, which would otherwise read as
  * a wiped dictionary. */
@@ -67,56 +65,45 @@ export function dictionaryOptionLabel(
   return unreadDictionaryIds.includes(id) ? `${label} — couldn't read` : label;
 }
 
+/**
+ * Every dictionary that exists. Throws when a list command fails: a shorter list would read as
+ * dictionaries that are gone, and a reload would then drop them from memory and from the engine.
+ */
 export const getDictionaryTypes = async (): Promise<Record<string, DictionaryTypeDefinition>> => {
-  try {
-    // Run both list calls in parallel. A failed list throws into the catch below.
-    const [allProperNouns, allFictionPatterns] = await Promise.all([
-      listProperNounsDictionaryIds(),
-      listFictionPatternDictionaryIds(),
-    ]);
+  // Run both list calls in parallel. A failed list throws (see above).
+  const [allProperNouns, allFictionPatterns] = await Promise.all([
+    listProperNounsDictionaryIds(),
+    listFictionPatternDictionaryIds(),
+  ]);
 
-    // Create proper nouns dictionary types for all available dictionaries
-    const properNounsTypes: Record<string, DictionaryTypeDefinition> = {};
-    for (const dictId of allProperNouns) {
-      properNounsTypes[dictId] = {
-        id: dictId,
-        label: dictionarySelectorLabel(dictId),
-        description: 'Context-specific translations for names and titles',
-        data: dictId === 'properNouns' ? (properNounsDict as DictionaryData) : null, // null indicates dynamic loading needed
-      };
-    }
-
-    // Create paired structural pattern dictionary types (fiction and generic)
-    const fictionPatternTypes: Record<string, DictionaryTypeDefinition> = {};
-    for (const patternsId of allFictionPatterns) {
-      fictionPatternTypes[patternsId] = {
-        id: patternsId,
-        label: dictionarySelectorLabel(patternsId),
-        description: 'Fiction- or theme-specific structural pattern translations',
-        data: null,
-      };
-    }
-
-    // Return combined dictionary types
-    return {
-      ...properNounsTypes,
-      ...fictionPatternTypes,
-      ...baseDictionaryTypes,
+  // Create proper nouns dictionary types for all available dictionaries
+  const properNounsTypes: Record<string, DictionaryTypeDefinition> = {};
+  for (const dictId of allProperNouns) {
+    properNounsTypes[dictId] = {
+      id: dictId,
+      label: dictionarySelectorLabel(dictId),
+      description: 'Context-specific translations for names and titles',
+      data: dictId === 'properNouns' ? (properNounsDict as DictionaryData) : null, // null indicates dynamic loading needed
     };
-  } catch (error) {
-    logger.error('Error loading dictionary types:', error);
-    // Surface to user — silent fallback hides custom proper-noun dictionaries
-    // (novels) from the UI until manual reload, with no indication of failure.
-    toast.warning(
-      'Could not list custom proper-noun dictionaries. Only the built-in set is available.',
-      {
-        duration: TOAST_DURATIONS.LOAD_FAILURE,
-        id: TOAST_IDS.DICT_LOAD_FAILED,
-      }
-    );
-    // The built-in set includes the general `properNouns` dictionary.
-    return DICTIONARY_TYPES;
   }
+
+  // Create paired structural pattern dictionary types (fiction and generic)
+  const fictionPatternTypes: Record<string, DictionaryTypeDefinition> = {};
+  for (const patternsId of allFictionPatterns) {
+    fictionPatternTypes[patternsId] = {
+      id: patternsId,
+      label: dictionarySelectorLabel(patternsId),
+      description: 'Fiction- or theme-specific structural pattern translations',
+      data: null,
+    };
+  }
+
+  // Return combined dictionary types
+  return {
+    ...properNounsTypes,
+    ...fictionPatternTypes,
+    ...baseDictionaryTypes,
+  };
 };
 
 // Export initial dictionary types for immediate use
@@ -129,3 +116,16 @@ export const DICTIONARY_TYPES: Record<string, DictionaryTypeDefinition> = {
   },
   ...baseDictionaryTypes,
 };
+
+/** What startup opens with when the listing fails, said out loud: without the toast the missing
+ * novel dictionaries would look deleted. The set includes the general `properNouns`. */
+export function builtInDictionaryTypes(): Record<string, DictionaryTypeDefinition> {
+  toast.warning(
+    'Could not list custom proper-noun dictionaries. Only the built-in set is available.',
+    {
+      duration: TOAST_DURATIONS.LOAD_FAILURE,
+      id: TOAST_IDS.DICT_LOAD_FAILED,
+    }
+  );
+  return DICTIONARY_TYPES;
+}

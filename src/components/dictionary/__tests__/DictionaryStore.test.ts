@@ -28,6 +28,10 @@ function memory(): Dictionaries {
   return store.getSnapshot().dictionaries;
 }
 
+/** The next listing fails. */
+const failListing = () =>
+  fake.deps.listDictionaries.mockRejectedValueOnce(new Error('folder unreadable'));
+
 /** Lets every settled promise run its continuations. */
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -391,6 +395,98 @@ describe('the outcome of the last full load (lastLoad)', () => {
   });
 });
 
+describe('a listing that fails', () => {
+  test('at the first load, falls back to the built-in dictionaries', async () => {
+    const fresh = createDictionaryStore(fake.deps);
+    failListing();
+    await fresh.loadAll();
+
+    expect(Object.keys(fresh.getSnapshot().dictionaries)).toEqual(['properNouns']);
+    expect(fresh.getSnapshot().unreadDictionaryIds).toEqual([]);
+  });
+
+  test('while a created dictionary is read, keeps the list and adds it', async () => {
+    fake.files['properNouns-C'] = {};
+    failListing();
+    await store.reload('properNouns-C');
+
+    expect(Object.keys(store.getSnapshot().dictionaryTypes).sort()).toEqual([
+      A,
+      B,
+      'properNouns-C',
+    ]);
+  });
+
+  test('during a rename, keeps the list with the new id in place of the old', async () => {
+    fake.files['properNouns-A2'] = fake.files[A];
+    delete fake.files[A];
+    failListing();
+    await store.rename([[A, 'properNouns-A2']]);
+
+    const { dictionaryTypes, dictionaries } = store.getSnapshot();
+    expect(Object.keys(dictionaryTypes).sort()).toEqual(['properNouns-A2', B]);
+    expect(dictionaryTypes['properNouns-A2']).toMatchObject({
+      id: 'properNouns-A2',
+      label: 'Proper Nouns - A2',
+    });
+    expect(Object.keys(dictionaries).sort()).toEqual(['properNouns-A2', B]);
+  });
+});
+
+describe('a full load that fails at the listing', () => {
+  test('refuses an edit to every dictionary, and leaves the changed file alone', async () => {
+    fake.files[A] = { 赵六: entry('changed outside') };
+    failListing();
+    await store.loadAll().catch(() => undefined);
+
+    for (const id of [A, B]) {
+      const result = await store.commit((d) => planAdd(d, id, '王五', 'Vương Ngũ'));
+      expect(result).toEqual({
+        status: 'invalid',
+        reason: expect.stringContaining(`Couldn't read ${id}.json`),
+      });
+    }
+    expect(fake.files).toEqual({
+      [A]: { 赵六: entry('changed outside') },
+      [B]: { 李四: entry('Lý Tứ') },
+    });
+  });
+
+  test('after an import, refuses an edit and leaves the imported file alone', async () => {
+    fake.deps.importFiles.mockImplementation(async () => {
+      fake.files[B] = { 赵六: entry('imported') };
+      return { success: true, message: 'Imported' };
+    });
+    failListing();
+    expect((await store.importAll()).status).toBe('reload-failed');
+
+    const result = await store.commit((d) => planAdd(d, B, '王五', 'Vương Ngũ'));
+    expect(result.status).toBe('invalid');
+    expect(fake.files[B]).toEqual({ 赵六: entry('imported') });
+  });
+
+  test('a file that was already unread stays unread', async () => {
+    fake.unreadable.add(B);
+    await store.reload(B);
+    failListing();
+    await store.loadAll().catch(() => undefined);
+
+    expect([...store.getSnapshot().unreadDictionaryIds].sort()).toEqual([A, B]);
+  });
+
+  test('the next load that works makes them editable again, with what is on disk', async () => {
+    fake.files[A] = { 赵六: entry('changed outside') };
+    failListing();
+    await store.loadAll().catch(() => undefined);
+    await store.loadAll();
+
+    expect(store.getSnapshot().unreadDictionaryIds).toEqual([]);
+    const result = await store.commit((d) => planAdd(d, A, '王五', 'Vương Ngũ'));
+    expect(result.status).toBe('ok');
+    expect(fake.files[A]).toEqual({ 赵六: entry('changed outside'), 王五: entry('Vương Ngũ') });
+  });
+});
+
 describe('telling the engine what was saved (onSaved)', () => {
   /** A fake engine: every time it is told, it reads the files. */
   let told: Dictionaries[];
@@ -514,6 +610,92 @@ describe('telling the engine what was saved (onSaved)', () => {
     delete fake.files[A];
     await other.rename([[A, 'properNouns-A2']]);
     expect(added).toEqual([[], [], []]);
+  });
+
+  test('after an import that could not be re-read, the next good read tells it what the files gained', async () => {
+    fake.deps.importFiles.mockImplementation(async () => {
+      fake.files[A] = { 张三: entry('changed'), 王五: entry('x') };
+      fake.files[B] = { 李四: entry('Lý Tứ'), 孙七: entry('x') };
+      fake.files['properNouns-New'] = { 赵六: entry('x') };
+      return { success: true };
+    });
+    failListing();
+    await store.importAll();
+    // A second failure forgets nothing, and one dictionary may come back before the rest.
+    failListing();
+    await store.loadAll().catch(() => undefined);
+    await store.reload(A);
+    await store.loadAll();
+    await store.loadAll();
+
+    expect(added.map((keys) => keys.sort())).toEqual([[], ['王五'], ['孙七', '赵六'].sort(), []]);
+  });
+
+  test('an import after a failed load tells it only what the files gained', async () => {
+    failListing();
+    await store.loadAll().catch(() => undefined);
+    fake.deps.importFiles.mockImplementation(async () => {
+      fake.files[A] = { 张三: entry('changed'), 王五: entry('x') };
+      return { success: true };
+    });
+    await store.importAll();
+
+    expect(added).toEqual([['王五']]);
+  });
+
+  test('once read again, what a dictionary held at the failed load is forgotten', async () => {
+    failListing();
+    await store.loadAll().catch(() => undefined);
+    await store.loadAll();
+    await commit((d) => planAdd(d, A, '王五', 'Vương Ngũ'));
+    fake.unreadable.add(A);
+    await store.reload(A);
+    fake.unreadable.delete(A);
+    await store.reload(A);
+
+    expect(added).toEqual([[], ['王五'], [], []]);
+  });
+
+  test('an import whose re-read fails for one file tells it what that file gained, once it reads', async () => {
+    fake.deps.importFiles.mockImplementation(async () => {
+      fake.files[B] = { 李四: entry('Lý Tứ'), 孙七: entry('x') };
+      fake.unreadable.add(B);
+      return { success: true };
+    });
+    await store.importAll();
+    fake.unreadable.delete(B);
+    await store.reload(B);
+
+    expect(added).toEqual([[], ['孙七']]);
+  });
+
+  test('a rename that reads the file after such an import tells it what the file gained', async () => {
+    fake.deps.importFiles.mockImplementation(async () => {
+      fake.files[A] = { 张三: entry('changed'), 王五: entry('x') };
+      return { success: true };
+    });
+    failListing();
+    await store.importAll();
+    fake.files['properNouns-A2'] = fake.files[A];
+    delete fake.files[A];
+    await store.rename([[A, 'properNouns-A2']]);
+
+    expect(added).toEqual([[], ['王五']]);
+  });
+
+  test('an import over an unread file that could not be re-read tells it of every key there later', async () => {
+    fake.unreadable.add(B);
+    await store.reload(B);
+    fake.deps.importFiles.mockImplementation(async () => {
+      fake.unreadable.delete(B);
+      fake.files[B] = { 孙七: entry('x') };
+      return { success: true };
+    });
+    failListing();
+    await store.importAll();
+    await store.loadAll();
+
+    expect(added).toEqual([[], [], ['孙七']]);
   });
 
   test('an import that wrote the files tells it even when memory could not be re-read', async () => {

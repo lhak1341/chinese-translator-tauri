@@ -79,7 +79,7 @@
     "untypedMocks": 4
   },
   "src/components/dictionary/__tests__/DictionaryContext.unread.test.tsx": {
-    "untypedMocks": 2
+    "untypedMocks": 1
   },
   "src/components/dictionary/__tests__/DictionaryEntry.test.tsx": {
     "untypedMocks": 4
