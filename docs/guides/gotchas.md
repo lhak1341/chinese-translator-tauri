@@ -22,6 +22,8 @@ Deleted symbols live separately, in [deleted-symbols.md](deleted-symbols.md) —
 
 **Repo-wide search: use `git grep`, never `grep -r` from the root** — it descends into `wasm-core/target` and `src-tauri/target` (gigabytes) and ran past the 120 s timeout; `git grep` (and `rg`) also skips what is gitignored, so name those paths explicitly: the `src/wasm/` output, and `.claude/`, whose skills read engine fields and methods (`grep -rnF <symbol> .claude` before calling a caller sweep complete). `prettier --check docs` fails on the unformatted `docs/prototypes/candidate-finder-panel.html`, so check the files you touched by name.
 
+**Look a dictionary entry up by its key alone: `rg -cF '"一时间"'` over the production folder, leaving out `*.trie.json`.** Most values are objects and some are bare strings, so a pattern that expects `"key": "text"` finds nothing for an entry that is there (#169's two entries, 2026-12-24). Search for a key you know exists beside it before saying one is missing.
+
 **Bun dependency traps:**
 
 - `minimumReleaseAge` in `bunfig.toml` is off by default and takes **seconds**; exemptions go in `minimumReleaseAgeExcludes` (plural).
@@ -151,7 +153,7 @@ Check what a non-ASCII character-class range matches against a real fixture befo
 
 - **Missing member:** a `logger` with only the methods a test asserts on throws `logger.X is not a function` as soon as the path reaches another (`logger.table`, `logger.debug`).
 - **Invented member:** a mock gave a class three methods it never had, so the real call threw into a `catch` unseen. Grep that the real class assigns a property before faking it.
-- **Wrong failure:** `reinitializeEngine` was stubbed to reject, while the real one resolves `{ ok: false }`.
+- **Wrong failure:** `reinitializeEngine` was stubbed to reject, while the real one resolves `{ ok: false }`. The reverse of it is a bug report: a store's `catch` on an injected dependency looked like data loss, and the fix passed its tests over a fake that threw, but the production listing swallowed every error and returned a shorter list, so neither the bug nor the fix ever ran (#179). Before confirming or fixing a failure path, open the function production injects, and keep one test that runs it over a fake IPC edge.
 - **Copied method:** a "verbatim" copy drifts. Call the real one: `EngineClass.prototype.method.call(stub, …)`.
 
 **Write `vi.mock(import('../X'), factory)`, not `vi.mock('../X', factory)`.** `type-check:ratchet` then fails on a missing module or export and a wrong value, while string-form factories (counted per file, and the count may not grow) keep returning the old shape unchecked: before changing a module's exports, grep `vi.mock.*<module path>` and convert each hit. An export the factory supplies must be whole, so spread `...(await importOriginal())`. A path to the wrong existing module still compiles: assert the mock is hit.
@@ -180,7 +182,7 @@ Check what a non-ASCII character-class range matches against a real fixture befo
 
 - `vi.useFakeTimers()` leaves `performance.now()` real: pass `{ toFake: ['setTimeout','clearTimeout','setInterval','clearInterval','Date','performance'] }` for thresholds built on it.
 - `waitFor` polls with `setTimeout`, so it times out under fake timers: use `await act(async () => { vi.advanceTimersByTime(N); })`.
-- `requestAnimationFrame` under fake timers fires on simulated ~16 ms ticks (`ScrollPositionRecovery.test.ts`). Without them it fires on real frames, so a test that decides when a frame happens spies on it and calls the captured callbacks inside `act` (`useEntryEditAndMove.test.ts`).
+- `requestAnimationFrame` under fake timers fires on simulated ~16 ms ticks (`ScrollPositionRecovery.test.ts`). Without them it fires on real frames, so a test that decides when a frame happens spies on it and calls the captured callbacks inside `act` (`useEntryEditAndMove.test.ts`). Code that asks how old the frame is (`holdFrameBudget`) also waits a frame longer on a loaded machine, so such a test passes alone and fails in the full run: mock `rafFramePacing` with `sinceFrameStart: () => 0` (`useWindowedTranslation.test.ts`).
 - An interval tick lands exactly on its boundary, so test a strict `elapsed > N` one tick past it.
 - To prove `await foo()` comes before `bar()`, make `foo` push to a sequence from a resolved promise's `then`, and compare positions: without the `await` they invert.
 - A class that starts a timer in its constructor needs `afterEach(() => instance.destroy())`.

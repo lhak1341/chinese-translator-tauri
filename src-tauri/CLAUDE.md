@@ -6,8 +6,7 @@ Rules for `wasm-core/` are in [`wasm-core/CLAUDE.md`](../wasm-core/CLAUDE.md), f
 
 The compiler asks for none of these, and a new command starts with none of them.
 
-- **Writing any file: `write_atomic`.** Clippy rejects `fs::write`. Its `context` names the file in the user's error message, so pass the right noun.
-- **Writing a dictionary: `write_atomic` too.** Get the folder from `get_or_create_dictionary_dir`, since `get_dictionary_path` does not create it.
+- **Writing any file, a dictionary included: `write_atomic`.** Clippy rejects `fs::write`. Its `context` names the file in the user's error message, so pass the right noun. Get the dictionary folder from `get_or_create_dictionary_dir`, since `get_dictionary_path` does not create it.
 - **Reading a dictionary: `read_dictionary_file`, always from the disk.** Put no cache in front of it: Cmd-R once got an old copy, which the next edit would have saved over a change made outside the app (#177). **A missing file is `{}`, not a failure** (ADR-053).
 - **Dictionary JSON from outside: `validate_dictionary_payload`**, on every path in. Do not write its checks out again.
 - **An id that becomes a file name: `validate_dictionary_id`.**
