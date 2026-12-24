@@ -202,8 +202,8 @@ fn fingerprint(dictionaries: &Map<String, Value>, library: &Library) -> u64 {
 /// The counts the running app translates with. New entries reach them and the file at once; a
 /// recount at launch reaches only the file, so no text changes but by the user's own edits.
 ///
-/// The caller runs `count_added` and `prepare_launch_recount` one after the other, in turns of the
-/// Dictionary Store's queue, since both read the dictionary files.
+/// `EngineIndex` runs `count_added` and `prepare_launch_recount` one after the other, since both read
+/// the dictionary files.
 #[derive(Default)]
 pub struct WordCounts {
     kept: Mutex<Kept>,

@@ -6,10 +6,11 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use chinese_translator_tauri_lib::engine::Readings;
-use chinese_translator_tauri_lib::engine_index::EngineIndex;
-use chinese_translator_tauri_lib::word_counts::{recount, Library, Novel};
+use chinese_translator_tauri_lib::engine_index::{EngineIndex, Rebuilt};
+use chinese_translator_tauri_lib::word_counts::{recount, Library};
 use serde_json::{json, Value};
 
 /// An app data folder, deleted at the end.
@@ -33,8 +34,12 @@ impl App {
     }
 
     fn rebuild(&self, index: &EngineIndex, active: &[&str]) -> u64 {
-        let active: Vec<String> = active.iter().map(|id| id.to_string()).collect();
-        index.rebuild(&self.0, &active).unwrap().index_version
+        index.rebuild(&self.0, &self.0, &owned(active), &[]).unwrap().index_version
+    }
+
+    /// A rebuild after `added` was saved, with the novels in the app data folder itself.
+    fn rebuild_with(&self, index: &EngineIndex, added: &[&str]) -> Rebuilt {
+        index.rebuild(&self.0, &self.0, &[], &owned(added)).unwrap()
     }
 }
 
@@ -42,6 +47,10 @@ impl Drop for App {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+fn owned(texts: &[&str]) -> Vec<String> {
+    texts.iter().map(|text| text.to_string()).collect()
 }
 
 /// The full reading of a text and the version it was made with.
@@ -65,25 +74,78 @@ fn a_rebuild_reads_the_files_again_and_a_result_names_the_index_it_was_made_with
     assert_eq!(read(&index, "出现"), ("Hiện ra".to_string(), second));
 }
 
-/// 出现在 can be split two ways with as many entries, and the longer first word leads.
+/// The text of a novel in which `often` stands a hundred times and `seldom` once, each on its own.
+fn novel(often: [&str; 2], seldom: [&str; 2]) -> String {
+    let often = often.map(|word| format!("{word}，").repeat(100));
+    let seldom = seldom.map(|word| format!("{word}，"));
+    often.concat() + &seldom.concat()
+}
+
+/// An app whose one book is `text`, counted. 出现在 can be split two ways with as many entries, and
+/// the counts decide.
+fn app_with_a_book(label: &str, phrases: Value, text: &str) -> App {
+    let app = App::new(label);
+    app.save("characters", json!({ "出": "xuất", "在": "tại" }));
+    app.save("phrases", phrases);
+    fs::write(app.0.join("a.txt"), text).unwrap();
+    let books = json!({ "a": { "lastKnownPath": "a.txt" } });
+    fs::write(app.0.join("books.json"), books.to_string()).unwrap();
+    recount(&app.0, &Library::read(&app.0, &app.0).unwrap()).unwrap().unwrap();
+    app
+}
+
 #[test]
 fn a_rebuild_translates_with_the_count_a_new_entry_was_just_given() {
-    let app = App::new("counted");
-    app.save("characters", json!({ "出": "xuất", "在": "tại" }));
-    app.save("phrases", json!({ "出现": "xuất hiện" }));
     let text = "出现".to_string() + &"，出".repeat(10) + &"，现在".repeat(100);
-    fs::write(app.0.join("a.txt"), text).unwrap();
-    let novel = Novel { file_name: "a.txt".to_string(), encoding_label: None, active: vec![] };
-    let library = Library { folder: app.0.clone(), novels: vec![novel] };
-    recount(&app.0, &library).unwrap().unwrap();
+    let app = app_with_a_book("counted", json!({ "出现": "xuất hiện" }), &text);
     let index = EngineIndex::default();
 
     app.save("phrases", json!({ "出现": "xuất hiện", "现在": "hiện nay" }));
     app.rebuild(&index, &[]);
     assert_eq!(read(&index, "出现在").0, "Xuất hiện tại");
-    index.counts.count_added(&app.0, library, &["现在".to_string()]).unwrap();
-    app.rebuild(&index, &[]);
+    let rebuilt = app.rebuild_with(&index, &["现在"]);
+    assert_eq!(rebuilt.count_error, None);
     assert_eq!(read(&index, "出现在").0, "Xuất hiện nay");
+}
+
+#[test]
+fn new_entries_that_cannot_be_counted_are_in_the_index_and_the_answer_says_why() {
+    let app = App::new("uncounted");
+    fs::write(app.0.join("books.json"), "{ not json").unwrap();
+    let index = EngineIndex::default();
+
+    let rebuilt = app.rebuild_with(&index, &["出现"]);
+    assert_eq!(rebuilt.count_error.as_deref(), Some("Invalid JSON in books.json"));
+    assert_eq!(read(&index, "出现"), ("Xuất hiện".to_string(), rebuilt.index_version));
+}
+
+#[test]
+fn without_new_entries_a_library_that_cannot_be_read_is_no_failure() {
+    let app = App::new("none-added");
+    fs::write(app.0.join("books.json"), "{ not json").unwrap();
+    assert_eq!(app.rebuild_with(&EngineIndex::default(), &[]).count_error, None);
+}
+
+#[test]
+fn a_launch_recount_changes_no_translation_until_the_next_launch() {
+    let phrases = json!({ "出现": "xuất hiện", "现在": "hiện nay" });
+    let app = app_with_a_book("launch", phrases, &novel(["出现", "在"], ["出", "现在"]));
+    fs::write(app.0.join("a.txt"), novel(["出", "现在"], ["出现", "在"]) + "。").unwrap();
+    let index = Arc::new(EngineIndex::default());
+    app.rebuild(&index, &[]);
+    assert_eq!(read(&index, "出现在").0, "Xuất hiện tại");
+
+    let count = index.recount_at_launch(&app.0, &app.0).unwrap().expect("the novel changed");
+    app.rebuild(&index, &[]);
+    count().unwrap();
+    app.rebuild(&index, &[]);
+    assert_eq!(read(&index, "出现在").0, "Xuất hiện tại");
+    assert!(index.recount_at_launch(&app.0, &app.0).unwrap().is_none(), "once per launch");
+
+    let next = Arc::new(EngineIndex::default());
+    app.rebuild(&next, &[]);
+    assert_eq!(read(&next, "出现在").0, "Xuất hiện nay");
+    assert!(next.recount_at_launch(&app.0, &app.0).unwrap().is_none(), "nothing changed since");
 }
 
 #[test]
@@ -106,7 +168,7 @@ fn a_dictionary_that_cannot_be_read_is_named_and_left_out() {
     app.write("characters", "{ not json");
     let index = EngineIndex::default();
 
-    let rebuilt = index.rebuild(&app.0, &["properNouns".to_string()]).unwrap();
+    let rebuilt = index.rebuild(&app.0, &app.0, &owned(&["properNouns"]), &[]).unwrap();
     assert_eq!(rebuilt.unread, ["characters"]);
     assert_eq!(read(&index, "出现").0, "Xuất hiện");
 }
@@ -118,11 +180,11 @@ fn a_rebuild_that_fails_leaves_the_index_as_it_was() {
     assert!(index.translate("出现", Readings::Both).is_err(), "nothing is indexed yet");
     let first = app.rebuild(&index, &["properNouns"]);
 
-    assert!(index.rebuild(&app.0, &["properNouns-../../secret".to_string()]).is_err());
+    assert!(index.rebuild(&app.0, &app.0, &owned(&["properNouns-../../secret"]), &[]).is_err());
     for id in ["patterns", "phrases", "characters", "punctuation"] {
         app.write(id, "{ not json");
     }
-    assert!(index.rebuild(&app.0, &[]).is_err());
+    assert!(index.rebuild(&app.0, &app.0, &[], &[]).is_err());
     assert_eq!(read(&index, "出现"), ("Xuất hiện".to_string(), first));
 }
 

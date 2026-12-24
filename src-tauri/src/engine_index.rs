@@ -6,7 +6,6 @@
 //! files never hold half of an edit while they are read.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rayon::prelude::*;
@@ -25,9 +24,7 @@ use crate::word_counts::{Library, WordCounts};
 pub struct EngineIndex {
     /// Replaced whole, never changed in place, so a translation that has it keeps it.
     current: Mutex<Option<Arc<Indexed>>>,
-    /// The version of the rebuild that started last.
-    started: AtomicU64,
-    pub counts: WordCounts,
+    counts: WordCounts,
     /// Held while the files are read and what they give is put in place. The store's queue orders
     /// these jobs already, but a page that reloads starts a new queue beside a job still running.
     turn: Mutex<()>,
@@ -42,7 +39,7 @@ struct Indexed {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Rebuilt {
-    /// Higher than every rebuild's that started before it, for as long as the app runs.
+    /// Higher than that of every index before it, for as long as the app runs.
     pub index_version: u64,
     /// Dictionaries whose file exists but cannot be read. The index does without them, as the
     /// Dictionary Store does.
@@ -62,10 +59,59 @@ pub struct Translated {
 }
 
 impl EngineIndex {
-    /// Reads the dictionaries of `active` (name dictionaries) from the files and replaces the index.
-    /// When none can be read the old index stays. A rebuild that ends after a later one is dropped.
-    pub fn rebuild(&self, app_dir: &Path, active: &[String]) -> Result<Rebuilt, String> {
-        let index_version = self.started.fetch_add(1, Ordering::Relaxed) + 1;
+    /// Counts the entries of `added` (keys new in any dictionary since the last rebuild), then builds
+    /// the index again from the files, with the name dictionaries of `active`. When no dictionary can
+    /// be read the old index stays. `default_library` is where the novels are when the config names no
+    /// folder.
+    pub fn rebuild(
+        &self,
+        app_dir: &Path,
+        default_library: &Path,
+        active: &[String],
+        added: &[String],
+    ) -> Result<Rebuilt, String> {
+        let _turn = self.take_turn();
+        // An entry without its count still translates, so the rebuild goes on.
+        let count_error = self.count_added(app_dir, default_library, added).err();
+        let (index_version, unread) = self.replace(app_dir, active)?;
+        Ok(Rebuilt { index_version, unread, count_error })
+    }
+
+    /// Reads what the word recount of this launch needs, and returns the count itself, to be run on
+    /// any thread: it stores its result for the next launch. It does not hold the turn, so a rebuild
+    /// need not wait for it. `None` when nothing changed since the last count, or after the first call.
+    pub fn recount_at_launch(
+        self: &Arc<Self>,
+        app_dir: &Path,
+        default_library: &Path,
+    ) -> Result<Option<impl FnOnce() -> Result<(), String> + Send + 'static>, String> {
+        let _turn = self.take_turn();
+        let library = Library::read(app_dir, default_library)?;
+        let recount = self.counts.prepare_launch_recount(app_dir, library)?;
+        let (index, app_dir) = (Arc::clone(self), app_dir.to_path_buf());
+        Ok(recount.map(|recount| move || index.counts.finish_launch_recount(&app_dir, recount)))
+    }
+
+    /// It guards no data of its own, so a poisoned lock is usable.
+    fn take_turn(&self) -> MutexGuard<'_, ()> {
+        self.turn.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn count_added(
+        &self,
+        app_dir: &Path,
+        default_library: &Path,
+        added: &[String],
+    ) -> Result<(), String> {
+        // Nothing to count, so a library that cannot be read is no failure.
+        if added.is_empty() {
+            return Ok(());
+        }
+        self.counts.count_added(app_dir, Library::read(app_dir, default_library)?, added)
+    }
+
+    /// Puts an index of the saved files in place. Its version, and the dictionaries it is without.
+    fn replace(&self, app_dir: &Path, active: &[String]) -> Result<(u64, Vec<String>), String> {
         let active: Vec<&str> = active.iter().map(String::as_str).collect();
         let ids = read_with(&active);
         // SECURITY: an id becomes a file name.
@@ -91,10 +137,9 @@ impl EngineIndex {
 
         let engine = Engine::new(&dictionaries, &active, self.counts.current(app_dir));
         let mut current = self.lock();
-        if current.as_ref().is_none_or(|index| index.version < index_version) {
-            *current = Some(Arc::new(Indexed { version: index_version, engine }));
-        }
-        Ok(Rebuilt { index_version, unread, count_error: None })
+        let version = current.as_ref().map_or(0, |index| index.version) + 1;
+        *current = Some(Arc::new(Indexed { version, engine }));
+        Ok((version, unread))
     }
 
     pub fn translate(&self, text: &str, readings: Readings) -> Result<Translated, String> {
@@ -129,16 +174,9 @@ pub async fn rebuild_engine_index(
     added: Vec<String>,
 ) -> Result<Rebuilt, String> {
     let app_dir = get_app_data_dir(&app)?;
-    let default_folder = default_library_path(&app)?;
+    let default_library = default_library_path(&app)?;
     let index = Arc::clone(&index);
-    blocking(move || {
-        let _turn = index.turn.lock().unwrap_or_else(PoisonError::into_inner);
-        // An entry without its count still translates, so the rebuild goes on.
-        let counted = Library::read(&app_dir, &default_folder)
-            .and_then(|library| index.counts.count_added(&app_dir, library, &added));
-        Ok(Rebuilt { count_error: counted.err(), ..index.rebuild(&app_dir, &active)? })
-    })
-    .await
+    blocking(move || index.rebuild(&app_dir, &default_library, &active, &added)).await
 }
 
 /// Starts the word recount of this launch, if dictionaries or novels changed since the last one.
@@ -149,16 +187,12 @@ pub async fn recount_words_at_launch(
     index: State<'_, Arc<EngineIndex>>,
 ) -> Result<(), String> {
     let app_dir = get_app_data_dir(&app)?;
-    let default_folder = default_library_path(&app)?;
+    let default_library = default_library_path(&app)?;
     let index = Arc::clone(&index);
     blocking(move || {
-        let turn = index.turn.lock().unwrap_or_else(PoisonError::into_inner);
-        let library = Library::read(&app_dir, &default_folder)?;
-        let recount = index.counts.prepare_launch_recount(&app_dir, library)?;
-        drop(turn);
-        if let Some(recount) = recount {
+        if let Some(recount) = index.recount_at_launch(&app_dir, &default_library)? {
             tauri::async_runtime::spawn_blocking(move || {
-                if let Err(error) = index.counts.finish_launch_recount(&app_dir, recount) {
+                if let Err(error) = recount() {
                     eprintln!("The word recount failed: {error}");
                 }
             });
@@ -176,4 +210,33 @@ pub async fn translate_with_index(
 ) -> Result<Translated, String> {
     let index = Arc::clone(&index);
     blocking(move || index.translate(&text, readings)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::thread;
+    use std::time::Duration;
+
+    /// Neither job writes here, and both end at once when nothing holds them: the folder is not there.
+    #[test]
+    fn a_rebuild_and_a_launch_recount_wait_for_their_turn() {
+        let index = Arc::new(EngineIndex::default());
+        let folder = std::env::temp_dir().join("engine-index-no-such-folder");
+        let turn = index.take_turn();
+        let rebuild = thread::spawn({
+            let (index, folder) = (Arc::clone(&index), folder.clone());
+            move || index.rebuild(&folder, &folder, &[], &[]).is_ok()
+        });
+        let recount = thread::spawn({
+            let index = Arc::clone(&index);
+            move || index.recount_at_launch(&folder, &folder).is_ok()
+        });
+        thread::sleep(Duration::from_millis(300));
+        assert!(!rebuild.is_finished(), "the rebuild did not wait");
+        assert!(!recount.is_finished(), "the recount did not wait");
+        drop(turn);
+        rebuild.join().unwrap();
+        recount.join().unwrap();
+    }
 }

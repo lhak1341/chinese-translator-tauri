@@ -36,7 +36,7 @@ The compiler asks for none of these, and a new command starts with none of them.
 ## Locks and long work
 
 - **Never compute while holding a lock other commands need.** Clone the `Arc` out, release, then scan: `open_book_handle` for the open book, the one way in from outside `book_commands.rs`.
-- **A command outlives the page that called it.** A reload (WebKit's crash recovery, the error screens' buttons) starts new frontend queues while the old command still runs, so order kept only in TypeScript breaks. A slow command that reads files and then replaces shared state holds a Rust lock over both (`turn` in `engine_index.rs`, #164).
+- **A command outlives the page that called it.** A reload (WebKit's crash recovery, the error screens' buttons) starts new frontend queues while the old command still runs, so order kept only in TypeScript breaks. A slow command that reads files and then replaces shared state holds a Rust lock over both, taken inside the function that does the work, not in the command (`EngineIndex::rebuild`, #164).
 - **One `Mutex` per cache**: value and bookkeeping under two locks drifted apart (ADR-068). After a panic `BookCache` keeps the open book on purpose, since an `Arc` replaced whole is never half-written; a cache edited in place would have to empty itself.
 - **`SystemTime` can go backwards**: subtract timestamps with `saturating_sub`.
 
@@ -55,8 +55,9 @@ The compiler asks for none of these, and a new command starts with none of them.
 
 ## Testing commands
 
-- **Put the work in an `_impl` function that takes paths and plain borrows**; the command only resolves the path, the dialog or the `State`. Test the `_impl` over a temp folder (`temp_test_dir`), with no `AppHandle` mock. For an open book use `book_commands::tests::cache_with_open_book`.
+- **Put the work in an `_impl` function that takes paths and plain borrows**, or in a method of the managed state it changes (`EngineIndex::rebuild`), the order of its steps and its lock included; the command only resolves the path, the dialog or the `State`. Test the `_impl` over a temp folder (`temp_test_dir`), with no `AppHandle` mock. For an open book use `book_commands::tests::cache_with_open_book`.
 - **`DictionaryResponse` has no `Debug` or `PartialEq`**, so `assert_eq!` and `unwrap_err` on it do not compile: `match` instead.
+- **To test that work waits for a lock, hold the lock in the test**, start the work on a thread, and assert after a short sleep that it is not finished. Racing threads and comparing their results can pass with the lock removed, since a second lock may already keep the results apart. This needs a unit test in the module, where the lock is in reach (`a_rebuild_and_a_launch_recount_wait_for_their_turn` in `engine_index.rs`).
 
 ## Reader corpus tests
 

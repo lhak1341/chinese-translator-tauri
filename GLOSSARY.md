@@ -21,7 +21,7 @@ The Rust engine being built to replace `TranslationEngine` (ADR-121, `src-tauri/
 - **Title pattern**: one variable at the start, then fixed text without 的 or 地, and a translation that also starts with the variable (`X先生`). It stays next to its name.
 
 - **Index**: the active dictionaries as the running app's engine looks them up (`EngineIndex` in `src-tauri/src/engine_index.rs`). Built whole from the saved files, about 25 ms in a release build, and only replaced, never patched. Rust holds nothing else of the dictionaries: the Dictionary Store owns them.
-- **Index version**: a number each rebuild takes, higher than every earlier one's. A translation carries the version of the index it was made with (`indexVersion`), so one made before an edit can be dropped.
+- **Index version**: a number each new index gets, one more than the index it replaces; a failed rebuild gets none. A translation carries the version of the index it was made with (`indexVersion`), so one made before an edit can be dropped.
 - **When it is rebuilt**: `createEngineIndexSync` (`src/utils/dictionary/EngineIndexSync.ts`) asks once after each saved change (the Dictionary Store's `onSaved`), Cmd-R's reload included, and when the active list changes. `useEngineIndex` hands it that list as the open book's binding implies it, and waits while a book's answers are being applied. The word counts are read from the file once; after that only an added entry's count changes them.
 
 Entry point: `Engine` in `src-tauri/src/engine/mod.rs`.
