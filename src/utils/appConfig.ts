@@ -34,11 +34,17 @@ export interface ReaderConfig {
   nativeEngine: boolean;
 }
 
+export interface TranslatorConfig {
+  /** Translate the Translator tab's text with the native engine. Temporary, as the Reader's. */
+  nativeEngine: boolean;
+}
+
 export interface AppConfig {
   engine: EngineConfig;
   ui: UIConfig;
   session: SessionConfig;
   reader: ReaderConfig;
+  translator: TranslatorConfig;
 }
 
 const ENGINE_DEFAULTS: EngineConfig = {
@@ -69,6 +75,7 @@ function fromRaw(raw: Record<string, unknown>): AppConfig {
       resumeOnLaunch: raw.resumeOnLaunch === true,
       nativeEngine: raw.nativeEngine === true,
     },
+    translator: { nativeEngine: raw.translatorNativeEngine === true },
   };
 }
 
@@ -82,6 +89,7 @@ function toRaw(config: AppConfig): AppConfiguration {
     lastBook: config.reader.lastBook,
     resumeOnLaunch: config.reader.resumeOnLaunch,
     nativeEngine: config.reader.nativeEngine,
+    translatorNativeEngine: config.translator.nativeEngine,
   } as unknown as AppConfiguration;
 }
 
@@ -130,6 +138,7 @@ export function saveAppConfig(patch: {
   ui?: Partial<UIConfig>;
   session?: Partial<SessionConfig>;
   reader?: Partial<ReaderConfig>;
+  translator?: Partial<TranslatorConfig>;
 }): Promise<void> {
   return transformAppConfig((current) => ({
     value: {
@@ -137,6 +146,7 @@ export function saveAppConfig(patch: {
       ui: { ...current.ui, ...patch.ui },
       session: { ...current.session, ...patch.session },
       reader: { ...current.reader, ...patch.reader },
+      translator: { ...current.translator, ...patch.translator },
     },
     result: undefined,
   }));

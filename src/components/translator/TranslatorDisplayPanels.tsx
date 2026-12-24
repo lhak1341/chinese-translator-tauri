@@ -4,6 +4,8 @@ import ClickableOriginalSemantic from '../char-only/ClickableOriginalSemantic';
 import ClickableTranslationSemantic from '../char-only/ClickableTranslationSemantic';
 import ClickableTranslationOptimized from '../full-translation/ClickableTranslationOptimized';
 import StreamingTranslationDisplay from '../StreamingTranslationDisplay';
+import NativeTextPanel from './NativeTextPanel';
+import type { NativeTextView } from '../../hooks/useNativeTranslation';
 import type { SemanticArrays } from '../../types/SemanticTypes';
 import type { ThrottledStreamingState } from '../../types/UITypes';
 import type { SegmentClickHandler } from '../../types/ClickableTypes';
@@ -31,6 +33,8 @@ interface TranslatorDisplayPanelsProps {
   originalTextRef: React.RefObject<HTMLDivElement>;
   translationTextRef: React.RefObject<HTMLDivElement>;
   characterOnlyTextRef: React.RefObject<HTMLDivElement>;
+  /** What the native engine made of the text, drawn instead of today's; `null` on today's engine. */
+  native?: NativeTextView | null;
 }
 
 /**
@@ -57,11 +61,18 @@ export default function TranslatorDisplayPanels({
   originalTextRef,
   translationTextRef,
   characterOnlyTextRef,
+  native = null,
 }: TranslatorDisplayPanelsProps): React.ReactElement {
   // Debug: Log when component mounts
   React.useEffect(() => {
     logger.log('TranslatorDisplayPanels mounted');
   }, []);
+
+  // Both engines fill the same scrollers.
+  const isNativeShown = native !== null && native.lines.length > 0;
+  const hasOriginal = native ? isNativeShown : inputText !== '';
+  const hasCharacterOnly = native ? isNativeShown : characterOnlyText !== '';
+  const hasTranslation = native ? isNativeShown : translatedText !== '';
 
   return (
     <div className={styles.container}>
@@ -78,10 +89,12 @@ export default function TranslatorDisplayPanels({
             >
               <div className={styles.panel} style={inputTextStyle}>
                 <div
-                  className={`${styles.scrollableContent} ${inputText ? '' : styles.emptyContent}`}
+                  className={`${styles.scrollableContent} ${hasOriginal ? '' : styles.emptyContent}`}
                   ref={originalTextRef}
                 >
-                  {inputText ? (
+                  {native && hasOriginal ? (
+                    <NativeTextPanel panel="original" view={native} />
+                  ) : hasOriginal ? (
                     <ClickableOriginalSemantic
                       originalText={inputText}
                       semanticArrays={semanticArrays}
@@ -111,10 +124,12 @@ export default function TranslatorDisplayPanels({
             >
               <div className={styles.panel} style={characterOnlyTextStyle}>
                 <div
-                  className={`${styles.scrollableContent} ${characterOnlyText ? '' : styles.emptyContent}`}
+                  className={`${styles.scrollableContent} ${hasCharacterOnly ? '' : styles.emptyContent}`}
                   ref={characterOnlyTextRef}
                 >
-                  {characterOnlyText ? (
+                  {native && hasCharacterOnly ? (
+                    <NativeTextPanel panel="characterOnly" view={native} />
+                  ) : hasCharacterOnly ? (
                     <ClickableTranslationSemantic
                       translatedText={characterOnlyText}
                       semanticArrays={characterOnlySemanticArrays}
@@ -158,10 +173,12 @@ export default function TranslatorDisplayPanels({
 
             {/* Translation Content */}
             <div
-              className={`${styles.scrollableContent} ${translatedText ? '' : styles.emptyContent}`}
+              className={`${styles.scrollableContent} ${hasTranslation ? '' : styles.emptyContent}`}
               ref={translationTextRef}
             >
-              {translatedText ? (
+              {native && hasTranslation ? (
+                <NativeTextPanel panel="translation" view={native} />
+              ) : hasTranslation ? (
                 <div
                   className={`${styles.translationContent} ${throttledStreamingState.isStreaming ? styles.translationContentHidden : styles.translationContentVisible}`}
                 >

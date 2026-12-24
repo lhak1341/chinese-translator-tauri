@@ -1,0 +1,36 @@
+/* The Translator's panels on the native engine: one block per line of the input. */
+
+.text > * {
+  white-space: pre-wrap;
+  /* A blank line keeps its height. */
+  min-height: 1lh;
+}
+
+.original > :not(:last-child) {
+  margin-bottom: var(--chinese-text-paragraph-spacing, 1rem);
+}
+
+.translation > :not(:last-child) {
+  margin-bottom: var(--full-translation-paragraph-spacing, 1rem);
+}
+
+.characterOnly > :not(:last-child) {
+  margin-bottom: var(--character-only-paragraph-spacing, 1rem);
+}
+
+.pending {
+  opacity: 0.35;
+}
+
+.entry {
+  cursor: pointer;
+}
+
+.entry:hover {
+  color: var(--primary-color);
+}
+
+.lit {
+  color: var(--primary-color);
+  font-weight: 600;
+}

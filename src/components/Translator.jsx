@@ -34,6 +34,7 @@ import { useForceReload } from '../hooks/useForceReload';
 import { useDeferredRetranslate } from '../hooks/useDeferredRetranslate';
 import { useReloadRetranslate } from '../hooks/useReloadRetranslate';
 import { useForceReloadContext } from '../hooks/useReloadExecutionContexts';
+import { useNativeTranslation } from '../hooks/useNativeTranslation';
 import { installDevConsole } from '../utils/__devtools__/DevConsole.js';
 
 // ============================================================================
@@ -86,6 +87,9 @@ import { installDevConsole } from '../utils/__devtools__/DevConsole.js';
 //   useForceReload at the end of the setup section.
 // ============================================================================
 
+/** On the native engine each panel holds its own place while its text changes. */
+const leaveScroll = async () => {};
+
 const Translator = ({ isActive }) => {
   const { isLoading, loadError, reloadAllDictionaries } = useDictionary();
 
@@ -121,6 +125,18 @@ const Translator = ({ isActive }) => {
     characterOnlyTextRef,
   });
 
+  // The tab on the native engine, while its setting is on. Today's engine is then given an empty
+  // input below (`todaysInput`), so that nothing of the tab asks it.
+  const native = useNativeTranslation({
+    text: inputText,
+    isActive,
+    originalTextRef,
+    translationTextRef,
+    characterOnlyTextRef,
+    onTranslated: recordTranslation,
+  });
+  const todaysInput = native.isOn ? '' : inputText;
+
   // Destructure for easier access (maintains backward compatibility with existing code)
   const {
     litIndex: highlightedUnitIndex,
@@ -141,12 +157,16 @@ const Translator = ({ isActive }) => {
   // form's "Full" line asks the engine as the Translator.
   const { handlers: quickAddHandlers, dialog: quickAddDialog } = useDictionaryModals({
     owner: 'translator',
+    nativePreview: native.preview,
+    whatWon: native.whatWon,
   });
   const { poisoning, dismiss: dismissCachePoisoning } = useCachePoisoningGuard();
 
   // Cmd-1..7 over a Full Translation selection add the Chinese it came from.
   useSelectionMapper((range) =>
-    mapTranslatorSelection(range, translationTextRef.current, inputText, semanticArrays)
+    native.isOn
+      ? native.mapSelection(range)
+      : mapTranslatorSelection(range, translationTextRef.current, inputText, semanticArrays)
   );
 
   // Use scroll position manager hook for dictionary reload
@@ -197,14 +217,14 @@ const Translator = ({ isActive }) => {
   }, [enginePhase, engineRef]);
 
   useEffect(() => {
-    if (enginePhase !== 'error' || !initializationError) return;
+    if (native.isOn || enginePhase !== 'error' || !initializationError) return;
     toast.error(
       `Engine initialization failed: ${initializationError}. Try reloading dictionaries.`,
       {
         duration: TOAST_DURATIONS.CRITICAL,
       }
     );
-  }, [enginePhase, initializationError]);
+  }, [native.isOn, enginePhase, initializationError]);
 
   // Note: Configuration changes are now handled only during manual reload
   // to prevent constant reinitializations during normal operation
@@ -230,10 +250,24 @@ const Translator = ({ isActive }) => {
   const translationRunner = useMemo(() => createTranslationRunner(), []);
   const cancelAllTranslations = translationRunner.cancelAll;
   useEffect(() => () => void translationRunner.cancelAll(), [translationRunner]);
+  // A run of today's engine does not outlive the tab's move to the native one.
+  const isNativeOnRef = useRef(native.isOn);
+  isNativeOnRef.current = native.isOn;
+  useEffect(() => {
+    if (native.isOn) translationRunner.cancelAll();
+  }, [native.isOn, translationRunner]);
 
+  const { translateAgain } = native;
+  const setPastedText = useCallback(
+    (text) => {
+      translateAgain(text);
+      setInputText(text);
+    },
+    [translateAgain]
+  );
   const { isClipboardTranslationRef, resetClipboardFlag, handleTranslateFromClipboard } =
     useClipboardTranslation({
-      setInputText,
+      setInputText: setPastedText,
       isDictionaryReloading,
       clearHighlighting,
       originalTextRef,
@@ -483,7 +517,8 @@ const Translator = ({ isActive }) => {
           logger.warn('Translation preempted by the Reader');
           return { status: 'skipped', reason: 'preempted' };
         }
-        if (error instanceof EngineAccessRefusedError) {
+        const isMovedAway = error instanceof TranslationCancelledError && isNativeOnRef.current;
+        if (error instanceof EngineAccessRefusedError || isMovedAway) {
           logger.warn('Translation skipped:', error.message);
           return { status: 'skipped', reason: 'refused' };
         }
@@ -525,7 +560,7 @@ const Translator = ({ isActive }) => {
   };
 
   useAutoTranslateTrigger({
-    inputText,
+    inputText: todaysInput,
     isLoading,
     isDictionaryReloading,
     translateText,
@@ -551,13 +586,13 @@ const Translator = ({ isActive }) => {
     reinitializeEngine,
     retranslate,
     saveScrollPositions,
-    restoreScrollPositions,
+    restoreScrollPositions: native.isOn ? leaveScroll : restoreScrollPositions,
   });
 
   const handleForceReload = useForceReload(
     forceReloadCtx,
     isDictionaryReloading,
-    inputText,
+    todaysInput,
     isLoading,
     reloadAllDictionaries
   );
@@ -566,7 +601,7 @@ const Translator = ({ isActive }) => {
   // triggered from the Reader — see the hook for why the work is moved and not dropped.
   const { defer: deferRetranslate } = useDeferredRetranslate({
     isActive,
-    inputText,
+    inputText: todaysInput,
     retranslate,
   });
 
@@ -575,10 +610,11 @@ const Translator = ({ isActive }) => {
   // Reader-triggered reload used to do. It no longer corrupts the Reader's chunk (the call
   // would queue behind it, or cancel it when preemptible), but a whole hidden document is
   // still time the Reader would spend waiting for an engine it wanted for its own text.
+  // On the native engine there is nothing to defer: the text follows the index by itself.
   const handleReaderReload = useCallback(async () => {
-    deferRetranslate();
+    if (!native.isOn) deferRetranslate();
     await handleForceReload({ retranslateInput: false });
-  }, [deferRetranslate, handleForceReload]);
+  }, [native.isOn, deferRetranslate, handleForceReload]);
 
   // Publish the reload so the Reader's Cmd/Ctrl+R triggers *this* action rather than a
   // second implementation of it — see DictionaryReloadRegistry for why it's a registry
@@ -656,7 +692,9 @@ const Translator = ({ isActive }) => {
 
   // App-readiness overlay visible until dictionaries + engine are ready.
   // Stays visible on initializationError so users can't interact with a broken engine.
-  const showReadinessOverlay = !loadError && (isLoading || enginePhase !== 'ready');
+  // The native engine needs none: its text waits for the index and then comes by itself.
+  const showReadinessOverlay =
+    !loadError && (isLoading || (!native.isOn && enginePhase !== 'ready'));
 
   return (
     <div className={styles.container}>
@@ -693,7 +731,7 @@ const Translator = ({ isActive }) => {
       )}
 
       {/* CRITICAL-3 FIX: Show initialization error banner */}
-      {initializationError && (
+      {!native.isOn && initializationError && (
         <div className={styles.errorBanner} role="alert">
           <div className={styles.errorHeader}>
             <strong className={styles.errorTitle}>⚠️ Translation Engine Error</strong>
@@ -744,7 +782,8 @@ const Translator = ({ isActive }) => {
         handleForceReload={handleForceReload}
         isLoading={isLoading}
         isReloading={isDictionaryReloading}
-        isTranslating={isTranslating}
+        isTranslating={!native.isOn && isTranslating}
+        onStop={native.isTranslating ? native.stop : undefined}
         avgTime={avgTime}
         throttledStreamingState={throttledStreamingState}
       />
@@ -766,6 +805,7 @@ const Translator = ({ isActive }) => {
         originalTextRef={originalTextRef}
         translationTextRef={translationTextRef}
         characterOnlyTextRef={characterOnlyTextRef}
+        native={native.view}
       />
       {quickAddDialog}
     </div>

@@ -30,7 +30,7 @@ import {
 } from '@lhak/style/react';
 import { configurationDictionaryName } from '../../utils/dictionary/DictionaryLabels';
 import styles from '../../styles/ConfigurationManager.module.css';
-import ReaderEngineSetting from './ReaderEngineSetting';
+import EngineSettings from './EngineSettings';
 import { useDictionaryConfigManagement, type PresetDialog } from './useDictionaryConfigManagement';
 
 interface TierMenuProps {
@@ -448,7 +448,7 @@ const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => 
         </div>
       </div>
 
-      <ReaderEngineSetting />
+      <EngineSettings />
 
       <PresetNameDialog
         dialog={presetDialog}

@@ -73,6 +73,18 @@ describe('TranslatorControls progress pill', () => {
   });
 });
 
+describe('TranslatorControls stop', () => {
+  test('is there only for a run that can be stopped, and leaves Translate to replace it', async () => {
+    const onStop = vi.fn();
+    const { rerender } = render(<TranslatorControls {...baseProps()} />);
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+    rerender(<TranslatorControls {...baseProps()} onStop={onStop} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(onStop).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Translate text from clipboard' })).toBeEnabled();
+  });
+});
+
 describe('TranslatorControls stats chip', () => {
   test('shows the average translation time as a rounded stat figure in ms', () => {
     render(<TranslatorControls {...baseProps()} avgTime={1234.6} />);

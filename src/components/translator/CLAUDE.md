@@ -28,7 +28,7 @@ Only one engine may exist at a time: the WASM pattern and number processors are 
 - **A cancelled or timed-out run is inert (`TranslationRunner.ts`).** A new callback or setter inside the task goes through `guard(...)` or sits after the last `await`, where an aborted run never arrives because the engine throws first. When `cleanup` gets `superseded: true`, a newer run owns the streaming flags: leave them.
 - A run ended early by preempt, timeout or engine error writes `latestPartialText()` to `translatedText` in the `catch`; a plain `TranslationCancelledError` does not (ADR-105).
 - **`translateText` resolves `{ status: 'done', text }` or `{ status: 'skipped', reason }`** (`TranslateTextOutcome`). Every skip has already toasted or logged, so a caller returns quietly (`useAutoTranslateTrigger`) or throws (`useReloadRetranslate`, which `useForceReload` reports). A timeout or a cancel by a newer run still rejects.
-- **No test renders `Translator.jsx`, so logic written inside `translateText` is untested.** Put the stateful part behind a hook with its own test and leave Translator a one-line call. Extracting `translateText`, or only its guards or error mapping, was declined (ADR-091).
+- **Only `Translator.nativeEngine.test.tsx` renders `Translator.jsx`, for which engine is asked, so logic written inside `translateText` is untested.** Put the stateful part behind a hook with its own test and leave Translator a one-line call. Extracting `translateText`, or only its guards or error mapping, was declined (ADR-091).
 - **`cancelAllTranslations()` returns `{ count, cleanupComplete }`, not a Promise.** Await `cleanupComplete` when `count > 0`; awaiting the call itself waits for nothing.
 - **`consumeReloadTransition()` is called once, at the top of `useAutoTranslateTrigger`'s effect, before any early return**: it reads and updates the previous reload state together, so a skipped call breaks reload-skip detection.
 
@@ -36,6 +36,16 @@ Only one engine may exist at a time: the WASM pattern and number processors are 
 
 - `translateText` reads `isDictionaryReloading` from its render's closure. A live flag would refuse the reload's own retranslate.
 - `translateCharacterOnly` has no reload guard, and must not get one: `useReloadRetranslate` calls it in that window, so a live check would silently drop the character-only retranslate. User-driven callers guard themselves. Its identity must also stay stable across reload toggles, since `useAutoTranslateTrigger` lists it in its deps.
+
+## The native engine's path (`config.translator.nativeEngine`, #170)
+
+`useNativeTranslation` owns it (GLOSSARY.md "Native document"); the panels only swap what is inside their scrollers.
+
+- **While it is on, today's hooks get `todaysInput`, which is empty.** That is what keeps the trigger, a reload and the deferred retranslate off today's engine, and what starts today's translation when the setting goes off. A new hook that translates the input takes `todaysInput` too.
+- **The setting is taken up when the tab is shown**, since `EngineAccess` refuses a hidden Translator: turned off behind another tab, the text would stay untranslated.
+- **A Reader-triggered reload defers nothing here** (`handleReaderReload`). The deferred retranslate and the trigger would both run once the setting is off, and the second cancels the first with an error toast.
+- **The panels are not virtualized**, as on today's engine: a text is pasted, not a whole book, and a click redraws two lines at most (`NativeTextPanel`). Measure a tab switch with a very long text before changing that.
+- **Translate stays enabled during a run**, and the same text pasted again goes on after Stop or a failure (`translateAgain`): the input does not change then, so no effect would see it.
 
 ## The JS↔TS boundary
 

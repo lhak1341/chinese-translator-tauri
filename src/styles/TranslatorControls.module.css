@@ -40,6 +40,12 @@
   color: var(--error-color);
 }
 
+/* Shown only by a run that lasts: most end before a button could be read. */
+.buttonStop {
+  cursor: pointer;
+  animation: global(fadeIn) 0.2s ease 0.4s backwards;
+}
+
 .buttonDisabled {
   cursor: not-allowed;
 }

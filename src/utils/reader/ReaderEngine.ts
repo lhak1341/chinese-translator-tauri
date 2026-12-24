@@ -76,10 +76,10 @@ export type PaceableCall<T> = EngineCall<T, [options?: ReaderCallOptions]>;
  * count apart, so a value names its engine too (`BookReader`). */
 export type TranslationVersion = number | string;
 
-/** The native engine's calls (`config.reader.nativeEngine`). None is on the queue: that engine
+/** The native engine's calls (`config.reader.nativeEngine`, `config.translator.nativeEngine`). None is on the queue: that engine
  * holds no state between calls and runs off the page's thread. */
 export interface NativeReaderCalls {
-  /** Whole lines of the book, both readings at once. */
+  /** Whole lines of the book or the Translator's text, both readings at once. */
   translateWindow: (text: string) => Promise<NativeTranslation>;
   /** As today's. With no queue its turn is the call, so `mayStart` is checked there. */
   translateOutlineBatch: OutlineBatchCall;
@@ -116,7 +116,9 @@ async function readInFull(text: string): Promise<NativeReading> {
   return full;
 }
 
-const nativeCalls: NativeReaderCalls = {
+/** One set for the app, since that engine holds no state: the Reader's `native`, and the Translator's
+ * (`useNativeTranslation`). */
+export const nativeCalls: NativeReaderCalls = {
   translateWindow: async (text) => {
     const startedAt = performance.now();
     try {

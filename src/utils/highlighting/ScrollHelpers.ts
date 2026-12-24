@@ -33,13 +33,12 @@ export function scrollToHighlightedElement(
   // Find the highlighted element within the container
   const highlightedElement = containerRef.current.querySelector(`[data-unit-index="${unitIndex}"]`);
 
-  if (highlightedElement) {
-    highlightedElement.scrollIntoView({
-      behavior: 'smooth',
-      block: 'center', // Center the element in the viewport
-      inline: 'nearest',
-    });
-  }
+  scrollToCenter(highlightedElement);
+}
+
+/** Smoothly scrolls an element to the center of its panel. */
+export function scrollToCenter(element: Element | null | undefined): void {
+  element?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
 }
 
 /**

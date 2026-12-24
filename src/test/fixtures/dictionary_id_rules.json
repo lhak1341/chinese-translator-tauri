@@ -100,6 +100,9 @@
     },
     "nativeEngine": {
       "role": "other"
+    },
+    "translatorNativeEngine": {
+      "role": "other"
     }
   },
   "idValidity": [

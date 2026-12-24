@@ -58,16 +58,20 @@ async function openModalAndCreate(name: string) {
   fireEvent.click(screen.getByText('Create'));
 }
 
-describe('ConfigurationManager — the Reader’s engine', () => {
-  test('is off until ticked, and saved in config.json', async () => {
+describe('ConfigurationManager — each tab’s engine', () => {
+  test.each([
+    ['the Reader', /Read books with the new engine/, 'nativeEngine', 'translatorNativeEngine'],
+    ['the Translator', /Translator tab with the new/, 'translatorNativeEngine', 'nativeEngine'],
+  ])('%s: off until ticked, and saved by itself', async (_tab, name, field, other) => {
     await mount(['properNouns']);
-    const box = await screen.findByRole('checkbox', { name: /Read books with the new engine/ });
+    const box = await screen.findByRole('checkbox', { name });
     expect(box).not.toBeChecked();
     fireEvent.click(box);
     await waitFor(() => expect(box).toBeChecked());
-    expect(h.disk.disk.raw.nativeEngine).toBe(true);
+    expect(h.disk.disk.raw[field]).toBe(true);
+    expect(h.disk.disk.raw[other]).toBe(false);
     fireEvent.click(box);
-    await waitFor(() => expect(h.disk.disk.raw.nativeEngine).toBe(false));
+    await waitFor(() => expect(h.disk.disk.raw[field]).toBe(false));
   });
 });
 

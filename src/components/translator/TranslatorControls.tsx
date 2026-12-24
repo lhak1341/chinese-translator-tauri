@@ -1,5 +1,5 @@
 import React from 'react';
-import { ClipboardPaste, PlusCircle, RotateCcw, Zap, Command } from 'lucide-react';
+import { ClipboardPaste, PlusCircle, RotateCcw, Square, Zap, Command } from 'lucide-react';
 import { Popover, PopoverPopup, PopoverTrigger, StatFigure } from '@lhak/style/react';
 import styles from '../../styles/TranslatorControls.module.css';
 
@@ -37,6 +37,8 @@ interface TranslatorControlsProps {
   isTranslating: boolean;
   throttledStreamingState: StreamingProgress;
   avgTime: number;
+  /** Set while the native engine translates: that run can be stopped, or replaced by Translate. */
+  onStop?: () => void;
 }
 
 /**
@@ -53,6 +55,7 @@ export default function TranslatorControls({
   isTranslating,
   throttledStreamingState,
   avgTime,
+  onStop,
 }: TranslatorControlsProps): React.ReactElement {
   return (
     <div className={styles.container}>
@@ -140,6 +143,17 @@ export default function TranslatorControls({
 
       {/* Spacer */}
       <div className={styles.spacer} />
+
+      {onStop && (
+        <button
+          onClick={onStop}
+          title="Stop translating"
+          className={`${styles.button} ${styles.buttonSecondary} ${styles.buttonStop}`}
+        >
+          <Square size={13} aria-hidden="true" />
+          Stop
+        </button>
+      )}
 
       {/* Stats chip — always visible, right-aligned via spacer */}
       <div

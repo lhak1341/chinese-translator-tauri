@@ -1,6 +1,6 @@
 # Native engine
 
-The engine that will replace `TranslationEngine.js` and `wasm-core` (ADR-121). The Reader uses it when its trial setting is on (#165). It is pure: dictionaries and text in, finished text and spans out, no Tauri and no filesystem.
+The engine that will replace `TranslationEngine.js` and `wasm-core` (ADR-121). The Reader and the Translator each use it when their trial setting is on (#165, #170). It is pure: dictionaries and text in, finished text and spans out, no Tauri and no filesystem.
 
 - **A rule starts as a case in `src/test/fixtures/engine-cases.json`**, which today's engine runs too (`EngineCases.test.js`). Where that engine should answer differently, put its answer and the reason in the case's `today` block; do not fix today's engine to match.
 - **Take today's answer from a run, for each reading by itself.** The two readings often differ from the new engine in different ways, and the vitest diff prints `characterOnly` before `full`, so they are easy to swap. Take the reason in `why` from its code, not from the answer: one said today's engine has no rule for which end of a pattern is fixed text, and `calculate_priority` in `wasm-core` is that rule (#157).
