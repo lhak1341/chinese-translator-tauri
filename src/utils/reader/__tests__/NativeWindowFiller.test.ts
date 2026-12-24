@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NativeTranslation } from '../../../types/NativeEngineTypes';
 import { NativeWindowFiller } from '../NativeWindowFiller';
 import type { NativeWindowInputs } from '../NativeWindowFiller';
+import { FRAME_BUDGET_MS } from '../FramePacing';
 import { fakeNativeEngine, WORDS } from './fakeNativeEngine';
 
 vi.mock(import('../../logger'), () => ({
@@ -14,7 +15,10 @@ vi.mock(import('../../logger'), () => ({
 
 let book: (string | undefined)[];
 let translate: ReturnType<typeof vi.fn<(text: string) => Promise<NativeTranslation>>>;
-let endFrame: () => void;
+/** Ends the frame, and says how long the next one has run once what waited for it goes on. */
+let endFrame: (nextFrameSpentMs?: number) => void;
+/** How long the current frame has run. */
+let frameSpentMs: number;
 let filler: NativeWindowFiller;
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -38,10 +42,17 @@ const sent = () => translate.mock.calls.map(([text]) => text);
 beforeEach(() => {
   book = ['说', '', '张', '三', '说。', '张三'];
   translate = vi.fn(answer(1));
-  filler = new NativeWindowFiller(
-    translate,
-    () => new Promise<void>((resolve) => (endFrame = resolve))
-  );
+  frameSpentMs = 0;
+  filler = new NativeWindowFiller(translate, {
+    sinceFrameStart: () => frameSpentMs,
+    yieldFrame: () =>
+      new Promise<void>((resolve) => {
+        endFrame = (nextFrameSpentMs = 0) => {
+          frameSpentMs = nextFrameSpentMs;
+          resolve();
+        };
+      }),
+  });
 });
 
 /** A call the test answers by hand. */
@@ -67,6 +78,49 @@ describe('NativeWindowFiller', () => {
     expect([shown(5), shown(2), shown(0)]).toEqual(['Trương Tam', 'trương', 'nói']);
     expect(filler.getSnapshot()).toMatchObject({ isSettled: true, isTranslating: false });
     expect(translate).toHaveBeenCalledTimes(1);
+  });
+
+  it('an answer that comes late in a frame lands in a later one, which has time for it', async () => {
+    frameSpentMs = FRAME_BUDGET_MS + 1;
+    filler.update(inputs());
+    await flush();
+    expect(shown(0)).toBeUndefined();
+    expect(filler.getSnapshot()).toMatchObject({ isTranslating: true, isSettled: false });
+
+    endFrame(FRAME_BUDGET_MS + 1);
+    await flush();
+    expect(shown(0)).toBeUndefined();
+
+    endFrame();
+    await flush();
+    expect(shown(0)).toBe('nói');
+  });
+
+  it('the second landing does not follow the first into a frame that is already spent', async () => {
+    filler.update(inputs({ anchorLine: 3 }));
+    await flush();
+    expect(shown(3)).toBe('tam');
+
+    endFrame(FRAME_BUDGET_MS + 1);
+    await flush();
+    expect(shown(5)).toBeUndefined();
+
+    endFrame();
+    await flush();
+    expect(shown(5)).toBe('Trương Tam');
+  });
+
+  it('an edit while an answer waits for its frame drops the answer', async () => {
+    book = ['说'];
+    frameSpentMs = FRAME_BUDGET_MS + 1;
+    filler.update(inputs());
+    await flush();
+    const endWaitedFrame = endFrame;
+    holdNextCall();
+    filler.update(inputs({ indexVersion: 2 }));
+    endWaitedFrame();
+    await flush();
+    expect(shown(0)).toBeUndefined();
   });
 
   it('a re-plan sends neither a line that has landed nor one on its way', async () => {

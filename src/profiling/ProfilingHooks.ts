@@ -8,11 +8,12 @@
 
 /** What the probe receives from one Reader engine call. */
 export interface EngineCallTiming {
-  kind: 'chunk' | 'gloss' | 'outline';
+  /** `window` is the native engine's: one call for a whole Reader window. */
+  kind: 'chunk' | 'gloss' | 'outline' | 'window';
   chars: number;
-  /** From the call to the moment `EngineAccess` handed it the engine. */
+  /** From the call to the moment `EngineAccess` handed it the engine; 0 for a `window`. */
   waitMs: number;
-  /** The engine's own time, from that moment to the result. */
+  /** The engine's own time, from that moment to the result; a `window`'s holds its IPC too. */
   runMs: number;
 }
 

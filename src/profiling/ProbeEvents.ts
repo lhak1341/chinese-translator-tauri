@@ -24,6 +24,9 @@ export interface EventFields {
   chunk: EngineCallFields;
   gloss: EngineCallFields;
   outline: EngineCallFields;
+  /** The native engine's call for a Reader window, logged when its answer arrives. Its other
+   * calls (titles, previews) are not logged. */
+  window: EngineCallFields;
   click: { label: string; book: string };
   /** One walk of a panel's row positions, `rows` long: from row `from` to the last. */
   rebuild: {

@@ -58,6 +58,7 @@ A new `BookRecord` field needs the type, a default in `emptyBookRecord` and a re
 - **The index version reaches `BookReader` only while the setting is on**, or every dictionary edit renders the Reader (`BookReader.memoization.test.tsx`).
 - **A highlight is kept over an edit** and matched by overlap (`isSameHighlight`), so it grows to the entry that now holds its characters; only a change of engine clears it (#167). The anchor follows `translationVersion`, which an index rebuild changes, not `engineVersion`.
 - **What won over an added entry is asked in a `betweenWrites` turn**, which comes after the rebuild from that save (`useDictionaryModals`). Asked sooner, the old index answers that the entry is not used.
+- **A landing holds the frame budget** (`holdFrameBudget`), the second one after its `yieldFrame` too: that resolves behind the next frame's own row measuring, which can have spent the frame (#178). Any new landing asks again just before it draws, and checks after the wait that its result is still wanted.
 - **A cache version names its engine** (titles, finder readings, Add preview; #166): the two count apart, so a bare number can match across a change of setting. Titles take no queue turn here, so `mayStart` is checked at the call.
 - **A reopen warms nothing while the setting is on**: the warm-up fills today's engine's cache.
 
@@ -112,4 +113,4 @@ Fill it only from the `encoding.label` the open returned, which `index_open_book
 
 Time it, or reproduce a Reader bug, with `bun run profile:reader`, never a throwaway probe (docs/guides/performance.md, "Time the Reader in the real app").
 
-**Run the open's gate before committing a change to what runs between the click and the text (#133):** `BookOpening`, `ReaderTab`, the Window Filler, `ReaderEngine`, `EngineAccess`, the warm-up, row measuring, `ReadingAnchor`'s restore, the binding's apply, or the engine's `initialize` or per-call path; also after upgrading React, react-virtual or Tauri. `bun run profile:reader open --gate` is the 12-run screen; exit 1 means it failed.
+**Run the open's gate before committing a change to what runs between the click and the text (#133):** `BookOpening`, `ReaderTab`, the Window Filler, `ReaderEngine`, `FramePacing`, `EngineAccess`, the warm-up, row measuring, `ReadingAnchor`'s restore, the binding's apply, or the engine's `initialize` or per-call path; also after upgrading React, react-virtual or Tauri. `bun run profile:reader open --gate --engine native` is the 12-run screen; exit 1 means it failed. Both engines have to pass until today's is deleted (#174), so a change to a step they share also runs with `--engine today`.

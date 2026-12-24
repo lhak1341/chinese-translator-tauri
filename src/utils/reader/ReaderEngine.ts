@@ -3,10 +3,10 @@ import type { NativeReading, NativeTranslation } from '../../types/NativeEngineT
 import type { TranslationEngine } from '../../types/TranslationEngineTypes';
 import type { EngineAccess } from '../EngineAccess';
 import { reportEngineCall, type EngineCallTiming } from '../../profiling/ProfilingHooks';
-import { yieldFrame } from '../frameYield';
 import type { SelectedPlace } from '../highlighting/SelectionMapping';
 import { unusedEntryMessage } from './AddedEntryUse';
 import { glossOfArrays, glossOfReading, type CandidateGloss } from './CandidateHighlight';
+import { holdFrameBudget, rafFramePacing, type FramePacing } from './FramePacing';
 import type { ChunkTranslationResult, GlossResult } from './WindowedTranslationFill';
 
 /**
@@ -46,46 +46,6 @@ export interface ReaderCallOptions {
 
 /** The Window Filler's option: its calls hold the frame budget at their turn. */
 export const PACED: ReaderCallOptions = Object.freeze({ paced: true });
-
-/** A paced call whose turn comes more than this long after the frame began waits for the next
- * frame (#131: 20 ms kept every open frame at 50 ms or less). */
-export const FRAME_BUDGET_MS = 20;
-
-/** After this many frames waited, a paced call runs anyway. */
-export const MAX_FRAME_YIELDS = 3;
-
-/** What the frame budget reads and how it waits; injected by tests. */
-export interface FramePacing {
-  /** Milliseconds since the current frame began (the last `requestAnimationFrame` callback). */
-  sinceFrameStart(): number;
-  /** Resolves once the next frame has painted (`frameYield.ts`). */
-  yieldFrame(): Promise<void>;
-}
-
-let frameStartedAt = 0;
-let frameClockStarted = false;
-
-/**
- * The app's frame clock: a `requestAnimationFrame` loop for the app's whole life, started by
- * the first `createReaderEngine`, as in the #131 probe that timed it. A loop that ran only
- * while paced calls were queued could give the same reading, but was never timed (inferred).
- * Without `requestAnimationFrame` the clock reads 0, so nothing is ever held.
- */
-function rafFramePacing(): FramePacing {
-  if (!frameClockStarted && typeof requestAnimationFrame === 'function') {
-    frameClockStarted = true;
-    frameStartedAt = performance.now();
-    const tick = (): void => {
-      frameStartedAt = performance.now();
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  }
-  return {
-    sinceFrameStart: () => (frameClockStarted ? performance.now() - frameStartedAt : 0),
-    yieldFrame,
-  };
-}
 
 /** An outline batch's say on whether it still runs once its turn on the queue comes. */
 export interface OutlineBatchOptions {
@@ -157,7 +117,15 @@ async function readInFull(text: string): Promise<NativeReading> {
 }
 
 const nativeCalls: NativeReaderCalls = {
-  translateWindow: (text) => window.electronAPI.translateWithIndex(text, 'both'),
+  translateWindow: async (text) => {
+    const startedAt = performance.now();
+    try {
+      return await window.electronAPI.translateWithIndex(text, 'both');
+    } finally {
+      const runMs = performance.now() - startedAt;
+      reportEngineCall({ kind: 'window', chars: text.length, waitMs: 0, runMs });
+    }
+  },
   translateOutlineBatch: (async (text: string, { mayStart }: OutlineBatchOptions) => {
     if (!mayStart()) throw new EngineTurnDeclinedError();
     return (await readInFull(text)).text;
@@ -194,23 +162,12 @@ interface TurnChecks<Args extends unknown[]> {
  *
  * A paced call (`PACED`, the Window Filler's) holds the frame budget at its turn: while more
  * than `FRAME_BUDGET_MS` have passed since the frame began, it waits a frame still holding
- * the turn, at most `MAX_FRAME_YIELDS` times (src/utils/reader/CLAUDE.md, #132).
+ * the turn (`holdFrameBudget`, src/utils/reader/CLAUDE.md, #132).
  */
 export function createReaderEngine(
   access: EngineAccess,
   pacing: FramePacing = rafFramePacing()
 ): ReaderEngineCalls {
-  /** At the turn, so the next call cannot slip in while this one waits (#129). */
-  const holdFrameBudget = async (): Promise<void> => {
-    for (
-      let yields = 0;
-      yields < MAX_FRAME_YIELDS && pacing.sinceFrameStart() > FRAME_BUDGET_MS;
-      yields += 1
-    ) {
-      await pacing.yieldFrame();
-    }
-  };
-
   const enqueue = <T, Args extends unknown[] = []>(
     kind: EngineCallTiming['kind'],
     work: (engine: TranslationEngine, text: string) => Promise<T>,
@@ -222,7 +179,8 @@ export function createReaderEngine(
         // At the turn, inside the queue, not as a priority class in EngineAccess: that would widen
         // the queue the Translator shares (ADR-085), and was declined in #76.
         if (turn.mayStart && !turn.mayStart(...args)) throw new EngineTurnDeclinedError();
-        if (turn.holdsFrameBudget?.(...args)) await holdFrameBudget();
+        // At the turn, so the next call cannot slip in while this one waits (#129).
+        if (turn.holdsFrameBudget?.(...args)) await holdFrameBudget(pacing);
         const startedAt = performance.now();
         try {
           return await work(engine, text);

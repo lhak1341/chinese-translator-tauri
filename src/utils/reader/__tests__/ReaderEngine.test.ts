@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import {
-  createReaderEngine,
-  EngineTurnDeclinedError,
-  FRAME_BUDGET_MS,
-  PACED,
-  type FramePacing,
-} from '../ReaderEngine';
+import { createReaderEngine, EngineTurnDeclinedError, PACED } from '../ReaderEngine';
+import { FRAME_BUDGET_MS, type FramePacing } from '../FramePacing';
 import { createEngineAccess } from '../../EngineAccess';
 import type { NativeReadings } from '../../../types/NativeEngineTypes';
 import type { TranslationEngine } from '../../../types/TranslationEngineTypes';
@@ -251,6 +246,19 @@ describe('createReaderEngine — the native engine', () => {
     const preview = calls.previewAt(1);
     expect(await preview('张三说')).toBe('Trương Tam nói');
     expect(calls.previewAt(2)).not.toBe(preview);
+  });
+
+  it('reports a window to the profiler as one, which is how a gate run names its engine', async () => {
+    const engineCall = vi.fn();
+    vi.stubGlobal('__readerProbe', { engineCall });
+    try {
+      await calls.translateWindow('说');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(engineCall).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ kind: 'window', chars: 1 })
+    );
   });
 });
 

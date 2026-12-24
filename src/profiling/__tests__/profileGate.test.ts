@@ -15,6 +15,10 @@ interface Step {
 }
 type Steps = Record<string, Step>;
 
+/** What each engine's calls are logged as. */
+const ENGINE_EVENT = { native: 'window', today: 'chunk' } as const;
+type Engine = keyof typeof ENGINE_EVENT;
+
 const step = (fields: Partial<Step> = {}): Step => ({
   shownMs: 430,
   before: [],
@@ -24,7 +28,7 @@ const step = (fields: Partial<Step> = {}): Step => ({
 });
 
 /** The events the probe logs for a run, in its order. */
-function eventsOf(steps: Steps): LoggedEvent[] {
+function eventsOf(steps: Steps, engine: Engine): LoggedEvent[] {
   return Object.entries(steps).flatMap(([label, { shownMs, before, atText, after }], index) => {
     const clickedAt = index * 100_000;
     const shownAt = clickedAt + (shownMs ?? 30_000);
@@ -33,6 +37,7 @@ function eventsOf(steps: Steps): LoggedEvent[] {
     return [
       { t: clickedAt, step: label, kind: 'click', label, book: '' },
       { t: clickedAt + 90, step: label, kind: 'mounted', ms: 90 },
+      { t: clickedAt + 95, step: label, kind: ENGINE_EVENT[engine], chars: 9, waitMs: 0, runMs: 1 },
       ...frames(before, shownAt - 1),
       ...frames(atText, shownAt),
       { t: shownAt, step: label, kind: 'shown', label, ms: shownMs, timedOut: shownMs === null },
@@ -45,7 +50,11 @@ function eventsOf(steps: Steps): LoggedEvent[] {
  * `count` clean runs, whose only long frames are the launch's; `edits` changes the steps of the
  * runs it names (1-based).
  */
-function runsOf(count: number, edits: Record<number, (steps: Steps) => Steps> = {}) {
+function runsOf(
+  count: number,
+  edits: Record<number, (steps: Steps) => Steps> = {},
+  engineOf: (run: number) => Engine = () => 'today'
+) {
   return Array.from({ length: count }, (_, index) => {
     const steps: Steps = {
       boot: step({ shownMs: 1600, before: [285, 138] }),
@@ -53,7 +62,10 @@ function runsOf(count: number, edits: Record<number, (steps: Steps) => Steps> = 
       open: step(),
       reopen: step(),
     };
-    return { run: index + 1, events: eventsOf(edits[index + 1]?.(steps) ?? steps) };
+    return {
+      run: index + 1,
+      events: eventsOf(edits[index + 1]?.(steps) ?? steps, engineOf(index + 1)),
+    };
   });
 }
 
@@ -152,11 +164,48 @@ describe.each([12, 24])('judgeOpens at %i runs', (count) => {
   });
 });
 
+it('fails when a run timed another engine than the first', () => {
+  const verdict = judgeOpens(runsOf(12, {}, (run) => (run === 4 ? 'today' : 'native')));
+  expect(verdict.passed).toBe(false);
+  expect(failures(verdict)).toEqual(['whole run: 4']);
+});
+
+it('fails when the runs timed another engine than the one asked for', () => {
+  const runs = runsOf(12, {}, () => 'today');
+  expect(judgeOpens(runs, 'today').passed).toBe(true);
+  const verdict = judgeOpens(runs, 'native');
+  expect(failures(verdict)).toEqual(['whole run: 1,2,3,4,5,6,7,8,9,10,11,12']);
+});
+
+it('fails when every run timed both engines, or neither', () => {
+  const native = runsOf(12, {}, () => 'native');
+  const today = runsOf(12, {}, () => 'today');
+  const both = native.map(({ run, events }, i) => ({
+    run,
+    events: [...events, ...today[i].events],
+  }));
+  const isCall = ({ kind }: LoggedEvent) => kind === 'window' || kind === 'chunk';
+  const neither = native.map(({ run, events }) => ({
+    run,
+    events: events.filter((e) => !isCall(e)),
+  }));
+  expect(failures(judgeOpens(both))[0]).toMatch(/^whole run: 1,2,/);
+  expect(failures(judgeOpens(neither))).toEqual(['whole run: 1,2,3,4,5,6,7,8,9,10,11,12']);
+});
+
 it('judges no other run count', () => {
   expect(() => judgeOpens(runsOf(6))).toThrow('12 or 24');
 });
 
 describe('formatVerdict', () => {
+  it.each([
+    ['native', 'the native engine'],
+    ['today', "today's engine"],
+  ] as const)('names the engine the runs timed: %s', (engine, name) => {
+    const text = formatVerdict(judgeOpens(runsOf(12, {}, () => engine)));
+    expect(text).toContain(`Gate: PASS (12 runs, ${name})`);
+  });
+
   it('says which run recorded no frames', () => {
     const text = formatVerdict(judgeOpens(runsOf(12, { 4: set('boot', { before: [] }) })));
     expect(text).toContain('FAIL  whole run: frames recorded: run 4 (no longFrame event)');

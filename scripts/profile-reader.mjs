@@ -29,6 +29,9 @@
  *   one run of each may have a frame of up to 60 ms. `openVia` and the frames after text are
  *   printed, not judged. A run with no long frame logged at all fails: the probe recorded
  *   nothing. Refuses the flags that change what is timed, and --skip-build.
+ * --engine native|today: read with that engine, whatever `config.json` says. The default is the
+ *   config's own. The step table's `windows` (native) and `chunks` (today's) columns show which
+ *   one ran, and the gate names it.
  * Options: --book <Chinese title> (大唐双龙传), --via <Chinese title> (疯狂的多塔),
  *   --runs <n> (1; 12 with --gate), --speed <px/s> (6000), --scroll-ms <ms> (3000), --after-ms <ms> (3000),
  *   --skip-build (reuse dist-profile and the WASM already built).
@@ -68,12 +71,14 @@ const DEPLOYED_PATTERN = 'Chinese-Vietnamese Translator.app/Contents/MacOS/';
 // `tauri dev` runs the binary by a path relative to src-tauri, so match the tail.
 const DEV_BINARY = '(^|/)target/release/chinese-translator-tauri( |$)';
 const SCENARIOS = ['open', 'boot', 'scroll'];
+const ENGINES = ['native', 'today'];
 
 function parseArgs(argv) {
   const options = {
     scenario: 'open',
     book: MEASURED_BOOK,
     via: VIA_BOOK,
+    engine: null,
     runs: null,
     speed: 6000,
     scrollMs: 3000,
@@ -108,8 +113,12 @@ function parseArgs(argv) {
     else if (arg === '--watch') options.watch = argv[++i].split(',').filter(Boolean);
     else if (arg === '--book') options.book = argv[++i];
     else if (arg === '--via') options.via = argv[++i];
+    else if (arg === '--engine') options.engine = argv[++i];
     else if (arg in numbers) options[numbers[arg]] = Number(argv[++i]);
     else throw new Error(`Unknown argument ${arg}. Scenarios: ${SCENARIOS.join(', ')}`);
+  }
+  if (options.engine !== null && !ENGINES.includes(options.engine)) {
+    throw new Error(`--engine takes ${ENGINES.join(' or ')}, not ${options.engine}`);
   }
   options.runs ??= options.gate ? SCREEN_RUNS : 1;
   const refusal = options.gate ? gateRefusal(options) : null;
@@ -198,8 +207,11 @@ function restoreAppData(dir) {
 /** Every process this run started, so a signal can stop them all. */
 const children = new Set();
 
-/** Makes the launch reopen the measured book, so "boot" times it. Undone by the restore. */
-function launchOn(chineseTitle) {
+/**
+ * Makes the launch reopen the measured book, so "boot" times it, and read with `engine` when one
+ * is named. Undone by the restore.
+ */
+function launchOn(chineseTitle, engine) {
   const records = JSON.parse(fs.readFileSync(path.join(APP_DATA, 'books.json'), 'utf8'));
   const match = Object.values(records).find(
     (record) => record.title === chineseTitle || record.title.endsWith(` ${chineseTitle}`)
@@ -207,10 +219,9 @@ function launchOn(chineseTitle) {
   if (!match) throw new Error(`No book titled ${chineseTitle} in books.json`);
   const configPath = path.join(APP_DATA, 'config.json');
   const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-  fs.writeFileSync(
-    configPath,
-    JSON.stringify({ ...config, lastBook: match.fingerprint, resumeOnLaunch: true }, null, 2)
-  );
+  const settings = { ...config, lastBook: match.fingerprint, resumeOnLaunch: true };
+  if (engine !== null) settings.nativeEngine = engine === 'native';
+  fs.writeFileSync(configPath, JSON.stringify(settings, null, 2));
 }
 
 function stopAll() {
@@ -409,7 +420,7 @@ async function main() {
     for (let runIndex = 1; runIndex <= options.runs; runIndex++) {
       const base = path.join(outDir, `${stamp}-${options.scenario}-${runIndex}`);
       console.log(`\nRun ${runIndex}/${options.runs}: ${options.scenario}, ${options.book}`);
-      launchOn(options.book);
+      launchOn(options.book, options.engine);
       const events = await runOnce(options, `${base}.ndjson`, `${base}.console.log`);
       restore();
       for (const event of events.filter((e) => e.kind === 'error' || e.kind === 'bootSkipped')) {
@@ -438,7 +449,7 @@ async function main() {
   fs.writeFileSync(summaryPath, JSON.stringify({ options, results }, null, 2));
   console.log(`Summary: ${summaryPath}`);
   if (options.gate) {
-    const verdict = judgeOpens(gateRuns);
+    const verdict = judgeOpens(gateRuns, options.engine);
     console.log(`\n${formatVerdict(verdict)}`);
     if (!verdict.passed) process.exitCode = 1;
   }

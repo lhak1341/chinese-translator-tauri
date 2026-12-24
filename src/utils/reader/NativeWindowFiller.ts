@@ -1,6 +1,6 @@
 import type { NativeTranslation } from '../../types/NativeEngineTypes';
-import { yieldFrame } from '../frameYield';
 import { logger } from '../logger';
+import { holdFrameBudget, rafFramePacing, type FramePacing } from './FramePacing';
 import { readNativeLines, windowText } from './NativeLines';
 import type { NativeLine, SentLine } from './NativeLines';
 import { computeBands, isBlankLine } from './TranslationWindow';
@@ -39,6 +39,10 @@ const LINE_CAPACITY = 1000;
  * a whole window takes about 12 ms (#140), so nothing is gained by cutting it. The lines on screen
  * lead the request and land a frame ahead of the rest, so the first frame draws only them.
  *
+ * Each landing holds the frame budget (`FramePacing.ts`): it draws rows in three panels, about
+ * 30 ms with their layout, and an answer arrives at any point of a frame that may already be
+ * measuring rows. Landing at once made frames of up to 86 ms on 8 of 12 opens (#178).
+ *
  * A line already sent is not sent again until its call ends. An ordinary re-plan never drops a
  * result; a new index version and a dispose do, by replacing `inFlight`. A line with an old
  * translation keeps it until the new one lands.
@@ -66,7 +70,7 @@ export class NativeWindowFiller {
 
   constructor(
     private readonly translateWindow: (text: string) => Promise<NativeTranslation>,
-    private readonly nextFrame: () => Promise<void> = yieldFrame
+    private readonly pacing: FramePacing = rafFramePacing()
   ) {}
 
   getSnapshot = (): NativeWindowSnapshot => this.snapshot;
@@ -136,10 +140,15 @@ export class NativeWindowFiller {
       const result = await this.translateWindow(windowText(request));
       if (isDropped() || result.indexVersion < this.indexVersion) return;
       const landed = readNativeLines(request, result);
+      await holdFrameBudget(this.pacing);
+      if (isDropped()) return;
       const onScreen = landed.filter(({ line }) => this.isOnScreen(line));
       this.land(onScreen);
       if (onScreen.length === landed.length) return;
-      if (onScreen.length > 0) await this.nextFrame();
+      if (onScreen.length > 0) {
+        await this.pacing.yieldFrame();
+        await holdFrameBudget(this.pacing);
+      }
       if (isDropped()) return;
       const first = new Set(onScreen);
       this.land(landed.filter((line) => !first.has(line)));
