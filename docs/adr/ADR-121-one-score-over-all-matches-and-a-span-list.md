@@ -1,6 +1,6 @@
 # ADR-121: One Score Over All Matches, and a Span List as Output
 
-**Status:** Decided (being built; the Reader can use it, by a setting that is off by default)
+**Status:** Decided (being built; the Reader uses it by default since 2026-12-24, and a setting switches it back)
 **Date:** 2026-12-23
 
 ## Context

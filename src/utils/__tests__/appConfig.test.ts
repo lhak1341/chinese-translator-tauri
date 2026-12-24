@@ -168,6 +168,21 @@ describe('subscribeAppConfig', () => {
   });
 });
 
+describe('which engine each tab uses', () => {
+  test.each([
+    ['no choice saved', {}, true],
+    ['switched back', { nativeEngine: false }, false],
+    ['switched on', { nativeEngine: true }, true],
+  ])('the Reader, %s', async (_case, saved, expected) => {
+    window.electronAPI.loadConfiguration = vi
+      .fn()
+      .mockResolvedValue({ success: true, data: rawConfig(saved) });
+    const config = await loadAppConfig();
+    expect(config.reader.nativeEngine).toBe(expected);
+    expect(config.translator.nativeEngine).toBe(false);
+  });
+});
+
 describe('dictionary presets', () => {
   test('are saved with the rest of config and read back', async () => {
     const presets = [{ name: 'Tu tiên', dictionaries: ['properNouns-_TuTien'] }];

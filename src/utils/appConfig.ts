@@ -29,13 +29,14 @@ export interface ReaderConfig {
    * window closes without unmounting anything), so this still says "reading" at the next
    * launch, and the Reader reopens `lastBook`. */
   resumeOnLaunch: boolean;
-  /** Read books with the native engine (GLOSSARY.md "Native engine"). Temporary: it goes when
-   * today's engine is deleted (#174). */
+  /** Read books with the native engine (GLOSSARY.md "Native engine"): on unless switched back
+   * (#169). Temporary: it goes when today's engine is deleted (#174). */
   nativeEngine: boolean;
 }
 
 export interface TranslatorConfig {
-  /** Translate the Translator tab's text with the native engine. Temporary, as the Reader's. */
+  /** Translate the Translator tab's text with the native engine. Off by default. Temporary,
+   * as the Reader's. */
   nativeEngine: boolean;
 }
 
@@ -73,7 +74,7 @@ function fromRaw(raw: Record<string, unknown>): AppConfig {
       libraryPath: typeof raw.libraryPath === 'string' ? raw.libraryPath : null,
       lastBook: typeof raw.lastBook === 'string' ? raw.lastBook : null,
       resumeOnLaunch: raw.resumeOnLaunch === true,
-      nativeEngine: raw.nativeEngine === true,
+      nativeEngine: raw.nativeEngine !== false,
     },
     translator: { nativeEngine: raw.translatorNativeEngine === true },
   };

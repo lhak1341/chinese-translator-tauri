@@ -1,6 +1,6 @@
 //! The native translation engine (spec #153, ADR-121): a text in, finished Vietnamese and a list
 //! of spans out. Pure: it is handed the dictionaries and the text, with no Tauri and no
-//! filesystem. The Reader uses it when its trial setting is on; `bun run explain` prints its
+//! filesystem. The Reader uses it unless its setting is off; `bun run explain` prints its
 //! result, and from a request of its own (`explain`) what lost and why.
 //!
 //! One request goes through three steps:

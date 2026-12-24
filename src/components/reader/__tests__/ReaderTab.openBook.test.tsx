@@ -56,7 +56,11 @@ vi.mock(import('../../../hooks/useAppConfig'), async () => {
   const { DEFAULT_APP_CONFIG } = await vi.importActual<typeof import('../../../utils/appConfig')>(
     '../../../utils/appConfig'
   );
-  publisher.setConfig(DEFAULT_APP_CONFIG);
+  // These tests time today's engine's warm-up; the one for the native engine turns it on itself.
+  publisher.setConfig({
+    ...DEFAULT_APP_CONFIG,
+    reader: { ...DEFAULT_APP_CONFIG.reader, nativeEngine: false },
+  });
   return {
     useAppConfig: () => {
       const config = useSyncExternalStore(publisher.subscribe, publisher.getConfig);
