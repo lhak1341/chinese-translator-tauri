@@ -1871,6 +1871,176 @@
       }
     },
     {
+      "name": "两 after a bare 十 is no digit: 十两 is ten taels, not 12",
+      "text": "十两",
+      "dictionaries": {
+        "characters": {
+          "十": "thập",
+          "两": "lưỡng"
+        }
+      },
+      "full": {
+        "text": "Thập lưỡng",
+        "spans": [
+          ["十", "character", "Thập"],
+          ["两", "character", "lưỡng"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Thập lưỡng",
+        "spans": [
+          ["十", "character", "Thập"],
+          ["两", "character", "lưỡng"]
+        ]
+      },
+      "today": {
+        "why": "Today's number rule lets 两 be the digit after a bare 十, so 十两 is 12. In the new engine 两 ends no whole number, and 十 alone is not one, so each is read by itself.",
+        "full": {
+          "text": "12",
+          "spans": [["十两", "number", "12"]]
+        }
+      }
+    },
+    {
+      "name": "a phrase that is 十两 is used, since no number has that text",
+      "text": "十两",
+      "dictionaries": {
+        "phrases": {
+          "十两": "mười lượng"
+        },
+        "characters": {
+          "十": "thập",
+          "两": "lưỡng"
+        }
+      },
+      "full": {
+        "text": "Mười lượng",
+        "spans": [["十两", "phrase", "Mười lượng"]]
+      },
+      "characterOnly": {
+        "text": "Thập lưỡng",
+        "spans": [
+          ["十", "character", "Thập"],
+          ["两", "character", "lưỡng"]
+        ]
+      },
+      "today": {
+        "why": "Today's number rule reads 十两 as 12, and a number wins over a phrase of the same text.",
+        "full": {
+          "text": "12",
+          "spans": [["十两", "number", "12"]]
+        }
+      }
+    },
+    {
+      "name": "两 after a zero is no digit: 三百零两 converts 三百 only",
+      "text": "三百零两",
+      "dictionaries": {
+        "characters": {
+          "三": "tam",
+          "百": "bách",
+          "零": "linh",
+          "两": "lưỡng"
+        }
+      },
+      "full": {
+        "text": "300 linh lưỡng",
+        "spans": [
+          ["三百", "number", "300"],
+          ["零", "character", "linh"],
+          ["两", "character", "lưỡng"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Tam bách linh lưỡng",
+        "spans": [
+          ["三", "character", "Tam"],
+          ["百", "character", "bách"],
+          ["零", "character", "linh"],
+          ["两", "character", "lưỡng"]
+        ]
+      },
+      "today": {
+        "why": "Today's number rule lets 两 be the last digit after 百零, so 三百零两 is 302. The new engine converts the longest part it can read and leaves the rest.",
+        "full": {
+          "text": "302",
+          "spans": [["三百零两", "number", "302"]]
+        }
+      }
+    },
+    {
+      "name": "the numbers beside 十两 convert: 十二, 二十两, 两百零六, 两千五百两",
+      "text": "十二，二十两，两百零六，两千五百两",
+      "dictionaries": {
+        "punctuation": {
+          "，": ","
+        },
+        "characters": {
+          "十": "thập",
+          "二": "nhị",
+          "两": "lưỡng",
+          "百": "bách",
+          "零": "linh",
+          "六": "lục",
+          "千": "thiên",
+          "五": "ngũ"
+        }
+      },
+      "full": {
+        "text": "12, 20 lượng, 206, 2,500 lượng",
+        "spans": [
+          ["十二", "number", "12"],
+          ["，", "punctuation", ","],
+          ["二十", "number", "20"],
+          ["两", "character", "lượng"],
+          ["，", "punctuation", ","],
+          ["两百零六", "number", "206"],
+          ["，", "punctuation", ","],
+          ["两千五百", "number", "2,500"],
+          ["两", "character", "lượng"]
+        ]
+      },
+      "characterOnly": {
+        "text": "Thập nhị, nhị thập lưỡng, lưỡng bách linh lục, lưỡng thiên ngũ bách lưỡng",
+        "spans": [
+          ["十", "character", "Thập"],
+          ["二", "character", "nhị"],
+          ["，", "punctuation", ","],
+          ["二", "character", "nhị"],
+          ["十", "character", "thập"],
+          ["两", "character", "lưỡng"],
+          ["，", "punctuation", ","],
+          ["两", "character", "lưỡng"],
+          ["百", "character", "bách"],
+          ["零", "character", "linh"],
+          ["六", "character", "lục"],
+          ["，", "punctuation", ","],
+          ["两", "character", "lưỡng"],
+          ["千", "character", "thiên"],
+          ["五", "character", "ngũ"],
+          ["百", "character", "bách"],
+          ["两", "character", "lưỡng"]
+        ]
+      },
+      "today": {
+        "why": "Today's units are listed before 两 is read as the tael, so they hold the entry's own word; the text has lượng.",
+        "full": {
+          "text": "12, 20 lượng, 206, 2,500 lượng",
+          "spans": [
+            ["十二", "number", "12"],
+            ["，", "punctuation", ","],
+            ["二十", "number", "20"],
+            ["两", "character", "lưỡng"],
+            ["，", "punctuation", ","],
+            ["两百零六", "number", "206"],
+            ["，", "punctuation", ","],
+            ["两千五百", "number", "2,500"],
+            ["两", "character", "lưỡng"]
+          ]
+        }
+      }
+    },
+    {
       "name": "a pattern fills its variable, and wins over a phrase of the same text",
       "text": "这些书籍",
       "dictionaries": {

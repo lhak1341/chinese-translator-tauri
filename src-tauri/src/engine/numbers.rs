@@ -1,7 +1,8 @@
 //! Converts Han numerals to digits: the one source of a translation that is not a dictionary entry.
 //!
 //! What converts is pinned by `test-fixtures/number-parity.json`, which today's engine
-//! (`NumberProcessor.js`) runs too; a rule changes there first.
+//! (`NumberProcessor.js`) runs too; a rule changes there first. A rule of this engine alone is pinned
+//! by a case with a `today` block in `src/test/fixtures/engine-cases.json`.
 
 use std::sync::LazyLock;
 
@@ -18,11 +19,12 @@ pub fn is_numeral(character: char) -> bool {
     NUMERALS.contains(character)
 }
 
-/// Whole numbers. 两 never ends one after another digit: there it is the tael (五百二十两).
+/// Whole numbers. 两 never ends one: there it is the tael (五百二十两, 十两). Ranges are matched before
+/// these, by `convert`, and can still end in it.
 static WHOLE: LazyLock<Regex> = LazyLock::new(|| {
     shape(
         "D千(?:零D十U?|零十U?|零U|D百零U|D百(?:U?十)?U?|D十U?|十U?|U)?\
-         |D百零D|D百(?:D十U?|十U|U)?|D十U?|十D",
+         |D百零U|D百(?:D十U?|十U|U)?|D十U?|十U",
     )
 });
 /// What may follow 百分之, before a decimal part.

@@ -29,7 +29,7 @@ pub const LARGE: usize = 1000;
 const LAUNCH_THREADS: usize = 3;
 
 /// Bump when the same dictionaries and novels are to give other counts, so the next launch recounts.
-const COUNTING_VERSION: u32 = 1;
+const COUNTING_VERSION: u32 = 2;
 
 /// A novel to count, as its book record knows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
