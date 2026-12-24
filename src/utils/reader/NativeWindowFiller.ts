@@ -39,8 +39,8 @@ const LINE_CAPACITY = 1000;
  * a whole window takes about 12 ms (#140), so nothing is gained by cutting it. The lines on screen
  * lead the request and land a frame ahead of the rest, so the first frame draws only them.
  *
- * Each landing holds the frame budget (`FramePacing.ts`): it draws rows in three panels, about
- * 30 ms with their layout, and an answer arrives at any point of a frame that may already be
+ * Each landing holds the frame budget (`FramePacing.ts`): it draws rows in three panels, 35-45 ms
+ * with their layout, and an answer arrives at any point of a frame that may already be
  * measuring rows. Landing at once made frames of up to 86 ms on 8 of 12 opens (#178).
  *
  * A line already sent is not sent again until its call ends. An ordinary re-plan never drops a

@@ -8,7 +8,7 @@ A new `BookRecord` field needs the type, a default in `emptyBookRecord` and a re
 
 ## Windowed translation: signals that fail silently
 
-`TranslationWindow.ts` plans, `TranslationChunkCache.ts` holds, `fillPlan` calls the engine, `WindowFiller.ts` schedules, `PanelRows.ts` decides what a row shows; `useWindowedTranslation` only adapts them to React (GLOSSARY.md "Window Filler").
+The modules and their roles: GLOSSARY.md "Window Filler".
 
 **Whatever changes the answer must reach the filler as a new value.** Each of these leaves wrong text on screen with no error when it is dropped:
 
@@ -20,32 +20,30 @@ A new `BookRecord` field needs the type, a default in `emptyBookRecord` and a re
 
 **A chunk's states stay separate; merging any two loses work.**
 
-- Stale (`isStale`, a newer plan exists) is checked only before starting a chunk or batch. Abandoned (`isAbandoned`: a dispose or a new dictionary version) is checked after each `await`. Using the first for the second has shipped three times and leaves a chunk without its gloss for good. `useOutlineTranslations` follows the same rule.
+- Stale (`isStale`) is checked only before starting a chunk or batch, abandoned (`isAbandoned`) after each `await`, in `useOutlineTranslations` too. Using the first for the second has shipped three times (`fillPlan`'s header).
 - In flight: left out of new plans until it lands (#128). The set is replaced, not cleared, when results will be dropped.
-- Failed: logged and retried by the next plan, with no banner and no give-up count, on purpose.
+- Failed: retried by the next plan, with no banner and no give-up count, on purpose.
 
 **The gloss is a second engine pass, run after the translation is published.** Folding it into `translateChunk` doubles the latency of every fill. A `null` gloss is left out of the lines; `''` would blank the row.
 
 **A decision about the engine queue is made at the call's turn, not when it is queued.** Calls checked before queueing all resume together (#129).
 
-- The filler's calls pass `PACED` and hold `FRAME_BUDGET_MS` there (#132). It covers a call's start, not its end (#135).
-- Outline titles wait for `isSettled`, not `!isTranslating`, which is also false between plans, and read it again through `mayStart` (#82). The re-ask rides on `settles`, since a decline and the next settle can fall between two renders.
+- The filler's calls pass `PACED` to hold the frame budget there (#132). It covers a call's start, not its end (#135).
+- Outline titles wait for `isSettled`, not `!isTranslating` (GLOSSARY.md "Window Filler"), and read it again through `mayStart` (#82). The re-ask rides on `settles`.
 
-**A chunk key is a pure function of the book's text.** So packing restarts at every paragraph's first line, and a paragraph with an unfetched line on either side is skipped whole. Both look wasteful; without them the same text gets new keys as the anchor moves, and is translated and rendered twice. Paragraph starts come from `startsParagraph`, never blank lines alone: some books have none.
-
-**Two pairs of numbers are not duplicates.** `KEEP_VIEWPORTS` stays well above `FETCH_VIEWPORTS`, or crossing the edge evicts and translates again. `CHUNK_CEILING_CHARS` is where word highlighting starts dropping its tail silently, so check it before raising `CHUNK_TARGET_CHARS`.
+**A chunk key is a pure function of the book's text.** So packing restarts at every paragraph's first line, and a paragraph with an unfetched line on either side is skipped whole. Both look wasteful and are not (`TranslationWindow.ts`). Paragraph starts come from `startsParagraph`, never blank lines alone: some books have none.
 
 ## The reading anchor
 
 - **The anchor is `computeAnchor`'s line, never the virtualizer's first row**, which is up to `OVERSCAN_ROWS` above the screen. `firstIndex`/`lastIndex` are only for the prefetch range.
-- **A programmatic scroll's own `scroll` event is never the reader moving.** The rows it lands on are estimates, so saving what it measures walks the position back on every open (#72). Go through `scrollToLine` or the restore in `ReadingAnchor`; a bare `scrollToIndex` skips their guards.
-- **No `wheel` listener on `window` or `document`** (`src/components/CLAUDE.md`, WebKit; #87). It is a React `onWheel` on the reading surface, so a wheel elsewhere does not end a re-anchor (accepted, #89). Pinned by `useReadingAnchor.test.ts` and `BookReader.wheel.test.tsx`.
+- **A programmatic scroll's own `scroll` event is never the reader moving.** Saving what it measures walks the position back on every open (#72). Go through `scrollToLine` or the restore in `ReadingAnchor`; a bare `scrollToIndex` skips their guards.
+- **No `wheel` listener on `window` or `document`** (`src/components/CLAUDE.md`, WebKit; #87). It is a React `onWheel` on the reading surface, so a wheel elsewhere does not end a re-anchor (accepted, #89).
 
 ## Clickable highlighting is chunk-scoped, and a row's runs must equal its plain text
 
-- **A highlight is a `{chunkKey, unitIndex}` pair** (`UnitHighlight`): every chunk's units start at zero, so a bare index lights a word per chunk. Clear it on a change of book, engine or `engineVersion`, when the same key names other text (the native engine's is kept, below).
-- **A row's runs concatenate to exactly its assembled line**, or rows reflow as chunks land. Both come from `chunkLineRanges`. Slice the chunk's text, never a segment's own string, and store `translatedText` in NFC, which the offsets were measured on.
-- **Chinese offsets are the file line's own; Vietnamese ones accumulate** across the chunks of a split line. Only the Chinese panel needs `fillSegmentGaps`; a partly landed Vietnamese row gets its dimmed Chinese in `PanelRows.ts`.
+- **A highlight is a `{chunkKey, unitIndex}` pair** (`UnitHighlight`), never a bare index. Clear it on a change of book, engine or `engineVersion`, when the same key names other text (the native engine's is kept, below).
+- **A row's runs concatenate to exactly its assembled line.** Both come from `chunkLineRanges`. Slice the chunk's text, never a segment's own string, and store `translatedText` in NFC, which the offsets were measured on.
+- **Chinese offsets are the file line's own; Vietnamese ones accumulate** across the chunks of a split line. Only the Chinese panel needs `fillSegmentGaps`.
 - **The gloss's unit numbers are its own.** `bridgeGlossSegments` relabels them by source characters, exactly. Do not use the Translator's `findCharacterOnlyMatch` here.
 
 ## The native engine's path (`config.reader.nativeEngine`, #165)
@@ -58,7 +56,7 @@ A new `BookRecord` field needs the type, a default in `emptyBookRecord` and a re
 - **The index version reaches `BookReader` only while the setting is on**, or every dictionary edit renders the Reader (`BookReader.memoization.test.tsx`).
 - **A highlight is kept over an edit** and matched by overlap (`isSameHighlight`), so it grows to the entry that now holds its characters; only a change of engine clears it (#167). The anchor follows `translationVersion`, which an index rebuild changes, not `engineVersion`.
 - **What won over an added entry is asked in a `betweenWrites` turn**, which comes after the rebuild from that save (`useDictionaryModals`). Asked sooner, the old index answers that the entry is not used.
-- **A landing holds the frame budget** (`holdFrameBudget`), the second one after its `yieldFrame` too: that resolves behind the next frame's own row measuring, which can have spent the frame (#178). Any new landing asks again just before it draws, and checks after the wait that its result is still wanted.
+- **Every landing calls `holdFrameBudget` just before it draws, then checks its result is still wanted** (#178). A `yieldFrame` alone does not do (`FramePacing.ts`). If the gate fails again, split the landing of the screen's lines: drawing them nearly fills a frame.
 - **A cache version names its engine** (titles, finder readings, Add preview; #166): the two count apart, so a bare number can match across a change of setting. Titles take no queue turn here, so `mayStart` is checked at the call.
 - **A reopen warms nothing while the setting is on**: the warm-up fills today's engine's cache.
 
@@ -66,36 +64,36 @@ A new `BookRecord` field needs the type, a default in `emptyBookRecord` and a re
 
 Checked on macOS WebKit only (Reader spec #21).
 
-- **Positions cross panels as a line plus a fraction, never pixels**: nearly every row is an estimate, so pixel ratios drift with distance.
+- **Positions cross panels as a line plus a fraction, never pixels** (`PanelSync.ts`).
 - **Only the master drives, and nothing writes it.** A follower's echo is recognized by offset, not timing; any other follower scroll is pulled back with `resync()`.
 - **Follower offsets are written from the scroll handler, not from `ReadingAnchor`**, which may arrive late.
 
 ## Row heights
 
-- **An estimate reads Appearance's numbers off the element** (`useColumnMetrics`) and scales with the line's length (`estimateRowSize`). A fixed height adds up its error down the book. Row spacing is `padding`: resize observations leave out margins.
+- **An estimate reads Appearance's numbers off the element** (`useColumnMetrics`) and scales with the line's length (`estimateRowSize`), never a fixed height. Row spacing is `padding`: resize observations leave out margins.
 - **Relayout through `remeasureRows`.** A bare `virtualizer.measure()` leaves mounted rows at their estimates, overlapping.
 - **A row is measured only once its line is loaded** (#99, `ReaderPanel.measure.test.tsx`).
 - **Never assign the virtualizer's `shouldAdjustScrollPositionOnItemSizeChange`**: it brings back one rebuild per resized row, about 2 s on a cold open (#79, `ResizeBatchRebuilds.test.ts`).
-- **Test against a real `Virtualizer`, not a mock that records calls**; mocks passed while rows overlapped. Copy the setup in `RowRemeasure.test.ts`, but rebuild with `getVirtualItems()` and read `measurementsCache`: `getMeasurements()` is private and fails the ratchet in a new test. Rebuild before the first `measureElement` and again after. `getOffsetForIndex()` clamps, so it is wrong for a raw row top.
+- **Test against a real `Virtualizer`, not a mock that records calls**; mocks passed while rows overlapped. Copy the setup in `RowRemeasure.test.ts`, whose header lists the traps.
 
 ## The steps before the Reader mounts are timed
 
-The steps in `BookOpening.ts` look reorderable and are not. Each was timed in the real app, and `BookOpening.test.ts` pins the order. Run the gate below before changing one.
+The steps in `BookOpening.ts` look reorderable and are not: each was timed in the real app, and `BookOpening.test.ts` pins the order.
 
 - **Announce the book before the fetch**, so the binding's apply overlaps the wait (#103).
-- **Fetch the opening pages into a new `BookLinesStore` every time**, even when they are held: the wait warms the CPU (#101). They stay pinned until a `requestRange` covers them, or the first range, at line 0, evicts the saved page.
+- **Fetch the opening pages into a new `BookLinesStore` every time**, even when they are held (#101). They stay pinned until a `requestRange` covers them, or the first range, at line 0, evicts the saved page.
 - **A full open waits for the binding's apply, then yields a frame**, so the engine rebuild never shares one with the mount (#128). The rebuild yields inside too (`TranslationEngine.initializeYield.test.js`).
 - **A reopen yields, warms, yields, then mounts** (#118). Keep the second yield, or the last warmed chunks run in the mount frame (#114).
-- **`BookOpening` is the only caller of `open_book`** (ADR-118). Rust holds one decoded book, and its fingerprint is the same under every encoding, so a second caller can show the wrong decode silently.
+- **`BookOpening` is the only caller of `open_book`** (ADR-118): a second one can show the wrong decode silently.
 - **A remount starts from the last mount's row sizes** (`RowSizeSeeds.ts`, #116), dropped when Appearance or the column differs. The last viewport height (`viewportLinesRef`) is kept across an Appearance change on purpose: it is only a warm-up hint (declined, review 2026-12-10, #3; reopen when a third fact has to outlive the mount).
 
 ## Records read after a write must be read settled
 
-Writes to `books.json` are queued and all go through `transformRecords(fn)`. A read that must see one already queued uses `readSettledRecords()`; `loadBookRecords()` is a snapshot nothing is saved from. A view that stays current uses `useAppFile(bookRecordsFile, select)` and selects only what is on screen, since a position write lands about once a second. One read interface naming the freshness is parked until a second caller needs a settled read; it would go in `createAppFile`.
+Writes to `books.json` are queued and all go through `transformRecords(fn)`. A read that must see one already queued uses `readSettledRecords()`; `loadBookRecords()` is a snapshot nothing is saved from. A view that stays current uses `useAppFile(bookRecordsFile, select)` and selects only what is on screen. One read interface naming the freshness is parked until a second caller needs a settled read; it would go in `createAppFile`.
 
 ## The binding is the authority; the config keys it writes are a cache
 
-Applying a binding may fail, and the book still opens. Config then names the previous book, and using it files names in that novel's dictionaries. With a book open:
+Applying a binding may fail and the book still opens, with config naming the previous novel's dictionaries. With a book open:
 
 - **The active fiction dictionary** is `boundFictionDictionary`, never config and never the recorded `binding`, whose dictionary may be gone.
 - **What an Add targets**, in every tab, comes from `loadQuickAddView()`; a screen showing it uses `useActiveView` or `configurationBindingView`.
@@ -103,7 +101,7 @@ Applying a binding may fail, and the book still opens. Config then names the pre
 
 ## A store a hook creates in `useState` must survive its cleanup running twice
 
-StrictMode does that in dev, so a `dispose()` that cannot be undone breaks the feature only in `tauri:dev`. Pair it with an `open()` called from the effect's setup (`src/components/CLAUDE.md`, "Refs, effects and stores"), and pin it with a dispose, open, then act test.
+StrictMode does that in dev only. Pair `dispose()` with an `open()` called from the effect's setup (`src/components/CLAUDE.md`, "Refs, effects and stores"), and pin it with a dispose, open, then act test.
 
 ## The book index's validity key is the record's `encodingLabel`
 
@@ -113,4 +111,4 @@ Fill it only from the `encoding.label` the open returned, which `index_open_book
 
 Time it, or reproduce a Reader bug, with `bun run profile:reader`, never a throwaway probe (docs/guides/performance.md, "Time the Reader in the real app").
 
-**Run the open's gate before committing a change to what runs between the click and the text (#133):** `BookOpening`, `ReaderTab`, the Window Filler, `ReaderEngine`, `FramePacing`, `EngineAccess`, the warm-up, row measuring, `ReadingAnchor`'s restore, the binding's apply, or the engine's `initialize` or per-call path; also after upgrading React, react-virtual or Tauri. `bun run profile:reader open --gate --engine native` is the 12-run screen; exit 1 means it failed. Both engines have to pass until today's is deleted (#174), so a change to a step they share also runs with `--engine today`.
+**Run the open's gate before committing a change to what runs between the click and the text (#133):** `BookOpening`, `ReaderTab`, the Window Filler, `ReaderEngine`, `FramePacing`, `EngineAccess`, the warm-up, row measuring, `ReadingAnchor`'s restore, the binding's apply, or the engine's `initialize` or per-call path; also after upgrading React, react-virtual or Tauri. `bun run profile:reader open --gate --engine native` is the screen. Both engines have to pass until today's is deleted (#174), so a change to a step they share also runs with `--engine today`.

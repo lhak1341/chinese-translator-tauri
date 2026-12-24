@@ -6,6 +6,12 @@ import { remeasureRows } from '../RowRemeasure';
  * A real virtualizer over three mounted rows whose rendered heights the test sets by hand
  * (`data-height`): happy-dom has no layout, so the `measureElement` option reads that
  * attribute where the browser would read the row's box.
+ *
+ * Copying this setup into a new test:
+ * - Rebuild with `getVirtualItems()` and read `measurementsCache`. `getMeasurements()` is
+ *   private, and a new test calling it fails the type ratchet.
+ * - Rebuild before the first `measureElement`, and again after the rows are measured.
+ * - `getOffsetForIndex()` clamps, so it is wrong for a raw row top.
  */
 function mountedRows(heights: number[]) {
   const scrollEl = document.createElement('div');
