@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { usePanelSync } from '../usePanelSync';
 import type { SyncPanel } from '../usePanelSync';
-import type { RowMetrics } from '../../utils/reader/PanelSync';
+import type { RowMetrics } from '../../utils/reader/panels/PanelSync';
 
 /** Rows of a uniform height, so an expected offset is easy to state in the test. */
 function uniformMetrics(rowHeight: number): RowMetrics {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Virtualizer } from '@tanstack/react-virtual';
-import type { ReadingPosition } from '../../../types/ReaderTypes';
+import type { ReadingPosition } from '../../../../types/ReaderTypes';
 import { ReadingAnchor, computeAnchor } from '../ReadingAnchor';
 
 /**

@@ -91,16 +91,16 @@ const bookRecordsBackend = vi.hoisted(() => {
     readSettledRecords: vi.fn(() => queueWrite(async () => (await loadBookRecords()).records)),
   };
 });
-vi.mock('../../../utils/reader/BookRecordsBackend', () => bookRecordsBackend);
+vi.mock('../../../utils/reader/records/BookRecordsBackend', () => bookRecordsBackend);
 
 const reconcile = vi.hoisted(() => ({
   reconcileLibraryScan: vi.fn(),
 }));
 // The real `scanShelf`, over the faked scan and reconcile.
-vi.mock('../../../utils/reader/ReconcileLibrary', async () => {
-  const actual = await vi.importActual<typeof import('../../../utils/reader/ReconcileLibrary')>(
-    '../../../utils/reader/ReconcileLibrary'
-  );
+vi.mock('../../../utils/reader/records/ReconcileLibrary', async () => {
+  const actual = await vi.importActual<
+    typeof import('../../../utils/reader/records/ReconcileLibrary')
+  >('../../../utils/reader/records/ReconcileLibrary');
   return {
     ...actual,
     scanShelf: (path: string | null) =>

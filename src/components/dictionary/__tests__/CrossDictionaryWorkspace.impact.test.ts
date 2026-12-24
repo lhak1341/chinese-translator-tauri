@@ -25,8 +25,8 @@ import {
   loadBookRecords,
   setBookBinding,
   setBookDictionarySet,
-} from '../../../utils/reader/BookRecordsBackend';
-import { makeBookRecord } from '../../../utils/reader/__tests__/bookRecordFixture';
+} from '../../../utils/reader/records/BookRecordsBackend';
+import { makeBookRecord } from '../../../utils/reader/records/__tests__/bookRecordFixture';
 import type { BookRecords } from '../../../types/ReaderTypes';
 
 const entry = (translation: string) => ({ translation, allowAsPatternVariable: false });

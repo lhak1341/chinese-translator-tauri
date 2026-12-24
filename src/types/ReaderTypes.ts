@@ -167,7 +167,7 @@ export interface BookDictionarySet {
  * A book record, keyed by fingerprint in `BookRecords` so rename/move survives it.
  *
  * Two kinds of field, and this is the canonical statement of the split
- * (`src/utils/reader/BookRecord.ts` enforces it):
+ * (`src/utils/reader/records/BookRecord.ts` enforces it):
  * - **The reader's answers** (`position`, `manualChapterPattern`, `binding`,
  *   `dictionarySet`, `dismissedCandidates`, `omissions`) — nothing
  *   can regenerate them, so no refresh from a scan or an open ever writes them.

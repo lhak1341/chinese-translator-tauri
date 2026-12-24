@@ -20,9 +20,9 @@ import {
   recordBookOpened,
 } from '../BookRecordsBackend';
 import { READER_ANSWER_FIELDS } from '../BookRecord';
-import type { BookRecords } from '../../../types/ReaderTypes';
+import type { BookRecords } from '../../../../types/ReaderTypes';
 import { makeBookRecord } from './bookRecordFixture';
-import { installFakeAppFile } from '../../../test/fakeAppFile';
+import { installFakeAppFile } from '../../../../test/fakeAppFile';
 
 beforeEach(() => {
   invalidateBookRecords();

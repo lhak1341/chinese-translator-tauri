@@ -13,8 +13,11 @@ import {
 import type { MoveOutcome } from '../CommitPoint';
 import { fakeDictionaryDisk } from './fakeDictionaryDisk';
 import { installFakeAppFile } from '../../../test/fakeAppFile';
-import { bookRecordsFile, invalidateBookRecords } from '../../../utils/reader/BookRecordsBackend';
-import { makeBookRecord } from '../../../utils/reader/__tests__/bookRecordFixture';
+import {
+  bookRecordsFile,
+  invalidateBookRecords,
+} from '../../../utils/reader/records/BookRecordsBackend';
+import { makeBookRecord } from '../../../utils/reader/records/__tests__/bookRecordFixture';
 import {
   forgetRecentMoveTargets,
   getRecentMoveTargets,

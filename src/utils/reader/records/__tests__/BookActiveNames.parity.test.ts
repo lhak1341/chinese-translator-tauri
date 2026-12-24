@@ -4,7 +4,7 @@
  * changed on one side fails the other. The records are raw, since Rust reads the file unrepaired.
  */
 import { describe, expect, test } from 'vitest';
-import fixture from '../../../test/fixtures/book-active-names.json';
+import fixture from '../../../../test/fixtures/book-active-names.json';
 import { activeProperNounsOfBook } from '../BindingActivation';
 import { validateBookRecord } from '../BookRecordValidation';
 

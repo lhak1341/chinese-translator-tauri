@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useAppConfig } from './useAppConfig';
 import { useBookBindingSelector } from '../components/BookBindingContext';
 import { selectBoundFictionDictionary, selectIsBookOpen } from '../components/BookBindingStore';
-import { quickAddViewForBinding } from '../utils/reader/BindingActivation';
+import { quickAddViewForBinding } from '../utils/reader/records/BindingActivation';
 import type { QuickAddView } from '../utils/dictionary/QuickAddTarget';
 
 /**

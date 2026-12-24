@@ -17,7 +17,7 @@ import {
   dismissCandidate,
   dismissCandidates,
   restoreCandidate,
-} from '../utils/reader/BookRecordsBackend';
+} from '../utils/reader/records/BookRecordsBackend';
 import type { BookRecords } from '../types/ReaderTypes';
 import {
   CandidateFinderStore,

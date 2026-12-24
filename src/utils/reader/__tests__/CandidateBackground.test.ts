@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { backgroundBooks } from '../CandidateBackground';
 import type { BookRecords } from '../../../types/ReaderTypes';
-import { makeBookRecord } from './bookRecordFixture';
+import { makeBookRecord } from '../records/__tests__/bookRecordFixture';
 
 function records(
   entries: Record<string, Partial<Parameters<typeof makeBookRecord>[0]> & object>

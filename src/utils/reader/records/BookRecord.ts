@@ -1,4 +1,4 @@
-import type { BookRecord } from '../../types/ReaderTypes';
+import type { BookRecord } from '../../../types/ReaderTypes';
 
 /**
  * The fields that are the reader's own answers — where they were, which outline structure

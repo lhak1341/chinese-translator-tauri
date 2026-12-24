@@ -13,8 +13,8 @@ import fs from 'fs';
 import path from 'path';
 import { createTranslationEngine } from '../../src/utils/TranslationEngine.js';
 import { activePatternIds } from '../../src/utils/reader/CandidatePatternCoverage';
-import { activeProperNounsOfBook } from '../../src/utils/reader/BindingActivation';
-import { validateBookRecord } from '../../src/utils/reader/BookRecordValidation';
+import { activeProperNounsOfBook } from '../../src/utils/reader/records/BindingActivation';
+import { validateBookRecord } from '../../src/utils/reader/records/BookRecordValidation';
 import { isSemanticTokenType } from '../../src/utils/TokenHelpers';
 
 const capture = vi.hoisted(() => ({ calls: [], current: null }));

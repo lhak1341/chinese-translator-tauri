@@ -1,6 +1,6 @@
-import type { ReadingPosition } from '../../types/ReaderTypes';
-import { logger } from '../logger';
-import { countVisibleLines, nextViewportLines } from './TranslationWindow';
+import type { ReadingPosition } from '../../../types/ReaderTypes';
+import { logger } from '../../logger';
+import { countVisibleLines, nextViewportLines } from '../TranslationWindow';
 
 /**
  * The Reader's one answer to "where is the reader" — see GLOSSARY.md's "Reading Anchor".

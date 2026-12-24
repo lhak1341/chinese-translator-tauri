@@ -17,7 +17,7 @@ import {
   dropFromDictionarySets,
   renameBoundDictionary,
   unbindDictionary,
-} from '../reader/BookRecordsBackend';
+} from '../reader/records/BookRecordsBackend';
 import { tierOf, type DictionaryRename } from './DictionaryIdClassifier';
 import type { BookBinding } from '../../types/ReaderTypes';
 import { presetsAfterRename } from './DictionaryPresets';

@@ -3,7 +3,7 @@ import { TYPE } from '@lhak/style';
 import type React from 'react';
 import { useAppearanceVersion } from './useAppearanceVersion';
 import { cssLengthToPx, lineHeightToPx } from '../utils/ui/CssLength';
-import type { ColumnMetrics } from '../utils/reader/ColumnMetrics';
+import type { ColumnMetrics } from '../utils/reader/panels/ColumnMetrics';
 
 /**
  * Width to assume before the element has been measured — roughly a comfortable prose

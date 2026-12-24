@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { setReadingPosition } from '../utils/reader/BookRecordsBackend';
+import { setReadingPosition } from '../utils/reader/records/BookRecordsBackend';
 import { registerPendingPositionFlush } from '../utils/reader/PendingPositionFlush';
 import {
   ReadingAnchor,
   type ReadingAnchorInputs,
   type ReadingAnchorSnapshot,
-} from '../utils/reader/ReadingAnchor';
+} from '../utils/reader/panels/ReadingAnchor';
 import type { ReadingPosition } from '../types/ReaderTypes';
 import type { TranslationVersion } from '../utils/reader/ReaderEngine';
 import { useAppearanceVersion } from './useAppearanceVersion';

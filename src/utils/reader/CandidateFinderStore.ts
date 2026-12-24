@@ -7,7 +7,7 @@ import type {
   CandidateStage,
 } from '../../types/ReaderTypes';
 import { loadAppConfig } from '../appConfig';
-import { loadBookRecords } from './BookRecordsBackend';
+import { loadBookRecords } from './records/BookRecordsBackend';
 import { backgroundBooks } from './CandidateBackground';
 import { snapshotFinderDictionaries, type FinderDictionaries } from './CandidateDictionaries';
 import type { QuickAddView } from '../dictionary/QuickAddTarget';

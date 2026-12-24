@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { installFakeAppFile } from '../../test/fakeAppFile';
-import { invalidateBookRecords } from '../../utils/reader/BookRecordsBackend';
-import { makeBookRecord } from '../../utils/reader/__tests__/bookRecordFixture';
+import { invalidateBookRecords } from '../../utils/reader/records/BookRecordsBackend';
+import { makeBookRecord } from '../../utils/reader/records/__tests__/bookRecordFixture';
 import type { BookRecords } from '../../types/ReaderTypes';
 
 vi.mock('../../components/dictionary/DictionaryContext', () => ({

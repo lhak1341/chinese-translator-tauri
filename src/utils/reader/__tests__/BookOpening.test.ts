@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBookOpening } from '../BookOpening';
 import type { OpeningOutcome, ReadingSession } from '../BookOpening';
-import { makeBookRecord } from './bookRecordFixture';
+import { makeBookRecord } from '../records/__tests__/bookRecordFixture';
 import type {
   BookRecord,
   EncodingReport,
@@ -35,7 +35,7 @@ vi.mock(import('../ReaderWarmUp'), () => ({ warmOpeningChunks: steps.warmOpening
 vi.mock(import('../../appConfig'), () => ({ saveAppConfig: steps.saveAppConfig }) as never);
 
 const backend = vi.hoisted(() => ({ recordBookOpened: vi.fn(), readSettledRecords: vi.fn() }));
-vi.mock(import('../BookRecordsBackend'), () => backend as never);
+vi.mock(import('../records/BookRecordsBackend'), () => backend as never);
 
 const LINE_COUNT = 10_000;
 /** Page 13, so an opening fetches two pages. */

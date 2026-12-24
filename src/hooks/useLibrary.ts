@@ -3,7 +3,7 @@ import { saveAppConfig } from '../utils/appConfig';
 import { useAppConfig } from './useAppConfig';
 import { extractErrorMessage } from '../utils/errorHelpers';
 import { logger } from '../utils/logger';
-import { scanShelf, type ShelfOutcome } from '../utils/reader/ReconcileLibrary';
+import { scanShelf, type ShelfOutcome } from '../utils/reader/records/ReconcileLibrary';
 
 export interface Library {
   /** The last scan's outcome, or `null` before the first one finishes. */

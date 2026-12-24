@@ -3,7 +3,7 @@ import { logger } from '../../utils/logger';
 import { loadAppConfig } from '../../utils/appConfig';
 import { findLastBook } from '../../utils/reader/LastBook';
 import type { EncodingChoiceTrigger, EncodingReport, LibraryBook } from '../../types/ReaderTypes';
-import { setOmissions } from '../../utils/reader/BookRecordsBackend';
+import { setOmissions } from '../../utils/reader/records/BookRecordsBackend';
 import { createBookOpening } from '../../utils/reader/BookOpening';
 import type { OpeningOutcome, ReadingSession } from '../../utils/reader/BookOpening';
 import { OVERSCAN_ROWS } from '../../hooks/useReaderPanel';

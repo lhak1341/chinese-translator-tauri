@@ -1,6 +1,6 @@
 import { extractErrorMessage } from '../errorHelpers';
 import { logger } from '../logger';
-import { setChapterOutline, setManualChapterPattern } from './BookRecordsBackend';
+import { setChapterOutline, setManualChapterPattern } from './records/BookRecordsBackend';
 import { patternInEffect } from './ChapterNavigation';
 import type {
   ChapterHeader,

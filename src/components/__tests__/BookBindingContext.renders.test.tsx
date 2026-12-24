@@ -21,7 +21,7 @@ import { installFakeConfigDisk } from '../../test/fakeConfigDisk';
 
 const { setBookBinding } = vi.hoisted(() => ({ setBookBinding: vi.fn() }));
 vi.mock(
-  import('../../utils/reader/BookRecordsBackend'),
+  import('../../utils/reader/records/BookRecordsBackend'),
   () =>
     ({
       setBookDictionarySet: vi.fn().mockResolvedValue(undefined),

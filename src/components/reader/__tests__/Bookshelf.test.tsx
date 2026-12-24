@@ -11,13 +11,13 @@ import {
   invalidateBookRecords,
   loadBookRecords,
   transformRecords,
-} from '../../../utils/reader/BookRecordsBackend';
-import { makeBookRecord } from '../../../utils/reader/__tests__/bookRecordFixture';
+} from '../../../utils/reader/records/BookRecordsBackend';
+import { makeBookRecord } from '../../../utils/reader/records/__tests__/bookRecordFixture';
 import type {
   ShelfBook,
   ShelfOutcome,
   UnavailableBook,
-} from '../../../utils/reader/ReconcileLibrary';
+} from '../../../utils/reader/records/ReconcileLibrary';
 import type { BookRecords } from '../../../types/ReaderTypes';
 import { installFakeAppFile } from '../../../test/fakeAppFile';
 

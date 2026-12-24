@@ -11,8 +11,8 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { createTranslationEngine } from '../../src/utils/TranslationEngine.js';
-import { activeProperNounsOfBook } from '../../src/utils/reader/BindingActivation';
-import { validateBookRecord } from '../../src/utils/reader/BookRecordValidation';
+import { activeProperNounsOfBook } from '../../src/utils/reader/records/BindingActivation';
+import { validateBookRecord } from '../../src/utils/reader/records/BookRecordValidation';
 import { isWasmPatternProcessorReady } from '../../src/utils/wasm/WasmPatternProcessor.js';
 import { isConsumedSource, isPatternSource } from '../../src/utils/TranslationSourcePriority';
 

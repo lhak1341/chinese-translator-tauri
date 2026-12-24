@@ -4,9 +4,9 @@ import type {
   BookRecords,
   LibraryBook,
   LibraryScan,
-} from '../../types/ReaderTypes';
-import { logger } from '../logger';
-import { extractErrorMessage } from '../errorHelpers';
+} from '../../../types/ReaderTypes';
+import { logger } from '../../logger';
+import { extractErrorMessage } from '../../errorHelpers';
 import {
   bookRecordsFile,
   forgetBookRecord,

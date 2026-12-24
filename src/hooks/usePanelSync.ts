@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type React from 'react';
-import { anchorAtOffset, clampOffset, offsetForAnchor } from '../utils/reader/PanelSync';
-import type { RowMetrics } from '../utils/reader/PanelSync';
+import { anchorAtOffset, clampOffset, offsetForAnchor } from '../utils/reader/panels/PanelSync';
+import type { RowMetrics } from '../utils/reader/panels/PanelSync';
 
 /**
  * Pixels of disagreement tolerated before a follower is written.

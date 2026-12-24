@@ -1,6 +1,6 @@
 import type { VirtualItem } from '@tanstack/react-virtual';
 import type { ColumnMetrics } from './ColumnMetrics';
-import type { Panel } from './PanelRows';
+import type { Panel } from '../PanelRows';
 
 /**
  * Row sizes kept from a Reader panel's last mount, so the next mount of the same book

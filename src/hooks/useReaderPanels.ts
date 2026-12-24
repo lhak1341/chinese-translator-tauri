@@ -4,7 +4,7 @@ import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual';
 import { useReaderPanel } from './useReaderPanel';
 import { usePanelSync } from './usePanelSync';
 import { isBlankLine } from '../utils/reader/TranslationWindow';
-import { remeasureRows } from '../utils/reader/RowRemeasure';
+import { remeasureRows } from '../utils/reader/panels/RowRemeasure';
 import { reportVirtualizer } from '../profiling/ProfilingHooks';
 
 /**

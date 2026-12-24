@@ -7,7 +7,7 @@
  * reader lands on the shelf instead of in a guessed book.
  */
 
-import type { ShelfBook, ShelfOutcome } from './ReconcileLibrary';
+import type { ShelfBook, ShelfOutcome } from './records/ReconcileLibrary';
 
 export function findLastBook(
   outcome: ShelfOutcome | null,

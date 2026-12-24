@@ -28,7 +28,7 @@ import { logger } from '../../utils/logger';
 import { inDisplayOrder } from '../../utils/dictionary/DictionaryIdClassifier';
 import { quickAddChoices } from '../../utils/dictionary/QuickAddTarget';
 import { useActiveView } from '../../hooks/useActiveView';
-import { bookRecordsFile } from '../../utils/reader/BookRecordsBackend';
+import { bookRecordsFile } from '../../utils/reader/records/BookRecordsBackend';
 import toast from '../../utils/toast';
 import type { SelectionState } from '../../hooks/useEntrySelection';
 import { useBookBindingActions } from '../BookBindingContext';

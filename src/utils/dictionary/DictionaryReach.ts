@@ -1,5 +1,5 @@
 import type { BookRecord, BookRecords } from '../../types/ReaderTypes';
-import { activeProperNounsOfBook } from '../reader/BindingActivation';
+import { activeProperNounsOfBook } from '../reader/records/BindingActivation';
 import {
   isPairedPatternsId,
   isProperNounsDict,

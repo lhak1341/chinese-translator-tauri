@@ -13,8 +13,8 @@ import {
 import type { DictionaryRename } from '../DictionaryIdClassifier';
 import type { BookBinding } from '../../../types/ReaderTypes';
 import { invalidateIntentionalMarks } from '../IntentionalMarksBackend';
-import { invalidateBookRecords } from '../../reader/BookRecordsBackend';
-import { makeBookRecord } from '../../reader/__tests__/bookRecordFixture';
+import { invalidateBookRecords } from '../../reader/records/BookRecordsBackend';
+import { makeBookRecord } from '../../reader/records/__tests__/bookRecordFixture';
 import { installFakeAppFile } from '../../../test/fakeAppFile';
 import { installFakeConfigDisk } from '../../../test/fakeConfigDisk';
 import type { BookRecords } from '../../../types/ReaderTypes';

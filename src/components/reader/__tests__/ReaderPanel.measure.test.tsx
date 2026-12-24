@@ -1,7 +1,7 @@
 /**
  * A Reader row is measured only once its line is loaded (#99). An unloaded row's
  * measurement cost a walk over every row position in the mount frame, and the page landing
- * overwrote it a frame later (`src/utils/reader/CLAUDE.md`).
+ * overwrote it a frame later (`src/utils/reader/panels/CLAUDE.md`).
  *
  * A real `Virtualizer` under the real `ReaderPanel`, per the `RowRemeasure.test.ts` recipe:
  * no-op scroll and rect observers, and a `measureElement` option standing in for layout

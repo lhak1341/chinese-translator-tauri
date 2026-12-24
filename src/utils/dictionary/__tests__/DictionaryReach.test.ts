@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { describeImpact, dictionaryReach, moveImpact } from '../DictionaryReach';
-import { makeBookRecord } from '../../reader/__tests__/bookRecordFixture';
+import { makeBookRecord } from '../../reader/records/__tests__/bookRecordFixture';
 import type { BookRecords } from '../../../types/ReaderTypes';
 
 const set = (...ids: string[]) => ({ activeProperNouns: ids, defaultQuickAddDictionary: null });

@@ -6,7 +6,7 @@ import {
   type AnchorVirtualizer,
   type RestoreTarget,
 } from '../ReadingAnchor';
-import type { ReadingPosition } from '../../../types/ReaderTypes';
+import type { ReadingPosition } from '../../../../types/ReaderTypes';
 
 // ── Pure helpers ─────────────────────────────────────────────────────────────
 

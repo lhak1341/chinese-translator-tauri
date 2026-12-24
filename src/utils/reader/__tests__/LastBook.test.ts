@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'vitest';
 import { findLastBook } from '../LastBook';
-import type { ShelfBook, ShelfOutcome } from '../ReconcileLibrary';
+import type { ShelfBook, ShelfOutcome } from '../records/ReconcileLibrary';
 
 const book: ShelfBook = {
   fileName: 'renamed.txt',

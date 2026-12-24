@@ -150,7 +150,7 @@ const TESTS_WITHOUT_PRODUCTION_IMPORT = new Set([
   // Compiles every CSS module through Vite: the stylesheets are its input, there is no module to import.
   'styles/__tests__/AnimationNames.test.ts',
   // Pins a dependency's behaviour (@tanstack/virtual-core rebuilds once per ResizeObserver delivery): the code under test is the library.
-  'utils/reader/__tests__/ResizeBatchRebuilds.test.ts',
+  'utils/reader/panels/__tests__/ResizeBatchRebuilds.test.ts',
 ]);
 
 const IMPORT_RE = /(?:import[^'"]*from\s*|import\(\s*)['"]([^'"]+)['"]/g;

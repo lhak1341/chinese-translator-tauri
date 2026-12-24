@@ -6,7 +6,7 @@ import {
 } from '../appearanceConfig';
 import { invalidateAppConfig, loadAppConfig } from '../appConfig';
 import { invalidateTransformRules, loadTransformRules } from '../dictionary/TransformRuleBackend';
-import { invalidateBookRecords, loadBookRecords } from '../reader/BookRecordsBackend';
+import { invalidateBookRecords, loadBookRecords } from '../reader/records/BookRecordsBackend';
 import {
   invalidateIntentionalMarks,
   loadIntentionalMarks,

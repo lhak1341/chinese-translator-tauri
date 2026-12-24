@@ -16,7 +16,7 @@ import {
   type BookBindingStore,
 } from '../BookBindingStore';
 import { createDictionary, renameDictionary } from '../../utils/dictionary/DictionaryPairs';
-import { dictionaryInUse } from '../../utils/reader/BindingActivation';
+import { dictionaryInUse } from '../../utils/reader/records/BindingActivation';
 import { quickAddTarget } from '../../utils/dictionary/QuickAddTarget';
 import { invalidateAppConfig, loadAppConfig, saveAppConfig } from '../../utils/appConfig';
 import { installFakeConfigDisk } from '../../test/fakeConfigDisk';

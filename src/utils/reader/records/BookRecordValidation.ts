@@ -1,4 +1,4 @@
-import { isFictionProperNounsId, isProperNounsDict } from '../dictionary/DictionaryIdClassifier';
+import { isFictionProperNounsId, isProperNounsDict } from '../../dictionary/DictionaryIdClassifier';
 import type {
   BookBinding,
   BookDictionarySet,
@@ -7,10 +7,10 @@ import type {
   ChapterPatternCandidate,
   ChapterPatternId,
   ReadingPosition,
-} from '../../types/ReaderTypes';
-import { CHAPTER_PATTERN_IDS } from '../../types/ReaderTypes';
+} from '../../../types/ReaderTypes';
+import { CHAPTER_PATTERN_IDS } from '../../../types/ReaderTypes';
 import { emptyBookRecord } from './BookRecord';
-import { normalizeOmissions } from './Omissions';
+import { normalizeOmissions } from '../Omissions';
 
 function isFiniteNonNegative(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v) && v >= 0;

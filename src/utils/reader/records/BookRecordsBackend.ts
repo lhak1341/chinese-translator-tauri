@@ -1,4 +1,4 @@
-import { createAppFile, type AppFileReadable } from '../appFile';
+import { createAppFile, type AppFileReadable } from '../../appFile';
 import type {
   BookBinding,
   BookDictionarySet,
@@ -7,10 +7,10 @@ import type {
   ChapterOutlineSummary,
   ChapterPatternId,
   ReadingPosition,
-} from '../../types/ReaderTypes';
+} from '../../../types/ReaderTypes';
 import { validateBookRecord } from './BookRecordValidation';
 import { refreshBookRecord, type BookObservations, type ReaderAnswerField } from './BookRecord';
-import { logger } from '../logger';
+import { logger } from '../../logger';
 import { DEFAULT_DICTIONARY_SET, dictionarySetAfterRename } from './BindingActivation';
 
 /** Each record validated; one that fails is dropped and counted. */

@@ -17,7 +17,7 @@ global.window.electronAPI = {
     chapterHeadersForPattern(fingerprint, pattern),
 } as unknown as typeof window.electronAPI;
 
-vi.mock('../BookRecordsBackend', () => ({
+vi.mock('../records/BookRecordsBackend', () => ({
   setChapterOutline: (fingerprint: string, outline: unknown) =>
     setChapterOutline(fingerprint, outline),
   setManualChapterPattern: (fingerprint: string, pattern: string | null) =>

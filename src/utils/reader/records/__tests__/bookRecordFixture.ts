@@ -1,4 +1,4 @@
-import type { BookRecord } from '../../../types/ReaderTypes';
+import type { BookRecord } from '../../../../types/ReaderTypes';
 import { emptyBookRecord } from '../BookRecord';
 
 /**

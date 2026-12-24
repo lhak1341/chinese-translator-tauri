@@ -11,7 +11,7 @@ import { useLibrary } from '../useLibrary';
 import { installFakeConfigDisk } from '../../test/fakeConfigDisk';
 
 const scanShelf = vi.hoisted(() => vi.fn());
-vi.mock('../../utils/reader/ReconcileLibrary', () => ({ scanShelf }));
+vi.mock('../../utils/reader/records/ReconcileLibrary', () => ({ scanShelf }));
 const dialog = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('@tauri-apps/plugin-dialog', () => dialog);
 vi.mock('../../utils/logger', () => ({ logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() } }));

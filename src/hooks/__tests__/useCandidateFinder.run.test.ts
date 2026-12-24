@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { installFakeConfigDisk } from '../../test/fakeConfigDisk';
 import { installFakeAppFile } from '../../test/fakeAppFile';
-import { invalidateBookRecords } from '../../utils/reader/BookRecordsBackend';
+import { invalidateBookRecords } from '../../utils/reader/records/BookRecordsBackend';
 
 // The render's dictionaries and the store's differ, as after an Add React has not rendered:
 // a run must send the store's.

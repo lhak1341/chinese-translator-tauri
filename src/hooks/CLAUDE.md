@@ -2,7 +2,9 @@
 
 The rules for these hooks are written beside the feature each one serves. Read the matching file before editing a hook.
 
-- **Reader** (`useBookLines`, `useWindowedTranslation`, `useOutlineTranslations`, `useReaderPanels`, `useReadingAnchor`, `usePanelSync`, `useColumnMetrics`, `useActiveView`): [`src/utils/reader/CLAUDE.md`](../utils/reader/CLAUDE.md), including the gate to run before changing what happens between opening a book and its text.
+- **Reader** (`useBookLines`, `useWindowedTranslation`, `useOutlineTranslations`): [`src/utils/reader/CLAUDE.md`](../utils/reader/CLAUDE.md), including the gate to run before changing what happens between opening a book and its text.
+- **Reader scrolling and rows** (`useReaderPanels`, `useReaderPanel`, `useReadingAnchor`, `usePanelSync`, `useColumnMetrics`): [`src/utils/reader/panels/CLAUDE.md`](../utils/reader/panels/CLAUDE.md), and the gate above.
+- **Book records and binding** (`useBookRecords`, `useActiveView`): [`src/utils/reader/records/CLAUDE.md`](../utils/reader/records/CLAUDE.md).
 - **Every hook**: [`src/components/CLAUDE.md`](../components/CLAUDE.md), for hidden tabs, refs and dep arrays, store adapters and config (`useAppConfig`).
 - **Engine, reload, streaming, highlighting** (`useTranslatorEngine`, `useForceReload`, `useReloadRetranslate`, `useAutoTranslateTrigger`, `useStreamingTranslation`, `useTranslationResults`, `useHighlightInteraction`, `useNativeTranslation`): [`src/components/translator/CLAUDE.md`](../components/translator/CLAUDE.md).
 - **Hotkeys** (`useHotkeyHandler`, `useReaderCommands`): [`src/utils/ui/CLAUDE.md`](../utils/ui/CLAUDE.md).

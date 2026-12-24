@@ -18,7 +18,7 @@ import {
   loadBookRecords,
   setBookBinding,
   setBookDictionarySet,
-} from '../utils/reader/BookRecordsBackend';
+} from '../utils/reader/records/BookRecordsBackend';
 import { carryDictionaryId } from '../utils/dictionary/DictionaryIdCarry';
 import {
   createBookBindingStore,

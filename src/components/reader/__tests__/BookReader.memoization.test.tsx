@@ -74,7 +74,7 @@ const fixture = vi.hoisted(() => {
   };
 });
 
-vi.mock(import('../../../utils/reader/BookRecordsBackend'), () => ({
+vi.mock(import('../../../utils/reader/records/BookRecordsBackend'), () => ({
   setReadingPosition: () => Promise.resolve(),
 }));
 vi.mock(import('../../EngineContext'), () => ({

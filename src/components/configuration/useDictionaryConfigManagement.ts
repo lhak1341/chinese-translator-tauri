@@ -25,7 +25,7 @@ import {
   activeProperNounsAfterToggle,
   activeProperNounsForBinding,
   configurationBindingView,
-} from '../../utils/reader/BindingActivation';
+} from '../../utils/reader/records/BindingActivation';
 
 /** The preset name dialog: saving the active dictionaries under a new name, or renaming one. */
 export type PresetDialog = { mode: 'save' } | { mode: 'rename'; name: string };

@@ -1,10 +1,10 @@
 import { describe, expect, test, beforeEach, vi } from 'vitest';
 import { planReconciliation, reconcileLibraryScan } from '../ReconcileLibrary';
 import { invalidateBookRecords } from '../BookRecordsBackend';
-import type { BookFingerprint, BookRecords, LibraryBook } from '../../../types/ReaderTypes';
+import type { BookFingerprint, BookRecords, LibraryBook } from '../../../../types/ReaderTypes';
 import { READER_ANSWER_FIELDS } from '../BookRecord';
 import { makeBookRecord } from './bookRecordFixture';
-import { installFakeAppFile } from '../../../test/fakeAppFile';
+import { installFakeAppFile } from '../../../../test/fakeAppFile';
 
 function makeFile(overrides: Partial<LibraryBook> = {}): LibraryBook {
   return {

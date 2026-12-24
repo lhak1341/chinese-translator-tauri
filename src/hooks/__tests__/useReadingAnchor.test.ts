@@ -9,7 +9,7 @@ import { flushPendingPosition } from '../../utils/reader/PendingPositionFlush';
 
 const setReadingPosition = vi.fn();
 
-vi.mock('../../utils/reader/BookRecordsBackend', () => ({
+vi.mock('../../utils/reader/records/BookRecordsBackend', () => ({
   setReadingPosition: (fingerprint: string, position: unknown) =>
     setReadingPosition(fingerprint, position),
 }));
@@ -115,7 +115,7 @@ describe('useReadingAnchor', () => {
   });
 
   // A `wheel` listener on `window` costs every open a document-wide restyle in WebKit
-  // (#90, `src/utils/reader/CLAUDE.md`): the wheel is heard on the reading surface instead.
+  // (#90, `src/utils/reader/panels/CLAUDE.md`): the wheel is heard on the reading surface instead.
   it('adds no wheel listener to window', () => {
     const added = vi.spyOn(window, 'addEventListener');
     try {

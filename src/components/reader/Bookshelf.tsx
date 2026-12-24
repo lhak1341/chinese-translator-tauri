@@ -14,8 +14,12 @@ import type { BookRecord, LibraryBook } from '../../types/ReaderTypes';
 import { useBookRecords } from '../../hooks/useBookRecords';
 import { bindingLabel } from '../../utils/reader/FictionDictionarySuggestion';
 import { patternInEffect } from '../../utils/reader/ChapterNavigation';
-import { forgetUnavailableBook } from '../../utils/reader/ReconcileLibrary';
-import type { ShelfBook, ShelfOutcome, UnavailableBook } from '../../utils/reader/ReconcileLibrary';
+import { forgetUnavailableBook } from '../../utils/reader/records/ReconcileLibrary';
+import type {
+  ShelfBook,
+  ShelfOutcome,
+  UnavailableBook,
+} from '../../utils/reader/records/ReconcileLibrary';
 import { logger } from '../../utils/logger';
 import toast from '../../utils/toast';
 import { extractErrorMessage } from '../../utils/errorHelpers';

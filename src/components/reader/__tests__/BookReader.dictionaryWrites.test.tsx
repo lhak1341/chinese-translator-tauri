@@ -74,7 +74,7 @@ vi.mock(import('../../../utils/toast'), () => ({
   }) as never,
 }));
 
-vi.mock(import('../../../utils/reader/BookRecordsBackend'), async (importOriginal) => ({
+vi.mock(import('../../../utils/reader/records/BookRecordsBackend'), async (importOriginal) => ({
   ...(await importOriginal()),
   setReadingPosition: () => Promise.resolve(),
 }));

@@ -661,17 +661,6 @@
     },
     "untypedMocks": 1
   },
-  "src/utils/reader/__tests__/BookRecord.test.ts": {
-    "errors": {
-      "TS2783: 'title' is specified more than once, so this usage will be overwritten.": 1
-    }
-  },
-  "src/utils/reader/__tests__/BookRecordsBackend.test.ts": {
-    "errors": {
-      "TS2322: Type 'Mock<() => Promise<unknown>>' is not assignable to type '(records: BookRecords) => Promise<SaveResult>'.": 1,
-      "TS2322: Type 'Mock<() => Promise<{ success: boolean; data: Record<string, unknown>; }>>' is not assignable to type '() => Promise<BookRecordsResult>'.": 1
-    }
-  },
   "src/utils/reader/__tests__/CandidateFinderStore.test.ts": {
     "errors": {
       "TS2345: Argument of type 'never[]' is not assignable to parameter of type 'CandidateRunResult'.": 1
@@ -679,11 +668,6 @@
   },
   "src/utils/reader/__tests__/ChapterOutlineStore.test.ts": {
     "untypedMocks": 1
-  },
-  "src/utils/reader/__tests__/RowRemeasure.test.ts": {
-    "errors": {
-      "TS2341: Property 'getMeasurements' is private and only accessible within class 'Virtualizer<TScrollElement, TItemElement>'.": 3
-    }
   },
   "src/utils/reader/__tests__/WindowFiller.test.ts": {
     "errors": {
@@ -693,10 +677,26 @@
     },
     "untypedMocks": 1
   },
-  "src/utils/reader/__tests__/quickAddViewForBinding.test.ts": {
+  "src/utils/reader/panels/__tests__/RowRemeasure.test.ts": {
+    "errors": {
+      "TS2341: Property 'getMeasurements' is private and only accessible within class 'Virtualizer<TScrollElement, TItemElement>'.": 3
+    }
+  },
+  "src/utils/reader/records/__tests__/BookRecord.test.ts": {
+    "errors": {
+      "TS2783: 'title' is specified more than once, so this usage will be overwritten.": 1
+    }
+  },
+  "src/utils/reader/records/__tests__/BookRecordsBackend.test.ts": {
+    "errors": {
+      "TS2322: Type 'Mock<() => Promise<unknown>>' is not assignable to type '(records: BookRecords) => Promise<SaveResult>'.": 1,
+      "TS2322: Type 'Mock<() => Promise<{ success: boolean; data: Record<string, unknown>; }>>' is not assignable to type '() => Promise<BookRecordsResult>'.": 1
+    }
+  },
+  "src/utils/reader/records/__tests__/quickAddViewForBinding.test.ts": {
     "untypedMocks": 1
   },
-  "src/utils/reader/__tests__/scanShelf.test.ts": {
+  "src/utils/reader/records/__tests__/scanShelf.test.ts": {
     "untypedMocks": 1
   },
   "src/utils/wasm/WasmPatternProcessor.js": {

@@ -24,7 +24,7 @@ const { loadBookRecords, setBookBinding } = vi.hoisted(() => ({
   loadBookRecords: vi.fn(),
   setBookBinding: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock('../../utils/reader/BookRecordsBackend', () => ({
+vi.mock('../../utils/reader/records/BookRecordsBackend', () => ({
   setBookDictionarySet: vi.fn().mockResolvedValue(undefined),
   dropFromDictionarySets: vi.fn().mockResolvedValue(undefined),
   addToDictionarySets: vi.fn().mockResolvedValue(undefined),

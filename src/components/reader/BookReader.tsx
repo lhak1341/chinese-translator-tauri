@@ -36,7 +36,7 @@ import {
 import type { ReaderEngineCalls } from '../../utils/reader/ReaderEngine';
 import type { BookLinesStore } from '../../utils/reader/BookLinesStore';
 import type { TranslationChunkCache } from '../../utils/reader/TranslationChunkCache';
-import { readerTextKey } from '../../utils/reader/RowSizeSeeds';
+import { readerTextKey } from '../../utils/reader/panels/RowSizeSeeds';
 import EngineIndexBanner from '../EngineIndexBanner';
 import ReaderEngineErrorBanner from './ReaderEngineErrorBanner';
 import ReaderPanel from './ReaderPanel';
@@ -394,7 +394,7 @@ const BookReader: React.FC<BookReaderProps> = ({
       )}
 
       {/* A wheel over any panel ends a re-anchor; the followers' own forward bubbles here.
-          A React prop, never a native listener on `window` (#90, `src/utils/reader/CLAUDE.md`). */}
+          A React prop, never a native listener on `window` (#90, `src/utils/reader/panels/CLAUDE.md`). */}
       <div className={styles.readerBody} onWheel={onAnchorWheel}>
         <div className={styles.readerReference}>
           <ReaderPanel

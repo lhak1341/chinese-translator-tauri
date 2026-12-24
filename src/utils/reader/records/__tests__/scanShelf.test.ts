@@ -11,11 +11,11 @@ import {
   type UnavailableBook,
 } from '../ReconcileLibrary';
 import { invalidateBookRecords, loadBookRecords } from '../BookRecordsBackend';
-import type { LibraryBook } from '../../../types/ReaderTypes';
+import type { LibraryBook } from '../../../../types/ReaderTypes';
 import { makeBookRecord } from './bookRecordFixture';
-import { installFakeAppFile } from '../../../test/fakeAppFile';
+import { installFakeAppFile } from '../../../../test/fakeAppFile';
 
-vi.mock('../../logger', () => ({ logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
+vi.mock('../../../logger', () => ({ logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
 function file(title: string): LibraryBook {
   return { fileName: `${title}.txt`, title, sizeBytes: 1, modifiedMs: 1 };

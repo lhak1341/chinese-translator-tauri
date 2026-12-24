@@ -5,9 +5,9 @@ import {
   quickAddMissMessage,
   type QuickAddKind,
   type QuickAddView as QuickAddConfig,
-} from '../../dictionary/QuickAddTarget';
+} from '../../../dictionary/QuickAddTarget';
 
-vi.mock('../../appConfig', () => ({ loadAppConfig: vi.fn() }));
+vi.mock('../../../appConfig', () => ({ loadAppConfig: vi.fn() }));
 
 /** What every Add does while a book is open: the binding's view, the shared rule, the
  * shared wording. The cases below predate the shared rule and are kept verbatim as its

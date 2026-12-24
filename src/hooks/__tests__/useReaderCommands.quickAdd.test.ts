@@ -53,8 +53,8 @@ vi.mock('../../components/BookBindingContext', async () => {
     typeof import('../../utils/dictionary/QuickAddTarget')
   >('../../utils/dictionary/QuickAddTarget');
   const { quickAddViewForBinding } = await vi.importActual<
-    typeof import('../../utils/reader/BindingActivation')
-  >('../../utils/reader/BindingActivation');
+    typeof import('../../utils/reader/records/BindingActivation')
+  >('../../utils/reader/records/BindingActivation');
   const loadQuickAddView = async () => quickAddViewForBinding(await loadQuickAddConfig(), openBook);
   return { useBookBindingActions: () => ({ loadQuickAddView }) };
 });

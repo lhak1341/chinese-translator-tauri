@@ -23,7 +23,7 @@ import {
   forgetRecentMoveTargets,
   getRecentMoveTargets,
 } from '../../../utils/dictionary/RecentMoveTargets';
-import { makeBookRecord } from '../../../utils/reader/__tests__/bookRecordFixture';
+import { makeBookRecord } from '../../../utils/reader/records/__tests__/bookRecordFixture';
 import type { BookRecords } from '../../../types/ReaderTypes';
 
 const entry = (translation: string) => ({ translation, allowAsPatternVariable: false });

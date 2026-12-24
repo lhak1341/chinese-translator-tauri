@@ -16,8 +16,8 @@ import {
   invalidateBookRecords,
   setReadingPosition,
   dismissCandidate,
-} from '../reader/BookRecordsBackend';
-import { reconcileLibraryScan } from '../reader/ReconcileLibrary';
+} from '../reader/records/BookRecordsBackend';
+import { reconcileLibraryScan } from '../reader/records/ReconcileLibrary';
 import { loadAppConfig, saveAppConfig, invalidateAppConfig } from '../appConfig';
 import {
   loadTransformRules,

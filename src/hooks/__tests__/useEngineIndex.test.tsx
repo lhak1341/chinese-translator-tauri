@@ -18,7 +18,7 @@ import {
 } from '../../utils/dictionary/EngineIndexVersion';
 import { useEngineIndex } from '../useEngineIndex';
 
-vi.mock(import('../../utils/reader/BookRecordsBackend'), () => ({
+vi.mock(import('../../utils/reader/records/BookRecordsBackend'), () => ({
   loadBookRecords: vi.fn().mockResolvedValue({ records: {}, droppedCount: 0 }),
   setBookDictionarySet: vi.fn().mockResolvedValue(undefined),
   addToDictionarySets: vi.fn().mockResolvedValue(undefined),

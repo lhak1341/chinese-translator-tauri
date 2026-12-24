@@ -49,7 +49,7 @@ vi.mock(import('@tanstack/react-virtual'), () => ({
 }));
 
 import { useReaderPanel } from '../useReaderPanel';
-import { forgetRowSizeSeeds } from '../../utils/reader/RowSizeSeeds';
+import { forgetRowSizeSeeds } from '../../utils/reader/panels/RowSizeSeeds';
 
 /** The panel's column width in pixels, as `clientWidth` reports it. */
 let columnWidthPx = 600;

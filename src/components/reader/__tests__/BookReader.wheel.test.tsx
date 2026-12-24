@@ -1,7 +1,7 @@
 /**
  * A wheel anywhere over the three panels hands a running re-anchor back to the reader. The
  * Reader hears it through a React `onWheel` on the panels' common parent, never a `window`
- * listener (#90, `src/utils/reader/CLAUDE.md`). The real `useReadingAnchor` runs here; the panels are stubs that
+ * listener (#90, `src/utils/reader/panels/CLAUDE.md`). The real `useReadingAnchor` runs here; the panels are stubs that
  * keep only what the wiring needs (a follower's own `onWheel`, which a wheel bubbles past).
  */
 import React, { useSyncExternalStore } from 'react';
@@ -80,7 +80,7 @@ const fixture = vi.hoisted(() => {
   };
 });
 
-vi.mock(import('../../../utils/reader/BookRecordsBackend'), () => ({
+vi.mock(import('../../../utils/reader/records/BookRecordsBackend'), () => ({
   setReadingPosition: () => Promise.resolve(),
 }));
 // A context in the app: a new engine re-renders its consumers, memoized `BookReader` included.

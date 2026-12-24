@@ -1,6 +1,6 @@
-import { isFictionProperNounsId } from '../dictionary/DictionaryIdClassifier';
-import type { QuickAddView } from '../dictionary/QuickAddTarget';
-import type { BookBinding, BookDictionarySet, BookRecord } from '../../types/ReaderTypes';
+import { isFictionProperNounsId } from '../../dictionary/DictionaryIdClassifier';
+import type { QuickAddView } from '../../dictionary/QuickAddTarget';
+import type { BookBinding, BookDictionarySet, BookRecord } from '../../../types/ReaderTypes';
 
 /**
  * Turning a book's binding into the config the engine initializes from.

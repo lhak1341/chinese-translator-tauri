@@ -2,12 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { Virtualizer } from '@tanstack/react-virtual';
-import { estimateRowSize, virtualizerMetrics } from '../utils/reader/PanelSync';
-import type { RowMetrics } from '../utils/reader/PanelSync';
+import { estimateRowSize, virtualizerMetrics } from '../utils/reader/panels/PanelSync';
+import type { RowMetrics } from '../utils/reader/panels/PanelSync';
 import { useColumnMetrics } from './useColumnMetrics';
-import { currentAppearance, keepRowSizeSeed, rowSizeSeedFor } from '../utils/reader/RowSizeSeeds';
-import { sameColumnMetrics } from '../utils/reader/ColumnMetrics';
-import type { RowSizeSeedKey } from '../utils/reader/RowSizeSeeds';
+import {
+  currentAppearance,
+  keepRowSizeSeed,
+  rowSizeSeedFor,
+} from '../utils/reader/panels/RowSizeSeeds';
+import { sameColumnMetrics } from '../utils/reader/panels/ColumnMetrics';
+import type { RowSizeSeedKey } from '../utils/reader/panels/RowSizeSeeds';
 
 /**
  * Upward bias on an estimated row width. A row that shrinks when it is measured reads as

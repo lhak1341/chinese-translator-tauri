@@ -16,7 +16,7 @@ import ConfigurationManager from '../ConfigurationManager';
 import { installRealStores, withPatterns, type StoresHarness } from './realStores';
 
 // The engine module is 300+ KB and only its debug-level enum is needed here.
-vi.mock('../../../utils/reader/BookRecordsBackend', () => ({
+vi.mock('../../../utils/reader/records/BookRecordsBackend', () => ({
   setBookDictionarySet: vi.fn().mockResolvedValue(undefined),
   dropFromDictionarySets: vi.fn().mockResolvedValue(undefined),
   addToDictionarySets: vi.fn().mockResolvedValue(undefined),

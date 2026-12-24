@@ -9,8 +9,8 @@ import type {
 } from '../../../types/ReaderTypes';
 import { installFakeConfigDisk } from '../../../test/fakeConfigDisk';
 import { installFakeAppFile } from '../../../test/fakeAppFile';
-import { invalidateBookRecords } from '../BookRecordsBackend';
-import { makeBookRecord } from './bookRecordFixture';
+import { invalidateBookRecords } from '../records/BookRecordsBackend';
+import { makeBookRecord } from '../records/__tests__/bookRecordFixture';
 
 const findCandidates = vi.fn();
 const cancelCandidateRun = vi.fn();

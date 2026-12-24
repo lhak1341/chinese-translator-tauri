@@ -27,7 +27,7 @@ import {
   quickAddViewForBinding,
   sameDictionarySet,
   type BindingConfigChange,
-} from '../utils/reader/BindingActivation';
+} from '../utils/reader/records/BindingActivation';
 import { toFictionDictionaryId } from '../utils/reader/FictionDictionarySuggestion';
 import { loadQuickAddConfig, type QuickAddView } from '../utils/dictionary/QuickAddTarget';
 

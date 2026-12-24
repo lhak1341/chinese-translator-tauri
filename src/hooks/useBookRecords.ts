@@ -1,6 +1,6 @@
 import type { BookRecords } from '../types/ReaderTypes';
 import type { AppFileState } from '../utils/appFile';
-import { bookRecordsFile } from '../utils/reader/BookRecordsBackend';
+import { bookRecordsFile } from '../utils/reader/records/BookRecordsBackend';
 import { useAppFile } from './useAppFile';
 
 const NO_RECORDS: BookRecords = Object.freeze({}) as BookRecords;
