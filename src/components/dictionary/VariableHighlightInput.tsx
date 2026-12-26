@@ -1,8 +1,7 @@
 import React, { useRef } from 'react';
 import type { RefObject } from 'react';
 import styles from '../../styles/DictionaryEntry.module.css';
-import { PATTERN_VARIABLE_COLORS } from '../../utils/text';
-import { PatternTemplateEngine } from '../../utils/pattern/PatternTemplateEngine.js';
+import { highlightPatternVariables } from '../../utils/text';
 
 interface VariableHighlightInputProps extends Omit<
   React.InputHTMLAttributes<HTMLInputElement>,
@@ -57,28 +56,9 @@ export function VariableHighlightInput({
           className={`${className} ${styles.highlightMirror}`}
           aria-hidden="true"
         >
-          {markVariables(value)}
+          {highlightPatternVariables(value)}
         </div>
       )}
     </div>
   );
-}
-
-/** `text` with each pattern variable wrapped in a span of its colour. */
-export function markVariables(text: string): React.ReactNode[] {
-  const out: React.ReactNode[] = [];
-  let run = '';
-  for (let i = 0; i < text.length; i++) {
-    if (PatternTemplateEngine.isVariableChar(text, i)) {
-      if (run) out.push(run);
-      run = '';
-      out.push(
-        <span key={i} style={{ color: PATTERN_VARIABLE_COLORS[text[i]] }} data-variable={text[i]}>
-          {text[i]}
-        </span>
-      );
-    } else run += text[i];
-  }
-  if (run) out.push(run);
-  return out;
 }

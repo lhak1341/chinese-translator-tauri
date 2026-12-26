@@ -132,7 +132,7 @@ Entry point: `src/hooks/useAppearanceSettings.ts`. Used exclusively by `Appearan
 
 ## PatternEntryRules
 
-The canonical home for pattern-entry variable rules — called by `PersistTimeValidator.ts`, which the form and every write share.
+The canonical home for pattern-entry variable rules — called by `PersistTimeValidator.ts`, which the form and every write share. `extractPatternVariables(source)` is also what the filter chips, the Add form and the table's X/Y cells ask for which variables a pattern has.
 
 Rules, both operating on the `PatternTemplateEngine.isVariableChar`-based extraction (a capital letter fused to a real word, e.g. the `Y` in "Yến", is never read as a variable). This module no longer owns the letter set: `PATTERN_VARIABLE_LETTERS` (X/Y/Z/`#`) lives beside `isVariableChar`, which both pattern matchers now share with the validator — see `src/utils/pattern/CLAUDE.md`, "What is a variable":
 
@@ -633,7 +633,7 @@ The id space is closed: every id is either one of the fixed names or built by `t
 | `properNouns` | `always`             | `always`       | no                    |
 | `lookupTable` | `none`               | `none`         | no                    |
 
-`showsSemanticType(id, allowAsPatternVariable)` is the combined question every surface asks (table rows, the Worklist's card, Rule Matches, the Add form's picker). The dictionary table's filters are derived, not stored: pattern-type filter when `variableTypes`, the one all/allowed/not-allowed variable filter when `variableFlag === 'toggle'`, the semantic filter when `semantic !== 'none'` — the panel and the filter reset read the same fact. A semantic type hidden by `whenVariable` (VAR off) is still saved, never dropped. Layout (column classes, header labels) stays keyed by kind; only which capability columns appear comes from the record. The engine does not read it — it treats proper nouns as always-VAR by dictionary list, not by branching on kind.
+`showsSemanticType(id, allowAsPatternVariable)` is the combined question every surface asks (table rows, the Worklist's card, Rule Matches, the Add form's picker). The dictionary table's filters are derived, not stored: pattern-type filter when `variableTypes` (X only, X–Y, With #, No variable; each pattern is under exactly one, and any `#` puts it under With #), the one all/allowed/not-allowed variable filter when `variableFlag === 'toggle'`, the semantic filter when `semantic !== 'none'` — the panel and the filter reset read the same fact. A semantic type hidden by `whenVariable` (VAR off) is still saved, never dropped. Layout (column classes, header labels) stays keyed by kind; only which capability columns appear comes from the record. The engine does not read it — it treats proper nouns as always-VAR by dictionary list, not by branching on kind.
 
 **Entry cells**: the row side of the capabilities. `src/components/dictionary/EntryCells.tsx` holds `EntryVarCell`, `EntrySemanticCell`, `EntryTypeCells` (X/Y) and `entryPatcher(patchEntry, id, source)`, the fire-and-forget patch with its catch. Each cell reads `entryCapabilities`/`showsSemanticType` and nothing else. The views that list entries (the Dictionary table's rows, Rule Matches) render them inside their own layouts, which stay per view. Before, the Dictionary row chose its VAR badge and X/Y cells by kind branch while Rule Matches read the capabilities, and the two had drifted.
 

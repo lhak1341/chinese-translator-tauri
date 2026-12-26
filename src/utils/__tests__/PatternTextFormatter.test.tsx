@@ -3,7 +3,7 @@ import { render } from '@testing-library/react';
 import { highlightPatternVariables } from '../text/PatternTextFormatter';
 
 // The colours are @lhak/style hue roles, which jsdom keeps as written.
-const RGB = { X: 'var(--lk-red)', Y: 'var(--lk-blue)', DEFAULT: 'var(--lk-green)' };
+const RGB = { X: 'var(--lk-red)', Y: 'var(--lk-blue)' };
 
 describe('highlightPatternVariables', () => {
   test('wraps each pattern variable letter in a colored span', () => {
@@ -18,10 +18,10 @@ describe('highlightPatternVariables', () => {
     expect(container.textContent).toBe('X的Y上');
   });
 
-  test('falls back to the default green for an uppercase letter with no explicit color', () => {
-    // 'M' is not in PATTERN_VARIABLE_COLORS (X, Y, Z, A, B, C, D, E only).
-    const { container } = render(<>{highlightPatternVariables('M')}</>);
-    expect(container.querySelector('span')?.style.color).toBe(RGB.DEFAULT);
+  test('leaves a capital that is no variable as plain text', () => {
+    const { container } = render(<>{highlightPatternVariables('VIP的X和Xích')}</>);
+    expect(Array.from(container.querySelectorAll('span')).map((s) => s.textContent)).toEqual(['X']);
+    expect(container.textContent).toBe('VIP的X和Xích');
   });
 
   test('wraps the # number variable', () => {
@@ -35,5 +35,15 @@ describe('highlightPatternVariables', () => {
     const { container } = render(<>{highlightPatternVariables('没有变量')}</>);
     expect(container.querySelectorAll('span')).toHaveLength(0);
     expect(container.textContent).toBe('没有变量');
+  });
+
+  test('reads a Vietnamese translation too: standalone variables, not capitals of words', () => {
+    const variablesIn = (text: string) => {
+      const { container } = render(<>{highlightPatternVariables(text)}</>);
+      return Array.from(container.querySelectorAll('[data-variable]')).map((s) => s.textContent);
+    };
+    expect(variablesIn('khả dĩ X bả Y')).toEqual(['X', 'Y']);
+    expect(variablesIn('Yến gặp X')).toEqual(['X']);
+    expect(variablesIn('Lý Thế Dân')).toEqual([]);
   });
 });

@@ -83,7 +83,9 @@ export const VirtualRowComponent = React.memo<VirtualRowProps>(
             value={source}
             label={`Source for ${source}`}
             display={
-              isPatternsDict(selectedDictionary) ? highlightPatternVariables(source) : undefined
+              isPatternsDict(selectedDictionary)
+                ? highlightPatternVariables(source, { bold: true })
+                : undefined
             }
             inputClassName={styles.inlineEditInput}
             spanClassName={styles.clickableText}

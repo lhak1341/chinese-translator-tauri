@@ -1,31 +1,41 @@
 import React from 'react';
+import { PatternTemplateEngine } from '../pattern/PatternTemplateEngine.js';
 
-/** Each variable's @lhak/style hue (user decision, adoption ticket 19). Nine variables share
- * eight hues and green goes unused: C and Z are both cyan and E and Y both blue, told apart by
- * the letter itself. */
+/** Each variable's @lhak/style hue (user decision, adoption ticket 19). */
 export const PATTERN_VARIABLE_COLORS: Record<string, string> = {
   X: 'var(--lk-red)',
   Y: 'var(--lk-blue)',
   Z: 'var(--lk-cyan)',
-  A: 'var(--lk-orange)',
-  B: 'var(--lk-purple)',
-  C: 'var(--lk-cyan)',
-  D: 'var(--lk-pink)',
-  E: 'var(--lk-blue)',
   '#': 'var(--lk-yellow)',
 };
 
-export const highlightPatternVariables = (text: string): React.ReactNode => {
-  const parts = text.split(/([A-Z#])/);
-  return parts.map((part, index) => {
-    if (part.length === 1 && /[A-Z#]/.test(part)) {
-      const color = PATTERN_VARIABLE_COLORS[part] || 'var(--lk-green)';
-      return (
-        <span key={index} style={{ color, fontWeight: 700 }}>
-          {part}
-        </span>
-      );
-    }
-    return <React.Fragment key={index}>{part}</React.Fragment>;
-  });
+/**
+ * Colours the variables of a pattern's source or translation, and nothing else: the capitals of
+ * `VIP的X` and a letter inside a word are plain text.
+ *
+ * `bold` is for text that stands alone. `VariableHighlightInput` draws this over a real input,
+ * where a bold letter's width would push the copy out of line with the text under it.
+ */
+export const highlightPatternVariables = (
+  text: string,
+  { bold = false }: { bold?: boolean } = {}
+): React.ReactNode => {
+  const parts: React.ReactNode[] = [];
+  let literalStart = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (!PatternTemplateEngine.isVariableChar(text, i)) continue;
+    if (i > literalStart) parts.push(text.slice(literalStart, i));
+    parts.push(
+      <span
+        key={i}
+        style={{ color: PATTERN_VARIABLE_COLORS[text[i]], fontWeight: bold ? 700 : undefined }}
+        data-variable={text[i]}
+      >
+        {text[i]}
+      </span>
+    );
+    literalStart = i + 1;
+  }
+  if (literalStart < text.length) parts.push(text.slice(literalStart));
+  return parts;
 };

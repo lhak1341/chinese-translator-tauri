@@ -9,6 +9,7 @@ import {
 import type { SemanticType, PatternSemanticTypeRef } from '../../constants/SemanticTypes';
 import styles from '../../styles/DictionaryEntry.module.css';
 import { isPatternsDict, entryCapabilities, showsSemanticType } from '../../utils/dictionary';
+import { extractPatternVariables } from '../../utils/dictionary/PatternEntryRules';
 import { PATTERN_VARIABLE_COLORS } from '../../utils/text';
 
 interface SemanticTypePickerProps {
@@ -147,9 +148,10 @@ export const SemanticTypePicker: React.FC<SemanticTypePickerProps> = ({
   if (!showTypeRow && !variableTypes) return null;
 
   const isPatterns = isPatternsDict(activeDictionary);
-  const activeVars = variableTypes ? (['X', 'Y'] as const).filter((v) => source.includes(v)) : [];
+  const variables = extractPatternVariables(source);
+  const activeVars = variableTypes ? (['X', 'Y'] as const).filter((v) => variables.has(v)) : [];
   const typeRefs = variableTypes
-    ? PATTERN_SEMANTIC_TYPE_REF_LIST.filter((r) => source.includes(r[1]))
+    ? PATTERN_SEMANTIC_TYPE_REF_LIST.filter((r) => variables.has(r[1]))
     : [];
   // Radio options in badge order, so each one's index is its digit key: 0 None, 1-6 the
   // canonical types, then $X/$Y.

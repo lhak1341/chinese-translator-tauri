@@ -15,7 +15,7 @@ const SEARCH_DEBOUNCE_MS = 150;
 /** Which filter dimensions apply to a dictionary — derived from its entry capabilities, so the
  * filter panel and the reset on a dictionary switch read the same fact. */
 export interface AvailableFilters {
-  /** X only / X–Y / no variable: pattern templates. */
+  /** X only / X–Y / with # / no variable: pattern templates. */
   patternType: boolean;
   /** All / allowed / not allowed: kinds whose VAR flag is a per-entry toggle. */
   variable: boolean;

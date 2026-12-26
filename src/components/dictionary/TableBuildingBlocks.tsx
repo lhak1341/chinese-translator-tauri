@@ -1,5 +1,6 @@
 import React from 'react';
 import { textOnFill } from '../../utils/ui/textOnFill';
+import { extractPatternVariables } from '../../utils/dictionary/PatternEntryRules';
 import { TableCell, TableHeaderCell, TableRow } from '@lhak/style/react';
 import {
   SEMANTIC_TYPE_COLORS,
@@ -234,6 +235,7 @@ export const SemanticTypeToggleCell: React.FC<{
         ? { fontSize: '0.7rem', padding: '2px 6px' }
         : { fontSize: '0.6rem', padding: '2px 3px' };
   const Container = cell ? TableCell : 'div';
+  const variables = extractPatternVariables(patternSource ?? '');
   return (
     <Container
       style={{
@@ -273,35 +275,30 @@ export const SemanticTypeToggleCell: React.FC<{
           />
         );
       })}
-      {patternSource &&
-        PATTERN_SEMANTIC_TYPE_REF_LIST.filter((r) => patternSource.includes(r[1])).map(
-          (typeRef) => {
-            const isActive = activeType === typeRef;
-            return (
-              <span
-                key={typeRef}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSelect(isActive ? '' : typeRef);
-                }}
-                className={styles.metadataBadge}
-                title={
-                  isActive ? `${typeRef} (click to remove)` : `Inherit type from ${typeRef[1]}`
-                }
-                style={{
-                  background: isActive ? 'var(--lk-purple)' : 'transparent',
-                  color: isActive ? textOnFill('var(--lk-purple)') : 'var(--lk-purple)',
-                  border: isActive ? '1px solid var(--lk-purple)' : '1px dashed var(--lk-purple)',
-                  fontSize: '0.6rem',
-                  cursor: 'pointer',
-                  padding: '2px 3px',
-                }}
-              >
-                {typeRef}
-              </span>
-            );
-          }
-        )}
+      {PATTERN_SEMANTIC_TYPE_REF_LIST.filter((r) => variables.has(r[1])).map((typeRef) => {
+        const isActive = activeType === typeRef;
+        return (
+          <span
+            key={typeRef}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelect(isActive ? '' : typeRef);
+            }}
+            className={styles.metadataBadge}
+            title={isActive ? `${typeRef} (click to remove)` : `Inherit type from ${typeRef[1]}`}
+            style={{
+              background: isActive ? 'var(--lk-purple)' : 'transparent',
+              color: isActive ? textOnFill('var(--lk-purple)') : 'var(--lk-purple)',
+              border: isActive ? '1px solid var(--lk-purple)' : '1px dashed var(--lk-purple)',
+              fontSize: '0.6rem',
+              cursor: 'pointer',
+              padding: '2px 3px',
+            }}
+          >
+            {typeRef}
+          </span>
+        );
+      })}
     </Container>
   );
 };

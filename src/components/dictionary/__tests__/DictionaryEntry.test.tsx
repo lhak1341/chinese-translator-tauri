@@ -287,6 +287,14 @@ describe('DictionaryEntry — pattern/phrase metadata checkboxes', () => {
   });
 });
 
+describe('DictionaryEntry — the variables a source uses', () => {
+  test('names real variables only, not a letter inside a word', () => {
+    formStateRef.current = makeFormState({ activeDictionary: 'patterns', source: 'Xích的Y' });
+    render(<DictionaryEntry onClose={vi.fn()} selectedDictionary="patterns" />);
+    expect(screen.getByText(/^uses/)).toHaveTextContent(/^uses Y$/);
+  });
+});
+
 describe('DictionaryEntry — Full Translation line', () => {
   test('shows the Full Translation under the gloss', () => {
     formStateRef.current = makeFormState({

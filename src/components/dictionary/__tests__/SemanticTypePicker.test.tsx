@@ -142,6 +142,14 @@ describe('SemanticTypePicker — $X/$Y variable-ref badges (patterns only)', () 
     expect(screen.getByText('$Y')).toBeInTheDocument();
   });
 
+  test('a letter inside a word gets no badge and no row', () => {
+    renderPicker({ activeDictionary: 'patterns', source: 'Xích的Y' });
+    expect(screen.getByText('$Y')).toBeInTheDocument();
+    expect(screen.queryByText('$X')).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Y accepts' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'X accepts' })).not.toBeInTheDocument();
+  });
+
   test('does not show ref badges for a non-patterns dictionary even if source contains X', () => {
     renderPicker({ activeDictionary: 'phrases', source: 'X的手上' });
     expect(screen.queryByText('$X')).not.toBeInTheDocument();

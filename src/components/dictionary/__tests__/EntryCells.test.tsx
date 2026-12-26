@@ -100,6 +100,31 @@ describe('entry cells, per dictionary kind', () => {
     expect(screen.queryByText('$X')).not.toBeInTheDocument();
   });
 
+  test('a letter inside a word is no variable: no $X reference and no X types', () => {
+    render(
+      <>
+        <EntrySemanticCell
+          dictionaryId="patterns"
+          source="Xích的Y"
+          allowAsPatternVariable
+          semanticType=""
+          onSelect={() => {}}
+          width="15%"
+        />
+        <EntryTypeCells
+          dictionaryId="patterns"
+          source="Xích的Y"
+          allowedVariableTypes={{}}
+          onToggle={() => {}}
+        />
+      </>
+    );
+    expect(screen.getByText('$Y')).toBeInTheDocument();
+    expect(screen.queryByText('$X')).not.toBeInTheDocument();
+    expect(screen.getByTitle('Add character for Y')).toBeInTheDocument();
+    expect(screen.queryByTitle('Add character for X')).not.toBeInTheDocument();
+  });
+
   test('the VAR toggle calls onToggle', () => {
     const onToggle = vi.fn();
     render(

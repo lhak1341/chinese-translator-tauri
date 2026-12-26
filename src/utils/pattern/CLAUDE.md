@@ -7,7 +7,7 @@
 
 ## What is a variable
 
-Exactly X, Y, Z and `#`; a letter touching a lowercase letter is literal, and `#` always counts. Three implementations hold the rule: `PatternTemplateEngine.isVariableChar()` (used by the validator `PatternEntryRules.ts` and the Pattern Store), `is_variable_at()` in `wasm-core/src/pattern_processor/variable.rs`, and `is_variable()` in `src-tauri/src/engine/patterns.rs` (ADR-121). `test-fixtures/pattern-variable-parity.json` pins all three: change it first, and never write a raw `[A-Z]` test.
+Exactly X, Y, Z and `#`; a letter touching a lowercase letter is literal, and `#` always counts. Three implementations hold the rule: `PatternTemplateEngine.isVariableChar()` (used by the validator `PatternEntryRules.ts` and the Pattern Store; UI code asks `extractPatternVariables` which variables a text has and colours them with `highlightPatternVariables`, never `source.includes('X')`), `is_variable_at()` in `wasm-core/src/pattern_processor/variable.rs`, and `is_variable()` in `src-tauri/src/engine/patterns.rs` (ADR-121). `test-fixtures/pattern-variable-parity.json` pins all three: change it first, and never write a raw `[A-Z]` test.
 
 ## Variable types
 

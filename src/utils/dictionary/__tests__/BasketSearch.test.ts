@@ -6,6 +6,7 @@ import {
   searchBasket,
   type BasketFilters,
 } from '../BasketSearch';
+import type { PatternTypeFilter } from '../EntryFilters';
 import { buildFamilyIndex } from '../FamilyIndex';
 
 const entry = (translation: string, extra: Record<string, unknown> = {}) => ({
@@ -166,16 +167,27 @@ describe('filters', () => {
 
   test('pattern type, on patterns', () => {
     const patterns = searchIndexOf(
-      { patterns: { X的Y: entry('Y của X'), X了: entry('X rồi'), 好的: entry('được') } },
+      {
+        patterns: {
+          X的Y: entry('Y của X'),
+          X了: entry('X rồi'),
+          好的: entry('được'),
+          '第#章': entry('chương #'),
+          Xích的: entry('của Xích'),
+        },
+      },
       'patterns',
       () => true
     );
-    const of = (types: ('x-only' | 'x-y' | 'no-variable')[]) =>
+    const of = (types: PatternTypeFilter[]) =>
       searchBasket(patterns, '', { ...NO_BASKET_FILTERS, patternTypes: new Set(types) }).groups.map(
         (group) => group.source
       );
     expect(of(['x-only'])).toEqual(['X了']);
-    expect(of(['x-y', 'no-variable'])).toEqual(['好的', 'X的Y']);
+    expect(of(['with-number'])).toEqual(['第#章']);
+    // The X of Xích is part of a word, so that pattern has no variable.
+    expect(of(['no-variable'])).toEqual(['好的', 'Xích的']);
+    expect(of(['x-y', 'with-number'])).toEqual(['X的Y', '第#章']);
   });
 });
 

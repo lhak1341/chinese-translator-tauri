@@ -6,6 +6,7 @@ import type { PatternTypeFilter, VariableFilter } from '../../utils/dictionary/E
 const PATTERN_TYPES: readonly (readonly [PatternTypeFilter, string])[] = [
   ['x-only', 'X only'],
   ['x-y', 'X–Y'],
+  ['with-number', 'With #'],
   ['no-variable', 'No variable'],
 ];
 

@@ -12,6 +12,7 @@ import { PATTERN_VARIABLE_COLORS } from '../../utils/text';
 import { useDictionaryEntryForm } from '../../hooks/useDictionaryEntryForm';
 import type { TranslatePreview } from '../../hooks/useFullTranslationPreview';
 import type { QuickAddShortlist, QuickAddView } from '../../utils/dictionary/QuickAddTarget';
+import { extractPatternVariables } from '../../utils/dictionary/PatternEntryRules';
 import { sanitizeDictionaryEntry } from '../../utils/dictionary/DictionaryEntrySanitizer';
 import { markHiddenEdges, revealInRow } from '../../utils/ui/RevealInRow';
 
@@ -71,7 +72,8 @@ const DictionaryEntry: React.FC<DictionaryEntryProps> = ({
   const offersDropdown = quickAddView !== undefined;
   const canBeVariable = entryCapabilities(form.activeDictionary).variableFlag === 'toggle';
   const isPattern = isPatternsDict(form.activeDictionary);
-  const sourceVars = isPattern ? (['X', 'Y'] as const).filter((v) => form.source.includes(v)) : [];
+  const variables = extractPatternVariables(form.source);
+  const sourceVars = isPattern ? (['X', 'Y'] as const).filter((v) => variables.has(v)) : [];
   const { message } = form;
   // Reference lines under the translation (Gloss, Full): the reuse toggle spans them all.
   const metaLines = Math.max(

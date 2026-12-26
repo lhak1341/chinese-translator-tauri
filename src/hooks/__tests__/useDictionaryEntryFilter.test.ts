@@ -19,6 +19,9 @@ const patterns: DictionaryData = {
   X和Y: { translation: 'X và Y' },
   无X: { translation: 'không có X' },
   这种马上: { translation: 'ngay lúc này' },
+  '第#章': { translation: 'chương #' },
+  'X第#名': { translation: 'X hạng #' },
+  '#个X和Y': { translation: '# X và Y' },
 };
 
 const dicts: Record<string, DictionaryData> = { phrases, patterns };
@@ -108,15 +111,13 @@ describe('useDictionaryEntryFilter — filter state', () => {
     expect(sources).toContain('龙');
   });
 
-  it('filterPatternType=x-only shows X patterns without Y', () => {
+  it('filterPatternType=x-only shows X patterns without Y or #', () => {
     const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'patterns'));
     act(() => {
       result.current.togglePatternType('x-only');
     });
     const sources = result.current.filteredEntries.map(([s]) => s);
-    expect(sources).toContain('X的弟子');
-    expect(sources).toContain('无X');
-    expect(sources).not.toContain('X和Y');
+    expect([...sources].sort()).toEqual(['X的弟子', '无X'].sort());
   });
 
   it('filterPatternType=x-y shows patterns with both X and Y', () => {
@@ -127,7 +128,16 @@ describe('useDictionaryEntryFilter — filter state', () => {
     expect(result.current.filteredEntries.map(([s]) => s)).toEqual(['X和Y']);
   });
 
-  it('filterPatternType=no-variable shows only literal patterns with neither X nor Y', () => {
+  it('filterPatternType=with-number shows every pattern holding #, whatever else it holds', () => {
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'patterns'));
+    act(() => {
+      result.current.togglePatternType('with-number');
+    });
+    const sources = result.current.filteredEntries.map(([s]) => s);
+    expect([...sources].sort()).toEqual(['第#章', 'X第#名', '#个X和Y'].sort());
+  });
+
+  it('filterPatternType=no-variable shows only patterns with no X, Y, Z or #', () => {
     const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'patterns'));
     act(() => {
       result.current.togglePatternType('no-variable');
@@ -144,7 +154,14 @@ describe('useDictionaryEntryFilter — filter state', () => {
     act(() => {
       result.current.setVariable('not-allowed');
     });
-    expect(result.current.filteredEntries.map(([s]) => s)).toEqual(['X和Y', '无X', '这种马上']);
+    expect(result.current.filteredEntries.map(([s]) => s)).toEqual([
+      'X和Y',
+      '无X',
+      '这种马上',
+      '第#章',
+      'X第#名',
+      '#个X和Y',
+    ]);
   });
 
   it('filterSemanticTypes filters by specific type', () => {

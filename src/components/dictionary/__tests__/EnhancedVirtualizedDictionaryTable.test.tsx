@@ -176,6 +176,17 @@ describe('filter panel toggle', () => {
   });
 });
 
+describe('pattern source colouring', () => {
+  test("a pattern row's variables are bold", () => {
+    setDict('patterns', { X的手: { translation: 'tay của X' } });
+    const { container } = render(
+      <EnhancedVirtualizedDictionaryTable selectedDictionary="patterns" />
+    );
+    const marks = Array.from(container.querySelectorAll<HTMLElement>('[data-variable]'));
+    expect(marks.map((m) => [m.textContent, m.style.fontWeight])).toEqual([['X', '700']]);
+  });
+});
+
 describe('pattern-type filter', () => {
   test('toggling "X only" narrows the visible entries to X-only patterns', () => {
     // Source text goes through highlightPatternVariables (splits into styled spans per
@@ -194,6 +205,24 @@ describe('pattern-type filter', () => {
 
     expect(screen.getByText('tay của X')).toBeTruthy();
     expect(screen.queryByText('X cho Y')).toBeNull();
+  });
+
+  test('"With #" shows the number patterns, which "No variable" leaves out', () => {
+    setDict('patterns', {
+      '第#章': { translation: 'chương #' },
+      这种马上: { translation: 'ngay lúc này' },
+    });
+    render(<EnhancedVirtualizedDictionaryTable selectedDictionary="patterns" />);
+    fireEvent.click(screen.getByTitle('Filter entries'));
+
+    fireEvent.click(screen.getByText('With #'));
+    expect(screen.getByText('chương #')).toBeTruthy();
+    expect(screen.queryByText('ngay lúc này')).toBeNull();
+
+    fireEvent.click(screen.getByText('With #'));
+    fireEvent.click(screen.getByText('No variable'));
+    expect(screen.queryByText('chương #')).toBeNull();
+    expect(screen.getByText('ngay lúc này')).toBeTruthy();
   });
 });
 

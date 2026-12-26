@@ -2,6 +2,7 @@ import React from 'react';
 import { textOnFill } from '../../utils/ui/textOnFill';
 import { TableCell } from '@lhak/style/react';
 import { entryCapabilities, showsSemanticType } from '../../utils/dictionary';
+import { extractPatternVariables } from '../../utils/dictionary/PatternEntryRules';
 import { logger } from '../../utils/logger';
 import {
   SEMANTIC_TYPE_COLORS,
@@ -175,17 +176,18 @@ export const EntryTypeCells: React.FC<{
   onToggle: (varName: string, type: string) => void;
 }> = ({ dictionaryId, source, allowedVariableTypes, onToggle }) => {
   if (!entryCapabilities(dictionaryId).variableTypes) return null;
+  const variables = extractPatternVariables(source);
   return (
     <>
       <TypeToggleCell
         varName="X"
-        hasVariable={source.includes('X')}
+        hasVariable={variables.has('X')}
         activeTypes={allowedVariableTypes['X'] ?? []}
         onToggle={onToggle}
       />
       <TypeToggleCell
         varName="Y"
-        hasVariable={source.includes('Y')}
+        hasVariable={variables.has('Y')}
         activeTypes={allowedVariableTypes['Y'] ?? []}
         onToggle={onToggle}
       />

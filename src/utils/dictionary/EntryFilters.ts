@@ -5,20 +5,22 @@
  */
 
 import type { EntryFields } from './EntryValue';
+import { extractPatternVariables } from './PatternEntryRules';
 
-export type PatternTypeFilter = 'x-only' | 'x-y' | 'no-variable';
+export type PatternTypeFilter = 'x-only' | 'x-y' | 'with-number' | 'no-variable';
 export type VariableFilter = 'all' | 'allowed' | 'not-allowed';
 
-/** X only, X–Y or no variable, read off the template's source. */
+/** The one chip a template belongs under. `#` decides first, so the X chips hold none. */
+function patternTypeOf(source: string): PatternTypeFilter {
+  const variables = extractPatternVariables(source);
+  if (variables.size === 0) return 'no-variable';
+  if (variables.has('#')) return 'with-number';
+  return variables.has('Y') ? 'x-y' : 'x-only';
+}
+
+/** X only, X–Y, with `#` or no variable, read off the template's source. */
 export function matchesPatternType(source: string, types: ReadonlySet<PatternTypeFilter>): boolean {
-  if (types.size === 0) return true;
-  const hasX = source.includes('X');
-  const hasY = source.includes('Y');
-  return (
-    (types.has('x-only') && hasX && !hasY) ||
-    (types.has('x-y') && hasX && hasY) ||
-    (types.has('no-variable') && !hasX && !hasY)
-  );
+  return types.size === 0 || types.has(patternTypeOf(source));
 }
 
 /** The semantic type chips; `'none'` keeps an entry with no type. */
