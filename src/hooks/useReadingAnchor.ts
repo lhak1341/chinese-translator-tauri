@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { setReadingPosition } from '../utils/reader/records/BookRecordsBackend';
-import { registerPendingPositionFlush } from '../utils/reader/PendingPositionFlush';
 import {
   ReadingAnchor,
   type ReadingAnchorInputs,
@@ -101,12 +100,6 @@ export function useReadingAnchor({
       window.removeEventListener('keydown', handleInput);
       window.removeEventListener('pointerdown', handleInput);
     };
-  }, [anchor]);
-
-  // Let App.jsx's window-close-requested handler reach this book's pending write.
-  useEffect(() => {
-    registerPendingPositionFlush(() => anchor.flush());
-    return () => registerPendingPositionFlush(null);
   }, [anchor]);
 
   // Stable for the component's life: the panels they reach are memoized.

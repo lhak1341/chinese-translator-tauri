@@ -6,6 +6,7 @@ import {
   type AnchorVirtualizer,
   type RestoreTarget,
 } from '../ReadingAnchor';
+import { logger } from '../../../logger';
 import type { ReadingPosition } from '../../../../types/ReaderTypes';
 
 // ── Pure helpers ─────────────────────────────────────────────────────────────
@@ -238,15 +239,16 @@ describe('ReadingAnchor — measuring', () => {
 });
 
 describe('ReadingAnchor — persistence', () => {
-  it('debounces writes: several scrolls within the window coalesce into one', () => {
+  it('writes once, 0.3 s after the last of several scrolls', () => {
     const { persist, scrollTo, advance } = setup();
 
     scrollTo(10);
-    advance(500);
+    advance(200);
     scrollTo(20);
+    advance(299);
     expect(persist).not.toHaveBeenCalled();
 
-    advance(1500);
+    advance(1);
 
     expect(persist).toHaveBeenCalledTimes(1);
     expect(persist).toHaveBeenCalledWith('fp1', { line: 0, fraction: 20 / 40 });
@@ -272,13 +274,42 @@ describe('ReadingAnchor — persistence', () => {
     expect(persist).toHaveBeenCalledWith('fp1', expect.anything());
   });
 
-  it('flushes on demand — the app-exit path', async () => {
-    const { anchor, persist, scrollTo } = setup();
+  // Nothing saves on exit, so this limit is all that is lost when the app ends mid-scroll.
+  it('writes at least every 1.5 s while the reader never stops scrolling', () => {
+    const { persist, scrollTo, advance } = setup();
 
+    for (let tick = 1; tick <= 14; tick += 1) {
+      scrollTo(tick);
+      advance(100);
+    }
     scrollTo(15);
-    await anchor.flush();
+    expect(persist).not.toHaveBeenCalled();
 
+    advance(100);
     expect(persist).toHaveBeenCalledTimes(1);
+    expect(persist).toHaveBeenLastCalledWith('fp1', { line: 0, fraction: 15 / 40 });
+
+    for (let tick = 16; tick <= 30; tick += 1) {
+      scrollTo(tick);
+      advance(100);
+    }
+    expect(persist).toHaveBeenCalledTimes(2);
+    expect(persist).toHaveBeenLastCalledWith('fp1', { line: 0, fraction: 30 / 40 });
+  });
+
+  it('counts the longest wait from the first unsaved scroll, not from an earlier save', () => {
+    const { persist, scrollTo, advance } = setup();
+
+    scrollTo(10);
+    advance(300);
+    expect(persist).toHaveBeenCalledTimes(1);
+
+    advance(5000);
+    scrollTo(20);
+    advance(299);
+    expect(persist).toHaveBeenCalledTimes(1);
+    advance(1);
+    expect(persist).toHaveBeenCalledTimes(2);
   });
 
   it('writes nothing when the reader never scrolled', () => {
@@ -291,12 +322,18 @@ describe('ReadingAnchor — persistence', () => {
   });
 
   it('survives a failed write', async () => {
-    const { anchor, persist, scrollTo } = setup();
+    const { persist, scrollTo, advance } = setup();
     persist.mockRejectedValueOnce(new Error('disk full'));
+    const logged = vi.spyOn(logger, 'error').mockImplementation(() => {});
 
     scrollTo(15);
+    advance(300);
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledTimes(1));
+    logged.mockRestore();
 
-    await expect(anchor.flush()).resolves.toBeUndefined();
+    scrollTo(20);
+    advance(300);
+    expect(persist).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -397,13 +434,12 @@ describe('ReadingAnchor — restore on open', () => {
   });
 
   it('does not save a scroll that lands before the restore has: the saved position survives', () => {
-    const { persist, scrollTo, advance, anchor } = setup({
+    const { persist, scrollTo, advance } = setup({
       initialPosition: { line: 42, fraction: 0.25 },
     });
 
     scrollTo(0); // a scroll event from the first layout, before the restore frame runs
     advance(2000);
-    void anchor.flush();
 
     expect(persist).not.toHaveBeenCalled();
   });
@@ -416,7 +452,6 @@ describe('ReadingAnchor — restore on open', () => {
     runFrame(); // the restore lands
     scrollTo(0); // its scroll event; the rows are still estimates, so this reads line 0
     advance(2000);
-    void anchor.flush();
 
     expect(persist).not.toHaveBeenCalled();
     expect(anchor.readLine()).toBe(42);
@@ -449,7 +484,6 @@ describe('ReadingAnchor — restore on open', () => {
     master.rows = rowsBetween(0, 60, 44); // the rows render taller than estimated
     scrollTo(1700); // the virtualizer's correction: line 38 now sits under the reader
     advance(2000);
-    void anchor.flush();
 
     expect(persist).not.toHaveBeenCalled();
     expect(anchor.readLine()).toBe(42);

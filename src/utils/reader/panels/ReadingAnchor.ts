@@ -6,17 +6,26 @@ import { countVisibleLines, nextViewportLines } from '../TranslationWindow';
  * The Reader's one answer to "where is the reader" — see GLOSSARY.md's "Reading Anchor".
  *
  * Owns the anchor (line plus sub-line fraction), the viewport line count measured in the
- * same pass, jumps, the debounced write to `books.json`, restoring on open, re-anchoring
+ * same pass, jumps, the delayed write to `books.json`, restoring on open, re-anchoring
  * across a dictionary reload or edit, and relayout after an Appearance change — including either
  * of those two happening while the Reader was a hidden tab. No React: `useReadingAnchor`
  * adapts it, and time, frames and storage are injected so every timing rule here is
  * testable with a hand-driven clock.
  */
 
-/** How long an idle scroll must sit before the position is written to disk. Debounced
- * rather than written per scroll tick — a fast flick through a chapter would otherwise
- * fire dozens of writes a second. */
-const POSITION_DEBOUNCE_MS = 1500;
+/**
+ * How long after the last movement the position is written to disk. Not per scroll tick: a
+ * fast flick through a chapter would fire dozens of writes a second.
+ *
+ * This and the longest wait below are all that protects the position when the app ends.
+ * There is no save on exit: Cmd-Q, Dock > Quit, a logout and a crash send the page no event
+ * to save on, so a save on window close covered only the close button.
+ */
+const POSITION_IDLE_MS = 300;
+
+/** The longest a moved position stays unwritten while the reader keeps scrolling, which
+ * restarts the idle wait each time. */
+const POSITION_MAX_WAIT_MS = 1500;
 
 /**
  * Frames a restore on open keeps retrying while the panel has no layout yet — one on the
@@ -242,7 +251,9 @@ export class ReadingAnchor {
   #skipNextMeasure = false;
 
   #pending: ReadingPosition | null = null;
-  #debounce: unknown = null;
+  /** When the oldest unwritten movement happened, or `null` with nothing pending. */
+  #pendingSince: number | null = null;
+  #writeTimer: unknown = null;
 
   #restoreFrame: number | null = null;
   #reanchorFrame: number | null = null;
@@ -289,7 +300,7 @@ export class ReadingAnchor {
   /** The book closed (Back to the shelf, or another book replacing it): write what is
    * pending under this book's fingerprint and drop everything still scheduled for it. */
   close(): void {
-    void this.flush();
+    void this.#flush();
     this.#cancelFrame(this.#restoreFrame);
     this.#restoreFrame = null;
     this.#stopReanchor();
@@ -309,7 +320,7 @@ export class ReadingAnchor {
     if (isActive === this.#isActive) return;
     this.#isActive = isActive;
     if (!isActive) {
-      void this.flush();
+      void this.#flush();
       return;
     }
     const relayout = this.#relayoutOnReturn;
@@ -324,12 +335,13 @@ export class ReadingAnchor {
     else if (this.#anchor) this.#measure(!this.#isHeld());
   }
 
-  /** Write the pending position now — the tab-away, close and app-exit path. Never rejects. */
-  flush(): Promise<void> {
-    if (this.#debounce !== null) {
-      this.#timers.clear(this.#debounce);
-      this.#debounce = null;
+  /** Write the pending position now: the write timer, tab-away and close. Never rejects. */
+  #flush(): Promise<void> {
+    if (this.#writeTimer !== null) {
+      this.#timers.clear(this.#writeTimer);
+      this.#writeTimer = null;
     }
+    this.#pendingSince = null;
     const pending = this.#pending;
     const fingerprint = this.#fingerprint;
     this.#pending = null;
@@ -472,12 +484,18 @@ export class ReadingAnchor {
   }
 
   #queueWrite(position: ReadingPosition): void {
+    const now = this.#now();
     this.#pending = position;
-    if (this.#debounce !== null) this.#timers.clear(this.#debounce);
-    this.#debounce = this.#timers.set(() => {
-      this.#debounce = null;
-      void this.flush();
-    }, POSITION_DEBOUNCE_MS);
+    this.#pendingSince ??= now;
+    const untilLongestWait = this.#pendingSince + POSITION_MAX_WAIT_MS - now;
+    if (this.#writeTimer !== null) this.#timers.clear(this.#writeTimer);
+    this.#writeTimer = this.#timers.set(
+      () => {
+        this.#writeTimer = null;
+        void this.#flush();
+      },
+      Math.max(0, Math.min(POSITION_IDLE_MS, untilLongestWait))
+    );
   }
 
   #restoreOnOpen(position: ReadingPosition): void {

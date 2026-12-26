@@ -132,13 +132,13 @@ describe('ReadingAnchor on a real virtualizer', () => {
 
   it.each([1.4, 0.7])(
     'an Appearance change (rows x%s) keeps the place within the line, and saves nothing',
-    async (factor) => {
+    (factor) => {
       const { anchor, inView, runFrames, saved, scaleRows } = openReader(position);
 
       scaleRows(factor);
       anchor.appearanceChanged();
       runFrames(200);
-      await anchor.flush();
+      anchor.setActive(false); // writes whatever is pending
 
       expect(inView()?.line).toBe(200);
       expect(inView()?.fraction).toBeCloseTo(0.7, 1);
@@ -148,7 +148,7 @@ describe('ReadingAnchor on a real virtualizer', () => {
 
   it.each([1.4, 0.7])(
     'rows that resize (x%s) while the Reader is hidden do not move the anchor',
-    async (factor) => {
+    (factor) => {
       const { anchor, inView, runFrames, saved, scaleRows } = openReader(position);
 
       anchor.setActive(false);
@@ -158,7 +158,7 @@ describe('ReadingAnchor on a real virtualizer', () => {
       expect(anchor.readLine()).toBe(200);
       anchor.setActive(true);
       runFrames(200);
-      await anchor.flush();
+      anchor.setActive(false); // writes whatever is pending
 
       expect(inView()?.line).toBe(200);
       expect(inView()?.fraction).toBeCloseTo(0.7, 1);

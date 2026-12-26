@@ -892,7 +892,7 @@ The anchor is measured in the master panel's scroll handler (`onScroll`), from t
 
 How the position is kept:
 
-- **Writing.** Writes to `books.json` are debounced by 1.5s. A pending write is flushed when the Reader tab loses `isActive`, when the book closes, and on app exit. App exit reaches it through the one-slot `PendingPositionFlush.ts` registry, from `App.jsx`'s `onCloseRequested`.
+- **Writing.** The position is written to `books.json` 0.3s after the last movement, and at most 1.5s after the first unwritten one while the reader keeps scrolling. A pending write also goes out at once when the Reader tab loses `isActive` and when the book closes. Nothing is saved on exit: Cmd-Q, a logout and a crash give the page no chance to, so those two waits are the most that can be lost however the app ends.
 - **Restoring on open.** `scrollToIndex` runs on the next frame, retrying each frame while the panel has no layout yet. Once the row is measured, `scrollTop` is nudged by the stored fraction. Then the restored position is held like a reload's anchor (below) until the first fill settles, because the rows above it are still estimates that measure taller as they render (#72).
 - **Holding.** While the restore is pending or a re-anchor runs, a scroll is measured but not saved: the anchor is the one being held. The reader's own input ends the hold. A hidden Reader's anchor is held too, since only its rows can move; an explicit jump still sets it.
 - **Dictionary reload.** The anchor is re-applied every frame until the refill has been quiet for 250ms. A 1.5s grace period covers a refill that has not started yet, and there is a hard ceiling of 15s. The reader's own input ends it at once.

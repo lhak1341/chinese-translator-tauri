@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useReadingAnchor, type UseReadingAnchorOptions } from '../useReadingAnchor';
-import { flushPendingPosition } from '../../utils/reader/PendingPositionFlush';
 
 // The timing rules live in `ReadingAnchor` and are tested there. These tests cover only
 // what this hook adds: turning React props, the Appearance signal and window input into
@@ -136,15 +135,5 @@ describe('useReadingAnchor', () => {
     await Promise.resolve();
 
     expect(setReadingPosition).toHaveBeenCalledWith('fp1', { line: 4201, fraction: 0.25 });
-  });
-
-  it('lets the app-exit handler reach the pending write', async () => {
-    const { view, scrollElement } = setup();
-    scrollElement.scrollTop = 50;
-    act(() => view.result.current.onScroll());
-
-    await flushPendingPosition();
-
-    expect(setReadingPosition).toHaveBeenCalledTimes(1);
   });
 });

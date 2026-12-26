@@ -1,6 +1,5 @@
 /**
- * A one-slot registry for "the app's dictionary reload", the way
- * `PendingPositionFlush` is one for the open book's pending write.
+ * A one-slot registry for "the app's dictionary reload".
  *
  * Reload is one action with one owner: `Translator.jsx` builds it (`useForceReload`) out
  * of state only it has — the in-flight translation to cancel, the scroll positions to

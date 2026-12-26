@@ -10,7 +10,6 @@ import { ToastProvider, useToast, setGlobalToast } from './components/ToastConte
 import { logger } from './utils/logger';
 import { applyAppearanceToCssVars } from './utils/ui/AppearanceReducer';
 import { loadAppearanceConfig } from './utils/appearanceConfig';
-import { flushPendingPosition } from './utils/reader/PendingPositionFlush';
 // NOTE: WASM singleton cleanup intentionally NOT called from App unmount.
 // Module-level WASM singletons (WasmNumberProcessor, WasmPatternProcessor)
 // live for the app lifetime. Calling their cleanup() on App unmount races
@@ -42,33 +41,6 @@ function App() {
 
     return () => {
       isMountedRef.current = false;
-    };
-  }, []);
-
-  // Flush any pending Reader position write before the window actually closes — the
-  // debounce (see ReadingAnchor) means a scroll right before quitting could
-  // otherwise never reach disk. Dynamically imported: `@tauri-apps/api/window` touches
-  // the Tauri IPC bridge at module load, which the vitest/jsdom test environment doesn't
-  // provide, and this app has no non-Tauri (browser-only) target to support instead.
-  useEffect(() => {
-    let unlisten;
-    let cancelled = false;
-    (async () => {
-      try {
-        const { getCurrentWindow } = await import('@tauri-apps/api/window');
-        if (cancelled) return;
-        unlisten = await getCurrentWindow().onCloseRequested(async (event) => {
-          event.preventDefault();
-          await flushPendingPosition();
-          await getCurrentWindow().destroy();
-        });
-      } catch (error) {
-        logger.warn('Failed to register close-requested flush:', error);
-      }
-    })();
-    return () => {
-      cancelled = true;
-      unlisten?.();
     };
   }, []);
 
