@@ -1,5 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { createElement } from 'react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import ChapterPanel from '../../components/reader/ChapterPanel';
 import { useChapters, type UseChaptersOptions } from '../useChapters';
 import type { ChapterHeader, ChapterOutlineSummary } from '../../types/ReaderTypes';
 import type { OutlineBatchCall } from '../../utils/reader/ReaderEngine';
@@ -187,5 +189,42 @@ describe('useChapters', () => {
     expect(result.current.override.activePattern).toBe('chapter');
     expect(result.current.override.isOverridden).toBe(false);
     expect(result.current.override.candidates).toEqual(CACHED.candidates);
+  });
+
+  it('a chapter search made before the titles land finds them once they do', async () => {
+    chapterHeadersForPattern.mockResolvedValue([
+      { line: 0, title: '山雨' },
+      { line: 100, title: '夜行' },
+    ]);
+    const { translateBatch, pending } = deferredEngine();
+    const props = options({ translateBatch, titleGate: OPEN });
+    function Panel() {
+      return createElement(ChapterPanel, {
+        open: true,
+        chapters: useChapters(props),
+        onJump: vi.fn(),
+        onClose: vi.fn(),
+      });
+    }
+    render(createElement(Panel));
+    await waitFor(() => expect(pending).toHaveLength(1));
+    fireEvent.change(screen.getByLabelText('Search chapters'), { target: { value: 'đi đêm' } });
+    expect(screen.queryByText('夜行')).toBeNull();
+
+    await act(async () => pending[0].resolve('Mưa núi\nĐi đêm'));
+
+    expect(screen.getByText('Đi đêm')).toBeTruthy();
+    expect(screen.queryByText('Mưa núi')).toBeNull();
+  });
+
+  it('displayTitle keeps its identity while no title lands', async () => {
+    const props = options();
+    const { result, rerender } = renderHook((p: UseChaptersOptions) => useChapters(p), {
+      initialProps: props,
+    });
+    await waitFor(() => expect(result.current.headers).toHaveLength(3));
+    const before = result.current.displayTitle;
+    rerender({ ...props, anchor: anchorAt(150) });
+    expect(result.current.displayTitle).toBe(before);
   });
 });

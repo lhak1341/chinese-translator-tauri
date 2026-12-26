@@ -80,7 +80,7 @@ describe('initial state', () => {
     expect(result.current.translation).toBe('');
     expect(result.current.activeDictionary).toBe('phrases');
     expect(result.current.isSaving).toBe(false);
-    expect(result.current.error).toBe('');
+    expect(result.current.message).toBeNull();
   });
 
   it('edit entry — prefills source and translation', async () => {
@@ -317,7 +317,7 @@ describe('handleDictionaryChange', () => {
     expect(result.current.source).toBe('');
     expect(result.current.translation).toBe('');
     // Character validation explicitly cleared by handleDictionaryChange
-    expect(result.current.showCharacterValidation).toBe(false);
+    expect(result.current.message).toBeNull();
   });
 
   it('re-seeds from initialSource for the new dictionary, semanticType included', async () => {
@@ -436,7 +436,7 @@ describe('live validation flags', () => {
     vi.unstubAllGlobals();
   });
 
-  it('showCharacterValidation true for multi-char source in characters dict', () => {
+  it('reports a multi-char source in characters dict', () => {
     const { result } = renderHook(() =>
       useDictionaryEntryForm(undefined, 'characters', makeDeps())
     );
@@ -447,10 +447,10 @@ describe('live validation flags', () => {
       } as React.ChangeEvent<HTMLInputElement>);
     });
 
-    expect(result.current.showCharacterValidation).toBe(true);
+    expect(result.current.message).toBe('A Characters entry must be exactly 1 character (got 2).');
   });
 
-  it('showCharacterValidation false for single char in characters dict', () => {
+  it('reports nothing for a single char in characters dict', () => {
     const { result } = renderHook(() =>
       useDictionaryEntryForm(undefined, 'characters', makeDeps())
     );
@@ -461,7 +461,7 @@ describe('live validation flags', () => {
       } as React.ChangeEvent<HTMLInputElement>);
     });
 
-    expect(result.current.showCharacterValidation).toBe(false);
+    expect(result.current.message).toBeNull();
   });
 
   it('a translation fixed right after a source edit is not re-checked against the old one', async () => {
@@ -472,7 +472,7 @@ describe('live validation flags', () => {
         target: { value: 'X的Y' },
       } as React.ChangeEvent<HTMLInputElement>);
     });
-    expect(result.current.showPatternValidation).toBe(true);
+    expect(result.current.message).toBe('Translation is missing "Y".');
 
     act(() => result.current.setTranslation('Y của X'));
     await act(async () => {
@@ -480,7 +480,7 @@ describe('live validation flags', () => {
     });
 
     expect(result.current.isFormValid).toBe(true);
-    expect(result.current.showPatternValidation).toBe(false);
+    expect(result.current.message).toBeNull();
   });
 });
 
@@ -765,7 +765,7 @@ describe('handleSubmit', () => {
     );
   });
 
-  it('returns false and sets error when source is empty', async () => {
+  it('returns false and reports it when source is empty', async () => {
     const addEntry = vi.fn();
     const { result } = renderHook(() =>
       useDictionaryEntryForm(undefined, 'phrases', makeDeps({ addEntry }))
@@ -779,10 +779,10 @@ describe('handleSubmit', () => {
 
     expect(submitResult).toBe(false);
     expect(addEntry).not.toHaveBeenCalled();
-    expect(result.current.error).toBeTruthy();
+    expect(result.current.message).toBe('Both source and translation are required');
   });
 
-  it('returns false and sets error when save throws', async () => {
+  it('returns false and reports it when save throws', async () => {
     const addEntry = vi.fn().mockRejectedValue(new Error('disk full'));
     const { result } = renderHook(() =>
       useDictionaryEntryForm(undefined, 'phrases', makeDeps({ addEntry }))
@@ -802,8 +802,38 @@ describe('handleSubmit', () => {
     });
 
     expect(submitResult).toBe(false);
-    expect(result.current.error).toMatch(/disk full/);
+    expect(result.current.message).toMatch(/disk full/);
     expect(result.current.isSaving).toBe(false);
+  });
+
+  it('a rule broken after a failed save shows first, and the save error returns once it passes', async () => {
+    const addEntry = vi.fn().mockRejectedValue(new Error('disk full'));
+    const { result } = renderHook(() =>
+      useDictionaryEntryForm(undefined, 'patterns', makeDeps({ addEntry }))
+    );
+    await act(async () => {});
+    const type = (source: string) =>
+      act(() => {
+        result.current.handleSourceChange({
+          target: { value: source },
+        } as React.ChangeEvent<HTMLInputElement>);
+      });
+    type('X的');
+    act(() => result.current.setTranslation('của X'));
+    await act(async () => {
+      await result.current.handleSubmit(makeSubmitEvent());
+    });
+    expect(result.current.message).toMatch(/disk full/);
+
+    type('X的Y');
+    expect(result.current.message).toBe('Translation is missing "Y".');
+    await act(async () => {
+      expect(await result.current.handleSubmit(makeSubmitEvent())).toBe(false);
+    });
+    expect(addEntry).toHaveBeenCalledTimes(1);
+
+    type('X的');
+    expect(result.current.message).toMatch(/disk full/);
   });
 
   it('isSaving resets to false after save', async () => {

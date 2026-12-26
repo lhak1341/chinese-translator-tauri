@@ -53,13 +53,55 @@ describe('snapshotFinderDictionaries', () => {
     );
 
     expect(snapshot.ok).toBe(false);
-    expect(!snapshot.ok && snapshot.message).toContain('Novel');
+    expect(!snapshot.ok && snapshot.message).toBe(
+      "Can't run: some dictionaries this book uses couldn't be read. Reload properNouns-f_Novel.json; if that fails, fix the file first."
+    );
+  });
+
+  it.each(['phrases', 'patterns', 'patterns-f_Novel'])('refuses, naming an unread %s', (id) => {
+    const loaded = Object.fromEntries(Object.entries(DICTIONARIES).filter(([key]) => key !== id));
+    const snapshot = snapshotFinderDictionaries(
+      loaded,
+      [id],
+      ['properNouns', 'properNouns-f_Novel']
+    );
+    expect(snapshot.ok).toBe(false);
+    expect(!snapshot.ok && snapshot.message).toContain(`Reload ${id}.json;`);
+  });
+
+  it('names every unread dictionary the run depends on at once', () => {
+    const snapshot = snapshotFinderDictionaries(
+      {},
+      ['patterns-f_Novel', 'phrases', 'patterns-f_Other'],
+      ['properNouns-f_Novel']
+    );
+    expect(!snapshot.ok && snapshot.message).toContain(
+      'Reload phrases.json and patterns-f_Novel.json;'
+    );
+  });
+
+  it('runs when an active dictionary has no patterns pair at all', () => {
+    const { 'patterns-f_Novel': _missing, ...loaded } = DICTIONARIES;
+    const snapshot = snapshotFinderDictionaries(loaded, [], ['properNouns-f_Novel']);
+    expect(snapshot.ok).toBe(true);
+  });
+
+  it('reads a pattern slot from a phrase allowed as a variable', () => {
+    const snapshot = snapshotFinderDictionaries(
+      {
+        phrases: { 卡片: { translation: 'thẻ', allowAsPatternVariable: true } },
+        patterns: { '#星X': 'x' },
+      },
+      [],
+      ['properNouns']
+    );
+    expect(snapshot.ok && snapshot.isPatternCovered('三星卡片')).toBe(true);
   });
 
   it('does not refuse for an unread dictionary that is not active', () => {
     const snapshot = snapshotFinderDictionaries(
       DICTIONARIES,
-      ['properNouns-f_Other'],
+      ['properNouns-f_Other', 'patterns-f_Other'],
       ['properNouns']
     );
     expect(snapshot.ok).toBe(true);

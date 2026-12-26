@@ -5,6 +5,7 @@ import { Dialog, DialogClose, DialogPopup } from '@lhak/style/react';
 import styles from '../../styles/MoveDialog.module.css';
 import { logger } from '../../utils/logger';
 import { extractErrorMessage } from '../../utils/errorHelpers';
+import { isSubmitEnter } from '../../utils/ui/SubmitEnter';
 import { buildEntryMetadata, entryFields } from '../../utils/dictionary';
 import { overwrittenByMove, planMove } from '../../utils/dictionary/DictionaryEdit';
 import { useMoveTargetDictionaries } from '../../hooks/useMoveTargetDictionaries';
@@ -151,10 +152,12 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
     }
   }, [selectedDictionary, fullEntries, isSingle, moveEntries, currentDictionary, getSelectedLabel]);
 
-  // Escape, outside press and Close are the kit dialog's; Enter submits.
+  // Escape, outside press and Close are the kit dialog's; Enter in the picker's field submits.
+  // On a focused button Enter is that button's click.
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent): void => {
-      if (e.key === 'Enter' && selectedDictionary && !isMoving && !isLoadingTarget) {
+      if (!isSubmitEnter(e) || !(e.target instanceof HTMLInputElement)) return;
+      if (selectedDictionary && !isMoving && !isLoadingTarget) {
         e.preventDefault();
         handleMove();
       }

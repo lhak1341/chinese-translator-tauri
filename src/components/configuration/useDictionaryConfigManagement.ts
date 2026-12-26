@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { formatErrorMessage } from '../../utils/errorHelpers';
+import { extractErrorMessage, formatErrorMessage } from '../../utils/errorHelpers';
 import { logger } from '../../utils/logger';
 import {
   activeAfterPreset,
@@ -28,12 +28,17 @@ import {
 } from '../../utils/reader/records/BindingActivation';
 
 /** The preset name dialog: saving the active dictionaries under a new name, or renaming one. */
-export type PresetDialog = { mode: 'save' } | { mode: 'rename'; name: string };
+type PresetDialog = { mode: 'save' } | { mode: 'rename'; name: string };
 
 /**
  * All state, load/migration effect, and CRUD/rename/quick-add handlers for the
  * Configuration screen's proper-noun dictionary list. ConfigurationManager.tsx
  * keeps rendering only.
+ *
+ * An error has one of two homes. What refuses a typed name stays with its form (`createError`,
+ * `renameError`, `presetError`) and leaves as the name is edited or the form closes. Everything
+ * else, a half-done create or rename included, is `error`, the banner: each action clears it as
+ * it starts and never as it succeeds, so a later success cannot hide an earlier failure.
  */
 export function useDictionaryConfigManagement(isActive: boolean) {
   const { loadDictionary, dictionaryTypes, isLoading: dictionariesLoading } = useDictionary();
@@ -53,12 +58,25 @@ export function useDictionaryConfigManagement(isActive: boolean) {
   const savedDefaultQuickAddDictionary = config.ui.defaultQuickAddDictionary;
   const presets = config.ui.dictionaryPresets;
   const [isMigrating, setIsMigrating] = useState<boolean>(true);
+  /** The banner. */
   const [error, setError] = useState<string | null>(null);
   const [showNewDictionaryModal, setShowNewDictionaryModal] = useState<boolean>(false);
   const [newDictionaryName, setNewDictionaryName] = useState<string>('');
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const [renamingDictionaryId, setRenamingDictionaryId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState<string>('');
+  const [renameError, setRenameError] = useState<string | null>(null);
+
+  // A create or rename holds its form until it answers: a second submit would report the first
+  // one's own result as "already exists", and a form closed early leaves a refusal nowhere to
+  // show. The ref is the guard (two Enters can come before a render), the state is for the screen.
+  const namingRef = useRef(false);
+  const [isNaming, setIsNaming] = useState<boolean>(false);
+  const holdForm = (held: boolean): void => {
+    namingRef.current = held;
+    setIsNaming(held);
+  };
 
   const [presetDialog, setPresetDialog] = useState<PresetDialog | null>(null);
   const [presetName, setPresetName] = useState<string>('');
@@ -112,8 +130,6 @@ export function useDictionaryConfigManagement(isActive: boolean) {
         // Migration: pre-existing fiction and generic dictionaries get their missing patterns
         // half (ADR-027, ADR-048). Non-fatal — see `createMissingPatternHalves`.
         await createMissingPatternHalves(allDictionaries, { loadDictionary });
-      } catch (err) {
-        setError(formatErrorMessage('Dictionary loading', err));
       } finally {
         setIsMigrating(false);
       }
@@ -123,20 +139,28 @@ export function useDictionaryConfigManagement(isActive: boolean) {
   }, [dictionariesLoading, allDictionaries, loadDictionary]);
 
   const openCreateModal = (): void => {
+    setError(null);
     setShowNewDictionaryModal(true);
   };
 
-  const closeCreateModal = (): void => {
+  const endCreate = (): void => {
     setShowNewDictionaryModal(false);
     setNewDictionaryName('');
+    setCreateError(null);
+  };
+
+  const closeCreateModal = (): void => {
+    if (!namingRef.current) endCreate();
   };
 
   const updateDraftName = (name: string): void => {
     setNewDictionaryName(name);
+    setCreateError(null);
   };
 
   const updateRenameValue = (value: string): void => {
     setRenameValue(value);
+    setRenameError(null);
   };
 
   const handleToggleDictionary = async (dictionaryId: string): Promise<void> => {
@@ -144,6 +168,7 @@ export function useDictionaryConfigManagement(isActive: boolean) {
     // disabling the input alone means a toggle can never write a fiction entry the Reader
     // would then silently overwrite on its next apply.
     if (view.isRowLocked(dictionaryId)) return;
+    setError(null);
     try {
       // Decided against the config as it is when this write's turn comes, not against the
       // React state at click time: a second click before the first save resolved would
@@ -165,13 +190,18 @@ export function useDictionaryConfigManagement(isActive: boolean) {
     }
   };
 
-  const handleCreateDictionary = async (e: React.FormEvent): Promise<void> => {
-    e.preventDefault();
-    if (!newDictionaryName.trim()) return;
+  const handleCreateDictionary = async (): Promise<void> => {
+    if (namingRef.current || !newDictionaryName.trim()) return;
+    const problem = dictionaryNameProblem(newDictionaryName);
+    if (problem) {
+      setCreateError(problem);
+      return;
+    }
 
+    setError(null);
+    setCreateError(null);
+    holdForm(true);
     try {
-      const problem = dictionaryNameProblem(newDictionaryName);
-      if (problem) throw new Error(problem);
       const dictionaryId = toProperNounsDictionaryId(newDictionaryName);
 
       // The binding context creates every kind: it queues the create behind any book apply,
@@ -181,42 +211,56 @@ export function useDictionaryConfigManagement(isActive: boolean) {
       const result = await createDictionary(dictionaryId);
 
       if (result.success) {
-        closeCreateModal();
+        endCreate();
         if (result.warning) setError(result.warning);
       } else {
-        throw new Error(result.error);
+        setCreateError(extractErrorMessage(result.error));
       }
     } catch (err) {
-      setError(formatErrorMessage('Dictionary creation', err));
+      setCreateError(extractErrorMessage(err));
+    } finally {
+      holdForm(false);
     }
   };
 
   const handleStartRename = (dictionaryId: string): void => {
     if (dictionaryId === 'properNouns') return; // Cannot rename default
+    if (namingRef.current) return;
 
+    setError(null);
+    setRenameError(null);
     const name = bareNameOf(dictionaryId);
     setRenamingDictionaryId(dictionaryId);
     setRenameValue(name);
   };
 
-  const handleCancelRename = (): void => {
+  const endRename = (): void => {
     setRenamingDictionaryId(null);
     setRenameValue('');
+    setRenameError(null);
+  };
+
+  const handleCancelRename = (): void => {
+    if (!namingRef.current) endRename();
   };
 
   const handleConfirmRename = async (): Promise<void> => {
-    if (!renamingDictionaryId || !renameValue.trim()) return;
+    if (namingRef.current || !renamingDictionaryId || !renameValue.trim()) return;
+    const problem = dictionaryNameProblem(renameValue);
+    if (problem) {
+      setRenameError(problem);
+      return;
+    }
+    const newDictionaryId = toProperNounsDictionaryId(renameValue);
+    if (newDictionaryId === renamingDictionaryId) {
+      endRename();
+      return;
+    }
 
+    setError(null);
+    setRenameError(null);
+    holdForm(true);
     try {
-      const problem = dictionaryNameProblem(renameValue);
-      if (problem) throw new Error(problem);
-      const newDictionaryId = toProperNounsDictionaryId(renameValue);
-
-      if (newDictionaryId === renamingDictionaryId) {
-        handleCancelRename();
-        return;
-      }
-
       // A fiction dictionary's name also lives in every book bound to it, which only the
       // binding context can reach. It moves the files and the Dictionary Store re-lists, so
       // the row follows them; Rust's config rewrite reaches the active list and the default
@@ -224,15 +268,17 @@ export function useDictionaryConfigManagement(isActive: boolean) {
       const result = await renameDictionary(renamingDictionaryId, newDictionaryId);
 
       // A fiction rename can fail after the files already moved (the book records could
-      // not be updated), so the row follows the files, and the error still shows.
+      // not be updated), so the row follows the files, and the error goes to the banner.
       if (result.filesMoved) {
-        handleCancelRename();
+        endRename();
         if (!result.success) setError(formatErrorMessage('Dictionary rename', result.error));
       } else {
-        throw new Error(result.error);
+        setRenameError(extractErrorMessage(result.error));
       }
     } catch (err) {
-      setError(formatErrorMessage('Dictionary rename', err));
+      setRenameError(extractErrorMessage(err));
+    } finally {
+      holdForm(false);
     }
   };
 
@@ -243,6 +289,7 @@ export function useDictionaryConfigManagement(isActive: boolean) {
    * those up from the config subscription, and the Dictionary Store re-lists the row.
    */
   const handleMoveTier = async (dictionaryId: string): Promise<void> => {
+    setError(null);
     try {
       const result = await moveDictionaryTier(dictionaryId);
       if (!result.success) throw new Error(result.error);
@@ -253,6 +300,7 @@ export function useDictionaryConfigManagement(isActive: boolean) {
 
   const handleSetDefaultQuickAdd = async (dictionaryId: string): Promise<void> => {
     if (view.isDefaultLocked) return;
+    setError(null);
     try {
       // Clicking the current default unsets it (toggle off). Decided against the saved
       // config, not this hook's mirror of it, which a book opening may have moved. The
@@ -277,6 +325,7 @@ export function useDictionaryConfigManagement(isActive: boolean) {
   /** Add a preset's dictionaries to the active ones, turning nothing off. One that no longer
    * exists is skipped and logged; the preset keeps it. */
   const handleApplyPreset = async (name: string): Promise<void> => {
+    setError(null);
     try {
       const skipped = await transformAppConfig((current) => {
         const preset = current.ui.dictionaryPresets.find((p) => p.name === name);
@@ -305,12 +354,14 @@ export function useDictionaryConfigManagement(isActive: boolean) {
   };
 
   const openSavePreset = (): void => {
+    setError(null);
     setPresetDialog({ mode: 'save' });
     setPresetName('');
     setPresetError(null);
   };
 
   const openRenamePreset = (name: string): void => {
+    setError(null);
     setPresetDialog({ mode: 'rename', name });
     setPresetName(name);
     setPresetError(null);
@@ -353,6 +404,7 @@ export function useDictionaryConfigManagement(isActive: boolean) {
   };
 
   const handleDeletePreset = async (name: string): Promise<void> => {
+    setError(null);
     try {
       await transformAppConfig((current) => ({
         value: {
@@ -396,8 +448,12 @@ export function useDictionaryConfigManagement(isActive: boolean) {
     closeCreateModal,
     newDictionaryName,
     updateDraftName,
+    createError,
+    /** True while a create or rename runs: its form takes no edit, submit or cancel. */
+    isNaming,
     renamingDictionaryId,
     renameValue,
+    renameError,
     updateRenameValue,
     defaultQuickAddDictionary: view.defaultQuickAddDictionary,
     /** True while a book bound to fiction is open: Cmd-5 follows the book, so the default

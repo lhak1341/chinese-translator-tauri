@@ -46,10 +46,8 @@ function makeFormState(overrides: Record<string, any> = {}) {
       ['properNouns', { label: 'General Purpose Dictionary' }],
       ['phrases', { label: 'Phrases' }],
     ],
-    error: '',
+    message: null,
     isFormValid: true,
-    showCharacterValidation: false,
-    showPatternValidation: false,
     existingEntry: null,
     showExistingEntryNotification: false,
     roughGlossReference: '',
@@ -172,38 +170,6 @@ describe('DictionaryEntry — existing-entry notification', () => {
     render(<DictionaryEntry onClose={vi.fn()} selectedDictionary="properNouns" />);
     fireEvent.click(screen.getByTitle('Dismiss'));
     expect(formStateRef.current.handleDismissNotification).toHaveBeenCalled();
-  });
-});
-
-describe('DictionaryEntry — validation banners', () => {
-  test('character validation banner only shows for the characters dictionary', () => {
-    formStateRef.current = makeFormState({
-      activeDictionary: 'characters',
-      showCharacterValidation: true,
-      source: '你好',
-    });
-    render(<DictionaryEntry onClose={vi.fn()} selectedDictionary="characters" />);
-    expect(screen.getByText('Must be exactly 1 character (got 2).')).toBeInTheDocument();
-  });
-
-  test('character validation banner is hidden when showCharacterValidation is false', () => {
-    render(<DictionaryEntry onClose={vi.fn()} selectedDictionary="properNouns" />);
-    expect(screen.queryByText(/Must be exactly 1 character/)).not.toBeInTheDocument();
-  });
-
-  test('pattern validation banner only shows for a patterns dictionary', () => {
-    formStateRef.current = makeFormState({
-      activeDictionary: 'patterns',
-      showPatternValidation: true,
-      source: '这Y上',
-      translation: 'trên Y này',
-    });
-    render(<DictionaryEntry onClose={vi.fn()} selectedDictionary="patterns" />);
-    expect(
-      screen.getByText(
-        'Source has "Y" but no "X" — add "X" first, or remove "Y" for a no-variable pattern.'
-      )
-    ).toBeInTheDocument();
   });
 });
 
@@ -435,12 +401,9 @@ describe('DictionaryEntry — footer message', () => {
     expect(screen.getByText('Esc cancels')).toBeInTheDocument();
   });
 
-  test('a pattern validation error replaces the hint, next to Save', () => {
+  test("the form's message replaces the hint, as it is", () => {
     formStateRef.current = makeFormState({
-      activeDictionary: 'patterns',
-      source: '可X一把Y',
-      translation: 'khả dĩ X bả',
-      showPatternValidation: true,
+      message: 'Translation is missing "Y".',
       isFormValid: false,
     });
     render(<DictionaryEntry onClose={vi.fn()} selectedDictionary="patterns" />);

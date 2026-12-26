@@ -22,6 +22,8 @@ Deleted symbols live separately, in [deleted-symbols.md](deleted-symbols.md) —
 
 **Repo-wide search: use `git grep`, never `grep -r` from the root** — it descends into `wasm-core/target` and `src-tauri/target` (gigabytes) and ran past the 120 s timeout; `git grep` (and `rg`) also skips what is gitignored, so name those paths explicitly: the `src/wasm/` output, and `.claude/`, whose skills read engine fields and methods (`grep -rnF <symbol> .claude` before calling a caller sweep complete). `prettier --check docs` fails on the unformatted `docs/prototypes/candidate-finder-panel.html`, so check the files you touched by name.
 
+**To find the places that lack a guard, search for what the guard protects, in every spelling, never for the guard or one idiom.** Counting Enter handlers without an input-method check by `229` and `=== 'Enter'` missed two: `case 'Enter'` in `CommandPalette.tsx` and `!== 'Enter'` in `BasketView.tsx`. Search the bare literal and read every hit.
+
 **Look a dictionary entry up by its key alone: `rg -cF '"一时间"'` over the production folder, leaving out `*.trie.json`.** Most values are objects and some are bare strings, so a pattern that expects `"key": "text"` finds nothing for an entry that is there (#169's two entries, 2026-12-24). Search for a key you know exists beside it before saying one is missing.
 
 **Bun dependency traps:**
@@ -116,6 +118,7 @@ Check what a non-ASCII character-class range matches against a real fixture befo
 
 - **It reads `src/wasm/*.d.ts`, which only a WASM rebuild refreshes.** After changing a `#[wasm_bindgen]` signature it reports `TS2554` on a call that is already right; `bun run test` rebuilds first.
 - **The ratchet keys an error by its full message**, so a change can reword an old one into a "new" one (`and 11 more` to `and 12 more`). With file, code and count unchanged, rename that key in `.type-ratchet-baseline.json`; never regenerate the baseline, which would hide a real increase.
+- **It counts repeats of an error too, so a new test copying its neighbours' style can fail it.** In a file with baselined errors, another `renderHook` around the same untyped `vi.fn()` is one more. Type the double in the new test (`vi.fn(async (_: string) => {})`) and leave the old ones: a count that falls exits 1 as well.
 - After editing the callbacks or batch sizing of `translateWithProgressiveBatches`, translate one long text for real: only its chunk-offset arithmetic is pinned.
 
 **`bun run lint` enforces a warning count; it does not list warnings.** Nearly every rule is `warn`, so `eslint .` exits 0, while `scripts/lint-ratchet.mjs` fails when the count moves either way from `.lint-baseline.json` (lower it with `bun run lint:baseline`). `bun run lint:full` lists them. To find the one you added, run `bunx eslint -f json` on the file and on `git show HEAD:<file>` (`--stdin --stdin-filename <file>`) and diff the (`ruleId`, line text) pairs. One on a line you didn't edit usually means a JSDoc block now sits on another function. The commit hook also fails on a new warning in a test, such as `exhaustive-deps` in a mock: restructure the mock.

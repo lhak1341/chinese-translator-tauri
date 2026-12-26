@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import type React from 'react';
+import { isSubmitEnter } from '../utils/ui/SubmitEnter';
 
 export interface InlineFieldEdit {
   editing: boolean;
@@ -58,7 +59,7 @@ export function useInlineFieldEdit(
 
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === 'Enter') {
+      if (isSubmitEnter(e)) {
         e.preventDefault();
         void commitEdit();
       } else if (e.key === 'Escape') {

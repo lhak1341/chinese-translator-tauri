@@ -1,6 +1,7 @@
 import type { ReaderActionId, ReaderActions } from './ReaderActions';
 import type { QuickAddSource } from '../highlighting/SelectionMapping';
 import { takesSource } from '../ui/HotkeyDispatchTable';
+import { foldForSearch } from '../text/foldForSearch';
 /**
  * The command palette's rows, as data.
  *
@@ -226,7 +227,7 @@ export function buildPaletteCommands({
 
 /** Everything a row matches on, lowercased once per filter pass. */
 function haystack(command: PaletteCommand): string {
-  return [command.label, command.group, ...(command.keywords ?? [])].join(' ').toLowerCase();
+  return foldForSearch([command.label, command.group, ...(command.keywords ?? [])].join(' '));
 }
 
 /**
@@ -238,7 +239,7 @@ export function filterPaletteCommands(
   commands: readonly PaletteCommand[],
   query: string
 ): PaletteCommand[] {
-  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const tokens = foldForSearch(query.trim()).split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return [...commands];
   return commands.filter((command) => {
     const text = haystack(command);

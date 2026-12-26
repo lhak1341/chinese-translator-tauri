@@ -14,6 +14,7 @@ import SurvivorCard from './SurvivorCard';
 import ImpactLine from './ImpactLine';
 import DictionaryPicker from './DictionaryPicker';
 import styles from '../../styles/CrossDictionaryWorkspace.module.css';
+import { isSubmitEnter } from '../../utils/ui/SubmitEnter';
 
 const QUEUE_ITEM_HEIGHT = 36;
 
@@ -67,8 +68,7 @@ function GroupCard({
       // picker on its picked row) consolidates. The window's Enter hotkey stands down while a
       // field has focus, and a focused button answers Enter by clicking.
       onKeyDown={(e) => {
-        if (e.key !== 'Enter' || e.defaultPrevented) return;
-        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+        if (!isSubmitEnter(e) || e.defaultPrevented) return;
         if (!(e.target instanceof HTMLInputElement)) return;
         e.preventDefault();
         if (card.canConsolidate) onConsolidate();

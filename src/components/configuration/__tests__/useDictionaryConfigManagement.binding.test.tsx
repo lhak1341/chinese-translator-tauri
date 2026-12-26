@@ -391,7 +391,8 @@ describe('creating and renaming go through the binding context', () => {
 
     await renameRow(result, 'properNouns-f_TapDo', 'f_TapDoMoi');
 
-    expect(result.current.tab.error).toContain('still name the old dictionary');
+    expect(result.current.tab.error).toContain('books that use it still name the old dictionary');
+    expect(result.current.tab.renamingDictionaryId).toBeNull();
     await waitFor(() =>
       expect(result.current.tab.availableDictionaries).toContain('properNouns-f_TapDoMoi')
     );
@@ -406,7 +407,9 @@ describe('creating and renaming go through the binding context', () => {
 
     await renameRow(result, 'properNouns-_AiCap', '_Other');
 
-    expect(result.current.tab.error).toContain('Dictionary already exists');
+    expect(result.current.tab.renameError).toBe('Dictionary already exists');
+    expect(result.current.tab.renamingDictionaryId).toBe('properNouns-_AiCap');
+    expect(result.current.tab.error).toBeNull();
     expect(result.current.tab.availableDictionaries).toContain('properNouns-_AiCap');
   });
 
@@ -415,9 +418,7 @@ describe('creating and renaming go through the binding context', () => {
 
     act(() => result.current.tab.updateDraftName('f_DaiBatHau'));
     await act(async () => {
-      await result.current.tab.handleCreateDictionary({
-        preventDefault: () => {},
-      } as React.FormEvent);
+      await result.current.tab.handleCreateDictionary();
     });
 
     expect(h.api.createFictionDictionaryPair).toHaveBeenCalledWith('properNouns-f_DaiBatHau');
@@ -435,9 +436,7 @@ describe('creating and renaming go through the binding context', () => {
 
     act(() => result.current.tab.updateDraftName('Custom'));
     await act(async () => {
-      await result.current.tab.handleCreateDictionary({
-        preventDefault: () => {},
-      } as React.FormEvent);
+      await result.current.tab.handleCreateDictionary();
     });
 
     await waitFor(() => {
@@ -445,6 +444,117 @@ describe('creating and renaming go through the binding context', () => {
     });
     expect(result.current.tab.activeDictionaries).not.toContain('properNouns-Custom');
     expect(result.current.tab.error).toContain('not activated');
+  });
+});
+
+describe('where an error shows, and when it goes', () => {
+  type Tab = ReturnType<typeof useDictionaryConfigManagement>;
+
+  /** A promise the test settles, for an operation caught while it runs. */
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((r) => (resolve = r));
+    return { promise, resolve };
+  }
+
+  const failNextSave = () =>
+    h.disk.saveConfiguration.mockResolvedValueOnce({
+      success: false,
+      error: 'disk full',
+    } as never);
+
+  test.each<[string, (tab: Tab) => unknown]>([
+    ['a toggle', (tab) => tab.handleToggleDictionary('properNouns-_AiCap')],
+    ['a new default', (tab) => tab.handleSetDefaultQuickAdd('properNouns-_AiCap')],
+    ['a tier move', (tab) => tab.handleMoveTier('properNouns-_AiCap')],
+    ['applying a preset', (tab) => tab.handleApplyPreset('Hiện đại')],
+    ['deleting a preset', (tab) => tab.handleDeletePreset('Hiện đại')],
+    ['opening the New dialog', (tab) => tab.openCreateModal()],
+    ['opening a rename', (tab) => tab.handleStartRename('properNouns-_AiCap')],
+    ['opening the save-preset dialog', (tab) => tab.openSavePreset()],
+    ['opening the rename-preset dialog', (tab) => tab.openRenamePreset('Hiện đại')],
+  ])('%s clears the last banner', async (_name, act_) => {
+    const { result } = await renderTab();
+    failNextSave();
+    await act(async () => {
+      await result.current.tab.handleToggleDictionary('properNouns-_AiCap');
+    });
+    expect(result.current.tab.error).toContain('disk full');
+
+    await act(async () => {
+      await act_(result.current.tab);
+    });
+    expect(result.current.tab.error).toBeNull();
+  });
+
+  test('a success that lands after a failure does not hide it', async () => {
+    const { result } = await renderTab();
+    failNextSave();
+    await act(async () => {
+      await Promise.all([
+        result.current.tab.handleToggleDictionary('properNouns-_AiCap'),
+        result.current.tab.handleSetDefaultQuickAdd('properNouns-_AiCap'),
+      ]);
+    });
+    expect(result.current.tab.defaultQuickAddDictionary).toBe('properNouns-_AiCap');
+    expect(result.current.tab.error).toContain('disk full');
+  });
+
+  test('a create holds its form: no second submit, no close, and its refusal lands there', async () => {
+    const { result } = await renderTab();
+    const answer = deferred<{ success: boolean; error?: string }>();
+    h.api.createProperNounsDictionary.mockReturnValueOnce(answer.promise as never);
+    act(() => result.current.tab.openCreateModal());
+    act(() => result.current.tab.updateDraftName('Custom'));
+
+    let first!: Promise<void>;
+    await act(async () => {
+      first = result.current.tab.handleCreateDictionary();
+      void result.current.tab.handleCreateDictionary();
+    });
+    expect(result.current.tab.isNaming).toBe(true);
+    act(() => result.current.tab.closeCreateModal());
+    expect(result.current.tab.showNewDictionaryModal).toBe(true);
+
+    await act(async () => {
+      answer.resolve({ success: false, error: 'disk full' });
+      await first;
+    });
+    expect(h.api.createProperNounsDictionary).toHaveBeenCalledTimes(1);
+    expect(result.current.tab.createError).toBe('disk full');
+    expect(result.current.tab.error).toBeNull();
+    expect(result.current.tab.isNaming).toBe(false);
+
+    act(() => result.current.tab.closeCreateModal());
+    expect(result.current.tab.showNewDictionaryModal).toBe(false);
+    expect(result.current.tab.createError).toBeNull();
+  });
+
+  test('a rename holds its row: no second submit, no cancel, no rename of another', async () => {
+    const { result } = await renderTab();
+    const answer = deferred<{ success: boolean; error?: string }>();
+    h.api.renameProperNounsDictionary.mockReturnValueOnce(answer.promise as never);
+    act(() => result.current.tab.handleStartRename('properNouns-_AiCap'));
+    act(() => result.current.tab.updateRenameValue('_Other'));
+
+    let first!: Promise<void>;
+    await act(async () => {
+      first = result.current.tab.handleConfirmRename();
+      void result.current.tab.handleConfirmRename();
+    });
+    act(() => result.current.tab.handleCancelRename());
+    act(() => result.current.tab.handleStartRename('properNouns-f_TapDo'));
+    expect(result.current.tab.renamingDictionaryId).toBe('properNouns-_AiCap');
+
+    await act(async () => {
+      answer.resolve({ success: false, error: 'disk full' });
+      await first;
+    });
+    expect(h.api.renameProperNounsDictionary).toHaveBeenCalledTimes(1);
+    expect(result.current.tab.renameError).toBe('disk full');
+
+    act(() => result.current.tab.updateRenameValue('_Another'));
+    expect(result.current.tab.renameError).toBeNull();
   });
 });
 

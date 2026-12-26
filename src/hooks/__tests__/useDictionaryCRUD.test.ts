@@ -125,7 +125,7 @@ describe('addEntry', () => {
     const result = makeHook({ [CHARS_ID]: {} });
     await act(async () => {
       await expect(result.current.addEntry(CHARS_ID, '你好', 'xin chào')).rejects.toThrow(
-        'Character dictionary entries must be exactly 1 character long'
+        'A Characters entry must be exactly 1 character (got 2).'
       );
     });
     expect(toastCount()).toBe(1);

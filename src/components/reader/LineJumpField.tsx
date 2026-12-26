@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { parseLineJump } from '../../utils/reader/LineJump';
 import styles from '../../styles/Reader.module.css';
+import { isSubmitEnter } from '../../utils/ui/SubmitEnter';
 
 interface LineJumpFieldProps {
   /** The reading anchor's line, 0-based. */
@@ -49,8 +50,7 @@ const LineJumpField: React.FC<LineJumpFieldProps> = ({ line, lineCount, onJump }
         onChange={(event) => setDraft(event.target.value)}
         onBlur={() => setDraft(null)}
         onKeyDown={(event) => {
-          // A committing Enter from an IME arrives as keyCode 229 in WebKit.
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+          if (isSubmitEnter(event)) {
             event.preventDefault();
             if (target === null) return;
             setDraft(null);

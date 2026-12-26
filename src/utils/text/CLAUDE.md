@@ -11,6 +11,10 @@ Formatting, punctuation, quotes and chunking. Engine-side rules (phase order, to
 - **Only the caller that owns the start of the text passes `capitalizeStart: true`** (`finishCharOnlyText`). `postProcess` runs once per chunk and passes `false`, or every chunk would start with a capital.
 - **A whitespace regex on assembled text must keep `\n`**: `[ \t]+` or `[^\S\r\n]+`, never `\s+`, which drops a paragraph break beside a quote or a mark. To swallow a break optionally, use an empty alternative, `(\r?\n|)`, not `?`, which puts `undefined` in the replacement.
 
+## Searching
+
+- **A search folds the text and the query with `foldForSearch`**, never `toLowerCase()` alone: a title from a macOS file name is NFD and typed text is NFC, so an accented title is never found. `foldDiacritics` is for a search that ignores accents (the dictionary picker).
+
 ## Copies that must move together
 
 - **Spacing:** `needsSpace()` (`TextAssembly.js`, 11 rules; fixture `test-fixtures/text-assembly-parity.json`) and `needsSpaceCharOnly()` (`CharOnlySpacing.ts`), which decides from the untranslated tokens and has its own test.

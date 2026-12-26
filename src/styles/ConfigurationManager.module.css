@@ -139,7 +139,20 @@
   background-color: var(--background-color);
 }
 
-/* Rename Mode */
+/* Rename Mode: the field and its buttons, then what refused the name. */
+.renameForm {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.renameError {
+  font-size: 0.8125rem;
+  color: var(--error-color);
+}
+
 .renameContainer {
   flex: 1;
   display: flex;
@@ -228,30 +241,7 @@
   transition: color 0.15s ease;
 }
 
-/* Modal */
-.modalOverlay {
-  composes: modalOverlay from './shared.module.css';
-  background-color: var(--lk-scrim);
-  padding: 1rem;
-}
-
-.modalContainer {
-  background-color: var(--surface-color);
-  padding: 1.5rem;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border-color);
-  width: 100%;
-  max-width: 400px;
-  box-shadow: var(--shadow-lg);
-}
-
-.modalHeading {
-  margin-bottom: 1rem;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  color: var(--text-color);
-}
-
+/* Name dialogs */
 .formGroup {
   margin-bottom: 1rem;
 }

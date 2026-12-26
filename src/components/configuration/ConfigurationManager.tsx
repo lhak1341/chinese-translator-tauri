@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import {
   PlusCircle,
   AlertCircle,
@@ -31,7 +31,8 @@ import {
 import { configurationDictionaryName } from '../../utils/dictionary/DictionaryLabels';
 import styles from '../../styles/ConfigurationManager.module.css';
 import EngineSettings from './EngineSettings';
-import { useDictionaryConfigManagement, type PresetDialog } from './useDictionaryConfigManagement';
+import { useDictionaryConfigManagement } from './useDictionaryConfigManagement';
+import { isSubmitEnter } from '../../utils/ui/SubmitEnter';
 
 interface TierMenuProps {
   dictionaryId: string;
@@ -70,77 +71,94 @@ const TierMenu: React.FC<TierMenuProps> = ({ dictionaryId, existingIds, onMove }
   );
 };
 
-interface PresetNameDialogProps {
-  dialog: PresetDialog | null;
+interface NameDialogProps {
+  open: boolean;
+  title: string;
+  label: string;
+  placeholder: string;
+  hint?: string;
+  submitLabel: string;
   name: string;
   error: string | null;
+  /** The name is being acted on: no edit, submit or Cancel until it answers. */
+  busy?: boolean;
   onNameChange: (name: string) => void;
   onSubmit: () => void;
   onClose: () => void;
 }
 
-/** Names a new preset (saving the active dictionaries) or renames one. Kept mounted with an
- * `open` prop, so its exit plays (src/styles/CLAUDE.md "Modal Overlays"). */
-const PresetNameDialog: React.FC<PresetNameDialogProps> = ({
-  dialog,
+/** Asks for one name: a new dictionary's, or a preset's. What refuses the name shows here, never
+ * on the page behind. Kept mounted with an `open` prop, so its exit plays (src/styles/CLAUDE.md
+ * "Modal Overlays"). */
+const NameDialog: React.FC<NameDialogProps> = ({
+  open,
+  title,
+  label,
+  placeholder,
+  hint,
+  submitLabel,
   name,
   error,
+  busy = false,
   onNameChange,
   onSubmit,
   onClose,
-}) => (
-  <Dialog
-    open={dialog !== null}
-    onOpenChange={(next) => {
-      if (!next) onClose();
-    }}
-  >
-    <DialogPopup title={dialog?.mode === 'rename' ? 'Rename Preset' : 'Save Active as Preset'}>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          onSubmit();
-        }}
-      >
-        <div className={styles.formGroup}>
-          <label className={styles.formLabel} htmlFor="preset-name">
-            Preset Name
-          </label>
-          <input
-            id="preset-name"
-            type="text"
-            value={name}
-            onChange={(e) => onNameChange(e.target.value)}
-            placeholder="e.g., Cultivation"
-            className={styles.formInput}
-            autoFocus
-          />
-          {dialog?.mode === 'save' && (
-            <div className={styles.presetHint}>
-              Saves the active Base and Generic dictionaries. Fiction stays with each book.
+}) => {
+  const inputId = useId();
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <DialogPopup title={title}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSubmit();
+          }}
+        >
+          <div className={styles.formGroup}>
+            <label className={styles.formLabel} htmlFor={inputId}>
+              {label}
+            </label>
+            {/* Read-only while busy, not disabled, which would drop the focus. */}
+            <input
+              id={inputId}
+              type="text"
+              value={name}
+              onChange={(e) => onNameChange(e.target.value)}
+              placeholder={placeholder}
+              className={styles.formInput}
+              readOnly={busy}
+              autoFocus
+            />
+            {hint && <div className={styles.presetHint}>{hint}</div>}
+          </div>
+          {error && (
+            <div className={styles.error} role="alert">
+              <AlertCircle size={15} />
+              {error}
             </div>
           )}
-        </div>
-        {error && (
-          <div className={styles.error}>
-            <AlertCircle size={15} />
-            {error}
+          <div className={styles.buttonContainer}>
+            <DialogClose className={styles.modalCancelButton} disabled={busy}>
+              Cancel
+            </DialogClose>
+            <button
+              type="submit"
+              className={`primary ${styles.modalSubmitButton}`}
+              disabled={busy || !name.trim()}
+            >
+              {submitLabel}
+            </button>
           </div>
-        )}
-        <div className={styles.buttonContainer}>
-          <DialogClose className={styles.modalCancelButton}>Cancel</DialogClose>
-          <button
-            type="submit"
-            className={`primary ${styles.modalSubmitButton}`}
-            disabled={!name.trim()}
-          >
-            {dialog?.mode === 'rename' ? 'Rename' : 'Save'}
-          </button>
-        </div>
-      </form>
-    </DialogPopup>
-  </Dialog>
-);
+        </form>
+      </DialogPopup>
+    </Dialog>
+  );
+};
 
 /**
  * ConfigurationManager Component
@@ -164,8 +182,11 @@ const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => 
     closeCreateModal,
     newDictionaryName,
     updateDraftName,
+    createError,
+    isNaming,
     renamingDictionaryId,
     renameValue,
+    renameError,
     updateRenameValue,
     defaultQuickAddDictionary,
     isDefaultLockedByBook,
@@ -211,32 +232,42 @@ const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => 
         <ContextMenuTrigger className={styles.dictionaryRow}>
           {isRenaming ? (
             // Rename mode
-            <div className={styles.renameContainer}>
-              <input
-                type="text"
-                value={renameValue}
-                onChange={(e) => updateRenameValue(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleConfirmRename();
-                  if (e.key === 'Escape') handleCancelRename();
-                }}
-                autoFocus
-                className={styles.renameInput}
-              />
-              <button
-                onClick={handleConfirmRename}
-                className={styles.confirmButton}
-                title="Confirm rename"
-              >
-                <Check size={14} />
-              </button>
-              <button
-                onClick={handleCancelRename}
-                className={styles.cancelButton}
-                title="Cancel rename"
-              >
-                <X size={14} />
-              </button>
+            <div className={styles.renameForm}>
+              <div className={styles.renameContainer}>
+                <input
+                  type="text"
+                  value={renameValue}
+                  onChange={(e) => updateRenameValue(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (isSubmitEnter(e)) handleConfirmRename();
+                    if (e.key === 'Escape') handleCancelRename();
+                  }}
+                  autoFocus
+                  readOnly={isNaming}
+                  className={styles.renameInput}
+                />
+                <button
+                  onClick={handleConfirmRename}
+                  disabled={isNaming}
+                  className={styles.confirmButton}
+                  title="Confirm rename"
+                >
+                  <Check size={14} />
+                </button>
+                <button
+                  onClick={handleCancelRename}
+                  disabled={isNaming}
+                  className={styles.cancelButton}
+                  title="Cancel rename"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              {renameError && (
+                <div className={styles.renameError} role="alert">
+                  {renameError}
+                </div>
+              )}
             </div>
           ) : (
             // Normal mode
@@ -328,7 +359,7 @@ const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => 
         </div>
 
         {error && (
-          <div className={styles.error}>
+          <div className={styles.error} role="alert">
             <AlertCircle size={15} />
             {error}
           </div>
@@ -450,8 +481,17 @@ const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => 
 
       <EngineSettings />
 
-      <PresetNameDialog
-        dialog={presetDialog}
+      <NameDialog
+        open={presetDialog !== null}
+        title={presetDialog?.mode === 'rename' ? 'Rename Preset' : 'Save Active as Preset'}
+        label="Preset Name"
+        placeholder="e.g., Cultivation"
+        hint={
+          presetDialog?.mode === 'save'
+            ? 'Saves the active Base and Generic dictionaries. Fiction stays with each book.'
+            : undefined
+        }
+        submitLabel={presetDialog?.mode === 'rename' ? 'Rename' : 'Save'}
         name={presetName}
         error={presetError}
         onNameChange={updatePresetName}
@@ -459,45 +499,19 @@ const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => 
         onClose={closePresetDialog}
       />
 
-      {showNewDictionaryModal && (
-        <div className={styles.modalOverlay}>
-          <div className={styles.modalContainer}>
-            <h3 className={styles.modalHeading}>Create New Dictionary</h3>
-            <form onSubmit={handleCreateDictionary}>
-              <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Dictionary Name</label>
-                <input
-                  type="text"
-                  value={newDictionaryName}
-                  onChange={(e) => updateDraftName(e.target.value)}
-                  placeholder="e.g., HarryPotter, JourneyToTheWest"
-                  className={styles.formInput}
-                />
-              </div>
-              <div className={styles.buttonContainer}>
-                <button
-                  type="button"
-                  onClick={closeCreateModal}
-                  className={styles.modalCancelButton}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className={`primary ${styles.modalSubmitButton}`}
-                  disabled={!newDictionaryName.trim()}
-                  style={{
-                    cursor: newDictionaryName.trim() ? 'pointer' : 'not-allowed',
-                    opacity: newDictionaryName.trim() ? 1 : 0.6,
-                  }}
-                >
-                  Create
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <NameDialog
+        open={showNewDictionaryModal}
+        title="Create New Dictionary"
+        label="Dictionary Name"
+        placeholder="e.g., HarryPotter, JourneyToTheWest"
+        submitLabel="Create"
+        name={newDictionaryName}
+        error={createError}
+        busy={isNaming}
+        onNameChange={updateDraftName}
+        onSubmit={handleCreateDictionary}
+        onClose={closeCreateModal}
+      />
     </div>
   );
 };

@@ -189,6 +189,21 @@ describe('filterPaletteCommands', () => {
     ]);
   });
 
+  it('finds an accented title whichever way the file name or the query holds its accents', () => {
+    const title = 'Tạp Đồ Truyện';
+    for (const [held, typed] of [
+      [title.normalize('NFD'), 'tạp đồ'.normalize('NFC')],
+      [title.normalize('NFC'), 'tạp đồ'.normalize('NFD')],
+    ]) {
+      const rows = build({
+        books: [{ fileName: 'a.txt', title: held }],
+        currentFileName: undefined,
+      });
+      expect(filterPaletteCommands(rows, typed).map((c) => c.id)).toEqual(['switch-book:a.txt']);
+      expect(filterPaletteCommands(rows, 'tap do')).toEqual([]);
+    }
+  });
+
   it('requires every whitespace-separated token to match, in any order', () => {
     expect(filterPaletteCommands(commands, 'chapter jump').map((c) => c.id)).toEqual([
       'jump-to-chapter',

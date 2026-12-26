@@ -85,6 +85,14 @@ describe('CommandPalette', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  test('the Enter that commits input-method text runs nothing', () => {
+    const run = vi.fn();
+    const { search, onClose } = open(commands([{ run }]));
+    fireEvent.keyDown(search, { key: 'Enter', keyCode: 229 });
+    expect(run).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   test('Enter with nothing matching does nothing at all', () => {
     const run = vi.fn();
     const { search, onClose } = open(commands([{ run }]));

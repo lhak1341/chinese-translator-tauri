@@ -4,7 +4,8 @@
  * The Add/Edit form and the persist path (`planAdd`/`planUpdate` in `DictionaryEdit.ts`, which
  * add, update, patch and rename all pass through; a move writes no new value) call the same
  * `checkEntry`. The form
- * reads the per-rule results to drive its live flags; the persist path takes the first error.
+ * shows the character and pattern messages as the user types; the persist path takes the first
+ * error.
  * The rules, in the order their errors win:
  *   base      — empty check + 10 000-char DoS limit, and an unknown dictionary id
  *   character — a `characters` source is at most one character (a code point, not a UTF-16 unit)
@@ -33,7 +34,11 @@ export const baseValidation = (source: string, translation: string): string | nu
   return null;
 };
 
-const CHARACTER_ENTRY_ERROR = 'Character dictionary entries must be exactly 1 character long';
+/** Spread counts code points, so a single supplementary-plane Han character passes. */
+function checkCharacterSource(source: string): string | null {
+  const { length } = [...source.trim()];
+  return length > 1 ? `A Characters entry must be exactly 1 character (got ${length}).` : null;
+}
 
 const KNOWN_FIXED_DICTIONARIES = new Set(['phrases', 'characters', 'punctuation', 'conversion']);
 
@@ -60,9 +65,7 @@ export const checkEntry = (
   base: isKnownDictionary(dictionaryId)
     ? baseValidation(source, translation)
     : 'Invalid dictionary type',
-  // Spread counts code points, so a single supplementary-plane Han character passes.
-  character:
-    dictionaryId === 'characters' && [...source.trim()].length > 1 ? CHARACTER_ENTRY_ERROR : null,
+  character: dictionaryId === 'characters' ? checkCharacterSource(source) : null,
   pattern: isPatternsDict(dictionaryId) ? validatePatternVariables(source, translation) : null,
 });
 

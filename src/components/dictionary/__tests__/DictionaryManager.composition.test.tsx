@@ -118,6 +118,8 @@ const {
   },
 }));
 
+const turn = vi.hoisted(() => ({ open: false }));
+
 // Undo/redo buttons are disabled until the store says there is history.
 const history = vi.hoisted(() => ({ canUndo: false, canRedo: false }));
 
@@ -137,6 +139,17 @@ vi.mock('../DictionaryContext', async () => {
     return () => contextVersion.listeners.delete(listener);
   };
   return {
+    // One write at a time, as the store's queue: `turn` is what an export must run inside.
+    useDictionaryActions: () => ({
+      betweenWrites: async (read: () => Promise<unknown>) => {
+        turn.open = true;
+        try {
+          return await read();
+        } finally {
+          turn.open = false;
+        }
+      },
+    }),
     useDictionary: () => {
       useSyncExternalStore(subscribe, () => contextVersion.value);
       return {
@@ -405,6 +418,27 @@ describe('DictionaryManager + EnhancedVirtualizedDictionaryTable — composition
     });
 
     expect(await screen.findByText(/Import failed: No file selected/)).toBeInTheDocument();
+  });
+
+  test('an import that left files out names them in the banner, with no success toast', async () => {
+    const toast = (await import('../../../utils/toast')).default;
+    const message = 'Imported 5 dictionaries, 1 errors: a.json: invalid JSON format';
+    render(<DictionaryManager />, { wrapper: VisibleTabProvider });
+    await screen.findByText('Xin chào');
+
+    importDictionaries.mockResolvedValueOnce({ status: 'imported', message, incomplete: true });
+    fireEvent.click(screen.getByRole('button', { name: /Import/ }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(message));
+
+    importDictionaries.mockResolvedValueOnce({
+      status: 'reload-failed',
+      message,
+      incomplete: true,
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Import/ }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Use Reload'));
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   test('files imported but not reloaded tell the user to reload', async () => {
@@ -684,6 +718,38 @@ describe('Undo, redo and export failures', () => {
     fireEvent.click(screen.getByRole('button', { name: /Export All/ }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Export failed: Disk full');
+  });
+
+  test('an export that left files out names them in the banner, with no success toast', async () => {
+    const toast = (await import('../../../utils/toast')).default;
+    const message = "Exported 139 dictionaries. Left out: phrases.json (it couldn't be read).";
+    stubExport(async () => ({ success: true, message, error: 'phrases.json' }));
+    render(<DictionaryManager />, { wrapper: VisibleTabProvider });
+    await screen.findByText('Xin chào');
+
+    fireEvent.click(screen.getByRole('button', { name: /Export All/ }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  test('a whole export runs between two saves and shows a toast', async () => {
+    const toast = (await import('../../../utils/toast')).default;
+    const turns: boolean[] = [];
+    stubExport(async () => {
+      turns.push(turn.open);
+      return { success: true, message: 'Exported 140 dictionaries successfully' };
+    });
+    render(<DictionaryManager />, { wrapper: VisibleTabProvider });
+    await screen.findByText('Xin chào');
+
+    fireEvent.click(screen.getByRole('button', { name: /Export All/ }));
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Exported 140 dictionaries successfully')
+    );
+    expect(turns).toEqual([true]);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   test('a rejected export shows the error banner too', async () => {
@@ -975,6 +1041,14 @@ describe('the cross-dictionary workspace', () => {
 
       fireEvent.click(within(basketPane()).getByRole('button', { name: /^Remove 你好/ }));
       expect(within(basketPane()).queryByText('Hello')).not.toBeInTheDocument();
+    });
+
+    test('the Enter that commits input-method text leaves the target picker open', async () => {
+      await openBasket();
+      await press('t');
+      const field = within(basketPane()).getByRole('combobox');
+      fireEvent.keyDown(field, { key: 'Enter', keyCode: 229 });
+      expect(within(basketPane()).getByRole('listbox')).toBeInTheDocument();
     });
 
     test('the tab’s search ref (Cmd+L) is the Basket’s search box', async () => {

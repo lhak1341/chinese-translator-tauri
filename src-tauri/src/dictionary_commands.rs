@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::Manager;
@@ -803,62 +803,83 @@ pub async fn export_dictionaries(
 /// at `output_zip_path`. Pure filesystem function — no `AppHandle`/dialog — the command
 /// wrapper resolves the dialog-picked save location before calling this, so it is directly
 /// unit-testable against a temp directory.
+///
+/// A file it cannot copy is left out and named: `success` with `error` set. The ZIP is built in
+/// memory and written in one step, so a failed export leaves the file it would have replaced.
 fn export_dictionaries_impl(
     dictionary_path: &PathBuf,
-    output_zip_path: &PathBuf,
+    output_zip_path: &Path,
 ) -> Result<DictionaryResponse, String> {
-    // Create ZIP file
-    let zip_file = fs::File::create(output_zip_path).map_err(|e| sanitize_io_error(e, "export file"))?;
-    let mut zip = ZipWriter::new(zip_file);
-    let options = SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
+    let mut paths = Vec::new();
+    for entry in fs::read_dir(dictionary_path).map_err(|e| sanitize_io_error(e, "dictionary directory"))? {
+        let path = entry.map_err(|e| sanitize_io_error(e, "dictionary directory"))?.path();
+        if path.extension().and_then(|s| s.to_str()) == Some("json") && !path.is_dir() {
+            paths.push(path);
+        }
+    }
+    paths.sort();
 
-    // Read all dictionary files in parallel first
-    let entries: Vec<_> = fs::read_dir(dictionary_path)
-        .map_err(|e| sanitize_io_error(e, "dictionary directory"))?
-        .filter_map(|e| e.ok())
-        .collect();
-
-    // Parallel read all files into memory
-    // CODE REVIEW FIX (MEDIUM-7): Validate file size before reading, consistent with
-    // read_dictionary_file which calls validate_file_size. Without this, an externally-grown
-    // file bypassing the write path could cause a DoS via unbounded memory allocation.
-    let file_contents: Vec<_> = entries
-        .par_iter()
-        .filter_map(|entry| {
-            let path = entry.path();
-            if path.is_file() && path.extension().and_then(|s| s.to_str()) == Some("json") {
-                let file_name = path.file_name()?.to_str()?.to_string();
-                // SECURITY: Validate the filename before embedding it in the ZIP entry name.
-                // A filename containing path separators (e.g. "../evil.json") created outside
-                // the app would be embedded verbatim in the export, producing a ZIP that could
-                // be used to traverse paths in other tools.  Import already validates on its
-                // side, but the export should not produce corrupt/dangerous ZIPs regardless.
-                // strip_suffix avoids the over-stripping hazard of trim_end_matches(".json").
-                let base_name = file_name.strip_suffix(".json").unwrap_or(&file_name);
-                validate_dictionary_id(base_name).ok()?;
-                validate_file_size(&path, MAX_JSON_SIZE_BYTES).ok()?;
-                let contents = fs::read_to_string(&path).ok()?;
-                Some((file_name, contents))
-            } else {
-                None
-            }
-        })
-        .collect();
+    let read: Vec<_> = paths.par_iter().map(|path| read_for_export(path)).collect();
+    let mut copied = Vec::new();
+    let mut left_out = Vec::new();
+    for file in read {
+        match file {
+            Ok(file) => copied.push(file),
+            Err(reason) => left_out.push(reason),
+        }
+    }
+    let left_out = left_out.join(", ");
+    if copied.is_empty() && !left_out.is_empty() {
+        return Ok(DictionaryResponse::err(format!("no dictionary could be copied: {}", left_out)));
+    }
 
     // Write to ZIP sequentially (ZIP format requires sequential writes)
-    let mut file_count = 0;
-    for (file_name, contents) in file_contents {
-        zip.start_file(&file_name, options)
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    let options = SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    for (file_name, contents) in &copied {
+        zip.start_file(file_name, options)
             .map_err(|_| format!("Failed to add '{}' to ZIP", file_name))?;
         zip.write_all(contents.as_bytes())
             .map_err(|_| format!("Failed to write '{}' to ZIP", file_name))?;
-        file_count += 1;
     }
+    let bytes = zip.finish().map_err(|_| "Failed to finalize ZIP archive".to_string())?.into_inner();
+    write_atomic(output_zip_path, &bytes, "export file")?;
 
-    zip.finish().map_err(|_| "Failed to finalize ZIP archive".to_string())?;
+    if left_out.is_empty() {
+        return Ok(DictionaryResponse::ok_with_message(format!("Exported {} dictionaries successfully", copied.len())));
+    }
+    let mut response = DictionaryResponse::ok_with_message(format!(
+        "Exported {} dictionaries. Left out: {}.",
+        copied.len(),
+        left_out
+    ));
+    response.error = Some(left_out);
+    Ok(response)
+}
 
-    Ok(DictionaryResponse::ok_with_message(format!("Exported {} dictionaries successfully", file_count)))
+/// A dictionary file's name and text, or its name with why it cannot be copied.
+fn read_for_export(path: &Path) -> Result<(String, String), String> {
+    let file_name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    // SECURITY: Validate the filename before embedding it in the ZIP entry name.
+    // A filename containing path separators (e.g. "../evil.json") created outside
+    // the app would be embedded verbatim in the export, producing a ZIP that could
+    // be used to traverse paths in other tools.  Import already validates on its
+    // side, but the export should not produce corrupt/dangerous ZIPs regardless.
+    // strip_suffix avoids the over-stripping hazard of trim_end_matches(".json").
+    let base_name = file_name.strip_suffix(".json").unwrap_or(&file_name);
+    if path.to_str().is_none() || validate_dictionary_id(base_name).is_err() {
+        return Err(format!("{} (its name can't be used)", file_name));
+    }
+    // SECURITY: the size first, as read_dictionary_file does, so a file grown outside the app
+    // is never read into memory whole.
+    if fs::metadata(path).is_ok_and(|data| data.len() > MAX_JSON_SIZE_BYTES as u64) {
+        return Err(format!("{} (it is over {} MB)", file_name, MAX_JSON_SIZE_BYTES / 1024 / 1024));
+    }
+    match fs::read_to_string(path) {
+        Ok(contents) => Ok((file_name, contents)),
+        Err(_) => Err(format!("{} (it couldn't be read)", file_name)),
+    }
 }
 
 #[tauri::command]
@@ -2009,6 +2030,45 @@ mod tests {
 
         assert!(result.unwrap().message.unwrap().contains("Exported 0 dictionaries"));
         assert_eq!(read_zip_entries(&zip_path).len(), 0);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_export_names_each_file_it_left_out() {
+        let dir = temp_test_dir("export_left_out");
+        fs::write(dir.join("phrases.json"), "{}").unwrap();
+        fs::write(dir.join("a-unreadable.json"), [0xff, 0xfe]).unwrap();
+        fs::File::create(dir.join("b-big.json")).unwrap().set_len(MAX_JSON_SIZE_BYTES as u64 + 1).unwrap();
+        fs::write(dir.join("c..name.json"), "{}").unwrap();
+        let zip_path = dir.join("out.zip");
+
+        let response = export_dictionaries_impl(&dir, &zip_path).unwrap();
+
+        assert!(response.success);
+        let left_out = "a-unreadable.json (it couldn't be read), b-big.json (it is over 10 MB), \
+                        c..name.json (its name can't be used)";
+        assert_eq!(response.error.as_deref(), Some(left_out));
+        assert_eq!(response.message, Some(format!("Exported 1 dictionaries. Left out: {left_out}.")));
+        assert_eq!(read_zip_entries(&zip_path), vec![("phrases.json".to_string(), "{}".to_string())]);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_a_failed_export_keeps_the_file_it_would_replace() {
+        let dir = temp_test_dir("export_keeps_old");
+        let zip_path = dir.join("out.zip");
+        fs::write(&zip_path, "an older export").unwrap();
+
+        assert!(export_dictionaries_impl(&dir.join("missing"), &zip_path).is_err());
+        assert_eq!(fs::read_to_string(&zip_path).unwrap(), "an older export");
+
+        fs::write(dir.join("only.json"), [0xff]).unwrap();
+        let response = export_dictionaries_impl(&dir, &zip_path).unwrap();
+        assert!(!response.success);
+        assert!(response.error.unwrap().contains("only.json"));
+        assert_eq!(fs::read_to_string(&zip_path).unwrap(), "an older export");
 
         let _ = fs::remove_dir_all(&dir);
     }

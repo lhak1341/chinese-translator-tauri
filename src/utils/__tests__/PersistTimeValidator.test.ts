@@ -81,40 +81,36 @@ describe('checkEntry — pattern rule', () => {
 
   test('rejects when translation omits a variable present in source', () => {
     expect(checkEntry('patterns', 'X给Y的书', 'sách của X').pattern).toBe(
-      'Translation must use variable Y from the pattern'
+      'Translation is missing "Y".'
     );
   });
 
   test('rejects when translation uses a variable not present in source', () => {
     expect(checkEntry('patterns', 'X的书', 'sách của X và Y').pattern).toBe(
-      'Translation cannot use variable Y not present in source pattern'
+      `Translation has "Y", but the source doesn't.`
     );
   });
 
   test('a pattern with an empty or blank translation checks the source alone', () => {
     expect(checkEntry('patterns', 'X的', '').pattern).toBeNull();
     expect(checkEntry('patterns', 'X的', '   ').pattern).toBeNull();
-    expect(checkEntry('patterns', 'X给X', '').pattern).toBe(
-      'Pattern cannot use variable X more than once'
-    );
+    expect(checkEntry('patterns', 'X给X', '').pattern).toBe('Source can use "X" only once.');
   });
 
   test('rejects source with Y but no X (structural ordering, now shared with form-time)', () => {
     expect(checkEntry('patterns', '是Y的书', 'là Y').pattern).toBe(
-      'Pattern cannot use variable Y without X'
+      'Source has "Y" but no "X": add "X" first, or remove "Y".'
     );
   });
 
   test('rejects source with Z but no Y (ordering: Z requires Y)', () => {
     expect(checkEntry('patterns', 'X和Z', 'X và Z').pattern).toBe(
-      'Pattern cannot use variable Z without Y'
+      'Source has "Z" but no "Y": add "Y" first, or remove "Z".'
     );
   });
 
   test('rejects a source with a repeated variable ', () => {
-    expect(checkEntry('patterns', 'X给X', 'X cho X').pattern).toBe(
-      'Pattern cannot use variable X more than once'
-    );
+    expect(checkEntry('patterns', 'X给X', 'X cho X').pattern).toBe('Source can use "X" only once.');
   });
 });
 
@@ -126,14 +122,14 @@ describe('checkEntry — character rule', () => {
   });
 
   test('a characters entry of two characters fails, trimmed or not', () => {
-    const message = 'Character dictionary entries must be exactly 1 character long';
+    const message = 'A Characters entry must be exactly 1 character (got 2).';
     expect(checkEntry('characters', '我你', 'tôi').character).toBe(message);
     expect(checkEntry('characters', '  我你  ', 'tôi').character).toBe(message);
   });
 
   test('a supplementary-plane character counts as one', () => {
     expect(checkEntry('characters', '𠮷', 'ăn').character).toBeNull();
-    expect(checkEntry('characters', '𠮷𠮷', 'ăn').character).not.toBeNull();
+    expect(checkEntry('characters', '𠮷𠮷', 'ăn').character).toContain('(got 2)');
   });
 
   test('other dictionaries take multi-character sources', () => {
@@ -165,7 +161,7 @@ describe('firstEntryError', () => {
 describe('validatePersistEntry — the character rule holds on every write', () => {
   test('rejects a multi-character source for characters', () => {
     expect(validatePersistEntry('characters', '我你', 'tôi')).toBe(
-      'Character dictionary entries must be exactly 1 character long'
+      'A Characters entry must be exactly 1 character (got 2).'
     );
   });
 
@@ -194,13 +190,13 @@ describe('validatePersistEntry', () => {
 
   test('patterns-prefixed fiction dictionary applies the pattern rule', () => {
     expect(validatePersistEntry('patterns-f_Novel', 'X给Y的书', 'sách của X')).toBe(
-      'Translation must use variable Y from the pattern'
+      'Translation is missing "Y".'
     );
   });
 
   test('bare "patterns" dictionaryId also applies the pattern rule', () => {
     expect(validatePersistEntry('patterns', 'X给Y的书', 'sách của X')).toBe(
-      'Translation must use variable Y from the pattern'
+      'Translation is missing "Y".'
     );
   });
 

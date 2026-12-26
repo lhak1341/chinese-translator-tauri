@@ -72,7 +72,7 @@ const DictionaryEntry: React.FC<DictionaryEntryProps> = ({
   const canBeVariable = entryCapabilities(form.activeDictionary).variableFlag === 'toggle';
   const isPattern = isPatternsDict(form.activeDictionary);
   const sourceVars = isPattern ? (['X', 'Y'] as const).filter((v) => form.source.includes(v)) : [];
-  const message = footerMessage(form);
+  const { message } = form;
   // Reference lines under the translation (Gloss, Full): the reuse toggle spans them all.
   const metaLines = Math.max(
     1,
@@ -456,33 +456,6 @@ const DictionaryEntry: React.FC<DictionaryEntryProps> = ({
     </div>
   );
 };
-
-type EntryForm = ReturnType<typeof useDictionaryEntryForm>;
-
-/** What the footer reports, most urgent first: a failed save, then the live validation the
- * form is showing. `null` when there is nothing to report. */
-function footerMessage(form: EntryForm): string | null {
-  if (form.error) return form.error;
-  if (form.showCharacterValidation && form.activeDictionary === 'characters') {
-    return `Must be exactly 1 character (got ${form.source.trim().length}).`;
-  }
-  if (form.showPatternValidation && isPatternsDict(form.activeDictionary)) {
-    return patternMessage(form.source.trim(), form.translation.trim());
-  }
-  return null;
-}
-
-/** Which pattern-variable rule the source/translation pair breaks, in words. */
-function patternMessage(source: string, translation: string): string {
-  const xCount = (source.match(/X/g) ?? []).length;
-  const yCount = (source.match(/Y/g) ?? []).length;
-  if (xCount > 1) return `Source can have at most one "X" (found ${xCount}).`;
-  if (xCount === 0 && yCount > 0)
-    return 'Source has "Y" but no "X" — add "X" first, or remove "Y" for a no-variable pattern.';
-  if (xCount === 1 && !translation.includes('X')) return 'Translation is missing "X".';
-  if (yCount > 0 && !translation.includes('Y')) return 'Translation is missing "Y".';
-  return 'Source and translation variables don’t match.';
-}
 
 /** A shortlist button's text: "Base" for the root dictionary, else the id's suffix (`_AiCap`). */
 function shortlistLabel(id: string): string {

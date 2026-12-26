@@ -21,6 +21,7 @@ import {
   subscribeRecentMoveTargets,
 } from '../../utils/dictionary/RecentMoveTargets';
 import styles from '../../styles/DictionaryPicker.module.css';
+import { isSubmitEnter } from '../../utils/ui/SubmitEnter';
 
 export interface DictionaryPickerProps {
   /** The dictionaries offered, already filtered by `canMoveBetween` and in display order. */
@@ -168,7 +169,7 @@ export default function DictionaryPicker({
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setHighlight(Math.max(0, active - 1));
-    } else if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+    } else if (isSubmitEnter(e)) {
       const row = rows[active];
       // Enter on the picked row goes on to the caller (the Move dialog moves). Any other Enter
       // stops here: it picks the highlighted row, or, with no row to highlight, does nothing,

@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { Select } from '@lhak/style/react';
 import { dictionaryOptionLabel } from './DictionaryTypes';
-import { useDictionary } from './DictionaryContext';
+import { useDictionary, useDictionaryActions } from './DictionaryContext';
 import EnhancedVirtualizedDictionaryTable from './EnhancedVirtualizedDictionaryTable';
 import DictionaryEntry from './DictionaryEntry';
 import BackupsDialog from './BackupsDialog';
@@ -89,6 +89,7 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     subscribeRenames,
     commitEdit,
   } = useDictionary();
+  const { betweenWrites } = useDictionaryActions();
   const { loadQuickAddView, createDictionary, keepReading } = useBookBindingActions();
   // The workspace is made once; the create and the "keep them" it calls are read at call time.
   const createDictionaryRef = useRef(createDictionary);
@@ -187,16 +188,16 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     }
   };
 
-  // Handle export all dictionaries
+  // Handle export all dictionaries. Between two saves, so the ZIP never holds half of an edit;
+  // edits wait while the file dialog is open, as they do for an import.
   const handleExportDictionaries = async (): Promise<void> => {
     try {
       setError(null);
-      const result = await window.electronAPI.exportDictionaries();
-      if (result.success) {
-        toast.success(result.message ?? 'Export complete');
-      } else {
-        setError(`Export failed: ${result.error}`);
-      }
+      const result = await betweenWrites(() => window.electronAPI.exportDictionaries());
+      if (!result.success) setError(`Export failed: ${result.error}`);
+      // A file was left out: the banner stays, where a toast would go.
+      else if (result.error) setError(result.message ?? `Left out: ${result.error}`);
+      else toast.success(result.message ?? 'Export complete');
     } catch (error) {
       setError(`Export error: ${extractErrorMessage(error)}`);
       logger.error('Error exporting dictionaries:', error);
@@ -216,10 +217,16 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
         setError(`Import failed: ${outcome.error}`);
         return;
       }
-      toast.success(outcome.message ?? 'Import complete');
+      const problems: string[] = [];
+      if (outcome.incomplete)
+        problems.push(`${outcome.message ?? 'Some files were not imported'}.`);
+      else toast.success(outcome.message ?? 'Import complete');
       if (outcome.status === 'reload-failed') {
-        setError('Imported, but the dictionaries could not be reloaded. Use Reload Dictionary.');
+        problems.push(
+          'Imported, but the dictionaries could not be reloaded. Use Reload Dictionary.'
+        );
       }
+      if (problems.length > 0) setError(problems.join(' '));
     } finally {
       setIsLoadingDictionary(false);
     }

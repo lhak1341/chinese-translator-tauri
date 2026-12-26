@@ -58,10 +58,11 @@ export interface DictionaryEntryFormState {
   semanticType: SemanticType | PatternSemanticTypeRef | '';
   allowedVariableTypes: Record<string, string[]>;
   availableDictionaries: [string, DictionaryTypesCollection[string]][];
-  error: string;
+  /** What the footer reports, or `null`: the character or pattern rule that what is typed
+   * breaks, else why the last submit failed. A broken rule wins because it is what keeps Save
+   * disabled. An empty field is not reported as the user types. */
+  message: string | null;
   isFormValid: boolean;
-  showCharacterValidation: boolean;
-  showPatternValidation: boolean;
   existingEntry: ExistingEntryData | null;
   showExistingEntryNotification: boolean;
   /** Plain, unmodified per-character gloss — a reference to compare a Transform Rule's guess against. */
@@ -165,15 +166,14 @@ export function useDictionaryEntryForm(
     [offersDropdown, quickAddView, allDictionaryTypes, openedDictionary]
   );
 
-  // Every entry rule, run on what is typed now. The live flags and Save's enabled state are
-  // read off it, so none can lag the inputs; Save is disabled exactly when submit would refuse.
-  // The character and pattern flags show while the translation is still empty.
+  // Every entry rule, run on what is typed now. The live message and Save's enabled state are
+  // read off it, so neither can lag the inputs; Save is disabled exactly when submit would refuse.
+  // The character and pattern messages show while the translation is still empty.
   const check = useMemo(
     () => checkEntry(activeDictionary, source, translation),
     [activeDictionary, source, translation]
   );
-  const showCharacterValidation = check.character !== null;
-  const showPatternValidation = check.pattern !== null;
+  const message = check.character ?? check.pattern ?? (error || null);
   const isFormValid = firstEntryError(check) === null;
 
   // What an Add starts from, trimmed — null when there is nothing to seed from. The form never
@@ -285,9 +285,9 @@ export function useDictionaryEntryForm(
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>): Promise<boolean> => {
     e.preventDefault();
 
-    const submitError = firstEntryError(check);
-    if (submitError) {
-      setError(submitError);
+    if (!isFormValid) {
+      // A broken character or pattern rule is already the message, and must not outlive its fix.
+      if (check.base) setError(check.base);
       return false;
     }
 
@@ -346,10 +346,8 @@ export function useDictionaryEntryForm(
     semanticType,
     allowedVariableTypes,
     availableDictionaries,
-    error,
+    message,
     isFormValid,
-    showCharacterValidation,
-    showPatternValidation,
     existingEntry,
     showExistingEntryNotification,
     roughGlossReference,

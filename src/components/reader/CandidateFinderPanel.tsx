@@ -24,6 +24,7 @@ import { extractErrorMessage } from '../../utils/errorHelpers';
 import { SemanticTypeToggleCell } from '../dictionary/TableBuildingBlocks';
 import { getDictionaryLabel } from '../../utils/dictionary/DictionaryLabels';
 import styles from '../../styles/Reader.module.css';
+import { isSubmitEnter } from '../../utils/ui/SubmitEnter';
 
 interface CandidateFinderPanelProps {
   snapshot: CandidateFinderSnapshot;
@@ -326,10 +327,7 @@ const CandidateRow: React.FC<CandidateRowProps> = ({
             aria-label={`Translation of ${text}`}
             onChange={(event) => onDraft({ translation: event.target.value })}
             onKeyDown={(event) => {
-              // WebKit ends a composition before this keydown, so `isComposing` is already false;
-              // the committing Enter still carries keyCode 229.
-              const composing = event.nativeEvent.isComposing || event.keyCode === 229;
-              if (event.key === 'Enter' && !composing) void add();
+              if (isSubmitEnter(event)) void add();
             }}
           />
           <div

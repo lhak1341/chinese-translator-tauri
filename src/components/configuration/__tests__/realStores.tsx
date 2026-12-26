@@ -4,8 +4,10 @@ import { BookBindingProvider } from '../../BookBindingContext';
 import { createDictionaryStore } from '../../dictionary/DictionaryStore';
 import { getDictionaryTypes } from '../../dictionary/DictionaryTypes';
 import { fakeDictionaryDisk } from '../../dictionary/__tests__/fakeDictionaryDisk';
+import { installFakeAppFile } from '../../../test/fakeAppFile';
 import { installFakeConfigDisk } from '../../../test/fakeConfigDisk';
 import { callRustConfigWrite } from '../../../utils/appConfig';
+import { invalidateIntentionalMarks } from '../../../utils/dictionary/IntentionalMarksBackend';
 import {
   hasPairedPatterns,
   isPatternsDict,
@@ -91,6 +93,9 @@ export function installRealStores(options: {
   };
   (window as unknown as { electronAPI: unknown }).electronAPI = api;
   disk = installFakeConfigDisk(options.config);
+  // A rename carries its new id into the marks too; without this file each one reports a failure.
+  installFakeAppFile({ load: 'loadIntentionalMarks', save: 'saveIntentionalMarks' }, {});
+  invalidateIntentionalMarks();
 
   // The real listing (`getDictionaryTypes`, over the fake Rust list commands), so a created or
   // renamed id reaches the store the way it does in the app.

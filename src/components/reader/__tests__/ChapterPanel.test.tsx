@@ -86,6 +86,25 @@ describe('ChapterPanel', () => {
     expect(screen.queryByText('第一章 山雨')).toBeNull();
   });
 
+  test('search finds an accented title whichever way it holds its accents', () => {
+    renderPanel({
+      chapters: makeChapters({
+        headers: [
+          { line: 0, title: 'Tạp đồ'.normalize('NFD') },
+          { line: 9, title: '第二章' },
+        ],
+        displayTitle: (header) => (header.line === 9 ? 'Đi đêm'.normalize('NFD') : 'Một'),
+      }),
+    });
+    const search = (value: string) =>
+      fireEvent.change(screen.getByLabelText('Search chapters'), { target: { value } });
+    search('tạp'.normalize('NFC'));
+    expect(screen.getByText('Một')).toBeTruthy();
+    search('đêm'.normalize('NFC'));
+    expect(screen.getByText('Đi đêm'.normalize('NFD'), { normalizer: (s) => s })).toBeTruthy();
+    expect(screen.queryByText('Một')).toBeNull();
+  });
+
   test('is a drawer named Chapters; Escape and its close button ask to close', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();

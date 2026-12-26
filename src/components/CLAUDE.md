@@ -79,7 +79,7 @@ Each of these passed in jsdom or Chrome and broke in the app:
 
 - **Option/Alt hotkeys match `event.code` (`'Digit1'`), never `event.key`**: macOS remaps Option+key per layout. `preventDefault` too, or the character lands in the focused input.
 - **A control reached with Tab needs `tabIndex={0}`**: WebKit leaves buttons and checkboxes out of the Tab order.
-- **Enter-to-submit skips `keyCode === 229`, not just `isComposing`**: `compositionend` fires before the committing Enter's keydown, so an IME submits half-typed text.
+- **Enter-to-submit asks `isSubmitEnter`** (`SubmitEnter.ts`): `compositionend` fires before the committing Enter's keydown, so an IME submits half-typed text.
 - **A virtualized scroller needs per-row offsets and `overflow-anchor: none`**, or scroll anchoring pulls `scrollTop` back and the list sticks. Position each row at its own offset, never one slice shifted as a block. A fixed-height table renders through `VirtualTableBody` (GLOSSARY.md "Virtual table body"). Paint per row too: an opaque band from the global index, never one background on the spacer (a gradient that tall never painted) or a colour mixed with `transparent`.
 - **A change WebKit stores in every element's style restyles the whole document, and no DOM write shows it.** Adding the first `wheel` listener on `window`, passive too, cost 22–35 ms per Reader open (#87, #90; mechanism inferred). Register a window listener once for the app's life, or use a React handler. To find the call that dirtied it: `--watch bisect` (docs/guides/performance.md).
 

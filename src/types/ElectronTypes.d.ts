@@ -93,6 +93,8 @@ export interface SaveResult extends ElectronResult {
 export interface DictionaryOperationResult extends ElectronResult {
   /** Success/error message */
   message?: string;
+  /** Why it failed; with `success`, the files an export or import left out, which `message` names. */
+  error?: string;
 }
 
 // =============================================================================

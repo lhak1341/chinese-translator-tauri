@@ -57,7 +57,7 @@ Move and Gather stay two plans; merging them was ruled out (ADR-110 addendum).
 
 ## Pattern Variable Contract
 
-`PatternEntryRules.ts` owns the rules (order X, Y, Z; none repeated in the source; both sides hold the same set), reached by the form and every write through `checkEntry`. Add a rule there only: two copies once let a pattern pass the form and fail at save.
+`PatternEntryRules.ts` owns the rules (order X, Y, Z; none repeated in the source; both sides hold the same set), reached by the form and every write through `checkEntry`. Add a rule and its wording there only: two copies once let a pattern pass the form and fail at save, and a footer that worded the rules itself misread `#` and the X in `Xích`.
 
 - A pattern with no variable is valid, and is how to override a same-length variable pattern: fewer variables wins (这种马上 against 这X上).
 - `#o` (ordinal) belongs in the translation only. In the source the `o` is a literal that never matches. Mechanism: `wasm-core/CLAUDE.md`.

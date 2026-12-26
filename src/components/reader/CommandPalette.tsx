@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { filterPaletteCommands, type PaletteCommand } from '../../utils/reader/PaletteCommands';
 import styles from '../../styles/Reader.module.css';
+import { isSubmitEnter } from '../../utils/ui/SubmitEnter';
 
 interface CommandPaletteProps {
   /** Every action the palette offers, already built — see `PaletteCommands`. */
@@ -59,6 +60,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({ commands, onClose }) =>
         setHighlighted((previous) => Math.max(previous - 1, 0));
         break;
       case 'Enter': {
+        if (!isSubmitEnter(event)) break;
         event.preventDefault();
         const command = activeIndex >= 0 ? matched[activeIndex] : undefined;
         if (command) choose(command);

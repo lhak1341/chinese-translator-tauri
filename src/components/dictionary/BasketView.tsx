@@ -21,6 +21,7 @@ import type {
   WorkspaceSnapshot,
 } from './CrossDictionaryWorkspace';
 import styles from '../../styles/CrossDictionaryWorkspace.module.css';
+import { isSubmitEnter } from '../../utils/ui/SubmitEnter';
 
 /** The search's debounce, the Dictionary tab's own (`useDictionaryEntryFilter`). */
 const SEARCH_DEBOUNCE_MS = 150;
@@ -346,7 +347,7 @@ export default function BasketView({
             onKeyDown={(e) => {
               // Escape, or Enter on the row already picked (the picker leaves that one to us),
               // closes the picker.
-              if (e.defaultPrevented || (e.key !== 'Escape' && e.key !== 'Enter')) return;
+              if (e.defaultPrevented || (e.key !== 'Escape' && !isSubmitEnter(e))) return;
               e.preventDefault();
               workspace.setChoosingTarget(false);
             }}

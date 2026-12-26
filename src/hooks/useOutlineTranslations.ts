@@ -46,7 +46,8 @@ export interface UseOutlineTranslationsOptions {
 }
 
 export interface OutlineTranslations {
-  /** Vietnamese for this chapter's title, or `undefined` while it is still Chinese. */
+  /** Vietnamese for this chapter's title, or `undefined` while it is still Chinese. A new
+   * function each time titles land, so what was computed from the old answers runs again. */
   getTranslatedTitle: (line: number) => string | undefined;
   /** True while a fill is in progress, for a quiet indicator rather than a blocking state. */
   isTranslating: boolean;
@@ -147,7 +148,8 @@ export function useOutlineTranslations({
   const generationRef = useRef(0);
   /** The generation of the loop that owns `isTranslating`, or `null` when none is running. */
   const runningRef = useRef<number | null>(null);
-  const [, forceRender] = useState(0);
+  /** The cache, in a new wrapper each time titles land. */
+  const [shown, setShown] = useState({ titles: cacheRef.current });
   const [isTranslating, setIsTranslating] = useState(false);
 
   // Stop a running loop when the reader goes away — on Back, and on every book switch,
@@ -191,7 +193,7 @@ export function useOutlineTranslations({
               version: dictionaryVersion,
             })
           );
-          forceRender((n) => n + 1);
+          setShown({ titles: cacheRef.current });
           continue;
         }
         batch.forEach((header) => inFlight.set(header.line, dictionaryVersion));
@@ -203,7 +205,7 @@ export function useOutlineTranslations({
           for (const [line, title] of assembleBatch(batch, translated)) {
             cacheRef.current.set(line, { title, version: dictionaryVersion });
           }
-          forceRender((n) => n + 1);
+          setShown({ titles: cacheRef.current });
         } catch (cause) {
           // The Window Filler went busy before this batch's turn. Not a failure: stop, and
           // the next opening asks again, nearest first.
@@ -230,8 +232,8 @@ export function useOutlineTranslations({
 
   const getTranslatedTitle = useCallback(
     // Stale or current, a title is shown: the alternative on a reload is Chinese.
-    (line: number): string | undefined => cacheRef.current.get(line)?.title,
-    []
+    (line: number): string | undefined => shown.titles.get(line)?.title,
+    [shown]
   );
 
   return { getTranslatedTitle, isTranslating };

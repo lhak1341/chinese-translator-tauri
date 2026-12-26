@@ -469,7 +469,7 @@ describe('MoveDialog', () => {
       await openTargets();
       await chooseTarget('properNouns-NovelName');
 
-      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter' });
+      fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
 
       await waitFor(() => expect(mockMoveEntries).toHaveBeenCalled());
     });
@@ -664,6 +664,23 @@ describe('MoveDialog', () => {
 
       await user.keyboard('{ArrowDown}{Enter}');
       expect(optionFor('properNouns-NovelName')).toHaveAttribute('aria-selected', 'true');
+      expect(mockMoveEntries).not.toHaveBeenCalled();
+    });
+
+    test('Enter on Cancel cancels, with a target picked', async () => {
+      renderPhrasesMove();
+      const user = userEvent.setup();
+      await chooseTarget('properNouns-NovelName');
+      screen.getByRole('button', { name: 'Cancel' }).focus();
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(mockOnClose).toHaveBeenCalled());
+      expect(mockMoveEntries).not.toHaveBeenCalled();
+    });
+
+    test('the Enter that commits input-method text does not move', async () => {
+      renderPhrasesMove();
+      await chooseTarget('properNouns-NovelName');
+      fireEvent.keyDown(targetTrigger(), { key: 'Enter', keyCode: 229 });
       expect(mockMoveEntries).not.toHaveBeenCalled();
     });
 

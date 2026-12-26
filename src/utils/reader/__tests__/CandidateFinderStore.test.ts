@@ -209,7 +209,7 @@ describe('CandidateFinderStore', () => {
     expect(store.getSnapshot()).toEqual({
       status: 'error',
       message:
-        "Can't run: f_Novel couldn't be read. Reload it, then run again; if that fails, fix the file first.",
+        "Can't run: some dictionaries this book uses couldn't be read. Reload properNouns-f_Novel.json; if that fails, fix the file first.",
     });
     expect(findCandidates).not.toHaveBeenCalled();
     expect(cancelCandidateRun).not.toHaveBeenCalled();

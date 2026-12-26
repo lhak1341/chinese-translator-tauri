@@ -78,10 +78,11 @@ export interface LoadAllOptions {
   onApplied?: () => void;
 }
 
-/** What an import, or a restore from a backup, did. `reload-failed`: the files were rewritten but memory could not be re-read. */
+/** What an import, or a restore from a backup, did. `reload-failed`: the files were rewritten but
+ * memory could not be re-read. `incomplete`: some files were left out, and `message` names them. */
 export type ImportOutcome =
-  | { status: 'imported'; message?: string }
-  | { status: 'reload-failed'; message?: string }
+  | { status: 'imported'; message?: string; incomplete?: boolean }
+  | { status: 'reload-failed'; message?: string; incomplete?: boolean }
   | { status: 'failed'; error?: string };
 
 export interface LoadAllResult {
@@ -353,6 +354,7 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
       result = { success: false, error: extractErrorMessage(error) };
     }
     if (!result.success && !rereadOnFailure) return { status: 'failed', error: result.error };
+    const incomplete = result.success && result.error ? true : undefined;
     // The files are new. One that was unread, or fails its re-read, is not the old file readable
     // again: what it holds may be new, now or at the first load that reads it.
     const unread = before.unreadDictionaryIds.map((id) => [id, {}]);
@@ -361,13 +363,15 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
       await loadAllNow({ onApplied: result.success ? onApplied : undefined });
     } catch (error) {
       logger.error('Failed to reload dictionaries after their files were rewritten:', error);
-      if (result.success) return { status: 'reload-failed', message: result.message };
+      if (result.success) {
+        return { status: 'reload-failed', message: result.message, incomplete };
+      }
     } finally {
       // Whether or not memory could be read from the new files.
       tellAdded(before);
     }
     return result.success
-      ? { status: 'imported', message: result.message }
+      ? { status: 'imported', message: result.message, incomplete }
       : { status: 'failed', error: result.error };
   }
 

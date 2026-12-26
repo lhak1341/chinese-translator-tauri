@@ -25,6 +25,7 @@ The compiler asks for none of these, and a new command starts with none of them.
 - **No error reaches the frontend with a path or file content in it.** I/O errors go through `sanitize_io_error`, those pushed into a response list included. `zip`, `serde_json` and Tauri plugin errors can carry file names, snippets or paths: replace them with fixed text (`.map_err(|_| "Failed to …".to_string())`), naming at most the dictionary id.
 - **`Result<DictionaryResponse, String>` fails in two ways.** `Ok(DictionaryResponse::err(…))` lets the caller go on and roll back; `Err` leaves through `?` and skips the caller's rollback. Check which one a function uses before calling it from another.
 - **A command whose second write may fail returns what is really there afterwards**, read again (`ok_with_dicts`), never a bare `ok()`. Twice the frontend showed a change that had not happened.
+- **A command that skips some files names them**: `success` with `error` set and the names in `message`, which the Dictionary tab shows in its banner (export, import). Dropping one with `.ok()?` told the user a partial export was whole.
 - **A cache lock found poisoned is reported only through `poison_report::record_mutex_poisoning`**, the `on_poison` hook: emitting the event directly skips its rate limit.
 
 ## Changing a file and something that names it

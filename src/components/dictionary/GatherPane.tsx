@@ -18,6 +18,7 @@ import type {
   GatherView,
 } from './CrossDictionaryWorkspace';
 import styles from '../../styles/CrossDictionaryWorkspace.module.css';
+import { isSubmitEnter } from '../../utils/ui/SubmitEnter';
 
 /** Rows a section shows before it scrolls. */
 const SECTION_ROWS = 6;
@@ -154,8 +155,7 @@ export default function GatherPane({
     <div
       className={styles.gather}
       onKeyDown={(e) => {
-        if (e.key !== 'Enter' || e.defaultPrevented) return;
-        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+        if (!isSubmitEnter(e) || e.defaultPrevented) return;
         if (!(e.target instanceof HTMLInputElement)) return;
         // In a field the window's hotkeys stand down: Cmd+Enter gathers, Enter accepts the card.
         e.preventDefault();

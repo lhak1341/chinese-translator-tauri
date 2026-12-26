@@ -148,11 +148,29 @@ describe('useInlineFieldEdit', () => {
     await act(async () => {
       result.current.onKeyDown({
         key: 'Enter',
+        nativeEvent: {},
         preventDefault: vi.fn(),
       } as unknown as React.KeyboardEvent<HTMLInputElement>);
       await Promise.resolve();
     });
     expect(onCommit).toHaveBeenCalledWith('world');
+  });
+
+  it('the Enter that commits input-method text saves nothing and keeps the field open', () => {
+    const save = vi.fn(async (_: string) => {});
+    const { result } = renderHook(() => useInlineFieldEdit('hello', save));
+    act(() => result.current.startEdit());
+    act(() => result.current.handleChange('world'));
+    act(() => {
+      result.current.onKeyDown({
+        key: 'Enter',
+        keyCode: 229,
+        nativeEvent: {},
+        preventDefault: vi.fn(),
+      } as unknown as React.KeyboardEvent<HTMLInputElement>);
+    });
+    expect(save).not.toHaveBeenCalled();
+    expect(result.current.editing).toBe(true);
   });
 
   it('onKeyDown Escape triggers cancelEdit', () => {

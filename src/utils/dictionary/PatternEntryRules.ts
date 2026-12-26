@@ -3,7 +3,8 @@
  * convention, and source/translation symmetry.
  *
  * Called by PersistTimeValidator.ts, the one entry validator the form and every
- * write share.
+ * write share. The messages are shown as they are, in the form's footer and in the
+ * toast of an edit made outside it, so a rule is worded here and nowhere else.
  */
 
 import {
@@ -37,6 +38,10 @@ function countVariableOccurrences(str: string, letter: string): number {
   return count;
 }
 
+function outOfOrder(letter: string, before: string): string {
+  return `Source has "${letter}" but no "${before}": add "${before}" first, or remove "${letter}".`;
+}
+
 /**
  * Structural ordering: variables must be introduced X, then Y, then Z.
  * Y without X, or Z without Y, is invalid. Also rejects a variable letter
@@ -45,16 +50,16 @@ function countVariableOccurrences(str: string, letter: string): number {
 export function checkVariableStructure(source: string): string | null {
   for (const letter of PATTERN_VARIABLE_LETTERS) {
     if (countVariableOccurrences(source, letter) > 1) {
-      return `Pattern cannot use variable ${letter} more than once`;
+      return `Source can use "${letter}" only once.`;
     }
   }
 
   const sourceVars = extractPatternVariables(source);
   if (sourceVars.has('Y') && !sourceVars.has('X')) {
-    return 'Pattern cannot use variable Y without X';
+    return outOfOrder('Y', 'X');
   }
   if (sourceVars.has('Z') && !sourceVars.has('Y')) {
-    return 'Pattern cannot use variable Z without Y';
+    return outOfOrder('Z', 'Y');
   }
   return null;
 }
@@ -69,12 +74,16 @@ export function checkVariableSymmetry(source: string, translation: string): stri
 
   for (const variable of sourceVars) {
     if (!translationVars.has(variable)) {
-      return `Translation must use variable ${variable} from the pattern`;
+      // The letter can be in plain sight and still not count (the X of "Xích" or "Xnày").
+      const insideWord = translation.includes(variable)
+        ? ` (the "${variable}" inside a word doesn't count)`
+        : '';
+      return `Translation is missing "${variable}"${insideWord}.`;
     }
   }
   for (const variable of translationVars) {
     if (!sourceVars.has(variable)) {
-      return `Translation cannot use variable ${variable} not present in source pattern`;
+      return `Translation has "${variable}", but the source doesn't.`;
     }
   }
   return null;

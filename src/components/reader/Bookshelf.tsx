@@ -25,6 +25,7 @@ import toast from '../../utils/toast';
 import { extractErrorMessage } from '../../utils/errorHelpers';
 import styles from '../../styles/Reader.module.css';
 import { SearchFilterHeader } from '../SearchFilterHeader';
+import { foldForSearch } from '../../utils/text/foldForSearch';
 
 interface BookshelfProps {
   /** The last scan's outcome (`scanShelf`), or `null` before the first one finishes. */
@@ -194,11 +195,9 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   };
 
   const filteredBooks = useMemo(() => {
-    // NFC both sides: a title from a macOS filename is NFD ("a" + U+0300), the typed query is NFC ("à").
-    const fold = (s: string) => s.normalize('NFC').toLowerCase();
-    const query = fold(search.trim());
+    const query = foldForSearch(search.trim());
     if (!query) return books;
-    return books.filter((book) => fold(book.title).includes(query));
+    return books.filter((book) => foldForSearch(book.title).includes(query));
   }, [books, search]);
 
   return (

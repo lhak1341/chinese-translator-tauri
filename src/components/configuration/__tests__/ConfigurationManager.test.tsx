@@ -13,6 +13,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import React from 'react';
 import ConfigurationManager from '../ConfigurationManager';
+import { isDialogOpen } from '../../../utils/ui/OpenDialog';
 import { installRealStores, withPatterns, type StoresHarness } from './realStores';
 
 // The engine module is 300+ KB and only its debug-level enum is needed here.
@@ -120,8 +121,8 @@ describe('ConfigurationManager handleCreateDictionary', () => {
 
     await waitFor(() =>
       expect(
-        screen.getByText(/Dictionary creation failed: Failed to create paired patterns dictionary/)
-      ).toBeInTheDocument()
+        screen.getByText(/^Failed to create paired patterns dictionary/).closest('[role="dialog"]')
+      ).not.toBeNull()
     );
     expect(screen.queryByText('f_Broken')).not.toBeInTheDocument();
     expect(h.store.getSnapshot().dictionaries['properNouns-f_Broken']).toBeUndefined();
@@ -144,6 +145,28 @@ describe('ConfigurationManager — create-modal draft name (architecture review 
 
     fireEvent.click(screen.getByText('New'));
     expect(screen.getByPlaceholderText('e.g., HarryPotter, JourneyToTheWest')).toHaveValue('');
+  });
+});
+
+describe('ConfigurationManager — the New dialog', () => {
+  beforeEach(() => mount(['properNouns']));
+
+  test('a refused name shows inside the dialog, goes on typing, and creates nothing', async () => {
+    await openModalAndCreate('Tạp đồ');
+
+    const refusal = await screen.findByText(/^Use only letters A-Z/);
+    expect(refusal.closest('[role="dialog"]')).not.toBeNull();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(h.api.createProperNounsDictionary).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Dictionary Name'), { target: { value: 'Tap' } });
+    expect(screen.queryByText(/^Use only letters A-Z/)).toBeNull();
+  });
+
+  test('the page behind it stands its plain hotkeys down', async () => {
+    fireEvent.click(await screen.findByText('New'));
+    await screen.findByLabelText('Dictionary Name');
+    expect(isDialogOpen()).toBe(true);
   });
 });
 
@@ -179,6 +202,24 @@ describe('ConfigurationManager handleConfirmRename', () => {
     fireEvent.click(screen.getByTitle('Confirm rename'));
   }
 
+  test('the Enter that commits input-method text does not rename', async () => {
+    await mount(['properNouns', 'properNouns-Old']);
+    await waitFor(() => expect(screen.getByText('Old')).toBeInTheDocument());
+    const row = screen.getByText('Old').closest('div');
+    fireEvent.click(row!.querySelector('[title="Rename dictionary"]') as HTMLElement);
+    const input = screen.getByDisplayValue('Old');
+    // The rename waits its turn, so a call by the first Enter is seen by the name it carries.
+    fireEvent.change(input, { target: { value: 'Half' } });
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+    fireEvent.change(input, { target: { value: 'New' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(h.api.renameProperNounsDictionary).toHaveBeenCalledOnce());
+    expect(h.api.renameProperNounsDictionary).toHaveBeenCalledWith(
+      'properNouns-Old',
+      'properNouns-New'
+    );
+  });
+
   test('non-fiction rename swaps the ids in memory as one store operation', async () => {
     await mount(['properNouns', 'properNouns-Old']);
 
@@ -211,9 +252,7 @@ describe('ConfigurationManager handleConfirmRename', () => {
 
     await openRenameAndConfirm('f_Old', '_Old');
 
-    await waitFor(() =>
-      expect(screen.getByText(/Dictionary rename failed: A rename keeps/)).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText(/^A rename keeps/)).toBeInTheDocument());
     expect(h.api.renameProperNounsDictionary).not.toHaveBeenCalled();
     expect(Object.keys(h.store.getSnapshot().dictionaries)).toContain('properNouns-f_Old');
   });
@@ -227,11 +266,7 @@ describe('ConfigurationManager handleConfirmRename', () => {
 
     await openRenameAndConfirm('Old', 'New');
 
-    await waitFor(() =>
-      expect(
-        screen.getByText(/Dictionary rename failed: Dictionary already exists/)
-      ).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('Dictionary already exists')).toBeInTheDocument());
     expect(Object.keys(h.store.getSnapshot().dictionaries)).toContain('properNouns-Old');
     expect(Object.keys(h.store.getSnapshot().dictionaries)).not.toContain('properNouns-New');
     // A refused rename wrote nothing, so the cached config was never dropped.

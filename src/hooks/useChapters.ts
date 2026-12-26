@@ -53,7 +53,8 @@ export interface Chapters {
   /** Jump to the next chapter, or back — see `stepChapter` for the previous-track rule. */
   step: (direction: -1 | 1) => void;
   /** What to show for a header: its Vietnamese once translated (stale titles included),
-   * else the original, else a placeholder for a header line with no text. */
+   * else the original, else a placeholder for a header line with no text. A new function each
+   * time titles land, so a search over them can depend on it. */
   displayTitle: (header: ChapterHeader) => string;
   isTranslatingTitles: boolean;
   error: string | null;

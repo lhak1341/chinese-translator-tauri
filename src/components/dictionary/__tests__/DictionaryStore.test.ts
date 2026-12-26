@@ -145,6 +145,15 @@ describe('import', () => {
     expect(fake.files[B]).toEqual({ 李四: entry('imported'), 王五: entry('Vương Ngũ') });
   });
 
+  test('files the import left out make it incomplete, reloaded or not', async () => {
+    const message = 'Imported 1 dictionaries, 1 errors: b.json: invalid JSON format';
+    fake.deps.importFiles.mockResolvedValue({ success: true, message, error: 'b.json' });
+
+    expect(await store.importAll()).toEqual({ status: 'imported', message, incomplete: true });
+    fake.deps.load.mockRejectedValue(new Error('disk gone'));
+    expect(await store.importAll()).toEqual({ status: 'reload-failed', message, incomplete: true });
+  });
+
   test('a refusal or a cancelled dialog leaves memory alone and reports the error', async () => {
     fake.deps.importFiles.mockResolvedValue({ success: false, error: 'No file selected' });
 

@@ -5,6 +5,7 @@ import type { ChapterPatternId } from '../../types/ReaderTypes';
 import type { Chapters } from '../../hooks/useChapters';
 import { CHAPTER_PATTERN_LABELS, candidateSummary } from '../../utils/reader/ChapterPatternLabels';
 import styles from '../../styles/Reader.module.css';
+import { foldForSearch } from '../../utils/text/foldForSearch';
 
 interface ChapterPanelProps {
   /** Kept mounted while closed, so the drawer's exit plays. */
@@ -58,12 +59,12 @@ const ChapterPanel: React.FC<ChapterPanelProps> = ({
 
   const filtered = useMemo(() => {
     const indexed = headers.map((header, index) => ({ header, index }));
-    const needle = query.trim().toLowerCase();
+    const needle = foldForSearch(query.trim());
     if (!needle) return indexed;
     return indexed.filter(
       ({ header }) =>
-        header.title.toLowerCase().includes(needle) ||
-        displayTitle(header).toLowerCase().includes(needle)
+        foldForSearch(header.title).includes(needle) ||
+        foldForSearch(displayTitle(header)).includes(needle)
     );
   }, [headers, query, displayTitle]);
 
