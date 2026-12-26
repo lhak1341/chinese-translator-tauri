@@ -18,6 +18,8 @@ The compiler asks for none of these, and a new command starts with none of them.
 
 **A command that rewrites many dictionary files at once** starts with a safety copy and does not run without it (`backups::before_import`, ADR-122).
 
+**Whatever deletes old files is told what is in use, and counts its own by-products apart.** A restore makes a safety copy and then cleans up, so it deleted the backup it was reading, and restores pushed out the copy from before an import (`prune` and `kept` in `backups.rs`, ADR-122 addendum). Test such a rule by repeating the user's action past the limit, not only by counting what is kept.
+
 **Rust cannot list an enum's variants, so a hand-written `ALL` can miss a new one and nothing fails.** Generate the enum and its list from one table (`app_files!`), or, for a list whose order matters, write an exhaustive `match` in a test, so a new variant does not compile until someone looks at the list (`pattern_ids_match_the_typescript_list`).
 
 ## What an error may say, and what it must

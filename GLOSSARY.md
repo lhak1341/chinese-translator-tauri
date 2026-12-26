@@ -206,7 +206,7 @@ The protocol is pinned once by `appFile.test.ts`, each file's wiring by `UnreadF
 
 ## Backup
 
-One dated ZIP of every dictionary and every App File, made by `src-tauri/src/backups.rs` into the folder beside the app's data folder and, if the user chose one, a second folder (`backupFolder` in `config.json`). Why and how long: ADR-122. **A safety copy** is one made before an import or a restore.
+One dated ZIP of every dictionary and every App File, made by `src-tauri/src/backups.rs` into the folder beside the app's data folder and, if the user chose one, a second folder (`backupFolder` in `config.json`). Why and how long: ADR-122. **A safety copy** is one made before an import or a restore. The clean-up never deletes the copy a restore is reading, nor thins the newest day (`kept` and `prune`).
 
 `DictionaryBackups.ts` decides when an automatic one is asked for (`createBackupSchedule`, opened by `useBackupSchedule`) and holds what was wrong with the last attempt; Rust decides whether anything changed. The Backups window (`BackupsDialog.tsx`, Dictionary tab) lists the copies and restores one dictionary or all of them, through the Dictionary Store's `restoreFiles`. Export and Import are separate: a ZIP the user makes and places by hand.
 

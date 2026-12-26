@@ -124,15 +124,23 @@ fn copies_in(folder: &Path) -> Result<Vec<CopyName>, String> {
 }
 
 /// The copies of `newest_first` to keep: one for each of the last 14 days, 8 weeks and 12 months
-/// that have any, and the 5 newest made before an import or a restore. A day's, week's or month's
-/// copy is its newest without damage. Periods without a copy do not count, so a year away from the
-/// app costs nothing.
+/// that have any, every one of the newest day, the 5 newest made before an import and the 5 newest
+/// made before a restore. A day's, week's or month's copy is its newest without damage. The newest
+/// day waits for a later one, or a copy made right after a mistake would delete that morning's.
+/// Imports are counted apart, or a series of restores would push out the copy from before one.
+/// Periods without a copy do not count, so a year away from the app costs nothing.
 fn kept(newest_first: &[CopyName]) -> HashSet<String> {
     let (safety, regular): (Vec<&CopyName>, Vec<&CopyName>) =
         newest_first.iter().partition(|copy| copy.reason.is_safety());
-    let mut keep: HashSet<String> =
-        safety.iter().take(KEEP_SAFETY).map(|copy| copy.file_name()).collect();
-    keep.extend(regular.first().map(|copy| copy.file_name()));
+    let mut keep = HashSet::new();
+    for reason in Reason::ALL.into_iter().filter(|reason| reason.is_safety()) {
+        let made_before = safety.iter().filter(|copy| copy.reason == reason);
+        keep.extend(made_before.take(KEEP_SAFETY).map(|copy| copy.file_name()));
+    }
+    if let Some(newest) = regular.first() {
+        let same_day = regular.iter().take_while(|copy| copy.at.date() == newest.at.date());
+        keep.extend(same_day.map(|copy| copy.file_name()));
+    }
 
     type Period = (i32, u32);
     type PeriodOf = fn(&NaiveDateTime) -> Period;
@@ -159,10 +167,12 @@ fn kept(newest_first: &[CopyName]) -> HashSet<String> {
     keep
 }
 
-/// Deletes what `kept` does not keep. A copy that cannot be deleted stays for the next time.
-fn prune(folder: &Path) -> Result<(), String> {
+/// Deletes what `kept` does not keep, except `in_use`. A copy that cannot be deleted stays for the
+/// next time.
+fn prune(folder: &Path, in_use: Option<&str>) -> Result<(), String> {
     let copies = copies_in(folder)?;
-    let keep = kept(&copies);
+    let mut keep = kept(&copies);
+    keep.extend(in_use.map(str::to_string));
     for name in copies.iter().map(CopyName::file_name).filter(|name| !keep.contains(name)) {
         if let Err(error) = fs::remove_file(folder.join(&name)) {
             eprintln!("Could not delete the old backup {name}: {error}");
@@ -352,8 +362,14 @@ pub struct BackupReport {
 
 /// Makes a copy, writes it to the second folder too, and deletes the ones not kept any more. A daily
 /// one is made only if a dictionary or the rules changed since the last daily or manual one; even
-/// without a new copy, the second folder gets the newest if it lacks it.
-fn back_up(folders: &Folders, reason: Reason, now: NaiveDateTime) -> Result<BackupReport, String> {
+/// without a new copy, the second folder gets the newest if it lacks it. `in_use` is the copy a
+/// restore is reading, never deleted: the user may restore one dictionary after another from it.
+fn back_up(
+    folders: &Folders,
+    reason: Reason,
+    in_use: Option<&str>,
+    now: NaiveDateTime,
+) -> Result<BackupReport, String> {
     let sources = read_sources(folders)?;
     // An empty copy would only push good ones out.
     if !sources.iter().any(|source| source.is_dictionary) {
@@ -391,10 +407,10 @@ fn back_up(folders: &Folders, reason: Reason, now: NaiveDateTime) -> Result<Back
     }
     // While a file is damaged, every older copy may be the only good one of it.
     if report.damaged.is_empty() && report.made.is_some() {
-        prune(&folders.main)?;
+        prune(&folders.main, in_use)?;
         if let Some(second) = folders.second.as_ref().filter(|_| report.second_folder_error.is_none())
         {
-            prune(second)?;
+            prune(second, in_use)?;
         }
     }
     Ok(report)
@@ -622,7 +638,7 @@ fn restore(
         return Ok("Nothing to restore: the dictionaries are the same as in the backup".to_string());
     }
 
-    back_up(folders, Reason::BeforeRestore, now)
+    back_up(folders, Reason::BeforeRestore, Some(name), now)
         .map_err(|error| format!("Nothing was restored, since today's copy failed: {error}"))?;
     fs::create_dir_all(&folder).map_err(|e| sanitize_io_error(e, "dictionary directory"))?;
     apply(&changes, put)?;
@@ -636,7 +652,7 @@ pub(crate) fn before_import(
     app_handle: &tauri::AppHandle,
 ) -> Result<MutexGuard<'static, ()>, String> {
     let guard = turn();
-    back_up(&Folders::of_app(app_handle)?, Reason::BeforeImport, Local::now().naive_local())
+    back_up(&Folders::of_app(app_handle)?, Reason::BeforeImport, None, Local::now().naive_local())
         .map_err(|error| format!("Nothing was imported, since the backup before it failed: {error}"))?;
     Ok(guard)
 }
@@ -660,7 +676,7 @@ pub async fn back_up_dictionaries(
     manual: bool,
 ) -> Result<BackupReport, String> {
     let reason = if manual { Reason::Manual } else { Reason::Daily };
-    in_turn(app_handle, move |folders| back_up(folders, reason, Local::now().naive_local())).await
+    in_turn(app_handle, move |folders| back_up(folders, reason, None, Local::now().naive_local())).await
 }
 
 #[tauri::command]
@@ -726,7 +742,7 @@ mod tests {
     }
 
     fn make(folders: &Folders, reason: Reason, time: &str) -> String {
-        back_up(folders, reason, at(time)).unwrap().made.expect("a copy")
+        back_up(folders, reason, None, at(time)).unwrap().made.expect("a copy")
     }
 
     /// `CopyName::parse` knows a reason only from `Reason::ALL`: a copy made for one that is not in
@@ -769,7 +785,7 @@ mod tests {
         let f = folders("daily");
         write(&f, "phrases", r#"{"一":"a"}"#);
         make(&f, Reason::Daily, "2026-12-01 08:00");
-        let next = |time| back_up(&f, Reason::Daily, at(time)).unwrap().made.is_some();
+        let next = |time| back_up(&f, Reason::Daily, None, at(time)).unwrap().made.is_some();
 
         fs::write(f.app_data.join("books.json"), r#"{"b":1}"#).unwrap();
         assert!(!next("2026-12-02 08:00"), "reading is not a change");
@@ -778,7 +794,7 @@ mod tests {
         fs::write(f.app_data.join(RULES.filename()), "[]").unwrap();
         assert!(next("2026-12-04 08:00"));
         assert!(!next("2026-12-05 08:00"));
-        assert!(back_up(&f, Reason::Manual, at("2026-12-05 09:00")).unwrap().made.is_some());
+        assert!(back_up(&f, Reason::Manual, None, at("2026-12-05 09:00")).unwrap().made.is_some());
     }
 
     #[test]
@@ -802,7 +818,7 @@ mod tests {
     #[test]
     fn without_dictionaries_there_is_no_copy() {
         let f = folders("empty");
-        assert!(back_up(&f, Reason::Manual, at("2026-12-01 08:00")).unwrap().made.is_none());
+        assert!(back_up(&f, Reason::Manual, None, at("2026-12-01 08:00")).unwrap().made.is_none());
         assert!(names(&f.main).is_empty());
     }
 
@@ -817,8 +833,11 @@ mod tests {
             }
         }
         let keep = kept(&copies);
-        let left: Vec<&CopyName> =
-            copies.iter().filter(|copy| keep.contains(&copy.file_name())).collect();
+        assert!(keep.contains(&copies[1].file_name()), "the newest day keeps both");
+        let left: Vec<&CopyName> = copies
+            .iter()
+            .filter(|copy| keep.contains(&copy.file_name()) && **copy != copies[1])
+            .collect();
         assert!(left.iter().all(|copy| copy.at.hour() == 20), "a day keeps its newest");
         let days = |n: usize| left[n].at.date();
         for n in 0..KEEP_DAYS {
@@ -844,10 +863,50 @@ mod tests {
             damaged: false,
         };
         let mut copies = vec![copy(20, Reason::Daily)];
+        // Every restore is newer than every import.
+        copies.extend((11..=18).rev().map(|day| copy(day, Reason::BeforeRestore)));
         copies.extend((1..=8).rev().map(|day| copy(day, Reason::BeforeImport)));
         let keep = kept(&copies);
-        assert_eq!(keep.len(), 1 + KEEP_SAFETY);
-        assert!(keep.contains(&copies[1].file_name()) && !keep.contains(&copies[8].file_name()));
+        let kept_days = |reason| -> Vec<u32> {
+            let of_reason = copies.iter().filter(|copy| copy.reason == reason);
+            let left = of_reason.filter(|copy| keep.contains(&copy.file_name()));
+            left.map(|copy| copy.at.day()).collect()
+        };
+        assert_eq!(kept_days(Reason::Daily), [20]);
+        assert_eq!(kept_days(Reason::BeforeRestore), [18, 17, 16, 15, 14]);
+        assert_eq!(kept_days(Reason::BeforeImport), [8, 7, 6, 5, 4]);
+    }
+
+    #[test]
+    fn a_copy_made_after_a_mistake_does_not_delete_that_mornings() {
+        let f = folders("same_day");
+        write(&f, "phrases", r#"{"一":"good"}"#);
+        let morning = make(&f, Reason::Daily, "2026-12-01 08:00");
+        write(&f, "phrases", r#"{"一":"bad"}"#);
+        let noon = make(&f, Reason::Manual, "2026-12-01 12:00");
+        assert_eq!(names(&f.main), [noon.clone(), morning]);
+        let next_day = make(&f, Reason::Manual, "2026-12-02 08:00");
+        assert_eq!(names(&f.main), [next_day, noon], "a later day has one, so this one thins");
+    }
+
+    #[test]
+    fn a_series_of_restores_never_deletes_the_copy_it_reads() {
+        let f = with_second("series");
+        let second = f.second.clone().unwrap();
+        let ids: Vec<String> = (0..KEEP_SAFETY + 3).map(|n| format!("properNouns-_{n}")).collect();
+        let write_all = |json: &str| ids.iter().for_each(|id| write(&f, id, json));
+        write_all(r#"{"一":"good"}"#);
+        // A restore's copy, so that the later ones compete with it for the same places.
+        let copy = make(&f, Reason::BeforeRestore, "2026-12-01 08:00");
+        write_all(r#"{"一":"bad"}"#);
+        for (n, id) in ids.iter().enumerate() {
+            let time = at(&format!("2026-12-02 {:02}:00", 8 + n));
+            restore(&f, &copy, Some(id), time).unwrap();
+            assert_eq!(read(&f, id).unwrap(), r#"{"一":"good"}"#);
+            assert!(f.main.join(&copy).exists(), "main folder, restore {n}");
+            assert!(second.join(&copy).exists(), "second folder, restore {n}");
+        }
+        assert_eq!(names(&f.main).len(), KEEP_SAFETY + 1, "the others are still cleaned up");
     }
 
     #[test]
@@ -866,7 +925,7 @@ mod tests {
         write(&f, "patterns", r#"{"X":"X"}"#);
         make(&f, Reason::Daily, "2026-12-01 08:00");
         write(&f, "phrases", "{ broken");
-        let report = back_up(&f, Reason::Daily, at("2026-12-01 09:00")).unwrap();
+        let report = back_up(&f, Reason::Daily, None, at("2026-12-01 09:00")).unwrap();
         assert_eq!(report.damaged, ["phrases"]);
         let bad = report.made.unwrap();
         assert!(bad.ends_with("-damaged.zip"));
@@ -882,10 +941,11 @@ mod tests {
         assert!(refused.contains("damaged"), "{refused}");
 
         write(&f, "phrases", "{}");
-        make(&f, Reason::Daily, "2026-12-01 18:00");
+        make(&f, Reason::Daily, "2026-12-02 08:00");
         let left = names(&f.main);
-        assert_eq!(left[0], "backup-2026-12-01T18-00-00-daily.zip");
-        assert_eq!(left.len(), 1 + KEEP_SAFETY, "mended, the clean-up runs again");
+        assert_eq!(left[0], "backup-2026-12-02T08-00-00-daily.zip");
+        assert!(!left.contains(&bad), "the day's good copy stays instead");
+        assert_eq!(left.len(), 2 + KEEP_SAFETY, "mended, the clean-up runs again");
     }
 
     #[test]
@@ -894,11 +954,11 @@ mod tests {
         fs::create_dir_all(&f.main).unwrap();
         fs::write(f.main.join("phrases.json.20260101-080000"), "{}").unwrap();
         fs::write(f.main.join("mine.zip"), "").unwrap();
-        for hour in ["08", "09"] {
-            write(&f, "phrases", &format!(r#"{{"一":"{hour}"}}"#));
-            make(&f, Reason::Daily, &format!("2026-12-01 {hour}:00"));
+        for time in ["2026-12-01 08:00", "2026-12-01 09:00", "2026-12-02 08:00"] {
+            write(&f, "phrases", &format!(r#"{{"一":"{time}"}}"#));
+            make(&f, Reason::Daily, time);
         }
-        assert_eq!(names(&f.main).len(), 1);
+        assert_eq!(names(&f.main).len(), 2);
         assert!(f.main.join("phrases.json.20260101-080000").exists());
         assert!(f.main.join("mine.zip").exists());
     }
@@ -909,13 +969,13 @@ mod tests {
         let second = f.second.clone().unwrap();
         write(&f, "phrases", "{}");
         fs::remove_dir_all(&second).unwrap();
-        let report = back_up(&f, Reason::Daily, at("2026-12-01 08:00")).unwrap();
+        let report = back_up(&f, Reason::Daily, None, at("2026-12-01 08:00")).unwrap();
         assert!(report.made.is_some() && report.second_folder_error.is_some());
         assert!(!second.exists(), "a missing folder is not created");
         assert_eq!(list(&f).unwrap().second_folder_reachable, Some(false));
 
         fs::create_dir_all(&second).unwrap();
-        let report = back_up(&f, Reason::Daily, at("2026-12-02 08:00")).unwrap();
+        let report = back_up(&f, Reason::Daily, None, at("2026-12-02 08:00")).unwrap();
         assert!(report.made.is_none() && report.second_folder_error.is_none());
         assert_eq!(names(&second), names(&f.main));
     }
