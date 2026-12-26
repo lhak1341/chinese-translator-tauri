@@ -301,6 +301,24 @@ describe('a reopen', () => {
     expect(sessionOf(await outcome).record.position).toEqual({ line: 900, fraction: 0.25 });
   });
 
+  it.each([
+    ['cannot be read', () => backend.readSettledRecords.mockRejectedValueOnce(new Error('io'))],
+    ['is missing', () => backend.readSettledRecords.mockResolvedValueOnce({})],
+  ])('a record that %s announces the answers of the last opening', async (_name, breakRecord) => {
+    records['fp-a'] = makeBookRecord({ binding: { fictionDictionary: 'properNouns-f_A' } });
+    const { opening, announceOpenBook } = await openedThenLeft();
+    announceOpenBook.mockClear();
+    breakRecord();
+
+    expect((await opening.open(A)).kind).toBe('opened');
+
+    expect(announceOpenBook).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ fingerprint: 'fp-a' }),
+      { fictionDictionary: 'properNouns-f_A' },
+      null
+    );
+  });
+
   it('does not wait for the binding apply', async () => {
     const { opening, announceOpenBook } = await openedThenLeft();
     announceOpenBook.mockReturnValueOnce(new Promise<void>(() => {}));

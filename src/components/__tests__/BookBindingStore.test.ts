@@ -1501,6 +1501,135 @@ describe('a failed apply', () => {
   });
 });
 
+describe('an answer given after a failed apply', () => {
+  const FICTION = 'properNouns-f_TapDo';
+  const LATER = 'properNouns-_Later';
+  const setOf = (...activeProperNouns: string[]) => ({
+    activeProperNouns,
+    defaultQuickAddDictionary: null,
+  });
+  /** The book's record: what the store reads, and what its writes and the operations' change. */
+  let record: BookAnswers;
+  beforeEach(() => {
+    record = { binding: null, dictionarySet: AICAP_SET };
+    readBookAnswers.mockImplementation(async () => ({ ...record }));
+    setBookBinding.mockImplementation(async (_fingerprint, binding) => {
+      record = { ...record, binding };
+    });
+    setBookDictionarySet.mockImplementation(async (_fingerprint, dictionarySet) => {
+      record = { ...record, dictionarySet };
+    });
+    config.engine.activeProperNouns = ['properNouns', 'properNouns-_Previous'];
+  });
+
+  /** Opens BOOK with its record's answers; the config write that applies them fails. */
+  async function openFailing(): Promise<BookBindingStore> {
+    disk.saveConfiguration.mockResolvedValueOnce({ success: false });
+    const store = setup();
+    await store.announceOpenBook(BOOK, record.binding, record.dictionarySet);
+    expect(snap().applyError).not.toBeNull();
+    return store;
+  }
+
+  async function toggleOn(dictionaryId: string): Promise<void> {
+    await saveAppConfig({
+      engine: { activeProperNouns: [...config.engine.activeProperNouns, dictionaryId] },
+    });
+    await settle();
+  }
+
+  test.each([
+    {
+      name: 'a move\'s "keep them"',
+      write: (store: BookBindingStore) => {
+        addToDictionarySets.mockImplementationOnce(async (dictionaryId) => {
+          record = {
+            ...record,
+            dictionarySet: setOf(...AICAP_SET.activeProperNouns, dictionaryId),
+          };
+        });
+        return store.keepReading('properNouns-_Topic', ['fp1']);
+      },
+      after: ['properNouns', 'properNouns-_AiCap', 'properNouns-_Topic'],
+    },
+    {
+      name: 'a rename',
+      write: (store: BookBindingStore) => {
+        carryDictionaryId.mockImplementationOnce(async () => {
+          record = { ...record, dictionarySet: setOf('properNouns', 'properNouns-_New') };
+          return CARRIED;
+        });
+        return store.renameDictionary('properNouns-_AiCap', 'properNouns-_New');
+      },
+      after: ['properNouns', 'properNouns-_New'],
+    },
+  ])(
+    '$name since is applied with it, and the next change does not save it away',
+    async ({ write, after }) => {
+      const store = await openFailing();
+      await write(store);
+      listProperNounsDictionaryIds.mockResolvedValue([...after, FICTION, LATER]);
+
+      expect(await store.bind(FICTION)).toBe(true);
+
+      expect(config.engine.activeProperNouns).toEqual([...after, FICTION]);
+      expect(snap().applyError).toBeNull();
+      await toggleOn(LATER);
+      expect(record.dictionarySet).toEqual(setOf(...after, LATER));
+    }
+  );
+
+  test('without a readable record it applies the set the open read, not the announced one', async () => {
+    disk.saveConfiguration.mockResolvedValueOnce({ success: false });
+    const store = setup();
+    await store.announceOpenBook(BOOK, null, null);
+    expect(snap().applyError).not.toBeNull();
+    readBookAnswers.mockRejectedValueOnce(new Error('unreadable'));
+
+    expect(await store.bind(FICTION)).toBe(true);
+
+    expect(config.engine.activeProperNouns).toEqual(['properNouns', 'properNouns-_AiCap', FICTION]);
+  });
+
+  test('a book left while its record is read writes no config', async () => {
+    const store = await openFailing();
+    disk.saveConfiguration.mockClear();
+    let release!: () => void;
+    readBookAnswers.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return record;
+    });
+
+    const answered = store.bind(FICTION);
+    await settle();
+    store.announceClosedBook();
+    release();
+
+    expect(await answered).toBe(false);
+    expect(disk.saveConfiguration).not.toHaveBeenCalled();
+    expect(record.binding).toEqual({ fictionDictionary: FICTION });
+  });
+
+  test('once the set is being saved, a change the record does not hold yet is not undone', async () => {
+    const store = setup();
+    await store.announceOpenBook(BOOK, null, AICAP_SET);
+    setBookDictionarySet.mockReturnValueOnce(new Promise<void>(() => {}));
+    await toggleOn('properNouns-_Topic');
+
+    await store.bind(FICTION);
+
+    expect(record.dictionarySet).toEqual(AICAP_SET);
+    expect(config.engine.activeProperNouns).toEqual([
+      'properNouns',
+      'properNouns-_AiCap',
+      'properNouns-_Topic',
+      FICTION,
+    ]);
+  });
+});
+
 describe("a book's dictionary set", () => {
   const SAVED = {
     activeProperNouns: ['properNouns', 'properNouns-_TuTien'],

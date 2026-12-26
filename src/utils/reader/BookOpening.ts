@@ -210,10 +210,12 @@ export function createBookOpening(deps: BookOpeningDeps): BookOpening {
     const { book } = last.session;
     const fresh = await readShownRecord(last.session);
     if (!isCurrent()) return SUPERSEDED;
-    // Announcing again puts this book's dictionaries back after Back; the apply is a no-op when
-    // they are still active. The reopen does not wait for it: its warm-up heats the CPU.
-    if (fresh) void announce(book, fresh);
     const record = fresh ?? last.session.record;
+    // Announcing again puts this book's dictionaries back after Back; the apply is a no-op when
+    // they are still active. Without a readable record too, with the last opening's answers: the
+    // book goes on screen either way, and unannounced it would read as no book open. The reopen
+    // does not wait for the apply: its warm-up heats the CPU.
+    void announce(book, record);
     const lines = await fetchOpeningLines(book, record);
     const stillWanted = (): boolean => {
       if (isCurrent()) return true;

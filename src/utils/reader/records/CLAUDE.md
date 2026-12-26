@@ -17,6 +17,7 @@ Applying a binding may fail and the book still opens, with config naming the pre
 - **The active fiction dictionary** is `boundFictionDictionary`, never config and never the recorded `binding`, whose dictionary may be gone.
 - **What an Add targets**, in every tab, comes from `loadQuickAddView()`; a screen showing it uses `useActiveView` or `configurationBindingView`.
 - **The non-fiction dictionaries** are the record's `dictionarySet`, or `DEFAULT_DICTIONARY_SET` for `null`. `BookBindingStore` saves them by a config subscription that lives only while the book's answers are applied, so a new writer of `activeProperNouns` needs no wiring. Tests creating several stores close each with `announceClosedBook`.
+- **The store's copy of the set is the newer one only while that subscription runs.** After a failed apply, renames and "keep them" reach the record alone, so anything that applies the set takes it from `answersNow`, never from `openSet`.
 
 ## The book index's validity key is the record's `encodingLabel`
 

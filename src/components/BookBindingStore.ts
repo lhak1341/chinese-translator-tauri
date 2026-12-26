@@ -76,6 +76,14 @@ export interface OpenBookIdentity {
  * set"); `null` for one the reader never gave. */
 export type BookAnswers = Pick<BookRecord, 'binding' | 'dictionarySet'>;
 
+/** A book's answers ready to apply: what is gone from disk left out of the set, and named when
+ * it is the bound dictionary. */
+interface AnswersNow {
+  binding: BookBinding | null;
+  missingFictionDictionary: string | null;
+  dictionarySet: BookDictionarySet;
+}
+
 /** Replaced, never mutated, on every change. */
 export interface BookBindingSnapshot {
   openBook: OpenBookIdentity | null;
@@ -316,24 +324,41 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
   }
 
   /**
-   * The answers an open applies: its record's as they are at the apply's turn, not as they were
-   * when it was announced. An operation ahead of it on the queue (an answer given in an earlier
-   * opening, a rename, a tier move, "keep them") may have rewritten the record since, and
-   * applying the older set would also save it back over that write. The announced answers stand
-   * when the record cannot be read or is not there.
+   * The open book's answers as they are now, for an operation about to apply them. Every apply
+   * takes them from here, at its turn on the queue.
+   *
+   * While the set is being saved from config, the copy in memory: the record can be a write
+   * behind it. Otherwise (an open, or an answer given after a failed apply) the record: an
+   * operation since the copy was made (an answer from an earlier opening, a rename, a tier move,
+   * "keep them") may have rewritten it, and applying the older set would also save it back over
+   * that write. The copy in memory stands when the record cannot be read or is not there.
+   *
+   * A dictionary in the set that no longer exists is skipped without a word: the record keeps
+   * it, and the set the book saves next no longer will. A missing bound one is named.
    */
-  async function answersToApply(fingerprint: string, announced: BookAnswers): Promise<BookAnswers> {
-    try {
-      const recorded = await deps.readBookAnswers(fingerprint);
-      if (recorded) return recorded;
-      logger.warn('No record for the book being opened; applying the answers it opened with');
-    } catch (cause) {
-      logger.warn(
-        "Could not read the book's record again; applying the answers it opened with:",
-        cause
-      );
+  async function answersNow(opening: OpenBookIdentity): Promise<AnswersNow> {
+    if (unsubscribeConfig !== null) {
+      const { binding, missingFictionDictionary } = snapshot;
+      return { binding, missingFictionDictionary, dictionarySet: openSet };
     }
-    return announced;
+    // Taken before the first wait: after it, memory may be another book's.
+    let answers: BookAnswers = { binding: snapshot.binding, dictionarySet: openSet };
+    try {
+      const recorded = await deps.readBookAnswers(opening.fingerprint);
+      if (recorded) answers = recorded;
+      else logger.warn('No record for the open book; applying the answers in memory');
+    } catch (cause) {
+      logger.warn("Could not read the book's record; applying the answers in memory:", cause);
+    }
+    // Checked against disk rather than the Dictionary Store's list, which may not have loaded
+    // yet on the first open after launch.
+    const exists = await existingDictionaries();
+    const bound = answers.binding?.fictionDictionary ?? null;
+    return {
+      binding: answers.binding,
+      missingFictionDictionary: bound === null || exists(bound) ? null : bound,
+      dictionarySet: existingDictionarySet(answers.dictionarySet ?? DEFAULT_DICTIONARY_SET, exists),
+    };
   }
 
   /**
@@ -494,7 +519,10 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
     const next: BookBinding = { fictionDictionary };
     await deps.setBookBinding(opening.fingerprint, next);
     if (!setForOpening(opening, { binding: next, missingFictionDictionary: null })) return false;
-    await applyAnswer(fictionDictionary, openSet, opening);
+    const { dictionarySet } = await answersNow(opening);
+    // Left while they were read: config is the next book's to write.
+    if (snapshot.openBook !== opening) return false;
+    await applyAnswer(fictionDictionary, dictionarySet, opening);
     return setForOpening(opening, { error: null });
   }
 
@@ -542,13 +570,9 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
         // now, which applies its own.
         if (!setForOpening(opening, { isApplying: true })) return;
         try {
-          const { binding, dictionarySet } = await answersToApply(opening.fingerprint, {
-            binding: nextBinding,
-            dictionarySet: nextSet,
-          });
-          const exists = await existingDictionaries();
-          // Left during the check, with nothing written yet. Past this point the apply runs to
-          // its end, so config and the engine never disagree.
+          const { binding, missingFictionDictionary, dictionarySet } = await answersNow(opening);
+          // Left while they were read, with nothing written yet. Past this point the apply runs
+          // to its end, so config and the engine never disagree.
           if (snapshot.openBook !== opening) return;
           // An unanswered book applies `null` without persisting one: it reads right now
           // with no fiction dictionary, and the offer stays on screen. Leaving the
@@ -556,17 +580,14 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
           // wrong-dictionary failure the whole feature exists to prevent.
           //
           // A bound dictionary that no longer exists is applied the same way, and named.
-          // Checked against disk rather than the Dictionary Store's list, which may not
-          // have loaded yet on the first open after launch.
-          //
-          // A dictionary in the book's set that no longer exists is skipped without a word:
-          // the record keeps it, and the set the book saves next no longer will.
-          const bound = binding?.fictionDictionary ?? null;
-          const boundExists = bound === null || exists(bound);
-          // What a retry by `bind` applies.
-          openSet = existingDictionarySet(dictionarySet ?? DEFAULT_DICTIONARY_SET, exists);
-          setForOpening(opening, { binding, missingFictionDictionary: boundExists ? null : bound });
-          await applyAnswer(boundExists ? bound : null, openSet, opening);
+          // Kept even if the apply fails: what an answer falls back on without a readable record.
+          openSet = dictionarySet;
+          setForOpening(opening, { binding, missingFictionDictionary });
+          await applyAnswer(
+            dictionaryInUse(binding, missingFictionDictionary),
+            dictionarySet,
+            opening
+          );
           setForOpening(opening, { error: null });
         } catch (cause) {
           logger.error('Failed to apply the book binding on open:', cause);
