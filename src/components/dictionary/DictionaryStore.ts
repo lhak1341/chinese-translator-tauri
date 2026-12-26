@@ -4,8 +4,9 @@
  * one queue for every write to them.
  *
  * Every write is an operation on that queue: the startup load, a commit (CRUD, undo, redo),
- * a reload of one dictionary, a rename, a reload of all of them (force reload), and an import
- * (the files are rewritten and then every dictionary is re-read, in one turn). An operation starts only after the one before
+ * a reload of one dictionary, a rename (the files are moved and re-read, in one turn), a reload of
+ * all of them (force reload), and an import (the files are rewritten and then every dictionary is
+ * re-read, in one turn). An operation starts only after the one before
  * it finished, so a reload never lands in the middle of a commit's save, and a commit always
  * plans against what the previous operation left.
  *
@@ -27,7 +28,7 @@ import type {
 import type { DictionaryTypesCollection } from '../../types/ComponentTypes';
 import type { DictionaryData } from '../../types/DictionaryTypes';
 import type { DictionaryOperationResult } from '../../types/ElectronTypes';
-import { renamedId } from '../../utils/dictionary/DictionaryIdClassifier';
+import { renamedId, renamesOf } from '../../utils/dictionary/DictionaryIdClassifier';
 import type { DictionaryRename } from '../../utils/dictionary/DictionaryIdClassifier';
 import { dictionarySelectorLabel } from '../../utils/dictionary/DictionaryLabels';
 import { classifyLoadResult } from '../../utils/dictionary/DictionaryLoadClassifier';
@@ -63,6 +64,12 @@ export interface DictionaryStoreDeps {
   save: (dictionaryId: string, entries: DictionaryData) => Promise<{ success: boolean }>;
   /** Asks for a file and rewrites every dictionary file from it (`importDictionaries`). */
   importFiles: () => Promise<DictionaryOperationResult>;
+  /**
+   * Moves a dictionary's files to a new id, a pair's two halves together, and config's mentions of
+   * it with them (`renameProperNounsDictionary`). It takes the config lock inside a store turn, so
+   * nothing holding that lock may wait for the store (ADR-055 addendum 2026-12-26).
+   */
+  renameFiles: (oldId: string, newId: string) => Promise<DictionaryOperationResult>;
 }
 
 export interface LoadAllOptions {
@@ -119,9 +126,13 @@ export interface DictionaryStore extends EditCommitter {
    * an undo whose keys the reload changed is refused like any other stale undo.
    */
   reload: (dictionaryId: string) => Promise<void>;
-  /** Applies renames Rust already made on disk, in one turn and one publish: each new id loaded,
-   * each old one dropped, the list read again. A new id that fails to load is unread. */
-  rename: (renames: readonly DictionaryRename[]) => Promise<void>;
+  /**
+   * Renames a dictionary, and its patterns half when it has one: the files are moved and re-read in
+   * one turn and one publish, so an edit queued before it is saved first and moves with the file.
+   * Moved outside the turn, that edit saved the old file back. A new id that fails to load is
+   * unread. A refused move changes nothing in memory.
+   */
+  rename: (oldId: string, newId: string) => Promise<{ success: boolean; error?: string }>;
   /**
    * Calls `listener` once per `rename`, inside its turn, with every renamed id (a pair's patterns
    * half included): how everything in memory that holds a dictionary id follows it. Called with
@@ -417,8 +428,11 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
       });
     },
 
-    rename(renames) {
+    rename(oldId, newId) {
       return enqueue(async () => {
+        const moved = await deps.renameFiles(oldId, newId);
+        if (!moved.success) return { success: false, error: moved.error };
+        const renames = renamesOf(oldId, newId);
         const before = snapshot;
         const newIds = renames.map(([, to]) => to);
         let batch: BatchLoadResult;
@@ -464,6 +478,7 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
           dictionaries: underNewIds(before.dictionaries, renames),
           unreadDictionaryIds: before.unreadDictionaryIds.map((id) => renamedId(id, renames)),
         });
+        return { success: true };
       });
     },
 

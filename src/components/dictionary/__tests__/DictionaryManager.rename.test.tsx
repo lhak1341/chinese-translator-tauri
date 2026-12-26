@@ -16,6 +16,7 @@ import {
   getRecentMoveTargets,
   rememberMoveTarget,
 } from '../../../utils/dictionary/RecentMoveTargets';
+import { loadAppConfig } from '../../../utils/appConfig';
 import type { DictionaryData } from '../../../types/DictionaryTypes';
 
 let files: Record<string, DictionaryData>;
@@ -40,7 +41,7 @@ vi.mock(import('../DictionaryTypes'), async (importOriginal) => ({
 vi.mock(import('../../../utils/dictionary/DictionaryBackend'), async (importOriginal) => ({
   ...(await importOriginal()),
   loadAllDictionaries: async (ids: string[]) => ({
-    loadedDictionaries: Object.fromEntries(ids.map((id) => [id, structuredClone(files[id])])),
+    loadedDictionaries: Object.fromEntries(ids.map((id) => [id, structuredClone(files[id] ?? {})])),
     stillFailedIds: [],
     total: ids.length,
   }),
@@ -62,10 +63,8 @@ function Probe(): null {
 }
 
 async function rename(): Promise<void> {
-  files[NEW] = files[OLD];
-  delete files[OLD];
   await act(async () => {
-    await dictionary.applyRename([[OLD, NEW]]);
+    await dictionary.renameDictionaryFiles(OLD, NEW);
   });
 }
 
@@ -80,6 +79,15 @@ beforeEach(async () => {
   (window as unknown as { electronAPI: unknown }).electronAPI = {
     loadBookRecords: async () => ({ success: true, data: {} }),
     loadIntentionalMarks: async () => ({ success: true, data: {} }),
+    renameProperNounsDictionary: async (oldId: string, newId: string) => {
+      files[newId] = files[oldId];
+      delete files[oldId];
+      const { raw } = config.disk;
+      raw.activeProperNouns = (raw.activeProperNouns as string[]).map((id) =>
+        id === oldId ? newId : id
+      );
+      return { success: true };
+    },
   };
   global.ResizeObserver = class {
     observe() {}
@@ -133,6 +141,14 @@ describe('the selected dictionary is renamed', () => {
     await waitFor(() => expect(families()).not.toBeInTheDocument());
     expect(dictionary.selectedDictionary).toBe('properNouns');
   });
+});
+
+test('config is read again after a rename, not from the copy cached before Rust rewrote it', async () => {
+  expect((await loadAppConfig()).engine.activeProperNouns).toContain(OLD);
+
+  await rename();
+
+  expect((await loadAppConfig()).engine.activeProperNouns).toEqual(['properNouns', NEW]);
 });
 
 test("the picker's recent targets keep a renamed dictionary in its place", async () => {

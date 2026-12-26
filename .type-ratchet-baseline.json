@@ -438,7 +438,7 @@
     }
   },
   "src/utils/__tests__/DictionaryPairs.test.ts": {
-    "untypedMocks": 2
+    "untypedMocks": 1
   },
   "src/utils/__tests__/DictionaryScalability.test.js": {
     "errors": {

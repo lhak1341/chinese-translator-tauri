@@ -19,6 +19,7 @@ vi.mock('../DictionaryTypes', () => ({
 vi.mock('../../../utils/appConfig', () => ({
   loadAppConfig: vi.fn().mockResolvedValue({ session: { lastSelectedDictionary: null } }),
   saveAppConfig: vi.fn().mockResolvedValue(undefined),
+  callRustConfigWrite: <T,>(fn: () => Promise<T>) => fn(),
 }));
 vi.mock('../../../utils/toast', () => ({
   default: { error: vi.fn(), warning: vi.fn(), success: vi.fn() },
@@ -63,7 +64,14 @@ beforeEach(() => {
     disk[id] = structuredClone(data);
     return { success: true, data };
   });
-  (window as any).electronAPI = { saveDictionary };
+  (window as any).electronAPI = {
+    saveDictionary,
+    renameProperNounsDictionary: async (oldId: string, newId: string) => {
+      disk[newId] = disk[oldId];
+      delete disk[oldId];
+      return { success: true };
+    },
+  };
 });
 
 describe('DictionaryContext — undo restores what an edit overwrote', () => {
@@ -188,9 +196,8 @@ describe('DictionaryContext — undo against a changed dictionary', () => {
     });
     expect(result.current.canUndo).toBe(true);
 
-    disk['properNouns-B2'] = disk[B];
     await act(async () => {
-      await result.current.applyRename([[B, 'properNouns-B2']]);
+      await result.current.renameDictionaryFiles(B, 'properNouns-B2');
     });
 
     expect(result.current.canUndo).toBe(false);

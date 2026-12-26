@@ -390,13 +390,8 @@ describe('the target on the left', () => {
 });
 
 describe('a dictionary renamed under the basket', () => {
-  /** What a rename does: Rust moves the files, then the store applies it. */
   async function rename(...renames: [string, string][]): Promise<void> {
-    for (const [from, to] of renames) {
-      fake.files[to] = fake.files[from];
-      delete fake.files[from];
-    }
-    await store.rename(renames);
+    for (const [from, to] of renames) await store.rename(from, to);
   }
   const refs = () => workspace.getSnapshot().basket.entries.map((item) => item.ref);
 

@@ -48,3 +48,12 @@ Decision 5 is reversed by ADR-106: no store operation invalidates the engine. Th
 The native engine's index is built from the saved files (#163), so the queue has a reader too. `onSaved` listeners are told once inside each operation that saved something, and the next operation starts only when they are done. `betweenWrites` gives a turn to a reader that no save set off (a dictionary turned on or off). Without the wait, a rebuild could read one file of a commit that then rolls back, and nothing would tell it to read again. Passing the dictionaries from memory instead was not taken: about 9 MB over IPC per edit, where reading and rebuilding takes about 25 ms.
 
 New entries are also counted over the novels in that turn, before the rebuild (#164). So the operation after an add waits about 0.15 s more (0.6 s for a very common word), and the one after an import of over 1,000 new entries about 8 s. Accepted, so that the text refreshes once, with the real counts.
+
+## Addendum (2026-12-26)
+
+Decision 1 listed rename too, but only the reload after it was on the queue: `DictionaryPairs.renameDictionary` had Rust move the files first. An edit already waiting (behind an earlier save's count, 0.15 s to about 8 s) was then saved under the old id. `save_dictionary` creates a missing file, so the edit reported success, the renamed file lacked it, and the old dictionary came back holding it. Reproduced over the real store with a fake disk; the app-data folder held no such stray copy (2026-12-26). `store.rename(oldId, newId)` now moves the files through a `renameFiles` dependency and reloads them in one turn. It also waits for an engine index that is still reading the files (architecture review 2026-12-26, candidate #1).
+
+- **Lock order: a store turn, then the config lock.** `renameFiles` takes the config lock inside the turn, because Rust rewrites `config.json` with the move (ADR-060). Nothing that holds the config lock may wait for a store operation.
+- **The whole rename still runs on the binding queue** (ADR-062). Components call the Book Binding Store, not the store's `rename`.
+- **Create stays outside the queue, on purpose.** Rust creates the files, then each half is loaded as an operation. No order of the two loses anything: an edit to the new id is refused until it is loaded, and creating over an existing file is refused. Do not re-propose it as the next missed case without a sequence that loses data.
+- **A rename still clears undo history**, so an edit saved just ahead of one cannot be undone.

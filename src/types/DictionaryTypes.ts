@@ -175,9 +175,13 @@ export interface DictionaryContextInterface {
   /** Read one dictionary from disk (GLOSSARY.md "Dictionary Store"). A failed read makes it
    * unread; a new id is listed. */
   loadDictionary: (dictionaryId: string) => Promise<void>;
-  /** Apply renames Rust already made on disk — load each new id, drop each old one — in one
-   * turn of the store's queue. Clears history: its edits name the old ids. */
-  applyRename: (renames: readonly DictionaryRename[]) => Promise<void>;
+  /** The Dictionary Store's `rename`: move the files and re-read them, in one turn of its queue.
+   * Clears history: its edits name the old ids. Only the Book Binding Store calls it; a component
+   * renames through `useBookBindingActions`, which also carries the id into the saved files. */
+  renameDictionaryFiles: (
+    oldId: string,
+    newId: string
+  ) => Promise<{ success: boolean; error?: string }>;
   /** The Dictionary Store's `onRename`: for state outside this context that holds a dictionary
    * id (the cross-dictionary workspace). Returns the unsubscribe. */
   subscribeRenames: (listener: (renames: readonly DictionaryRename[]) => void) => () => void;

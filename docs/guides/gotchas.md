@@ -34,7 +34,7 @@ Deleted symbols live separately, in [deleted-symbols.md](deleted-symbols.md) —
 
 **A report or artifact made for the user goes in `temp/` (repo root, gitignored)**, not the OS `$TMPDIR` a skill may name.
 
-**Ad-hoc scripts that import `src/` modules (benchmarks, importer scans): run them with `bun script.mjs`, not `node`** — src imports use `.js` specifiers for `.ts` files (`../logger.js` is `logger.ts`), so node dies with `ERR_MODULE_NOT_FOUND`. Put the script in the scratchpad, not the repo.
+**Ad-hoc scripts that import `src/` modules (benchmarks, importer scans): run them with `bun script.mjs`, not `node`** — src imports use `.js` specifiers for `.ts` files (`../logger.js` is `logger.ts`), so node dies with `ERR_MODULE_NOT_FOUND`. Put the script in the scratchpad, not the repo, and import by absolute path. A plain module with injected deps (`createDictionaryStore`, `matchHotkey`) runs there as it is, which is the quickest way to reproduce an ordering or logic claim before it goes into a review card.
 
 **To prove an engine change behaviour-preserving, diff its output before and after.** `bun script.mjs` cannot run the engine's WASM path; a throwaway vitest can, if it undoes the suite's WASM mock the way `TranslationEngine.phase1.test.js` does (`importOriginal` for `translation_wasm_core.js`, and a `WasmSharedModule` that reads the `.wasm` bytes), so it covers phase 1 too. Write one that dumps `[value, translated, translationSource]` per token to the scratchpad, run it, edit, run it again, `diff` the dumps, and delete the test. Production dictionaries read fine in the default sandbox (verified 2026-10-10: `ls`, `python3`, vitest `fs`); reach for `dangerouslyDisableSandbox` only after an EPERM.
 

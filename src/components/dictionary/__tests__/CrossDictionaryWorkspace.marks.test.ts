@@ -181,9 +181,7 @@ describe('what keeps a mark and what lapses it', () => {
   test('a dictionary rename carries it', async () => {
     const RENAMED = 'properNouns-_Renamed';
     await renameMarkedDictionary(THEME, RENAMED);
-    fake.files[RENAMED] = fake.files[THEME];
-    delete fake.files[THEME];
-    await store.rename([[THEME, RENAMED]]);
+    await store.rename(THEME, RENAMED);
     expect(workspace.getSnapshot().current?.copies.map((c) => c.dictionaryId)).toContain(RENAMED);
     expect(sources()).toEqual(['李四']);
   });

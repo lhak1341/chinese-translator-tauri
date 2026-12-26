@@ -18,7 +18,7 @@ import { builtInDictionaryTypes, getDictionaryTypes } from './DictionaryTypes';
 import type { DictionaryTypesCollection } from '../../types/ComponentTypes';
 import { logger } from '../../utils/logger';
 import { TOAST_DURATIONS, TOAST_IDS } from '../../constants/toastConfig';
-import { loadAppConfig } from '../../utils/appConfig';
+import { callRustConfigWrite, loadAppConfig } from '../../utils/appConfig';
 import type { DictionaryContextInterface } from '../../types/DictionaryTypes';
 import { useDictionaryHistory } from './useDictionaryHistory';
 import { useDictionaryCRUD } from '../../hooks/useDictionaryCRUD';
@@ -94,6 +94,8 @@ export function DictionaryProvider({ children }: DictionaryProviderProps): React
       load: loadAllDictionaries,
       save: (dictionaryId, entries) => window.electronAPI.saveDictionary(dictionaryId, entries),
       importFiles: () => window.electronAPI.importDictionaries(),
+      renameFiles: (oldId, newId) =>
+        callRustConfigWrite(() => window.electronAPI.renameProperNounsDictionary(oldId, newId)),
     })
   );
   const { dictionaries, unreadDictionaryIds, dictionaryTypes, lastLoad } = useSyncExternalStore(
@@ -233,7 +235,7 @@ export function DictionaryProvider({ children }: DictionaryProviderProps): React
       canRedo,
       clearHistory,
       loadDictionary,
-      applyRename: store.rename,
+      renameDictionaryFiles: store.rename,
       subscribeRenames: store.onRename,
       getDictionaries,
       getDictionarySnapshot,

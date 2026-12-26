@@ -27,6 +27,7 @@ vi.mock('../../../utils/appConfig', () => ({
     session: { lastSelectedDictionary: null },
   }),
   saveAppConfig: vi.fn().mockResolvedValue(undefined),
+  callRustConfigWrite: <T,>(fn: () => Promise<T>) => fn(),
 }));
 
 const loadAllDictionaries = vi.fn();
@@ -63,10 +64,18 @@ beforeEach(() => {
     return { success: true };
   });
   importDictionaries.mockResolvedValue({ success: true, message: 'Imported' });
-  (window as any).electronAPI = { saveDictionary, importDictionaries };
+  (window as any).electronAPI = {
+    saveDictionary,
+    importDictionaries,
+    renameProperNounsDictionary: async (oldId: string, newId: string) => {
+      disk[newId] = disk[oldId];
+      delete disk[oldId];
+      return { success: true };
+    },
+  };
 });
 
-describe('DictionaryContext — applyRename', () => {
+describe('DictionaryContext — renameDictionaryFiles', () => {
   test('swaps the old id for the new one, lists it, and clears history', async () => {
     const result = await ready();
     await act(async () => {
@@ -74,10 +83,8 @@ describe('DictionaryContext — applyRename', () => {
     });
     expect(result.current.canUndo).toBe(true);
 
-    disk['properNouns-Renamed'] = disk['properNouns-Test'];
-    delete disk['properNouns-Test'];
     await act(async () => {
-      await result.current.applyRename([['properNouns-Test', 'properNouns-Renamed']]);
+      await result.current.renameDictionaryFiles('properNouns-Test', 'properNouns-Renamed');
     });
 
     expect(result.current.dictionaries).not.toHaveProperty('properNouns-Test');

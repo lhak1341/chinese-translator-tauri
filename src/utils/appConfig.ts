@@ -181,6 +181,9 @@ export function invalidateAppConfig(): void {
  * while a Rust-side write is in flight, calls `fn`, and invalidates the cache
  * immediately on success — before releasing the lock — so the very next queued
  * write (or the caller's own follow-up reads) never sees the pre-write cache.
+ *
+ * A dictionary rename takes this lock inside a Dictionary Store turn, so `fn` must never wait for
+ * a store operation: the two would wait for each other (ADR-055 addendum 2026-12-26).
  */
 export function callRustConfigWrite<T extends { success: boolean }>(
   fn: () => Promise<T>

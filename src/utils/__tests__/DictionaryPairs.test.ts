@@ -1,19 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import {
-  createDictionary,
-  renameDictionary,
-  createMissingPatternHalves,
-} from '../dictionary/DictionaryPairs';
+import { createDictionary, createMissingPatternHalves } from '../dictionary/DictionaryPairs';
 
-vi.mock('../appConfig', () => ({
-  callRustConfigWrite: <T>(fn: () => Promise<T>) => fn(),
-}));
 vi.mock('../logger', () => ({ logger: { warn: vi.fn(), error: vi.fn(), log: vi.fn() } }));
 
 const api = {
   createFictionDictionaryPair: vi.fn(),
   createProperNounsDictionary: vi.fn(),
-  renameProperNounsDictionary: vi.fn(),
   listFictionPatternDictionaries: vi.fn(),
   createStructuralPatternsDictionary: vi.fn(),
 };
@@ -26,9 +18,6 @@ function fakeOps() {
     ops: {
       loadDictionary: vi.fn(async (id: string) => {
         events.push(`load ${id}`);
-      }),
-      applyRename: vi.fn(async (renames: ReadonlyArray<readonly [string, string]>) => {
-        events.push(`rename ${renames.map(([from, to]) => `${from}>${to}`).join(', ')}`);
       }),
     },
   };
@@ -72,40 +61,6 @@ describe('createDictionary', () => {
     expect(await createDictionary('properNouns-_Theme', ops)).toEqual({
       success: false,
       error: 'exists',
-    });
-    expect(events).toEqual([]);
-  });
-});
-
-describe('renameDictionary', () => {
-  test('a pair renames both halves in one store operation', async () => {
-    api.renameProperNounsDictionary.mockResolvedValue({ success: true });
-    const { ops, events } = fakeOps();
-
-    expect(await renameDictionary('properNouns-_Old', 'properNouns-_New', ops)).toEqual({
-      success: true,
-    });
-    expect(events).toEqual([
-      'rename properNouns-_Old>properNouns-_New, patterns-_Old>patterns-_New',
-    ]);
-  });
-
-  test('a custom dictionary moves only itself', async () => {
-    api.renameProperNounsDictionary.mockResolvedValue({ success: true });
-    const { ops, events } = fakeOps();
-
-    await renameDictionary('properNouns-Old', 'properNouns-New', ops);
-
-    expect(events).toEqual(['rename properNouns-Old>properNouns-New']);
-  });
-
-  test('a failed rename touches nothing in memory', async () => {
-    api.renameProperNounsDictionary.mockResolvedValue({ success: false, error: 'taken' });
-    const { ops, events } = fakeOps();
-
-    expect(await renameDictionary('properNouns-f_A', 'properNouns-f_B', ops)).toEqual({
-      success: false,
-      error: 'taken',
     });
     expect(events).toEqual([]);
   });

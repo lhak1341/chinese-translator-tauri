@@ -9,7 +9,7 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 import type { BookBinding, BookDictionarySet } from '../types/ReaderTypes';
-import { createDictionary, renameDictionary } from '../utils/dictionary/DictionaryPairs';
+import { createDictionary } from '../utils/dictionary/DictionaryPairs';
 import { listProperNounsDictionaryIds } from '../utils/dictionary/DictionaryBackend';
 import { inDisplayOrder, isFictionProperNounsId } from '../utils/dictionary/DictionaryIdClassifier';
 import type { QuickAddView } from '../utils/dictionary/QuickAddTarget';
@@ -134,22 +134,27 @@ export function BookBindingProvider({
 }: {
   children: React.ReactNode;
 }): React.JSX.Element {
-  const { loadDictionary, applyRename, getDictionaries, subscribeRenames, dictionaryTypes } =
-    useDictionary();
+  const {
+    loadDictionary,
+    renameDictionaryFiles,
+    getDictionaries,
+    subscribeRenames,
+    dictionaryTypes,
+  } = useDictionary();
   const { reinitializeEngine } = useEngine();
 
   // The store is made once; what it needs from other contexts reaches it through this ref,
   // so a changed identity is picked up at the next call instead of needing a new store.
   const latest = useRef({
     loadDictionary,
-    applyRename,
+    renameDictionaryFiles,
     getDictionaries,
     subscribeRenames,
     reinitializeEngine,
   });
   latest.current = {
     loadDictionary,
-    applyRename,
+    renameDictionaryFiles,
     getDictionaries,
     subscribeRenames,
     reinitializeEngine,
@@ -158,8 +163,6 @@ export function BookBindingProvider({
   const [store] = useState(() => {
     const pairOps = {
       loadDictionary: (dictionaryId: string) => latest.current.loadDictionary(dictionaryId),
-      applyRename: (renames: ReadonlyArray<readonly [string, string]>) =>
-        latest.current.applyRename(renames),
     };
     return createBookBindingStore({
       listDictionaryIds: listProperNounsDictionaryIds,
@@ -172,7 +175,7 @@ export function BookBindingProvider({
       carryDictionaryId,
       addToDictionarySets,
       createDictionaryFiles: (dictionaryId) => createDictionary(dictionaryId, pairOps),
-      renameDictionary: (oldId, newId) => renameDictionary(oldId, newId, pairOps),
+      renameDictionary: (oldId, newId) => latest.current.renameDictionaryFiles(oldId, newId),
       reinitializeEngine: (rawDictionaries, options) =>
         latest.current.reinitializeEngine(rawDictionaries, options),
       getDictionaries: () => latest.current.getDictionaries(),

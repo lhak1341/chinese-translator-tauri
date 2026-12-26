@@ -129,15 +129,37 @@ test('a full reload that fails still asks for the index, from the files Rust can
 test('a rename rebuilds once, under the new id', async () => {
   sync.setActive([A, B]);
   await flush();
-  fake.files[`${A}2`] = fake.files[A];
-  delete fake.files[A];
-  await store.rename([[A, `${A}2`]]);
+  await store.rename(A, `${A}2`);
   // What the app's config and binding then say.
   sync.setActive([`${A}2`, B]);
   await flush();
   expect(lists()).toEqual([
     [A, B],
     [`${A}2`, B],
+  ]);
+});
+
+test('a rename waits for an index that is reading the files', async () => {
+  sync.setActive([A]);
+  await flush();
+  let read!: () => void;
+  rebuild.mockImplementationOnce(async (active: string[]) => {
+    await new Promise<void>((resolve) => (read = resolve));
+    indexes.push({ active, files: structuredClone(fake.files) });
+    return { indexVersion: indexes.length, unread: [], countError: null };
+  });
+  await store.commit((d) => planAdd(d, A, '王五', 'Vương Ngũ'));
+  const renaming = store.rename(A, `${A}2`);
+  await flush();
+  read();
+  await renaming;
+  await flush();
+
+  // Moved under it, A's file would have been missing, and its names gone from the index.
+  expect(indexes.map(({ active, files }) => active.every((id) => id in files))).toEqual([
+    true,
+    true,
+    true,
   ]);
 });
 

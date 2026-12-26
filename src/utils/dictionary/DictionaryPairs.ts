@@ -1,19 +1,18 @@
 /**
- * Dictionary pairs — creating and renaming proper-nouns dictionaries, on disk and in memory.
+ * Dictionary pairs — creating proper-nouns dictionaries, on disk and in memory.
  *
  * A fiction (`properNouns-f_X`) or generic (`properNouns-_X`) dictionary is a **pair** with
  * its patterns half (`patterns-f_X` / `patterns-_X`), coupled by name (ADR-027, ADR-048); a
- * custom one (`properNouns-Foo`) is a single file. Rust creates and renames a pair as one
- * operation. What Rust cannot do is update the app's in-memory `dictionaries`, so every
- * caller used to re-derive which halves to load and drop — the Configuration tab for
- * generic and custom dictionaries, `BookBindingContext` for fiction. This module is that
- * rule, once: the command plus its memory side.
+ * custom one (`properNouns-Foo`) is a single file. Rust creates a pair as one operation. What
+ * Rust cannot do is update the app's in-memory `dictionaries`: this module is the command plus
+ * the loading of each half. Renaming is the Dictionary Store's own operation (`rename`), since
+ * it moves files an edit may be waiting to save; creating stays outside its queue on purpose
+ * (ADR-055 addendum 2026-12-26).
  *
- * `ops` is `DictionaryContext`'s own `loadDictionary`/`applyRename` — operations on the
- * Dictionary Store's queue (ADR-055) — injected so the module is testable with fakes.
+ * `ops` is `DictionaryContext`'s own `loadDictionary` — an operation on the Dictionary Store's
+ * queue (ADR-055) — injected so the module is testable with fakes.
  */
 
-import { callRustConfigWrite } from '../appConfig';
 import { logger } from '../logger';
 import { listFictionPatternDictionaryIds } from './DictionaryBackend';
 import { hasPairedPatterns, toPatternsId } from './DictionaryIdClassifier';
@@ -21,8 +20,6 @@ import type { DictionaryCreateResult } from '../../types/ElectronTypes';
 
 export interface DictionaryPairOps {
   loadDictionary: (dictionaryId: string) => Promise<void>;
-  /** Loads each new id and drops each old one, in one turn of the store's queue. */
-  applyRename: (renames: ReadonlyArray<readonly [string, string]>) => Promise<void>;
 }
 
 /** Every file a proper-nouns dictionary consists of: itself, then its patterns half if paired. */
@@ -52,34 +49,13 @@ export async function createDictionary(
 }
 
 /**
- * Rename a proper-nouns dictionary. Rust moves both halves of a pair; this then swaps every
- * half in memory as one store operation, so no edit plans against a map holding old and new
- * ids at once. A failed rename touches nothing in memory.
- */
-export async function renameDictionary(
-  oldId: string,
-  newId: string,
-  ops: DictionaryPairOps
-): Promise<{ success: boolean; error?: string }> {
-  const result = await callRustConfigWrite(() =>
-    window.electronAPI.renameProperNounsDictionary(oldId, newId)
-  );
-  if (!result.success) return { success: false, error: result.error };
-  // Which halves moved is the old id's question — Rust cascades by what the file was.
-  const moves: [string, string][] = [[oldId, newId]];
-  if (hasPairedPatterns(oldId)) moves.push([toPatternsId(oldId), toPatternsId(newId)]);
-  await ops.applyRename(moves);
-  return { success: true };
-}
-
-/**
  * Create the patterns half of any paired dictionary that lacks one — dictionaries made before
  * their tier was paired (generic ones before ADR-048). Non-fatal: a failure only logs, since
  * the proper-nouns half works without it.
  */
 export async function createMissingPatternHalves(
   properNounsIds: readonly string[],
-  ops: Pick<DictionaryPairOps, 'loadDictionary'>
+  ops: DictionaryPairOps
 ): Promise<void> {
   try {
     const existing = new Set(await listFictionPatternDictionaryIds());

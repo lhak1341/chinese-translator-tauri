@@ -5,6 +5,7 @@ import { createDictionaryStore } from '../../dictionary/DictionaryStore';
 import { getDictionaryTypes } from '../../dictionary/DictionaryTypes';
 import { fakeDictionaryDisk } from '../../dictionary/__tests__/fakeDictionaryDisk';
 import { installFakeConfigDisk } from '../../../test/fakeConfigDisk';
+import { callRustConfigWrite } from '../../../utils/appConfig';
 import {
   hasPairedPatterns,
   isPatternsDict,
@@ -96,8 +97,10 @@ export function installRealStores(options: {
   const store = createDictionaryStore({
     ...fake.deps,
     listDictionaries: () => getDictionaryTypes() as never,
+    // The provider's own wiring: the Rust command, under the config lock.
+    renameFiles: (oldId, newId) =>
+      callRustConfigWrite(() => api.renameProperNounsDictionary(oldId, newId)),
   });
-  const applyRename = (renames: ReadonlyArray<readonly [string, string]>) => store.rename(renames);
   const getDictionaries = () => store.getSnapshot().dictionaries;
 
   const useDictionary = () => {
@@ -107,7 +110,7 @@ export function installRealStores(options: {
       dictionaryTypes: snapshot.dictionaryTypes,
       isLoading: false,
       loadDictionary: store.reload,
-      applyRename,
+      renameDictionaryFiles: store.rename,
       subscribeRenames: store.onRename,
       getDictionaries,
     };

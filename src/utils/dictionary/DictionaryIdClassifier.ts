@@ -314,3 +314,14 @@ export type DictionaryRename = readonly [from: string, to: string];
 export function renamedId(id: string, renames: readonly DictionaryRename[]): string {
   return renames.find(([from]) => from === id)?.[1] ?? id;
 }
+
+/** Every id that changes when `oldId` is renamed: its own, and its patterns half's when it has
+ * one. Which halves move is the old id's question, as in Rust's rename. */
+export function renamesOf(oldId: string, newId: string): DictionaryRename[] {
+  return hasPairedPatterns(oldId)
+    ? [
+        [oldId, newId],
+        [toPatternsId(oldId), toPatternsId(newId)],
+      ]
+    : [[oldId, newId]];
+}

@@ -50,6 +50,7 @@ function setup(options: { whatWon?: WhatWon } = { whatWon }) {
     load: async () => ({ loadedDictionaries: { phrases: {} }, stillFailedIds: [], total: 1 }),
     save: async () => ({ success: true }),
     importFiles: async () => ({ success: true }),
+    renameFiles: async () => ({ success: true }),
   });
   let version = getEngineIndexVersion();
   const sync = createEngineIndexSync({

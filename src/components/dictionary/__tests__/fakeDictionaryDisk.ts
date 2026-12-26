@@ -4,6 +4,7 @@ import type { Dictionaries } from '../../../utils/dictionary/DictionaryEdit';
 import type { DictionaryTypesCollection } from '../../../types/ComponentTypes';
 import type { DictionaryData } from '../../../types/DictionaryTypes';
 import type { DictionaryOperationResult } from '../../../types/ElectronTypes';
+import { renamesOf } from '../../../utils/dictionary/DictionaryIdClassifier';
 
 /**
  * A fake dictionary directory for Dictionary Store tests: `files` is what is on disk, and an
@@ -41,6 +42,19 @@ export function fakeDictionaryDisk(initial: Dictionaries) {
       success: true,
       message: 'Imported',
     })),
+    // As Rust does: refuses a taken name, and moves the halves that exist.
+    renameFiles: vi.fn(async (oldId: string, newId: string): Promise<DictionaryOperationResult> => {
+      const moves = renamesOf(oldId, newId);
+      if (moves.some(([, to]) => to in files)) {
+        return { success: false, error: 'Dictionary already exists' };
+      }
+      for (const [from, to] of moves) {
+        if (!(from in files)) continue;
+        files[to] = files[from];
+        delete files[from];
+      }
+      return { success: true };
+    }),
   } satisfies DictionaryStoreDeps;
 
   return { files, unreadable, deps };

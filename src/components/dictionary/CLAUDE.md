@@ -6,7 +6,7 @@ Vocabulary is in GLOSSARY.md (terms in quotes below are its headings). Each modu
 
 **One path for every write.** CRUD, undo/redo, loads, reloads, renames and import are operations on the store's one queue (`DictionaryStore.ts`; "Dictionary Store", ADR-055). Memory is the source of truth.
 
-- No `setState` beside the store, no second loader, no re-read from disk on selection. A new IPC command that changes dictionary files becomes a store operation (a backup's restore is `restoreFiles`); a component never calls `importDictionaries` and then reloads.
+- No `setState` beside the store, no second loader, no re-read from disk on selection. A command that changes dictionary files runs inside a store turn, the file change as well as the reload (`restoreFiles`, `rename`): ahead of it, a waiting edit saves the old file back. Only create is exempt (ADR-055).
 - One user action is one commit. A plan may span dictionaries, so never loop commits per dictionary: that splits undo and can leave part of the action on disk (ADR-052 addendum).
 - Loads go through `loadAllDictionaries()`. `window.electronAPI.loadDictionariesParallel` has no retry (ADR-014). `loadError` and its toast are rendered from the snapshot's `lastLoad`, never set by a caller.
 - An edit never reaches today's running engine; it shows after a rebuild. Do not add a cache invalidation after a commit (ADR-106). The native engine's index follows every save by `onSaved`. Anything else that reads the dictionary files goes through `betweenWrites`, or it can read half of an edit that then rolls back.

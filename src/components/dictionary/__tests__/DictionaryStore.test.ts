@@ -295,13 +295,11 @@ describe('reload of one dictionary', () => {
 
 describe('rename', () => {
   test('loads the new id and drops the old one in one turn, before the next edit plans', async () => {
-    fake.files['properNouns-A2'] = fake.files[A];
-    delete fake.files[A];
     const seen: string[][] = [];
     const renamed = vi.fn();
     store.onRename(renamed);
 
-    const renaming = store.rename([[A, 'properNouns-A2']]);
+    const renaming = store.rename(A, 'properNouns-A2');
     const committing = store.commit((d) => {
       seen.push(Object.keys(d).sort());
       return planAdd(d, 'properNouns-A2', '王五', 'Vương Ngũ');
@@ -318,16 +316,48 @@ describe('rename', () => {
     expect(fake.files['properNouns-A2']['王五']).toEqual(entry('Vương Ngũ'));
   });
 
-  /** Moves both files, as Rust does for a pair. */
-  function movePair(): void {
-    for (const id of [A, B]) {
-      fake.files[`${id}2`] = fake.files[id];
-      delete fake.files[id];
-    }
-  }
+  test('an edit waiting when the rename starts is saved first, and moves with the file', async () => {
+    let release!: () => void;
+    const reading = new Promise<void>((resolve) => (release = resolve));
+    // The engine still reads the files of an earlier save: the next operation waits for it.
+    store.onSaved(() => reading);
+    await store.commit((d) => planAdd(d, A, '王五', 'Vương Ngũ'));
+
+    const committing = store.commit((d) => planAdd(d, A, '赵六', 'Triệu Lục'));
+    const renaming = store.rename(A, 'properNouns-A2');
+    await flush();
+    release();
+
+    expect((await committing).status).toBe('ok');
+    expect(await renaming).toEqual({ success: true });
+    expect(Object.keys(fake.files).sort()).toEqual(['properNouns-A2', B].sort());
+    expect(Object.keys(fake.files['properNouns-A2']).sort()).toEqual(
+      ['张三', '王五', '赵六'].sort()
+    );
+    expect(memory()['properNouns-A2']).toEqual(fake.files['properNouns-A2']);
+  });
+
+  test('a refused move changes nothing in memory and tells no one', async () => {
+    const before = store.getSnapshot();
+    const heard = vi.fn();
+    store.onRename(heard);
+    store.onSaved(heard);
+    store.subscribe(heard);
+
+    expect(await store.rename(A, B)).toEqual({
+      success: false,
+      error: 'Dictionary already exists',
+    });
+
+    expect(store.getSnapshot()).toBe(before);
+    expect(heard).not.toHaveBeenCalled();
+  });
 
   test('publishes once, after the rename listeners, which already read the new ids', async () => {
-    movePair();
+    const [PAIR, PATTERNS] = ['properNouns-_T', 'patterns-_T'];
+    fake.files[PAIR] = {};
+    fake.files[PATTERNS] = {};
+    await store.loadAll();
     const heard: string[] = [];
     const ids = () => Object.keys(memory()).sort().join(' ');
     store.subscribe(() => heard.push(`published ${ids()}`));
@@ -335,28 +365,24 @@ describe('rename', () => {
       heard.push(`renamed ${renames.length}: ${ids()}`);
     });
 
-    await store.rename([
-      [A, `${A}2`],
-      [B, `${B}2`],
-    ]);
+    await store.rename(PAIR, `${PAIR}2`);
 
-    expect(heard).toEqual([`renamed 2: ${A}2 ${B}2`, `published ${A}2 ${B}2`]);
+    const after = `${PATTERNS}2 ${A} ${B} ${PAIR}2`;
+    expect(heard).toEqual([`renamed 2: ${after}`, `published ${after}`]);
 
     unsubscribe();
     heard.length = 0;
-    fake.files[A] = fake.files[`${A}2`];
-    await store.rename([[`${A}2`, A]]);
-    expect(heard).toEqual([`published ${A} ${B}2`]);
+    await store.rename(`${PAIR}2`, PAIR);
+    expect(heard).toEqual([`published ${PATTERNS} ${A} ${B} ${PAIR}`]);
   });
 
   test.each([
     ['is unreadable', () => fake.unreadable.add(`${A}2`)],
     ['throws while loading', () => fake.deps.load.mockRejectedValueOnce(new Error('ipc down'))],
   ])('a renamed file that %s is unread under its new id, never empty', async (_, breakLoad) => {
-    movePair();
     breakLoad();
 
-    await store.rename([[A, `${A}2`]]);
+    await store.rename(A, `${A}2`);
 
     expect(memory()).not.toHaveProperty(A);
     expect(memory()).not.toHaveProperty(`${A}2`);
@@ -422,9 +448,7 @@ describe('the outcome of the last full load (lastLoad)', () => {
 
     fake.unreadable.clear();
     await store.reload(A);
-    fake.files['properNouns-A2'] = fake.files[A];
-    delete fake.files[A];
-    await store.rename([[A, 'properNouns-A2']]);
+    await store.rename(A, 'properNouns-A2');
 
     expect(lastLoad()).toBe(critical);
   });
@@ -453,10 +477,8 @@ describe('a listing that fails', () => {
   });
 
   test('during a rename, keeps the list with the new id in place of the old', async () => {
-    fake.files['properNouns-A2'] = fake.files[A];
-    delete fake.files[A];
     failListing();
-    await store.rename([[A, 'properNouns-A2']]);
+    await store.rename(A, 'properNouns-A2');
 
     const { dictionaryTypes, dictionaries } = store.getSnapshot();
     expect(Object.keys(dictionaryTypes).sort()).toEqual(['properNouns-A2', B]);
@@ -593,9 +615,7 @@ describe('telling the engine what was saved (onSaved)', () => {
     expect(told).toHaveLength(2);
     await store.reload(A);
     expect(told).toHaveLength(3);
-    fake.files['properNouns-A2'] = fake.files[A];
-    delete fake.files[A];
-    await store.rename([[A, 'properNouns-A2']]);
+    await store.rename(A, 'properNouns-A2');
     expect(told).toHaveLength(4);
   });
 
@@ -641,9 +661,7 @@ describe('telling the engine what was saved (onSaved)', () => {
     await other.loadAll();
     fake.unreadable.delete(A);
     await other.loadAll();
-    fake.files['properNouns-A2'] = fake.files[A];
-    delete fake.files[A];
-    await other.rename([[A, 'properNouns-A2']]);
+    await other.rename(A, 'properNouns-A2');
     expect(added).toEqual([[], [], []]);
   });
 
@@ -717,9 +735,7 @@ describe('telling the engine what was saved (onSaved)', () => {
     });
     failListing();
     await store.importAll();
-    fake.files['properNouns-A2'] = fake.files[A];
-    delete fake.files[A];
-    await store.rename([[A, 'properNouns-A2']]);
+    await store.rename(A, 'properNouns-A2');
 
     expect(added).toEqual([[], ['王五']]);
   });

@@ -15,11 +15,17 @@ import {
   type BookBindingSnapshot,
   type BookBindingStore,
 } from '../BookBindingStore';
-import { createDictionary, renameDictionary } from '../../utils/dictionary/DictionaryPairs';
+import { createDictionary } from '../../utils/dictionary/DictionaryPairs';
 import { dictionaryInUse } from '../../utils/reader/records/BindingActivation';
 import { quickAddTarget } from '../../utils/dictionary/QuickAddTarget';
-import { invalidateAppConfig, loadAppConfig, saveAppConfig } from '../../utils/appConfig';
+import {
+  callRustConfigWrite,
+  invalidateAppConfig,
+  loadAppConfig,
+  saveAppConfig,
+} from '../../utils/appConfig';
 import { installFakeConfigDisk } from '../../test/fakeConfigDisk';
+import { renamesOf } from '../../utils/dictionary/DictionaryIdClassifier';
 import type { DictionaryRename } from '../../utils/dictionary/DictionaryIdClassifier';
 import type { CarryResult } from '../../utils/dictionary/DictionaryIdCarry';
 
@@ -75,8 +81,18 @@ const listProperNounsDictionaryIds = vi.fn();
 const dictionaries = { properNouns: {} };
 const reinitializeEngine = vi.fn();
 const loadDictionary = vi.fn();
-const applyRename = vi.fn();
-/** The Dictionary Store's `onRename` listeners. The fake `applyRename` calls them as the real
+/** What the Dictionary Store does in a rename's turn once the files have moved. */
+const publishRename = vi.fn();
+/** The Dictionary Store's `rename`, faked down to its order: the files move, then memory. */
+async function renameDictionaryFiles(oldId: string, newId: string) {
+  const moved = await callRustConfigWrite<{ success: boolean; error?: string }>(() =>
+    renameProperNounsDictionary(oldId, newId)
+  );
+  if (!moved.success) return { success: false, error: moved.error };
+  await publishRename(renamesOf(oldId, newId));
+  return { success: true };
+}
+/** The Dictionary Store's `onRename` listeners. The fake `publishRename` calls them as the real
  * store does, in the turn that drops the old ids. */
 const renameListeners = new Set<(renames: readonly DictionaryRename[]) => void>();
 function emitRenames(renames: readonly DictionaryRename[]): void {
@@ -98,7 +114,7 @@ const AICAP_SET = {
 
 let current: BookBindingStore;
 function setup(): BookBindingStore {
-  const pairOps = { loadDictionary, applyRename };
+  const pairOps = { loadDictionary };
   current = createBookBindingStore({
     listDictionaryIds: listProperNounsDictionaryIds,
     readBookAnswers,
@@ -107,7 +123,7 @@ function setup(): BookBindingStore {
     carryDictionaryId,
     addToDictionarySets,
     createDictionaryFiles: (dictionaryId) => createDictionary(dictionaryId, pairOps),
-    renameDictionary: (oldId, newId) => renameDictionary(oldId, newId, pairOps),
+    renameDictionary: renameDictionaryFiles,
     reinitializeEngine,
     getDictionaries,
     // A wrapper per call, so a second subscription counts as one even with the same listener.
@@ -156,7 +172,7 @@ beforeEach(() => {
   reinitializeEngine.mockResolvedValue({ ok: true });
   loadDictionary.mockResolvedValue(undefined);
   renameListeners.clear();
-  applyRename.mockImplementation(async (renames: readonly DictionaryRename[]) =>
+  publishRename.mockImplementation(async (renames: readonly DictionaryRename[]) =>
     emitRenames(renames)
   );
   getDictionaries.mockImplementation(() => dictionaries);
@@ -700,7 +716,7 @@ function heldCarry(result: CarryResult = CARRIED) {
  * publishes: `seen` fills as it does. */
 function bindingAtPublish(): { seen: unknown[] } {
   const seen: unknown[] = [];
-  applyRename.mockImplementationOnce(async (renames: readonly DictionaryRename[]) => {
+  publishRename.mockImplementationOnce(async (renames: readonly DictionaryRename[]) => {
     emitRenames(renames);
     seen.push(snap().binding);
   });
@@ -811,7 +827,7 @@ describe('renaming a dictionary', () => {
       'properNouns-f_TapDoMoi'
     );
     expect(carryDictionaryId).toHaveBeenCalledWith('properNouns-f_TapDo', 'properNouns-f_TapDoMoi');
-    expect(applyRename).toHaveBeenCalledWith([
+    expect(publishRename).toHaveBeenCalledWith([
       ['properNouns-f_TapDo', 'properNouns-f_TapDoMoi'],
       ['patterns-f_TapDo', 'patterns-f_TapDoMoi'],
     ]);
@@ -830,7 +846,7 @@ describe('renaming a dictionary', () => {
 
     expect(response).toEqual({ success: false, error: 'already exists', filesMoved: false });
     expect(carryDictionaryId).not.toHaveBeenCalled();
-    expect(applyRename).not.toHaveBeenCalled();
+    expect(publishRename).not.toHaveBeenCalled();
   });
 
   test('a failed marks rewrite is reported, and leaves the open book bound to the new name', async () => {
@@ -891,7 +907,7 @@ describe('renaming a dictionary', () => {
       expect(response.filesMoved).toBe(false);
       expect(response.error).toContain('keeps the dictionary');
       expect(renameProperNounsDictionary).not.toHaveBeenCalled();
-      expect(applyRename).not.toHaveBeenCalled();
+      expect(publishRename).not.toHaveBeenCalled();
       expect(snap().binding).toEqual({ fictionDictionary: 'properNouns-f_TapDo' });
     }
   );
@@ -923,7 +939,7 @@ describe('moving a dictionary between fiction and generic', () => {
     response = await store.moveDictionaryTier('properNouns-f_TapDo');
 
     expect(response).toEqual({ success: true, filesMoved: true, newId: 'properNouns-_TapDo' });
-    expect(applyRename).toHaveBeenCalledWith([
+    expect(publishRename).toHaveBeenCalledWith([
       ['properNouns-f_TapDo', 'properNouns-_TapDo'],
       ['patterns-f_TapDo', 'patterns-_TapDo'],
     ]);

@@ -50,7 +50,7 @@ const { engine, dictionaries, dictionaryContext, renameListeners } = vi.hoisted(
       dictionaries,
       dictionaryTypes: {} as Record<string, unknown>,
       loadDictionary: vi.fn().mockResolvedValue(undefined),
-      applyRename: vi.fn().mockResolvedValue(undefined),
+      renameDictionaryFiles: vi.fn().mockResolvedValue({ success: true }),
       getDictionaries: vi.fn(() => dictionaries),
       subscribeRenames: (listener: (renames: readonly (readonly [string, string])[]) => void) => {
         renameListeners.add(listener);

@@ -123,7 +123,8 @@ export interface BookBindingDeps {
   /** Create a proper-nouns dictionary (the pair, for fiction) and load every half. Creates
    * files only; activating it is the caller's (`bind` does for `createAndBind`). */
   createDictionaryFiles: (dictionaryId: string) => Promise<DictionaryCreateResult>;
-  /** Rename a pair on disk and swap its halves in memory. */
+  /** The Dictionary Store's `rename`: a dictionary's files, a pair's two halves together, and
+   * memory with them. */
   renameDictionary: (oldId: string, newId: string) => Promise<{ success: boolean; error?: string }>;
   /** The engine's `reinitializeEngine`: never rejects, reports a failed build as `ok: false`. */
   reinitializeEngine: (
