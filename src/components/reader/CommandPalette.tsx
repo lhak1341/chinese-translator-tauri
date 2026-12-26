@@ -71,6 +71,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({ commands, onClose }) =>
     <div
       className={styles.paletteOverlay}
       role="dialog"
+      aria-modal="true"
       aria-label="Command palette"
       onMouseDown={(event) => {
         // Only a click on the backdrop itself closes — a drag that starts on a row and

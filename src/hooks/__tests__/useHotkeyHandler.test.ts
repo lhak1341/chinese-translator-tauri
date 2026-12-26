@@ -71,6 +71,25 @@ describe('useHotkeyHandler', () => {
       expect(onTabSwitch).toHaveBeenCalledWith('translator');
     });
 
+    test('Space over an open dialog neither pages the book nor is taken from the dialog', async () => {
+      const pageDown = vi.fn();
+      renderHotkeys({ handlers: { pageDown }, ownTab: 'reader' }, 'reader');
+      const dialog = document.createElement('div');
+      dialog.setAttribute('aria-modal', 'true');
+      document.body.append(dialog);
+      try {
+        const event = fireKey({ key: ' ', metaKey: false });
+        await flush();
+        expect(pageDown).not.toHaveBeenCalled();
+        expect(event.defaultPrevented).toBe(false);
+      } finally {
+        dialog.remove();
+      }
+      fireKey({ key: ' ', metaKey: false });
+      await flush();
+      expect(pageDown).toHaveBeenCalledTimes(1);
+    });
+
     test('Cmd+Z calls onUndo when canUndo is true', async () => {
       const onUndo = vi.fn();
       renderHotkeys(

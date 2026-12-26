@@ -74,7 +74,13 @@ class ModalErrorBoundary extends React.Component<ModalErrorBoundaryProps, ModalE
       const title = this.props.title ?? '❌ Failed to load dialog';
       return (
         <div className={styles.overlay} onClick={this.handleClose}>
-          <div className={styles.errorCard} onClick={(e) => e.stopPropagation()}>
+          <div
+            className={styles.errorCard}
+            role="alertdialog"
+            aria-modal="true"
+            aria-label={title}
+            onClick={(e) => e.stopPropagation()}
+          >
             <h2 className={styles.title}>{title}</h2>
             <p className={styles.description}>
               An error occurred while loading this dialog.

@@ -88,7 +88,12 @@ const BindingDialog: React.FC<BindingDialogProps> = ({
   };
 
   return (
-    <div className={styles.bindingOverlay} role="dialog" aria-label="Dictionaries for this book">
+    <div
+      className={styles.bindingOverlay}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Dictionaries for this book"
+    >
       <div className={styles.bindingDialog}>
         <div className={styles.bindingHeader}>
           <div>

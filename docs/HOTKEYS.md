@@ -1,6 +1,8 @@
 # Keyboard Shortcuts
 
 > Shortcuts fire only when focus is **not** inside an input, textarea, select, or contenteditable field.
+> While a dialog is open, keys without `Cmd`, `Ctrl` or `Option`, and `Cmd/Ctrl + Enter`, act only in the
+> dialog. The Chapters and Candidates panels are not dialogs: the Reader's keys work beside them.
 > `Cmd` on macOS · `Ctrl` on Windows/Linux.
 
 ---

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useVisibleTab } from '../components/VisibleTabContext';
 import { isEditableTarget, isFocusableControl } from '../utils/ui/EditableFocus';
+import { isDialogOpen } from '../utils/ui/OpenDialog';
 import {
   matchHotkey,
   takesSource,
@@ -137,6 +138,7 @@ export function useHotkeyHandler(options: HotkeyHandlerOptions): void {
           workspaceMode: optionsRef.current.workspaceMode,
           isInputFocused: isEditableTarget(event.target),
           isControlFocused: isFocusableControl(event.target),
+          isDialogOpen: isDialogOpen(),
         });
         if (!action) return;
         event.preventDefault();

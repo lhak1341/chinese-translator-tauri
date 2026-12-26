@@ -130,6 +130,18 @@ export interface MatchHotkeyContext {
   /** A button, link or other focusable control has focus: Tab is then its own, for moving
    * focus, and never the workspace's mode switch. */
   isControlFocused?: boolean;
+  /** A dialog covers the page (`OpenDialog.ts`): plain keys and Cmd/Ctrl+Enter are then its
+   * own, on every tab. */
+  isDialogOpen?: boolean;
+}
+
+/** Whether a key belongs to an open dialog rather than to the page behind it: any key with no
+ * Cmd, Ctrl or Option, and Cmd/Ctrl+Enter, which is a form's Save. The other shortcuts still
+ * answer over a dialog (Cmd-5 over an open Add form opens a fresh one). */
+function belongsToDialog(
+  event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey'>
+): boolean {
+  return event.key === 'Enter' || (!event.metaKey && !event.ctrlKey && !event.altKey);
 }
 
 /**
@@ -157,6 +169,7 @@ export function matchHotkey(
   context: MatchHotkeyContext
 ): HotkeyAction | null {
   if (context.isInputFocused) return null;
+  if (context.isDialogOpen && belongsToDialog(event)) return null;
   const { visibleTab, ownTab, canUndo, canRedo, workspaceOpen } = context;
   if (ownTab !== 'app' && ownTab !== visibleTab) return null;
 

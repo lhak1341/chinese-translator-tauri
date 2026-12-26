@@ -52,6 +52,52 @@ describe('matchHotkey guards', () => {
     expect(matchHotkey(key('1'), ctx())).toBeNull();
   });
 
+  it.each([key(' '), key(' ', { shift: true }), key('['), key(']')])(
+    'an open dialog keeps $key from the book behind it',
+    (press) => {
+      const reader = ctx({ visibleTab: 'reader', ownTab: 'reader' });
+      expect(matchHotkey(press, reader)).not.toBeNull();
+      expect(matchHotkey(press, { ...reader, isDialogOpen: true })).toBeNull();
+    }
+  );
+
+  it.each([
+    ['worklist', key('j')],
+    ['worklist', key('i')],
+    ['worklist', key('Enter')],
+    ['worklist', key('Tab')],
+    ['basket', key('A', { shift: true })],
+    ['basket', key('Enter')],
+    ['basket', key('Enter', { meta: true })],
+    ['basket', key('Enter', { ctrl: true })],
+  ] as const)('an open dialog keeps a %s key from the workspace behind it', (mode, press) => {
+    const workspace = ctx({
+      visibleTab: 'dictionary',
+      ownTab: 'dictionary',
+      workspaceOpen: true,
+      workspaceMode: mode,
+    });
+    expect(matchHotkey(press, workspace)).not.toBeNull();
+    expect(matchHotkey(press, { ...workspace, isDialogOpen: true })).toBeNull();
+  });
+
+  it('other shortcuts still answer over a dialog', () => {
+    const reader = ctx({ visibleTab: 'reader', isDialogOpen: true });
+    expect(matchHotkey(key('5', { meta: true }), reader)).toEqual({
+      type: 'quickAddCustomProperNoun',
+    });
+    expect(matchHotkey(altDigit('Digit2'), reader)).toEqual({
+      type: 'tabSwitch',
+      tab: 'translator',
+    });
+    expect(
+      matchHotkey(
+        key('z', { meta: true }),
+        ctx({ visibleTab: 'dictionary', canUndo: true, isDialogOpen: true })
+      )
+    ).toEqual({ type: 'undo' });
+  });
+
   it('accepts ctrlKey as equivalent to metaKey', () => {
     expect(
       matchHotkey(key('z', { ctrl: true }), ctx({ visibleTab: 'dictionary', canUndo: true }))
