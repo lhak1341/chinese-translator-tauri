@@ -593,7 +593,7 @@ A fiction (`properNouns-f_X`) or generic (`properNouns-_X`) proper-nouns diction
 
 Anything that keeps a dictionary's id and so must follow a rename, a promotion or a demotion. There are three kinds, each carried by one owner:
 
-- **Rust's**: the pair's two file names, and `config.json`'s `activeProperNouns`, `lastSelectedDictionary` and `defaultQuickAddDictionary`, rewritten with the file move and rolled back with it (ADR-060).
+- **Rust's**: the pair's two file names, and `config.json`'s `activeProperNouns`, `lastSelectedDictionary` and `defaultQuickAddDictionary`, rewritten after the files have moved; if that save fails, the files move back (ADR-060).
 - **Saved**: the book records (bindings and dictionary sets), the intentional marks and the presets. `carryDictionaryId(oldId, newId)` (`src/utils/dictionary/DictionaryIdCarry.ts`) reads off the two tiers whether it is a rename, a promotion or a demotion, tries every holder, and reports each one: `null`, or why it still names the old id. The Book Binding Store calls it on its queue.
 - **In memory**: undo history (cleared, since its edits name the old ids), the Dictionary tab's selection, the dictionary picker's recent targets, the cross-dictionary workspace (both baskets with their targets, chips and conflict decisions, and the Worklist card), and the open book's binding (`bindingAfterRename`: renamed with its dictionary, answered "none" when it is promoted). They follow the Dictionary Store's `onRename`, inside the turn that drops the old id and before any subscriber hears of it.
 

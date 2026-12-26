@@ -32,11 +32,11 @@ The compiler asks for none of these, and a new command starts with none of them.
 
 ## Changing a file and something that names it
 
-**Prepare in memory, move the file, save the config, and undo the move if the save fails.** Any other order can leave `config.json` naming a file that is gone. `rename_proper_nouns_dictionary_impl` is the only command that does this today. Its other rules hold for the next one too:
+**Work out every move and prepare the config in memory, check every target, move the files, save the config last, and undo the moves if a step fails (`carry_out`).** Any other order can leave `config.json` naming a file that is gone. `rename_proper_nouns_dictionary_impl` is the only command that does this today. Its other rules hold for the next one too:
 
 - An unreadable config refuses the change before anything moves; a missing one does not.
-- Check that every target is free first (`collision_message`), the paired patterns file included: `fs::rename` overwrites without a word.
-- Report a rollback that itself failed.
+- Check that every target is free before the first move (`FileMove::target_is_free`), since `fs::rename` overwrites without a word: the paired patterns file too, even when there is none to move, or a leftover one is taken over. A file is not in its own way: this disk ignores case, so plain `exists()` refused a change of capitals.
+- Report a rollback that itself failed, naming the files.
 
 ## Locks and long work
 
@@ -62,6 +62,7 @@ The compiler asks for none of these, and a new command starts with none of them.
 
 - **Put the work in an `_impl` function that takes paths and plain borrows**, or in a method of the managed state it changes (`EngineIndex::rebuild`), the order of its steps and its lock included; the command only resolves the path, the dialog or the `State`. Test the `_impl` over a temp folder (`temp_test_dir`), with no `AppHandle` mock. For an open book use `book_commands::tests::cache_with_open_book`.
 - **`DictionaryResponse` has no `Debug` or `PartialEq`**, so `assert_eq!` and `unwrap_err` on it do not compile: `match` instead.
+- **Assert a file name's capitals on the folder listing, not with `exists()` or a read**: the Mac's disk accepts either form, so those pass when nothing was renamed. A test that needs that clash gets `#[cfg(target_os = "macos")]`, since CI's disk tells the two apart.
 - **To test that work waits for a lock, hold the lock in the test**, start the work on a thread, and assert after a short sleep that it is not finished. Racing threads and comparing their results can pass with the lock removed, since a second lock may already keep the results apart. This needs a unit test in the module, where the lock is in reach (`a_rebuild_and_a_launch_recount_wait_for_their_turn` in `engine_index.rs`).
 
 ## Reader corpus tests

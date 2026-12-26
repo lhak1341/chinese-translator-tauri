@@ -45,3 +45,9 @@ A new dictionary-id rule or config key is added to the fixture first, so both su
 ## Addendum (2026-12-26)
 
 The gap between the two rules had a cost on load: Rust listed `properNouns copy.json`, a dictionary duplicated in Finder, and the batch wrapper refused every id because of that one, so no dictionary loaded and the retry failed the same way (architecture review 2026-12-26, candidate #3; traced in the code, not run in the app). `loadDictionariesParallel` now refuses only that id. It becomes an unread dictionary, and the toast and the Dictionary tab say to rename the file. Both rules stay as they are. Two alternatives were declined: letting Rust alone judge the name on load, since the file would load and then refuse every edit at save, and leaving such files out of the list, since they would vanish without a word. Renaming one inside the app stays unsupported.
+
+## Addendum (2026-12-27)
+
+Rust still edits `config.json` during a rename, but no longer calls `substitute_dictionary_reference` with `(new, old)` to undo it. The rename now works out both moves and checks both targets first, moves the files, and saves the config last (`carry_out`), so a failure only ever means moving files back (architecture review 2026-12-26, candidate #5). Before, the patterns target was checked after the names file had moved and the config was saved. Two cases went wrong and are pinned in `dictionary_commands.rs`: a change of capitals only was refused, because the disk ignores case and the file was in its own way, and a leftover patterns file under the new name was taken over when the renamed dictionary had none.
+
+Sharing one all-or-nothing helper with a restore (`apply` in `backups.rs`) was declined: a restore rewrites contents and keeps the old bytes, a rename only moves files.

@@ -118,17 +118,14 @@ pub(crate) fn sanitize_io_error(error: std::io::Error, context: &str) -> String 
     }
 }
 
-/// Checks whether a rename target already exists on disk. Shared by every
-/// rename path (standalone and cascade) so a collision is never silently
-/// overwritten by `fs::rename`. Returns the error message to report, not an
-/// `Err`, since callers report a collision as a soft `DictionaryResponse::err`
-/// (and the cascade path additionally needs to roll back before reporting it).
+fn already_exists_message(dictionary_id: &str, label: &str) -> String {
+    format!("{} dictionary '{}' already exists", label, dictionary_id)
+}
+
+/// The message to report when a file to be created already exists, so it is never overwritten.
+/// A rename asks `FileMove::target_is_free` instead, since a file is not in its own way.
 fn collision_message(new_path: &Path, new_dictionary_id: &str, label: &str) -> Option<String> {
-    if new_path.exists() {
-        Some(format!("{} dictionary '{}' already exists", label, new_dictionary_id))
-    } else {
-        None
-    }
+    new_path.exists().then(|| already_exists_message(new_dictionary_id, label))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1119,10 +1116,6 @@ fn load_dictionaries_parallel_impl(
 /// Swaps `old` to `new` wherever it appears in `activeProperNouns` (array),
 /// `lastSelectedDictionary` (string), or `defaultQuickAddDictionary` (string) on `config`.
 /// No-op if `old` isn't referenced.
-///
-/// Direction-agnostic: `rename_proper_nouns_dictionary` calls this with `(old, new)` to
-/// apply a rename, and with `(new, old)` to reverse it on rollback — collapsing what was
-/// previously two hand-written copies of the same swap that had to be kept in lockstep.
 fn substitute_dictionary_reference(config: &mut serde_json::Value, old: &str, new: &str) {
     if let Some(active) = config.get_mut("activeProperNouns") {
         if let Some(active_array) = active.as_array_mut() {
@@ -1162,10 +1155,66 @@ pub async fn rename_proper_nouns_dictionary(
     )
 }
 
-/// Renames a `properNouns-*` dictionary file, updating `config.json` references
-/// (`activeProperNouns`, `lastSelectedDictionary`) and cascading to a paired
-/// `patterns-f_*` / `patterns-_*` file if applicable, with rollback on any downstream failure. Pure
-/// filesystem function — no `AppHandle` — directly unit-testable against a temp directory.
+/// One file a rename moves.
+struct FileMove {
+    from: PathBuf,
+    to: PathBuf,
+    new_id: String,
+}
+
+impl FileMove {
+    /// `fs::rename` overwrites its target without a word, so a target must be free. The file being
+    /// moved is not in its own way: on a disk that ignores case, `f_TamTan` "exists" while
+    /// `f_tamtan` does, and both paths resolve to one file.
+    fn target_is_free(&self) -> bool {
+        !self.to.exists()
+            || matches!(
+                (fs::canonicalize(&self.from), fs::canonicalize(&self.to)),
+                (Ok(from), Ok(to)) if from == to
+            )
+    }
+}
+
+/// Makes every move and then saves the config, or none of it: after a failure the files already
+/// moved are put back, and the error names any that could not be. The config comes last, so it
+/// never has to be put back.
+fn carry_out(
+    moves: &[FileMove],
+    rename: impl Fn(&Path, &Path) -> std::io::Result<()>,
+    save_config: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let mut done = 0;
+    let result = moves
+        .iter()
+        .try_for_each(|file| {
+            rename(&file.from, &file.to).map_err(|e| sanitize_io_error(e, "dictionary file"))?;
+            done += 1;
+            Ok(())
+        })
+        .and_then(|()| save_config());
+    let Err(error) = result else {
+        return Ok(());
+    };
+    let stuck: Vec<&str> = moves[..done]
+        .iter()
+        .filter(|file| rename(&file.to, &file.from).is_err())
+        .map(|file| file.new_id.as_str())
+        .collect();
+    Err(if stuck.is_empty() {
+        format!("{error}. Nothing was renamed.")
+    } else {
+        format!(
+            "{error}. These files could not be put back and keep their new names: {}. \
+             config.json still uses the old name.",
+            stuck.join(", ")
+        )
+    })
+}
+
+/// Renames a `properNouns-*` dictionary: its file, the paired `patterns-f_*` / `patterns-_*` file
+/// and every reference in `config.json`. Everything is worked out and checked before a file moves,
+/// then `carry_out` does all of it or none. Pure filesystem function — no `AppHandle` — directly
+/// unit-testable against a temp directory.
 fn rename_proper_nouns_dictionary_impl(
     dictionary_path: &Path,
     config_path: &Path,
@@ -1185,25 +1234,33 @@ fn rename_proper_nouns_dictionary_impl(
         return Ok(DictionaryResponse::err("Both dictionary IDs must start with 'properNouns-'"));
     }
 
-    let old_file_path = dictionary_path.join(format!("{}.json", old_dictionary_id));
-    let new_file_path = dictionary_path.join(format!("{}.json", new_dictionary_id));
-
-    // Check old file exists
-    if !old_file_path.exists() {
+    let file_move = |old_id: &str, new_id: &str| FileMove {
+        from: dictionary_path.join(format!("{old_id}.json")),
+        to: dictionary_path.join(format!("{new_id}.json")),
+        new_id: new_id.to_string(),
+    };
+    let names = file_move(old_dictionary_id, new_dictionary_id);
+    if !names.from.exists() {
         return Ok(DictionaryResponse::err(format!("Dictionary '{}' not found", old_dictionary_id)));
     }
-
-    // Check new file doesn't exist
-    if new_file_path.exists() {
+    if !names.target_is_free() {
         return Ok(DictionaryResponse::err(format!("Dictionary '{}' already exists", new_dictionary_id)));
     }
+    let mut moves = vec![names];
 
-    // H3: Atomic rename — prepare the updated config in memory FIRST, then rename
-    // the file, then save the config. If config save fails, roll back the rename
-    // so the file name and config stay in sync. Previously the file was renamed
-    // before the config was even read, so any failure between left the on-disk
-    // config referencing a non-existent old_dictionary_id.
-    //
+    // The paired patterns file follows. Its target is checked even when there is no file to move:
+    // a leftover one under the new name would become this dictionary's patterns without a word.
+    if has_paired_patterns(old_dictionary_id) {
+        let new_patterns_id = to_patterns_id(new_dictionary_id);
+        let patterns = file_move(&to_patterns_id(old_dictionary_id), &new_patterns_id);
+        if !patterns.target_is_free() {
+            return Ok(DictionaryResponse::err(already_exists_message(&new_patterns_id, "Patterns")));
+        }
+        if patterns.from.exists() {
+            moves.push(patterns);
+        }
+    }
+
     // A config that exists but cannot be read or parsed refuses the rename before anything
     // moves — skipping the swap would rename the file and leave config naming the old id,
     // with nothing to say so. A missing config proceeds: nothing references the dictionary.
@@ -1222,58 +1279,10 @@ fn rename_proper_nouns_dictionary_impl(
         Err(_) => return Ok(config_unreadable()),
     };
 
-    // Rename the file
-    fs::rename(&old_file_path, &new_file_path).map_err(|e| sanitize_io_error(e, "dictionary file"))?;
-
-    // Save the prepared config; on failure, roll back the file rename so the
-    // dictionary file and config remain consistent.
-    if let Some(config) = prepared_config {
-        if let Err(save_err) = save_json_file(config_path, &config) {
-            // Best-effort rollback. If this also fails the user is in a degraded
-            // state, but they keep their original on-disk file.
-            let _ = fs::rename(&new_file_path, &old_file_path);
-            return Err(save_err);
-        }
-    }
-
-    // Cascade to paired patterns dict if this is a fiction or generic proper-nouns dict
-    if has_paired_patterns(old_dictionary_id) {
-        let old_patterns_id = to_patterns_id(old_dictionary_id);
-        let new_patterns_id = to_patterns_id(new_dictionary_id);
-        let old_patterns_path = dictionary_path.join(format!("{}.json", old_patterns_id));
-        let new_patterns_path = dictionary_path.join(format!("{}.json", new_patterns_id));
-        if old_patterns_path.exists() {
-            let collision = collision_message(&new_patterns_path, &new_patterns_id, "Patterns");
-            let rename_failed = collision.is_none()
-                && fs::rename(&old_patterns_path, &new_patterns_path).is_err();
-            if collision.is_some() || rename_failed {
-                // Patterns rename failed (or its target already exists) — roll
-                // back properNouns rename and config
-                let _ = fs::rename(&new_file_path, &old_file_path);
-                // Reverse the config substitution: swap new_dictionary_id back to old
-                let config_restored = match fs::read_to_string(config_path) {
-                    Ok(contents) => match serde_json::from_str::<serde_json::Value>(&contents) {
-                        Ok(mut cfg) => {
-                            substitute_dictionary_reference(&mut cfg, new_dictionary_id, old_dictionary_id);
-                            save_json_file(config_path, &cfg).is_ok()
-                        }
-                        Err(_) => false,
-                    },
-                    Err(e) => e.kind() == std::io::ErrorKind::NotFound,
-                };
-                let mut message = collision.unwrap_or_else(|| {
-                    "Rename failed: could not rename paired patterns dictionary. Both files restored.".to_string()
-                });
-                if !config_restored {
-                    message.push_str(&format!(
-                        " config.json could not be restored and still names '{}'.",
-                        new_dictionary_id
-                    ));
-                }
-                return Ok(DictionaryResponse::err(message));
-            }
-        }
-    }
+    carry_out(&moves, |from, to| fs::rename(from, to), || match &prepared_config {
+        Some(config) => save_json_file(config_path, config).map(|_| ()),
+        None => Ok(()),
+    })?;
 
     Ok(DictionaryResponse::ok_with_message(format!("Renamed '{}' to '{}'", old_dictionary_id, new_dictionary_id)))
 }
@@ -1621,8 +1630,7 @@ mod tests {
     }
 
     // ── substitute_dictionary_reference ───────────────────────────────────────
-    // Pure Value-mutation function backing rename_proper_nouns_dictionary's forward
-    // rename and reverse rollback — same function, swapped arguments.
+    // Pure Value-mutation function: the config half of rename_proper_nouns_dictionary.
 
     #[test]
     fn test_substitute_swaps_matching_entry_in_active_proper_nouns() {
@@ -1764,23 +1772,6 @@ mod tests {
         substitute_dictionary_reference(&mut config, "properNouns-f_Old", "properNouns-f_New");
 
         assert_eq!(config, serde_json::json!({}));
-    }
-
-    #[test]
-    fn test_substitute_reverses_with_swapped_arguments() {
-        // Mirrors the rollback call site: apply forward, then reverse with (new, old).
-        let mut config = serde_json::json!({
-            "activeProperNouns": ["properNouns-f_Old"],
-            "lastSelectedDictionary": "properNouns-f_Old",
-            "defaultQuickAddDictionary": "properNouns-f_Old"
-        });
-
-        substitute_dictionary_reference(&mut config, "properNouns-f_Old", "properNouns-f_New");
-        substitute_dictionary_reference(&mut config, "properNouns-f_New", "properNouns-f_Old");
-
-        assert_eq!(config["activeProperNouns"], serde_json::json!(["properNouns-f_Old"]));
-        assert_eq!(config["lastSelectedDictionary"], serde_json::json!("properNouns-f_Old"));
-        assert_eq!(config["defaultQuickAddDictionary"], serde_json::json!("properNouns-f_Old"));
     }
 
     // ── Test helpers for the command-handler bodies below ────────────────────
@@ -2421,7 +2412,7 @@ mod tests {
         fs::write(dir.join("properNouns-Old.json"), "{}").unwrap();
         let config_path = dir.join("config.json");
         // >50 levels deep — fails save_json_file's check_json_depth guard, forcing the
-        // rollback branch (H3: file rename reversed, config never written).
+        // undo in `carry_out`: the file goes back, the config was never written.
         fs::write(&config_path, serde_json::to_string(&deeply_nested_json(60)).unwrap()).unwrap();
 
         let result = rename_proper_nouns_dictionary_impl(
@@ -2487,12 +2478,11 @@ mod tests {
     }
 
     #[test]
-    fn test_rename_rolls_back_everything_when_patterns_cascade_target_collides() {
+    fn test_rename_moves_nothing_when_the_patterns_target_is_taken() {
         let dir = temp_test_dir("rename_rollback_cascade_collision");
         fs::write(dir.join("properNouns-f_Old.json"), "{}").unwrap();
         fs::write(dir.join("patterns-f_Old.json"), "{}").unwrap();
-        // Pre-create the cascade's rename TARGET so it already exists — the collision
-        // check now catches this before fs::rename is even attempted.
+        // The patterns target is taken, which is found before anything moves.
         fs::create_dir(dir.join("patterns-f_New.json")).unwrap();
         let config_path = dir.join("config.json");
         fs::write(&config_path, r#"{"activeProperNouns": ["properNouns-f_Old"]}"#).unwrap();
@@ -2509,7 +2499,7 @@ mod tests {
         assert!(response.error.as_ref().unwrap().contains("Patterns dictionary 'patterns-f_New' already exists"));
         assert!(
             dir.join("properNouns-f_Old.json").exists(),
-            "properNouns rename must be rolled back when the patterns cascade target collides"
+            "the names file must not move when the patterns target is taken"
         );
         assert!(!dir.join("properNouns-f_New.json").exists());
         let config: serde_json::Value =
@@ -2517,8 +2507,134 @@ mod tests {
         assert_eq!(
             config["activeProperNouns"],
             serde_json::json!(["properNouns-f_Old"]),
-            "config substitution must be reversed too"
+            "the config must not change either"
         );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_rename_can_change_only_the_capitals_of_a_pair() {
+        let dir = temp_test_dir("rename_capitals");
+        fs::write(dir.join("properNouns-f_tamtan.json"), r#"{"marker":"names"}"#).unwrap();
+        fs::write(dir.join("patterns-f_tamtan.json"), r#"{"marker":"patterns"}"#).unwrap();
+        let config_path = dir.join("config.json");
+        fs::write(&config_path, r#"{"activeProperNouns": ["properNouns-f_tamtan"]}"#).unwrap();
+
+        let response = rename_proper_nouns_dictionary_impl(
+            &dir,
+            &config_path,
+            "properNouns-f_tamtan",
+            "properNouns-f_TamTan",
+        )
+        .unwrap();
+
+        assert!(response.success, "{:?}", response.error);
+        // The listing shows the real capitals; opening a path would accept either.
+        let mut names: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["config.json", "patterns-f_TamTan.json", "properNouns-f_TamTan.json"]);
+        assert!(fs::read_to_string(dir.join("patterns-f_TamTan.json")).unwrap().contains("patterns"));
+        assert!(fs::read_to_string(&config_path).unwrap().contains("properNouns-f_TamTan"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // Only a disk that ignores case has this clash, and CI's does not.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn test_rename_refuses_another_dictionary_that_differs_in_capitals() {
+        let dir = temp_test_dir("rename_capitals_of_another");
+        fs::write(dir.join("properNouns-f_Old.json"), "{}").unwrap();
+        fs::write(dir.join("properNouns-f_TamTan.json"), r#"{"marker":"other"}"#).unwrap();
+
+        let response = rename_proper_nouns_dictionary_impl(
+            &dir,
+            &dir.join("config.json"),
+            "properNouns-f_Old",
+            "properNouns-f_tamtan",
+        )
+        .unwrap();
+
+        assert!(response.error.unwrap().contains("already exists"));
+        assert!(fs::read_to_string(dir.join("properNouns-f_TamTan.json")).unwrap().contains("other"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_rename_refuses_a_leftover_patterns_file_it_would_take_over() {
+        let dir = temp_test_dir("rename_leftover_patterns");
+        fs::write(dir.join("properNouns-f_Old.json"), "{}").unwrap();
+        fs::write(dir.join("patterns-f_New.json"), "{}").unwrap();
+
+        let response = rename_proper_nouns_dictionary_impl(
+            &dir,
+            &dir.join("config.json"),
+            "properNouns-f_Old",
+            "properNouns-f_New",
+        )
+        .unwrap();
+
+        assert!(response.error.unwrap().contains("Patterns dictionary 'patterns-f_New' already exists"));
+        assert!(dir.join("properNouns-f_Old.json").exists());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_rename_moves_a_names_file_that_has_no_patterns_file() {
+        let dir = temp_test_dir("rename_without_patterns");
+        fs::write(dir.join("properNouns-f_Old.json"), "{}").unwrap();
+
+        let response = rename_proper_nouns_dictionary_impl(
+            &dir,
+            &dir.join("config.json"),
+            "properNouns-f_Old",
+            "properNouns-f_New",
+        )
+        .unwrap();
+
+        assert!(response.success);
+        assert!(dir.join("properNouns-f_New.json").exists());
+        assert!(!dir.join("patterns-f_New.json").exists());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_a_failed_move_puts_the_files_back_and_names_the_ones_it_cannot() {
+        let dir = temp_test_dir("rename_failed_move");
+        let file = |id: &str| dir.join(format!("{id}.json"));
+        fs::write(file("properNouns-f_Old"), "{}").unwrap();
+        fs::write(file("patterns-f_Old"), "{}").unwrap();
+        let file_move = |old: &str, new: &str| FileMove {
+            from: file(old),
+            to: file(new),
+            new_id: new.to_string(),
+        };
+        let moves = [
+            file_move("properNouns-f_Old", "properNouns-f_New"),
+            file_move("patterns-f_Old", "patterns-f_New"),
+        ];
+        let denied = || Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+        let second_fails = |from: &Path, to: &Path| {
+            if to == file("patterns-f_New") { denied() } else { fs::rename(from, to) }
+        };
+        let config_untouched = || panic!("the config must not be saved after a failed move");
+
+        let error = carry_out(&moves, second_fails, config_untouched).unwrap_err();
+        assert_eq!(error, "Permission denied accessing dictionary file. Nothing was renamed.");
+        assert!(file("properNouns-f_Old").exists() && !file("properNouns-f_New").exists());
+
+        let undo_fails_too = |from: &Path, to: &Path| {
+            if to == file("properNouns-f_Old") { denied() } else { second_fails(from, to) }
+        };
+        let error = carry_out(&moves, undo_fails_too, config_untouched).unwrap_err();
+        assert!(error.contains("keep their new names: properNouns-f_New."), "{error}");
 
         let _ = fs::remove_dir_all(&dir);
     }
