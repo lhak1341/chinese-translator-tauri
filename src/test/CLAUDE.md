@@ -36,6 +36,7 @@ For tests under any `__tests__` folder that render a component or hook. General 
 - An event on any descendant's text bubbles to its row's handler (`fireEvent.contextMenu`), with no `.closest()` walk. For a ref-callback node, capture it in the callback and fire on it.
 - Set a fixture's final state before `render()`: mutating it later keeps the reference, so `useMemo` never sees it.
 - To test a closure passed to a hook, mock the hook, capture the argument and call it (`VirtualRowComponent.test.tsx`). Test a plain function returning JSX inside a fragment.
+- The kit's `TableHeader` is a `rowgroup` too, so `getByRole('rowgroup')` finds two in a whole table: the scroller is the last one (`RuleMatchesModal.test.tsx`).
 - RTL adds an outer `div`: `div > div` also matches the component's own container.
 
 ## Stores and re-renders

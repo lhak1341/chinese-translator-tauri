@@ -2,6 +2,8 @@
 
 Split out of `development.md` 2026-09-07 (agent-config-hygiene restructure) — this registry is a distinct concern (what's already been removed, and why) from a general development guide, and had grown to dominate that file's line count.
 
+**`toggleEnabled` (`useTransformRuleEditor`) and the encoding grade deleted (2026-12-27, architecture review of 2026-12-26, small finds):** `toggleEnabled` flipped the rule it found at its turn, so off then on, with the first save failing, saved off. The checkbox now sets the value chosen through `updateRule(id, edit)`, which took the whole rule before and saved a failed edit along with the next one. `EncodingConfidence` (Rust and `ReaderTypes.ts`), `EncodingReport.confidence`, `needs_manual_choice` and the "malformed sequence(s)" reasons: nothing read High or Medium, and a 64 KiB sample that cut a character in half counted as Medium. `needs_choice`, not sent to the frontend, is what is left. Do not send a grade again without something that reads it.
+
 **Check this file before recreating anything that looks missing.** Each entry records a real investigation (caller count, ADR reference, or a traced bug) — re-deriving the same conclusion from scratch costs real time; this is the shortcut.
 
 ---

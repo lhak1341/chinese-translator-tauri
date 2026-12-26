@@ -21,7 +21,8 @@ export interface VirtualTableBodyProps<T> extends Omit<
 
 /**
  * The scroll container and rows of a fixed-height (`ITEM_HEIGHT`) virtualized table: the
- * Dictionary tab's two views and the Rules tab. See GLOSSARY.md "Virtual table body".
+ * Dictionary table, the Rules tab, Rule Matches and the Basket's lists. See GLOSSARY.md
+ * "Virtual table body".
  *
  * It renders only the rows `scroll.visibleRange` covers, each absolutely positioned at its own
  * global index inside a spacer as tall as the whole list, with scroll anchoring off. Nothing

@@ -47,7 +47,7 @@ const EMPTY_DRAFT: Omit<TransformRule, 'id'> = {
 };
 
 const RulesManager = forwardRef<RulesManagerHandle>((_props, ref) => {
-  const { rules, isLoading, checkConflict, addRule, updateRule, deleteRule, toggleEnabled } =
+  const { rules, isLoading, checkConflict, addRule, updateRule, deleteRule } =
     useTransformRuleEditor();
   const { dictionaries, patchEntry, bulkDeleteEntries } = useDictionary();
   const [draft, setDraft] = useState<Omit<TransformRule, 'id'> | null>(null);
@@ -212,7 +212,6 @@ const RulesManager = forwardRef<RulesManagerHandle>((_props, ref) => {
                   rule={rule}
                   updateRule={updateRule}
                   deleteRule={deleteRule}
-                  toggleEnabled={toggleEnabled}
                   onViewMatches={setViewingMatches}
                   index={index}
                 />

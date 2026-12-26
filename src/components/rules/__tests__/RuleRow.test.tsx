@@ -1,7 +1,8 @@
 import React from 'react';
-import { describe, expect, test, vi, beforeEach } from 'vitest';
+import { describe, expect, test, vi, beforeEach, type Mock } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import RuleRow from '../RuleRow';
+import type { RuleEdit } from '../../../hooks/useTransformRules';
 import type { TransformRule } from '../../../types/TransformRuleTypes';
 
 function makeRule(overrides: Partial<TransformRule> = {}): TransformRule {
@@ -18,15 +19,13 @@ function makeRule(overrides: Partial<TransformRule> = {}): TransformRule {
   };
 }
 
-let updateRule: ReturnType<typeof vi.fn>;
+let updateRule: Mock<(id: string, edit: RuleEdit) => Promise<void>>;
 let deleteRule: ReturnType<typeof vi.fn>;
-let toggleEnabled: ReturnType<typeof vi.fn>;
 let onViewMatches: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   updateRule = vi.fn().mockResolvedValue(undefined);
   deleteRule = vi.fn().mockResolvedValue(undefined);
-  toggleEnabled = vi.fn().mockResolvedValue(undefined);
   onViewMatches = vi.fn();
 });
 
@@ -36,10 +35,17 @@ function renderRow(rule: TransformRule = makeRule()) {
       rule={rule}
       updateRule={updateRule}
       deleteRule={deleteRule}
-      toggleEnabled={toggleEnabled}
       onViewMatches={onViewMatches}
     />
   );
+}
+
+/** `rule` after the one edit the row sent, applied as the editor does at its turn. */
+function edited(rule: TransformRule = makeRule()): TransformRule {
+  expect(updateRule).toHaveBeenCalledTimes(1);
+  const [id, edit] = updateRule.mock.calls[0];
+  expect(id).toBe(rule.id);
+  return edit(rule);
 }
 
 describe('RuleRow', () => {
@@ -49,10 +55,19 @@ describe('RuleRow', () => {
     expect(screen.getByText('城')).toBeInTheDocument();
   });
 
-  test('toggling the enabled checkbox calls toggleEnabled with the rule id', () => {
-    renderRow(makeRule({ id: 'r42' }));
+  test('the enabled checkbox saves the value chosen, whatever the rule holds by then', () => {
+    renderRow(makeRule({ id: 'r42', enabled: false }));
     fireEvent.click(screen.getByLabelText('Toggle City suffix enabled'));
-    expect(toggleEnabled).toHaveBeenCalledWith('r42');
+    expect(edited(makeRule({ id: 'r42', enabled: false })).enabled).toBe(true);
+    expect(edited(makeRule({ id: 'r42', enabled: true })).enabled).toBe(true);
+  });
+
+  test('an edit changes its own field and keeps the rest of the saved rule', () => {
+    // The row shows a label whose save then fails: the saved rule still has the old one.
+    renderRow(makeRule({ label: 'City suffix' }));
+    fireEvent.click(screen.getByLabelText('Set prefix for City suffix'));
+    const saved = makeRule({ label: 'old label' });
+    expect(edited(saved)).toEqual({ ...saved, matchKind: 'prefix' });
   });
 
   test('clicking the view-matches button calls onViewMatches with the rule', () => {
@@ -71,7 +86,7 @@ describe('RuleRow', () => {
   test('selecting the inactive matchKind toggle calls updateRule with the flipped matchKind', () => {
     renderRow(makeRule({ matchKind: 'suffix' }));
     fireEvent.click(screen.getByLabelText('Set prefix for City suffix'));
-    expect(updateRule).toHaveBeenCalledWith(expect.objectContaining({ matchKind: 'prefix' }));
+    expect(edited()).toMatchObject({ matchKind: 'prefix' });
   });
 
   test('committing a valid Chinese key calls updateRule with the new key', () => {
@@ -80,7 +95,7 @@ describe('RuleRow', () => {
     const input = screen.getByLabelText('Key for City suffix');
     fireEvent.change(input, { target: { value: '卫城' } });
     fireEvent.blur(input);
-    expect(updateRule).toHaveBeenCalledWith(expect.objectContaining({ key: '卫城' }));
+    expect(edited()).toMatchObject({ key: '卫城' });
   });
 
   test('clearing the Chars cell saves the rule with no length limit ("—" means any)', () => {
@@ -89,8 +104,7 @@ describe('RuleRow', () => {
     const input = screen.getByLabelText('Total-length limit for City suffix');
     fireEvent.change(input, { target: { value: '' } });
     fireEvent.blur(input);
-    expect(updateRule).toHaveBeenCalledTimes(1);
-    expect(updateRule.mock.calls[0][0]).not.toHaveProperty('charCount');
+    expect(edited(makeRule({ charCount: 3 }))).not.toHaveProperty('charCount');
   });
 
   test('clearing the Label cell saves the rule with no label', () => {
@@ -99,8 +113,7 @@ describe('RuleRow', () => {
     const input = screen.getByLabelText('Label for City suffix');
     fireEvent.change(input, { target: { value: '   ' } });
     fireEvent.blur(input);
-    expect(updateRule).toHaveBeenCalledTimes(1);
-    expect(updateRule.mock.calls[0][0]).not.toHaveProperty('label');
+    expect(edited()).not.toHaveProperty('label');
   });
 
   test('clearing the Cap cell is rejected — no silent 0', () => {
@@ -127,9 +140,10 @@ describe('RuleRow', () => {
     const input = screen.getByLabelText('Key for City suffix');
     fireEvent.change(input, { target: { value: '巿' } });
     fireEvent.blur(input);
-    expect(updateRule).toHaveBeenCalledWith(
-      expect.objectContaining({ key: '巿', capitalizeExceptN: 3 })
-    );
+    expect(edited(makeRule({ key: '城', capitalizeExceptN: 3 }))).toMatchObject({
+      key: '巿',
+      capitalizeExceptN: 3,
+    });
   });
 
   test('committing a different-length key re-derives capitalizeExceptN to the new length', () => {
@@ -138,9 +152,7 @@ describe('RuleRow', () => {
     const input = screen.getByLabelText('Key for City suffix');
     fireEvent.change(input, { target: { value: '紫禁城' } });
     fireEvent.blur(input);
-    expect(updateRule).toHaveBeenCalledWith(
-      expect.objectContaining({ key: '紫禁城', capitalizeExceptN: 3 })
-    );
+    expect(edited()).toMatchObject({ key: '紫禁城', capitalizeExceptN: 3 });
   });
 
   test('key cell input caps at 4 characters via maxLength', () => {
@@ -158,13 +170,13 @@ describe('RuleRow', () => {
   test('clicking MOVE calls updateRule with relocate: true', () => {
     renderRow(makeRule({ moveReplacement: 'thanh pho', relocate: false }));
     fireEvent.click(screen.getByLabelText('Set Relocate to opposite end for City suffix'));
-    expect(updateRule).toHaveBeenCalledWith(expect.objectContaining({ relocate: true }));
+    expect(edited(makeRule({ relocate: false })).relocate).toBe(true);
   });
 
   test('clicking STAY calls updateRule with relocate: false', () => {
     renderRow(makeRule({ moveReplacement: 'thanh pho', relocate: true }));
     fireEvent.click(screen.getByLabelText('Set Stay in place for City suffix'));
-    expect(updateRule).toHaveBeenCalledWith(expect.objectContaining({ relocate: false }));
+    expect(edited()).toMatchObject({ relocate: false });
   });
 
   test('clicking the already-active MOVE/STAY option is a no-op', () => {

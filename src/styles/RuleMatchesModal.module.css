@@ -38,13 +38,10 @@
   color: var(--lk-text-faint);
 }
 
-.tableArea {
+/* Fills the view under the header; the rows scroll inside it (VirtualTableBody). */
+.table {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-}
-
-.table {
   display: flex;
   flex-direction: column;
 }

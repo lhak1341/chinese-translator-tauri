@@ -12,6 +12,7 @@ import {
   commitRuleField,
   type RuleTextField,
 } from '../../utils/dictionary/TransformRuleValidation';
+import type { RuleEdit } from '../../hooks/useTransformRules';
 import type { TransformRule } from '../../types/TransformRuleTypes';
 import { MAX_TRANSFORM_RULE_KEY_LENGTH } from '../../types/TransformRuleTypes';
 import type { SemanticType } from '../../constants/SemanticTypes';
@@ -20,22 +21,21 @@ function RuleRow({
   rule,
   updateRule,
   deleteRule,
-  toggleEnabled,
   onViewMatches,
   index,
 }: {
   rule: TransformRule;
-  updateRule: (rule: TransformRule) => Promise<void>;
+  updateRule: (id: string, edit: RuleEdit) => Promise<void>;
   deleteRule: (id: string) => Promise<void>;
-  toggleEnabled: (id: string) => Promise<void>;
   onViewMatches: (rule: TransformRule) => void;
   /** The rule's place in the whole filtered list: its `aria-rowindex` and stripe. */
   index?: number;
 }) {
+  const update = (edit: RuleEdit) => updateRule(rule.id, edit);
   // What the typed text means is `commitRuleField`'s; an invalid value keeps the old one.
   const commit = (field: RuleTextField) => async (raw: string) => {
-    const next = commitRuleField(rule, field, raw);
-    if (next !== null) await updateRule(next);
+    if (commitRuleField(rule, field, raw) === null) return;
+    await update((current) => commitRuleField(current, field, raw) ?? current);
   };
   const name = rule.label || rule.key;
 
@@ -46,7 +46,11 @@ function RuleRow({
           type="checkbox"
           className="lk-checkbox"
           checked={rule.enabled}
-          onChange={() => toggleEnabled(rule.id)}
+          // The value chosen, not a flip: a flip queued behind a failed save saves the opposite.
+          onChange={(e) => {
+            const enabled = e.target.checked;
+            void update((current) => ({ ...current, enabled }));
+          }}
           aria-label={`Toggle ${rule.label || rule.key} enabled`}
         />
       </TableCell>
@@ -60,7 +64,7 @@ function RuleRow({
               { value: 'suffix', abbrev: 'SUF', title: 'suffix' },
             ] as const
           }
-          onSelect={(matchKind) => updateRule({ ...rule, matchKind })}
+          onSelect={(matchKind) => update((current) => ({ ...current, matchKind }))}
         />
       </TableCell>
       {/* The key is Chinese: the kit's Chinese face at its own weight (was mono at 600). */}
@@ -93,7 +97,7 @@ function RuleRow({
             { value: false, abbrev: 'STAY', title: 'Stay in place' },
             { value: true, abbrev: 'MOVE', title: 'Relocate to opposite end' },
           ]}
-          onSelect={(relocate) => updateRule({ ...rule, relocate })}
+          onSelect={(relocate) => update((current) => ({ ...current, relocate }))}
         />
       </TableCell>
       <TableCell className={`${dictStyles.cellEditable} ${styles.colCap}`}>
@@ -120,7 +124,7 @@ function RuleRow({
           activeType={rule.semanticType}
           rowLabel={rule.label || rule.key}
           onSelect={(semanticType) =>
-            updateRule({ ...rule, semanticType: semanticType as SemanticType })
+            update((current) => ({ ...current, semanticType: semanticType as SemanticType }))
           }
           clearable={false}
           width="100%"

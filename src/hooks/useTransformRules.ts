@@ -31,6 +31,9 @@ function assertNoConflict(current: TransformRule[], rule: TransformRule): void {
   if (conflict) throw conflictError(rule, conflict);
 }
 
+/** One change to one rule: the rule with the edited field set. */
+export type RuleEdit = (rule: TransformRule) => TransformRule;
+
 interface PendingChange {
   id: number;
   change: RuleChange;
@@ -156,23 +159,27 @@ export function useTransformRuleEditor() {
     [submit]
   );
 
+  /** `edit` sets only what the user changed, on the rule as it is at the change's turn. The whole
+   * rule as shown would carry the changes still pending, and save one that had failed. */
   const updateRule = useCallback(
-    (rule: TransformRule): Promise<void> =>
-      submit((current) => {
-        assertNoConflict(current, rule);
-        return current.map((r) => (r.id === rule.id ? rule : r));
-      }),
+    (id: string, edit: RuleEdit): Promise<void> =>
+      submit((current) =>
+        current.map((rule) => {
+          if (rule.id !== id) return rule;
+          const next = edit(rule);
+          // Only a new match or key can clash. Rules already doubled in the file stay editable,
+          // so one of them can be turned off.
+          if (next.matchKind !== rule.matchKind || next.key !== rule.key) {
+            assertNoConflict(current, next);
+          }
+          return next;
+        })
+      ),
     [submit]
   );
 
   const deleteRule = useCallback(
     (id: string): Promise<void> => submit((current) => current.filter((r) => r.id !== id)),
-    [submit]
-  );
-
-  const toggleEnabled = useCallback(
-    (id: string): Promise<void> =>
-      submit((current) => current.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r))),
     [submit]
   );
 
@@ -183,6 +190,5 @@ export function useTransformRuleEditor() {
     addRule,
     updateRule,
     deleteRule,
-    toggleEnabled,
   };
 }

@@ -102,6 +102,7 @@ The mistake runs the other way as well: a documented method with an `@example` c
 - **JavaScript callers of a method deleted from a TypeScript class**: grep the name in `*.js`, `*.jsx` and `.d.ts` option types. A `typeof x.m === 'function'` guard hides a dead call for good, and a call on a failure-only branch throws only there, so drive that branch in a test.
 - **Names that fail no check**: grep the class and its methods in `*.d.ts` (`ElectronTypes.d.ts` included), `@import` lines, comments, file headers, `docs/`, `GLOSSARY.md` and `.claude/skills/`.
 - **The behaviour in words** (`invalidat` for an invalidation): ADRs, `GLOSSARY.md` and the text the user reads describe behaviour, not symbols, so a name-only sweep misses them. When one of several senders of an event goes, read what its banner, toast and log say: the corruption banner went on blaming the dictionary cache after only the book cache could raise it (#177).
+- **What its replacement checks and it did not**: folding a narrow operation into a general one adds the general one's refusals. The rules' On checkbox, moved to `updateRule`, met its conflict check, so one of two duplicate rules could not be turned off.
 - **A removed glossary entry**: read to the next `##` first, or a trailing paragraph is left orphaned.
 
 The inverse: **a second caller falsifies every "sole caller" and "the only phase that" claim.** Grep those phrases in `GLOSSARY.md`, comments and tests, and run the full suite.

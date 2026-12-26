@@ -1,12 +1,14 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { Table, TableBody, TableCell, TableHeader, TableHeaderCell } from '@lhak/style/react';
+import { Table, TableCell, TableHeader, TableHeaderCell } from '@lhak/style/react';
 import styles from '../../styles/RuleMatchesModal.module.css';
 import dictStyles from '../../styles/EnhancedVirtualizedDictionaryTable.module.css';
 import dmStyles from '../../styles/DictionaryManager.module.css';
-import { RowShell } from '../dictionary/TableBuildingBlocks';
+import { ITEM_HEIGHT, RowShell } from '../dictionary/TableBuildingBlocks';
+import { VirtualTableBody } from '../dictionary/VirtualTableBody';
 import { EntryVarCell, EntrySemanticCell, entryPatcher } from '../dictionary/EntryCells';
 import { useInlineFieldEdit } from '../../hooks/useInlineFieldEdit';
+import { useVirtualScrollRange } from '../../hooks/useVirtualScrollRange';
 import { ControlledEditableCell } from '../EditableCell';
 import EntryContextMenu from '../dictionary/EntryContextMenu';
 import MoveDialog from '../dictionary/MoveDialog';
@@ -107,6 +109,8 @@ const RuleMatchesModal: React.FC<RuleMatchesModalProps> = ({
   onClose,
 }) => {
   const matches = useMemo(() => findRuleMatchingEntries(rule, dictionaries), [rule, dictionaries]);
+  // One rule can match hundreds of entries, so only the rows in view are rendered.
+  const scroll = useVirtualScrollRange(matches.length, { itemHeight: ITEM_HEIGHT });
 
   // Right-click Move to... / Delete — the Dictionary tab's own menu and MoveDialog. No Edit
   // item: every editable field here is already edited inline. A moved or deleted entry drops
@@ -140,39 +144,41 @@ const RuleMatchesModal: React.FC<RuleMatchesModalProps> = ({
       {matches.length === 0 ? (
         <div className={styles.empty}>No dictionary entries match this rule yet.</div>
       ) : (
-        <div className={styles.tableArea}>
-          <Table
-            aria-label="Matching entries"
-            rowCount={matches.length + 1}
-            className={styles.table}
-          >
-            <TableHeader>
-              <TableHeaderCell className={`${styles.headerCell} ${styles.colSource}`}>
-                Source
-              </TableHeaderCell>
-              <TableHeaderCell className={`${styles.headerCell} ${styles.colTranslation}`}>
-                Translation
-              </TableHeaderCell>
-              <TableHeaderCell className={`${styles.headerCell} ${styles.colSemantic}`}>
-                Semantic
-              </TableHeaderCell>
-              <TableHeaderCell className={`${styles.headerCell} ${styles.colDictionary}`}>
-                Dictionary
-              </TableHeaderCell>
-            </TableHeader>
-            <EntryContextMenu menu={contextMenuApi} body={<TableBody />} showEdit={false}>
-              {matches.map((row, index) => (
-                <MatchRow
-                  key={`${row.dictionaryId}::${row.source}`}
-                  row={row}
-                  patchEntry={patchEntry}
-                  index={index}
-                  onContextMenu={contextMenuApi.handleContextMenu}
-                />
-              ))}
-            </EntryContextMenu>
-          </Table>
-        </div>
+        <Table aria-label="Matching entries" rowCount={matches.length + 1} className={styles.table}>
+          <TableHeader>
+            <TableHeaderCell className={`${styles.headerCell} ${styles.colSource}`}>
+              Source
+            </TableHeaderCell>
+            <TableHeaderCell className={`${styles.headerCell} ${styles.colTranslation}`}>
+              Translation
+            </TableHeaderCell>
+            <TableHeaderCell className={`${styles.headerCell} ${styles.colSemantic}`}>
+              Semantic
+            </TableHeaderCell>
+            <TableHeaderCell className={`${styles.headerCell} ${styles.colDictionary}`}>
+              Dictionary
+            </TableHeaderCell>
+          </TableHeader>
+          <EntryContextMenu
+            menu={contextMenuApi}
+            showEdit={false}
+            body={
+              <VirtualTableBody
+                scroll={scroll}
+                items={matches}
+                getKey={(row) => `${row.dictionaryId}::${row.source}`}
+                renderRow={(row, index) => (
+                  <MatchRow
+                    row={row}
+                    patchEntry={patchEntry}
+                    index={index}
+                    onContextMenu={contextMenuApi.handleContextMenu}
+                  />
+                )}
+              />
+            }
+          />
+        </Table>
       )}
 
       {moveEntry && (

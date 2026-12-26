@@ -53,7 +53,7 @@ A second copy (a type, a style, a reach into an owner's state or refs) drifts si
 - Every way off the screen also retires the request and releases its double-click guard (`BookOpening`, ADR-118).
 - Retiring drops the result, not the work: a sent Tauri command still writes Rust-side state.
 - Share a counter only between requests producing the same output. `ChapterOutlineStore`'s mount fetch and `setOverride` both write `headers`, but only the fetch produces `candidates`: guard only the contended output.
-- A queued operation, or its retry, takes the user's choice at the call, saved state at its turn: an earlier copy can undo a write ahead of it (`BookBindingStore`).
+- A queued operation, or its retry, takes the user's choice at the call (a value, not a flip), saved state at its turn: a copy undoes the write ahead or revives a failed one.
 
 **An effect's deps leave out state it sets (or it re-triggers itself), and `exhaustive-deps` sees only what it can read at the call site.** List a ref returned by a custom hook by hand (`useReaderPanel`'s `scrollRef`). For a callback built by a factory use `useMemo(() => factory(...), deps)`, or `useState(() => factory(...))` when it never needs rebuilding (`useReaderEngine`); `useCallback(factory(...), deps)` warns even with correct deps.
 

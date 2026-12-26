@@ -55,19 +55,6 @@ pub fn fingerprint(size: u64, prefix: &[u8]) -> String {
 // Encoding report
 // ============================================================================
 
-/// Why an encoding choice is or is not trustworthy.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum EncodingConfidence {
-    /// A BOM, or a multi-byte detection that decodes the prefix without errors.
-    High,
-    /// The detector's answer decodes the prefix but with malformed sequences in it.
-    Medium,
-    /// The detector answered with a single-byte encoding, or nothing decodes cleanly.
-    /// The book must not be opened on this answer alone.
-    Low,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EncodingReport {
@@ -76,7 +63,10 @@ pub struct EncodingReport {
     /// What the detector said, before any of our own correction. Kept so the UI can
     /// explain *why* an override is being asked for.
     pub detected_label: String,
-    pub confidence: EncodingConfidence,
+    /// The detector answered with a single-byte encoding, so nothing may be decoded on its word
+    /// alone: that is exactly the whole-file-mojibake case. The frontend reads `OpenStatus`.
+    #[serde(skip)]
+    pub needs_choice: bool,
     /// GB-family only: true when the bytes stay inside GBK proper — no GB18030-only
     /// four-byte sequences, no user-defined code points, no malformed sequences. Always
     /// false for other encodings, where the distinction is meaningless.
@@ -88,18 +78,10 @@ pub struct EncodingReport {
     pub strictly_clean: bool,
     /// Set when the user (not the detector) chose the encoding.
     pub overridden: bool,
-    /// Human-readable justification, shown next to the override control.
+    /// Why the reader has to choose, shown in the prompt. `None` unless `needs_choice`.
     pub reason: Option<String>,
     /// Encodings offered in the manual override, best guess first.
     pub candidates: Vec<String>,
-}
-
-impl EncodingReport {
-    /// A book at `Low` confidence must never be rendered on the detector's word alone —
-    /// that is exactly the whole-file-mojibake case.
-    pub fn needs_manual_choice(&self) -> bool {
-        !self.overridden && self.confidence == EncodingConfidence::Low
-    }
 }
 
 /// Normalize the three GB labels onto the one decoder that serves all of them, and
@@ -220,7 +202,7 @@ pub fn report_from_detection(detected: &'static Encoding, prefix: &[u8]) -> Enco
     // A single-byte guess is the mojibake trap: it decodes anything, so the detector
     // reaching for one means every multi-byte encoding was disqualified by a stray byte.
     // Fall back to the best-decoding multi-byte encoding as a *suggestion* only, and
-    // report Low so the caller has to ask the user.
+    // set `needs_choice` so the caller has to ask the user.
     if is_single_byte(detected) {
         let suggestion = candidates
             .first()
@@ -229,7 +211,7 @@ pub fn report_from_detection(detected: &'static Encoding, prefix: &[u8]) -> Enco
         return EncodingReport {
             label: suggestion,
             detected_label,
-            confidence: EncodingConfidence::Low,
+            needs_choice: true,
             strictly_clean: false,
             overridden: false,
             reason: Some(
@@ -243,59 +225,33 @@ pub fn report_from_detection(detected: &'static Encoding, prefix: &[u8]) -> Enco
     }
 
     let label = canonical_label(detected);
-    let malformed = count_malformed(detected, prefix);
-    let confidence = if malformed == 0 {
-        EncodingConfidence::High
-    } else {
-        EncodingConfidence::Medium
-    };
     let strictly_clean = label == "GBK" && gb_strictly_clean(prefix);
-    let reason = if malformed > 0 {
-        Some(format!(
-            "{} decoded the sample with {} malformed sequence(s).",
-            label, malformed
-        ))
-    } else {
-        None
-    };
 
     EncodingReport {
         label,
         detected_label,
-        confidence,
+        needs_choice: false,
         strictly_clean,
         overridden: false,
-        reason,
+        reason: None,
         candidates,
     }
 }
 
 /// Build the report for a user-chosen encoding. No detection runs — the user's answer
-/// is authoritative — but the strictness flag and malformed count are still reported.
+/// is authoritative — but the strictness flag is still reported.
 pub fn report_for_override(bytes: &[u8], label: &str) -> Result<EncodingReport, String> {
     let encoding = encoding_for_label(label)
         .ok_or_else(|| format!("Unknown encoding label: {}", label))?;
     let canonical = canonical_label(encoding);
-    let malformed = count_malformed(encoding, bytes);
     let strictly_clean = canonical == "GBK" && gb_strictly_clean(bytes);
     Ok(EncodingReport {
         label: canonical,
         detected_label: label.to_string(),
-        confidence: if malformed == 0 {
-            EncodingConfidence::High
-        } else {
-            EncodingConfidence::Medium
-        },
+        needs_choice: false,
         strictly_clean,
         overridden: true,
-        reason: if malformed > 0 {
-            Some(format!(
-                "Decoded with {} malformed sequence(s) at your chosen encoding.",
-                malformed
-            ))
-        } else {
-            None
-        },
+        reason: None,
         candidates: CANDIDATE_ENCODINGS.iter().map(|s| s.to_string()).collect(),
     })
 }
@@ -398,7 +354,7 @@ fn decode(
         None => detect_encoding(&bytes[..prefix_len], bytes.len() <= PREFIX_BYTES),
     };
 
-    if report.needs_manual_choice() {
+    if report.needs_choice {
         return Ok(Err(report));
     }
 
@@ -631,15 +587,14 @@ mod tests {
     }
 
     #[test]
-    fn a_single_byte_detection_is_reported_low_confidence() {
+    fn a_single_byte_detection_needs_a_choice() {
         // Driven through `report_from_detection` rather than the detector: chardetng
         // tolerates a stray byte and keeps its GBK answer, so a synthetic fixture cannot
         // be relied on to reach this branch. The policy is what matters — whatever puts
         // the detector on a single-byte encoding, we must not act on that answer.
         let bytes = encoding_rs::GB18030.encode("中文小说测试内容").0.into_owned();
         let report = report_from_detection(encoding_rs::WINDOWS_1252, &bytes);
-        assert_eq!(report.confidence, EncodingConfidence::Low);
-        assert!(report.needs_manual_choice());
+        assert!(report.needs_choice);
         assert_eq!(report.detected_label, "windows-1252");
         assert!(report.reason.is_some());
         // The suggestion offered instead is a multi-byte encoding that actually fits.
@@ -653,8 +608,7 @@ mod tests {
         let bytes = encoding_rs::GB18030.encode("中文小说测试内容").0.into_owned();
         let report = report_from_detection(encoding_rs::GB18030, &bytes);
         assert_eq!(report.label, "GBK");
-        assert_eq!(report.confidence, EncodingConfidence::High);
-        assert!(!report.needs_manual_choice());
+        assert!(!report.needs_choice);
     }
 
     // ── Decoding ──────────────────────────────────────────────────────────────
@@ -664,23 +618,22 @@ mod tests {
         let text = "第一章 开始\r\n\r\n第二章 继续\r\n";
         let report = detect_encoding(text.as_bytes(), true);
         assert_eq!(report.label, "UTF-8");
-        assert_eq!(report.confidence, EncodingConfidence::High);
         assert!(!report.strictly_clean, "strictly_clean is GB-family only");
     }
 
     #[test]
-    fn a_low_confidence_report_blocks_decoding() {
-        // The gate itself: a Low-confidence report must stop the load, and an override
+    fn a_report_that_needs_a_choice_is_cleared_by_an_override() {
+        // The gate itself: a single-byte detection must stop the load, and an override
         // must clear it. (The end-to-end case lives in the corpus test below, against
         // the real file that provokes it.)
         let report = report_from_detection(
             encoding_rs::WINDOWS_1252,
             &encoding_rs::GB18030.encode("中文小说").0,
         );
-        assert!(report.needs_manual_choice());
+        assert!(report.needs_choice);
         let overridden = report_for_override(&encoding_rs::GB18030.encode("中文小说").0, "GBK")
             .unwrap();
-        assert!(!overridden.needs_manual_choice());
+        assert!(!overridden.needs_choice);
     }
 
     #[test]
@@ -745,8 +698,8 @@ mod tests {
                     assert!(han > 100, "{} decoded without Chinese characters", name);
                 }
                 LoadOutcome::NeedsEncodingChoice(report) => {
-                    assert_eq!(name, MIXED_ENCODING_BOOK, "unexpected low-confidence book: {}", name);
-                    assert_eq!(report.confidence, EncodingConfidence::Low);
+                    assert_eq!(name, MIXED_ENCODING_BOOK, "unexpected book asking for its encoding: {}", name);
+                    assert!(report.needs_choice);
                 }
             }
         }
@@ -759,7 +712,7 @@ mod tests {
         };
         match load_book(&bytes, None).expect("load must not error") {
             LoadOutcome::NeedsEncodingChoice(report) => {
-                assert_eq!(report.confidence, EncodingConfidence::Low);
+                assert!(report.needs_choice);
                 assert!(report.reason.is_some());
                 assert!(!report.candidates.is_empty(), "an override needs choices");
                 assert!(report.candidates.iter().all(|c| c != "windows-1252"));

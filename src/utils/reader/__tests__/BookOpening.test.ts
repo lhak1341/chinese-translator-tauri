@@ -54,7 +54,6 @@ const C = libraryBook('c');
 const report = (label: string, overridden = false): EncodingReport => ({
   label,
   detectedLabel: 'UTF-8',
-  confidence: 'high',
   strictlyClean: true,
   overridden,
   reason: null,

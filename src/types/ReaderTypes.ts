@@ -21,8 +21,6 @@ export interface LibraryScan {
   books: LibraryBook[];
 }
 
-export type EncodingConfidence = 'high' | 'medium' | 'low';
-
 /** Why a book's encoding is the reader's to choose: detection could not establish one
  * (`'uncertain'`, so the book would not open), or the reader asked to reopen a book that
  * did open (`'chosen'`, from the palette). */
@@ -33,7 +31,6 @@ export interface EncodingReport {
   label: string;
   /** What the detector said, before any correction. */
   detectedLabel: string;
-  confidence: EncodingConfidence;
   /**
    * GB-family only: the bytes stay inside GBK proper — no GB18030-only four-byte
    * sequences, no user-defined code points, no malformed sequences.

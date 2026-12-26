@@ -125,7 +125,7 @@ describe('useTransformRuleEditor', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     await act(async () => {
-      await result.current.updateRule(makeRule({ label: 'new' }));
+      await result.current.updateRule('r1', (r) => ({ ...r, label: 'new' }));
     });
 
     expect(result.current.rules[0].label).toBe('new');
@@ -137,9 +137,9 @@ describe('useTransformRuleEditor', () => {
     const { result } = renderHook(() => useTransformRuleEditor());
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    await expect(result.current.updateRule(makeRule({ label: 'changed' }))).rejects.toThrow(
-      'disk full'
-    );
+    await expect(
+      result.current.updateRule('r1', (r) => ({ ...r, label: 'changed' }))
+    ).rejects.toThrow('disk full');
 
     // Rolled back to the pre-save snapshot, not left showing the failed change.
     expect(result.current.rules[0].label).toBe('original');
@@ -158,7 +158,8 @@ describe('useTransformRuleEditor', () => {
     expect(result.current.rules).toHaveLength(0);
   });
 
-  test('toggleEnabled flips only the targeted rule', async () => {
+  // Both rules have one key, as a hand-edited file can: turning one off is not a conflict.
+  test('updateRule changes only the targeted rule', async () => {
     loadTransformRules.mockResolvedValue(
       loadResult([makeRule({ id: 'r1', enabled: true }), makeRule({ id: 'r2', enabled: true })])
     );
@@ -166,7 +167,7 @@ describe('useTransformRuleEditor', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     await act(async () => {
-      await result.current.toggleEnabled('r1');
+      await result.current.updateRule('r1', (r) => ({ ...r, enabled: false }));
     });
 
     expect(result.current.rules.find((r) => r.id === 'r1')?.enabled).toBe(false);
@@ -205,9 +206,7 @@ describe('useTransformRuleEditor', () => {
     const { result } = renderHook(() => useTransformRuleEditor());
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    await expect(
-      result.current.updateRule(makeRule({ id: 'r2', matchKind: 'suffix', key: '城' }))
-    ).rejects.toThrow();
+    await expect(result.current.updateRule('r2', (r) => ({ ...r, key: '城' }))).rejects.toThrow();
     expect(result.current.rules.find((r) => r.id === 'r2')?.key).toBe('市'); // unchanged
     expect(toastError).toHaveBeenCalledWith(expect.stringContaining('already exists'));
   });
@@ -258,10 +257,10 @@ describe('useTransformRuleEditor — changes made while a save is in flight', ()
     let a!: Promise<void>;
     let b!: Promise<void>;
     act(() => {
-      a = result.current.toggleEnabled('r1');
+      a = result.current.updateRule('r1', (r) => ({ ...r, enabled: false }));
     });
     act(() => {
-      b = result.current.toggleEnabled('r2');
+      b = result.current.updateRule('r2', (r) => ({ ...r, enabled: false }));
     });
     await act(async () => {
       first.reject(new Error('disk full'));
@@ -273,6 +272,33 @@ describe('useTransformRuleEditor — changes made while a save is in flight', ()
     expect(result.current.rules.find((r) => r.id === 'r2')?.enabled).toBe(false);
     expect(lastSaved().find((r) => r.id === 'r1')?.enabled).toBe(true);
     expect(lastSaved().find((r) => r.id === 'r2')?.enabled).toBe(false);
+  });
+
+  test('a failed edit does not come back inside the next edit of the same rule', async () => {
+    loadTransformRules.mockResolvedValue(loadResult([makeRule({ label: 'old' })]));
+    const first = deferredSave();
+    saveTransformRules.mockReturnValueOnce(first.promise).mockResolvedValue(undefined);
+    const { result } = renderHook(() => useTransformRuleEditor());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let label!: Promise<void>;
+    let type!: Promise<void>;
+    act(() => {
+      label = result.current.updateRule('r1', (r) => ({ ...r, label: 'unsaved' }));
+    });
+    act(() => {
+      type = result.current.updateRule('r1', (r) => ({ ...r, semanticType: 'concept' }));
+    });
+    // Both show at once, while neither is saved.
+    expect(result.current.rules[0]).toMatchObject({ label: 'unsaved', semanticType: 'concept' });
+    await act(async () => {
+      first.reject(new Error('disk full'));
+      await expect(label).rejects.toThrow('disk full');
+      await type;
+    });
+
+    expect(lastSaved()[0]).toMatchObject({ label: 'old', semanticType: 'concept' });
+    expect(result.current.rules[0]).toMatchObject({ label: 'old', semanticType: 'concept' });
   });
 
   test('a change is checked for conflicts again at its turn, against what really saved', async () => {
@@ -320,7 +346,7 @@ describe('useTransformRuleEditor — changes made while a save is in flight', ()
 
     let toggle!: Promise<void>;
     act(() => {
-      toggle = result.current.toggleEnabled('r2');
+      toggle = result.current.updateRule('r2', (r) => ({ ...r, enabled: false }));
     });
     // The toggle's save is still held, so only the check made when the change is made can
     // answer before it is released.

@@ -53,7 +53,6 @@ function renderRuleRow() {
       rule={RULE}
       updateRule={vi.fn().mockResolvedValue(undefined)}
       deleteRule={vi.fn().mockResolvedValue(undefined)}
-      toggleEnabled={vi.fn().mockResolvedValue(undefined)}
       onViewMatches={vi.fn()}
     />
   );
@@ -160,7 +159,6 @@ describe('RuleRow / NewRuleModal: an emptied optional field saves as absent', ()
         rule={{ id: 'r1', ...FILLED }}
         updateRule={updateRule}
         deleteRule={vi.fn()}
-        toggleEnabled={vi.fn()}
         onViewMatches={vi.fn()}
       />
     );
@@ -169,6 +167,6 @@ describe('RuleRow / NewRuleModal: an emptied optional field saves as absent', ()
     fireEvent.change(input, { target: { value: '' } });
     fireEvent.blur(input);
     expect(updateRule).toHaveBeenCalledTimes(1);
-    expect(updateRule.mock.calls[0][0]).not.toHaveProperty(field);
+    expect(updateRule.mock.calls[0][1]({ id: 'r1', ...FILLED })).not.toHaveProperty(field);
   });
 });

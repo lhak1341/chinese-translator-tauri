@@ -146,8 +146,7 @@
   },
   "src/components/rules/__tests__/RuleRow.test.tsx": {
     "errors": {
-      "TS2322: Type 'Mock<Procedure | Constructable>' is not assignable to type '(id: string) => Promise<void>'.": 2,
-      "TS2322: Type 'Mock<Procedure | Constructable>' is not assignable to type '(rule: TransformRule) => Promise<void>'.": 1,
+      "TS2322: Type 'Mock<Procedure | Constructable>' is not assignable to type '(id: string) => Promise<void>'.": 1,
       "TS2322: Type 'Mock<Procedure | Constructable>' is not assignable to type '(rule: TransformRule) => void'.": 1
     }
   },

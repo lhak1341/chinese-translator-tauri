@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, test, expect, vi } from 'vitest';
+import { describe, test, expect, vi, beforeAll, afterAll } from 'vitest';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import RuleMatchesModal from '../RuleMatchesModal';
 import type { TransformRule } from '../../../types/TransformRuleTypes';
@@ -18,6 +18,22 @@ vi.mock('../../dictionary/MoveDialog', () => ({
 // NOT: commitTranslation's metadata-merge variants, the VAR-badge properNoun-vs-phrases
 // branches, the showSemantic conditional, Semantic-toggle wiring, and the empty state.
 // See GLOSSARY.md's "Transform Rule" entry and ADR-038 for what the modal is and why.
+
+// The rows are virtualized, and `useVirtualScrollRange` observes its scroller; jsdom has no
+// ResizeObserver. Never firing leaves the hook's default 600px viewport.
+beforeAll(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+});
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
 
 const RULE: TransformRule = {
   id: 'rule-1',
@@ -169,6 +185,32 @@ describe('RuleMatchesModal — empty state', () => {
 
     expect(screen.getByText('No dictionary entries match this rule yet.')).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+});
+
+describe('RuleMatchesModal — long list', () => {
+  test('renders only the rows near the view, and later ones on scroll', () => {
+    const sources = Array.from({ length: 300 }, (_, i) => `${String.fromCodePoint(0x4e00 + i)}城`);
+    renderModal({
+      dictionaries: {
+        phrases: Object.fromEntries(sources.map((source, i) => [source, { translation: `t${i}` }])),
+      },
+    });
+
+    const table = screen.getByRole('table', { name: 'Matching entries' });
+    expect(table).toHaveAttribute('aria-rowcount', '301');
+    const drawn = () => within(table).getAllByLabelText(/^Translation for /);
+    const first = drawn().map((cell) => cell.getAttribute('aria-label'));
+    expect(first.length).toBeLessThan(100);
+
+    // The header is a rowgroup too; the body is the last one.
+    const body = within(table).getAllByRole('rowgroup').at(-1)!;
+    fireEvent.scroll(body, { target: { scrollTop: 299 * 40 } });
+
+    const last = drawn().map((cell) => cell.getAttribute('aria-label'));
+    expect(last.length).toBeLessThan(100);
+    expect(last.some((label) => first.includes(label))).toBe(false);
+    expect(within(table).getAllByRole('row').at(-1)).toHaveAttribute('aria-rowindex', '301');
   });
 });
 

@@ -270,7 +270,6 @@ const libraryBook: LibraryBook = {
 const encoding: EncodingReport = {
   label: 'UTF-8',
   detectedLabel: 'UTF-8',
-  confidence: 'high',
   strictlyClean: true,
   overridden: false,
   reason: null,
