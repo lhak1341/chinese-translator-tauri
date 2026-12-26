@@ -15,7 +15,7 @@
 
 import { logger } from '../logger';
 import { listFictionPatternDictionaryIds } from './DictionaryBackend';
-import { hasPairedPatterns, toPatternsId } from './DictionaryIdClassifier';
+import { hasPairedPatterns, isValidDictionaryId, toPatternsId } from './DictionaryIdClassifier';
 import type { DictionaryCreateResult } from '../../types/ElectronTypes';
 
 export interface DictionaryPairOps {
@@ -51,7 +51,8 @@ export async function createDictionary(
 /**
  * Create the patterns half of any paired dictionary that lacks one — dictionaries made before
  * their tier was paired (generic ones before ADR-048). Non-fatal: a failure only logs, since
- * the proper-nouns half works without it.
+ * the proper-nouns half works without it. A name the app refuses ("properNouns-f_X copy") is
+ * skipped: its half cannot be created, and loading it would list a file that does not exist.
  */
 export async function createMissingPatternHalves(
   properNounsIds: readonly string[],
@@ -59,7 +60,7 @@ export async function createMissingPatternHalves(
 ): Promise<void> {
   try {
     const existing = new Set(await listFictionPatternDictionaryIds());
-    for (const id of properNounsIds.filter(hasPairedPatterns)) {
+    for (const id of properNounsIds.filter(hasPairedPatterns).filter(isValidDictionaryId)) {
       const patternsId = toPatternsId(id);
       if (existing.has(patternsId)) continue;
       await window.electronAPI.createStructuralPatternsDictionary(patternsId);

@@ -352,6 +352,23 @@ describe('DictionaryManager + EnhancedVirtualizedDictionaryTable — composition
     expect(loadDictionary).toHaveBeenCalledWith('properNouns-Test');
   });
 
+  test('an unread dictionary with a refused name says to rename it, and offers no Reload', async () => {
+    // Rust lists it, so it is a type like any other; one that is not listed loses the selection.
+    const types = dictionaryTypes as Record<string, { label: string }>;
+    types['properNouns copy'] = { label: 'properNouns copy' };
+    try {
+      selectedDictionaryRef.current = 'properNouns copy';
+      unreadRef.current = ['properNouns copy'];
+      render(<DictionaryManager />, { wrapper: VisibleTabProvider });
+
+      const notice = await screen.findByRole('alert');
+      expect(notice).toHaveTextContent('Rename properNouns copy.json in Finder');
+      expect(within(notice).queryByRole('button', { name: /Reload/ })).not.toBeInTheDocument();
+    } finally {
+      delete types['properNouns copy'];
+    }
+  });
+
   test('switching dictionaries reads nothing from disk: memory is the source of truth', async () => {
     render(<DictionaryManager />, { wrapper: VisibleTabProvider });
     await screen.findByText('Xin chào');

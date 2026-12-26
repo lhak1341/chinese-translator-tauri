@@ -41,3 +41,7 @@ A new dictionary-id rule or config key is added to the fixture first, so both su
 ## Addendum (2026-10-21)
 
 `DictionaryType::from_name` is deleted with the Rust lookup index (ADR-108), so the "`from_name` and `kindOf` stay different" item has nothing left to compare. `kindOf` and the shared fixture's other rules are unchanged.
+
+## Addendum (2026-12-26)
+
+The gap between the two rules had a cost on load: Rust listed `properNouns copy.json`, a dictionary duplicated in Finder, and the batch wrapper refused every id because of that one, so no dictionary loaded and the retry failed the same way (architecture review 2026-12-26, candidate #3; traced in the code, not run in the app). `loadDictionariesParallel` now refuses only that id. It becomes an unread dictionary, and the toast and the Dictionary tab say to rename the file. Both rules stay as they are. Two alternatives were declined: letting Rust alone judge the name on load, since the file would load and then refuse every edit at save, and leaving such files out of the list, since they would vanish without a word. Renaming one inside the app stays unsupported.

@@ -13,6 +13,7 @@ import { isValidDictionaryId } from './utils/dictionary/DictionaryIdClassifier';
 import type {
   ElectronResult,
   BatchDictionaryResponse,
+  BatchDictionaryResult,
   SaveResult,
   DictionaryOperationResult,
   ConfigurationResult,
@@ -112,6 +113,11 @@ function requireValidDictionaryIds(
   if (Object.values(ids).every(isValidDictionaryId)) return null;
   logger.error('Invalid dictionary ID format:', ids);
   return { success: false, error: INVALID_DICTIONARY_ID_ERROR };
+}
+
+/** One failed batch result per id, all with the same reason. */
+function failedResults(ids: readonly string[], error: string): BatchDictionaryResult[] {
+  return ids.map((id) => ({ dictionary_id: id, success: false, error }));
 }
 
 // ── IPC seam ──────────────────────────────────────────────────────────────────
@@ -328,37 +334,41 @@ const tauriAPI = {
   },
 
   loadDictionariesParallel: async (dictionaryIds: string[]): Promise<BatchDictionaryResponse> => {
-    const invalidIds = dictionaryIds.filter((id) => !isValidDictionaryId(id));
-    if (invalidIds.length > 0) {
-      logger.error('Invalid dictionary ID format(s):', invalidIds);
-      return {
-        total: dictionaryIds.length,
-        successful: 0,
-        failed: dictionaryIds.length,
-        results: dictionaryIds.map((id) => ({
-          dictionary_id: id,
-          success: false,
-          error: isValidDictionaryId(id) ? 'Batch validation failed' : INVALID_DICTIONARY_ID_ERROR,
-        })),
-      };
+    // Rust lists any safe file name, so an id refused here is a real file ("properNouns copy").
+    // It fails alone: failing the batch for it left every dictionary unread (ADR-060 addendum).
+    const validIds = dictionaryIds.filter(isValidDictionaryId);
+    const refused = failedResults(
+      dictionaryIds.filter((id) => !isValidDictionaryId(id)),
+      INVALID_DICTIONARY_ID_ERROR
+    );
+    if (refused.length > 0) {
+      logger.error(
+        'Invalid dictionary ID format(s):',
+        refused.map((result) => result.dictionary_id)
+      );
     }
-    try {
-      return await invoke<BatchDictionaryResponse>(CMD.LOAD_DICTIONARIES_PARALLEL, {
-        dictionaryIds,
-      });
-    } catch (error) {
-      logger.error('Error in loadDictionariesParallel:', error);
-      return {
-        total: dictionaryIds.length,
-        successful: 0,
-        failed: dictionaryIds.length,
-        results: dictionaryIds.map((id) => ({
-          dictionary_id: id,
-          success: false,
-          error: String(error),
-        })),
-      };
+
+    let loaded: BatchDictionaryResult[] = [];
+    if (validIds.length > 0) {
+      try {
+        const batch = await invoke<BatchDictionaryResponse>(CMD.LOAD_DICTIONARIES_PARALLEL, {
+          dictionaryIds: validIds,
+        });
+        loaded = batch.results;
+      } catch (error) {
+        logger.error('Error in loadDictionariesParallel:', error);
+        loaded = failedResults(validIds, String(error));
+      }
     }
+
+    const results = [...loaded, ...refused];
+    const successful = results.filter((result) => result.success).length;
+    return {
+      total: results.length,
+      successful,
+      failed: results.length - successful,
+      results,
+    };
   },
 
   openDictionaryFolder: async (): Promise<ElectronResult> =>

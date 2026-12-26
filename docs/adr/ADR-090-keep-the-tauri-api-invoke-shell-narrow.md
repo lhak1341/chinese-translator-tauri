@@ -30,3 +30,5 @@ Covering them takes an `onResult` hook and a `fallback` factory, and the logic w
 Future architecture reviews should not re-propose folding the four wrappers into `callTauriCommand`, or unifying `String(error)` with `extractErrorMessage`. Revisit if the inline wrappers converge on one failure shape.
 
 **Addendum 2026-10-09 (round 22):** `loadDictionary` was deleted (`deleted-symbols.md`, ADR-053 addendum); three wrappers stay inline: `saveDictionary`, `loadDictionariesParallel` and `buildLookupIndex`. The decision stands.
+
+**Addendum 2026-12-26:** `loadDictionariesParallel` no longer fails the whole batch for one invalid id: that id alone gets a failed result and the valid ones are loaded (ADR-060 addendum). It still stays inline, since it merges refused and loaded results into one batch, which the shell cannot do. The decision stands.

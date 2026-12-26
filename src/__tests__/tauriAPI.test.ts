@@ -138,7 +138,15 @@ describe('saveDictionary — inline, logs a failure the backend returned', () =>
 
 describe('loadDictionariesParallel — inline, failure is a batch of failed ids', () => {
   it('passes the batch to invoke when every id is valid', async () => {
-    const batch = { total: 2, successful: 2, failed: 0, results: [] };
+    const batch = {
+      total: 2,
+      successful: 2,
+      failed: 0,
+      results: [
+        { dictionary_id: 'characters', success: true, data: {} },
+        { dictionary_id: 'phrases', success: true, data: {} },
+      ],
+    };
     mockInvoke.mockResolvedValueOnce(batch);
 
     const result = await tauriAPI.loadDictionariesParallel(['characters', 'phrases']);
@@ -146,21 +154,44 @@ describe('loadDictionariesParallel — inline, failure is a batch of failed ids'
     expect(mockInvoke).toHaveBeenCalledWith('load_dictionaries_parallel', {
       dictionaryIds: ['characters', 'phrases'],
     });
-    expect(result).toBe(batch);
+    expect(result).toEqual(batch);
   });
 
-  it('fails every id without calling invoke when any id is invalid', async () => {
-    const result = await tauriAPI.loadDictionariesParallel(['characters', '../x']);
+  // A dictionary duplicated in Finder: Rust lists it, and it once left every other one unread.
+  it('refuses only the invalid id and loads the rest', async () => {
+    const characters = { dictionary_id: 'characters', success: true, data: { 我: 'ngã' } };
+    mockInvoke.mockResolvedValueOnce({
+      total: 1,
+      successful: 1,
+      failed: 0,
+      results: [characters],
+    });
+
+    const result = await tauriAPI.loadDictionariesParallel(['properNouns copy', 'characters']);
+
+    expect(mockInvoke).toHaveBeenCalledWith('load_dictionaries_parallel', {
+      dictionaryIds: ['characters'],
+    });
+    expect(result).toEqual({
+      total: 2,
+      successful: 1,
+      failed: 1,
+      results: [
+        characters,
+        { dictionary_id: 'properNouns copy', success: false, error: INVALID_ID_ERROR },
+      ],
+    });
+  });
+
+  it('does not call invoke when no id is valid', async () => {
+    const result = await tauriAPI.loadDictionariesParallel(['properNouns copy']);
 
     expect(mockInvoke).not.toHaveBeenCalled();
     expect(result).toEqual({
-      total: 2,
+      total: 1,
       successful: 0,
-      failed: 2,
-      results: [
-        { dictionary_id: 'characters', success: false, error: 'Batch validation failed' },
-        { dictionary_id: '../x', success: false, error: INVALID_ID_ERROR },
-      ],
+      failed: 1,
+      results: [{ dictionary_id: 'properNouns copy', success: false, error: INVALID_ID_ERROR }],
     });
   });
 

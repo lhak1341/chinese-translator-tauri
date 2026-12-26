@@ -211,13 +211,14 @@ One dated ZIP of every dictionary and every App File, made by `src-tauri/src/bac
 
 ## Unread dictionary
 
-A dictionary whose file exists but failed to load: invalid JSON, over 10 MB or 50,000 entries, nested too deep, or a read error that survived the retry. It is **left out of the provider's `dictionaries`** and listed in `unreadDictionaryIds` (both kept by the Dictionary Store), and nothing saves over its file until a Reload reads it cleanly (ADR-053). Until then the load protocol put `{}` in its place, the planners accepted it as an empty dictionary, and the next Add saved a one-entry file over everything it held.
+A dictionary whose file exists but failed to load: invalid JSON, over 10 MB or 50,000 entries, nested too deep, a read error that survived the retry, or a file name the app refuses (`isValidDictionaryId`; a Finder copy named `properNouns copy.json`). It is **left out of the provider's `dictionaries`** and listed in `unreadDictionaryIds` (both kept by the Dictionary Store), and nothing saves over its file until a Reload reads it cleanly (ADR-053). Until then the load protocol put `{}` in its place, the planners accepted it as an empty dictionary, and the next Add saved a one-entry file over everything it held.
 
 - **Not quarantined**, unlike the app files: the file stays where it is. You press Reload, after fixing the file by hand if it is broken (the Dictionary tab's notice, or force reload, which retries every unread id).
 - **Every edit refuses it for free**: the plans already reject a dictionary that is not in memory, and `EditCommitter` names the reason ("Couldn't read X.json; not saving over it"). Undo and redo refuse too, since the dictionary counts as changed.
 - **A failed Reload of a loaded dictionary makes it unread.** Reload means "trust the disk", so the in-memory copy is dropped instead of saved over the file. A full load that cannot even list the dictionaries does this to all of them, an import's re-read included.
 - **A missing file is not unread** (unless a full load failed, which marks every id). Nothing seeds the dictionary directory, so `patterns`, `phrases` and the other hard-coded ids have no file on a fresh install or after a reset. The parallel loader returns `{}` for them, and the first Add creates the file.
 - **Translation runs without it.** The engine skips an absent id. The selector and the Add form label it "— couldn't read", and Cmd-6 says `unread`, not `pairMissing`.
+- **The load toast and the Dictionary tab's notice name the file and what to do** (`unreadAdvice`, `DictionaryLoadClassifier.ts`): reload or fix it, or, for a refused name, rename it in Finder and press Cmd-R. A refused name fails alone and never the rest of the batch.
 
 Pinned by `DictionaryContext.unread.test.tsx` (the whole chain over a fake IPC) and `test_load_parallel_loads_a_missing_file_as_empty` in `dictionary_commands.rs`.
 
@@ -384,7 +385,7 @@ No ADR conflict here despite the original architecture-review candidate's claim 
 
 The IO module for dictionary persistence. Owns the load protocol: parallel batch load via `loadDictionariesParallel` → one batched retry of the failed ids for cold-launch failures (file lock, Rayon thread pool warmup, OS read pressure) → classification of still-failed IDs. Returns raw (unsorted) data; callers own sorting, toasting, and React state.
 
-Interface: `loadAllDictionaries(dictionaryIds: string[]): Promise<BatchLoadResult>` where `BatchLoadResult` carries `loadedDictionaries` (all IDs present; failed IDs initialized to `{}`), `stillFailedIds`, and `total`.
+Interface: `loadAllDictionaries(dictionaryIds: string[]): Promise<BatchLoadResult>` where `BatchLoadResult` carries `loadedDictionaries` (a failed ID is absent, never `{}`), `stillFailedIds`, and `total`.
 
 No React, no toast, no sorting. Testable as a plain async function — stub `window.electronAPI` and verify retry+classification behavior directly without mounting the provider.
 

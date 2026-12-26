@@ -25,7 +25,8 @@ import HotkeyHandler from '../HotkeyHandler';
 import type { DictionaryTypesCollection } from '../../types/ComponentTypes';
 import styles from '../../styles/DictionaryManager.module.css';
 import { logger } from '../../utils/logger';
-import { inDisplayOrder } from '../../utils/dictionary/DictionaryIdClassifier';
+import { inDisplayOrder, isValidDictionaryId } from '../../utils/dictionary/DictionaryIdClassifier';
+import { unreadAdvice } from '../../utils/dictionary/DictionaryLoadClassifier';
 import { quickAddChoices } from '../../utils/dictionary/QuickAddTarget';
 import { useActiveView } from '../../hooks/useActiveView';
 import { bookRecordsFile } from '../../utils/reader/records/BookRecordsBackend';
@@ -547,17 +548,19 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
           <AlertCircle size={15} />
           <span>
             Couldn&apos;t read {selectedDictionary}.json, so it shows no entries and edits to it are
-            refused rather than saved over the file. Reload it; if that fails, fix the file first.
+            refused rather than saved over the file. {unreadAdvice([selectedDictionary])}
           </span>
-          <button
-            type="button"
-            className={`secondary ${styles.button}`}
-            onClick={() => void loadDictionary(selectedDictionary)}
-            tabIndex={0}
-          >
-            <RotateCw size={15} />
-            Reload
-          </button>
+          {isValidDictionaryId(selectedDictionary) && (
+            <button
+              type="button"
+              className={`secondary ${styles.button}`}
+              onClick={() => void loadDictionary(selectedDictionary)}
+              tabIndex={0}
+            >
+              <RotateCw size={15} />
+              Reload
+            </button>
+          )}
         </div>
       )}
 

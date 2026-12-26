@@ -41,7 +41,6 @@ Lookup tables (`characters`, `conversion`, `punctuation`) hold bare strings, on 
 - What an entry can carry (VAR, semantic type, X/Y types): `entryCapabilities`/`showsSemanticType`, rendered through `EntryCells.tsx`. Kind checks decide layout only. A rule keyed to a capability value reaches every kind holding it, so test each one.
 - Order: `Object.keys(dictionaries)` is arbitrary disk order. Anything that lists ids, or stops at the first match, uses `inDisplayOrder`; a disk-order loop once hid the Add form's overwrite warning.
 - What the Dictionary tab's selector offers: `quickAddChoices` over `useAppConfig()` and `quickAddViewForBinding` ("Quick-add choices"). Not a `loadQuickAddView()` effect, and not `activeProperNouns` from config, which hid the selected dictionary.
-- Rust's `validate_dictionary_id` is looser than `isValidDictionaryId` on purpose and must not tighten (ADR-060 addendum).
 
 ## Moving entries
 

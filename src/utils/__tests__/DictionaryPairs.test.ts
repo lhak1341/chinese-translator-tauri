@@ -82,6 +82,8 @@ describe('createMissingPatternHalves', () => {
         'properNouns-f_Has',
         'properNouns-f_Lacks',
         'properNouns-_Theme',
+        // Duplicated in Finder: the app refuses the name, so its half can never be created.
+        'properNouns-f_Lacks copy',
       ],
       ops
     );
