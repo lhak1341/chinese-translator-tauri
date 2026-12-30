@@ -10,7 +10,7 @@ import {
   BookOpen,
   Trash2,
 } from 'lucide-react';
-import type { BookRecord, LibraryBook } from '../../types/ReaderTypes';
+import type { BookRecord, LibraryBook, OpenBook } from '../../types/ReaderTypes';
 import { useBookRecords } from '../../hooks/useBookRecords';
 import { bindingLabel } from '../../utils/reader/FictionDictionarySuggestion';
 import { patternInEffect } from '../../utils/reader/ChapterNavigation';
@@ -36,8 +36,8 @@ interface BookshelfProps {
   /** Something that failed apart from the scan — opening a book, saving the folder. Shown
    * above the shelf, which stays as the last scan left it. */
   notice: string | null;
-  /** File name of the book currently loaded, if any. */
-  openFileName: string | null;
+  /** The book currently loaded, if any. */
+  openBook: Pick<OpenBook, 'fileName' | 'fingerprint'> | null;
   /** The book opened most recently, if it is still on the shelf — offered above the list
    * as "Continue reading". */
   continueBook: ShelfBook | null;
@@ -146,7 +146,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   isUsingDefaultPath,
   isLoading,
   notice,
-  openFileName,
+  openBook,
   continueBook,
   onOpen,
   onChooseFolder,
@@ -183,6 +183,12 @@ const Bookshelf: React.FC<BookshelfProps> = ({
    * known (then every column shows `UNKNOWN_LABEL` instead). */
   const recordOf = (book: LibraryBook): BookRecord | undefined =>
     identityKnown ? records[(book as ShelfBook).fingerprint] : undefined;
+  /** Whether this is the loaded book, not another file of its name: one that replaced it, or
+   * one in another folder. Unknown identity marks nothing. */
+  const isLoaded = (book: LibraryBook): boolean =>
+    identityKnown &&
+    openBook?.fileName === book.fileName &&
+    openBook.fingerprint === (book as ShelfBook).fingerprint;
 
   const toggleLayout = () => {
     const next: ShelfLayout = layout === 'list' ? 'card' : 'list';
@@ -307,7 +313,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       ) : layout === 'card' ? (
         <div className={styles.bookGrid}>
           {filteredBooks.map((book) => {
-            const isOpen = openFileName === book.fileName;
+            const isOpen = isLoaded(book);
             const split = splitBookTitle(book.title);
             const labels = rowLabels(recordOf(book), identityKnown);
             const chapterCount = labels.chapters === UNKNOWN_LABEL ? null : labels.chapters;
@@ -352,7 +358,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       ) : (
         <ul className={styles.bookList}>
           {filteredBooks.map((book) => {
-            const isOpen = openFileName === book.fileName;
+            const isOpen = isLoaded(book);
             const split = splitBookTitle(book.title);
             const labels = rowLabels(recordOf(book), identityKnown);
             return (

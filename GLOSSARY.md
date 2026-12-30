@@ -503,7 +503,7 @@ Virtualization is `@tanstack/react-virtual` (ADR-042), not the in-repo `useVirtu
 
 The way from choosing a book to its text on screen. The reader's latest action wins: a newer open, Back, asking for another encoding or an Omissions reload replaces the opening in progress, and an opening it replaces never reaches the screen. The launch resume is the exception: it gives way to anything the reader has already done.
 
-A **full open** decodes the book. A **reopen** is the same book again while Rust still holds its decode, so it only re-reads the record; a switch dropped partway can leave another book there, and then the next open is a full one, in the encoding the book was first opened with. Owned by `src/utils/reader/BookOpening.ts`; `ReaderTab` decides the screen from each outcome (ADR-118).
+A **full open** decodes the book. A **reopen** is the same book again while Rust still holds its decode, so it only re-reads the record; a switch dropped partway can leave another book there, and then the next open is a full one, in the encoding the book was first opened with. **The same book** here means the same library folder, file name, size and modified time as the shelf lists them. A file that differs in any of them gets a full open with its encoding detected afresh, so a file replaced on disk is noticed after a Rescan, not before. Owned by `src/utils/reader/BookOpening.ts`; `ReaderTab` decides the screen from each outcome (ADR-118).
 
 ### Book Records
 

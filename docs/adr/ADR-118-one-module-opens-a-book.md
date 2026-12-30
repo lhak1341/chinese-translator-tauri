@@ -28,3 +28,12 @@ Grilling it found a second problem, read from the code: Rust keeps one decoded b
 - A click during an abandoned decode waits for that decode to finish.
 - **Revisit point 3 when a second caller of `open_book` appears** (a second window, preloading the next book): the flag is exact only with one.
 - Pinned in `src/utils/reader/__tests__/BookOpening.test.ts`, over a fake Rust that holds one book, and for the screen in `src/components/reader/__tests__/ReaderTab.openBook.test.tsx`.
+
+## Addendum (2026-12-30): what Rust holds is a file, not a name
+
+The architecture review of 2026-12-30 (candidate #2) found that point 3 compared the shown book with the clicked one by file name alone. A file replaced on disk, or one of the same name in a newly chosen folder, reopened as the old text and saved its position in the old record, even after a Rescan.
+
+- A reopen needs the same library folder setting, file name, size and modified time (`isSameFile`). The check that ignores a second click uses the same rule. Anything else is a full open.
+- The fingerprint is not the test: it covers the size and the first 64 KB, so an edit further in that keeps the size would pass.
+- An encoding the reader chose belongs to the file it was chosen for. A changed file has its own detected.
+- **Declined: asking the disk on every reopen.** It would notice a replaced file without a Rescan, but it adds a Rust command and a wait to a timed path, and the shelf would still list the old file. Rescan stays the one way the Reader learns of a change. Until then the old text is shown and its position goes to the old record, so nothing is mixed.

@@ -58,8 +58,13 @@ const report = (label: string, overridden = false): EncodingReport => ({
   candidates: [],
 });
 
+/** The library folder setting. */
+let folder: string;
+/** The text of the files that differ from the default, by full path. The fingerprint stays the
+ * default one: an edit past the first 64 KB that keeps the size does not change it. */
+let disk: Map<string, string>;
 /** The one decoded book. Its fingerprint is the file's, the same under every encoding. */
-let slot: { fingerprint: string; encoding: string } | null;
+let slot: { fingerprint: string; text: string; encoding: string } | null;
 let records: Record<string, BookRecord>;
 /** Decodes held until the test lets them finish, by file name and requested encoding. */
 let held: Map<string, () => void>;
@@ -84,7 +89,7 @@ function setup() {
   const opening = createBookOpening({
     announceOpenBook,
     announceClosedBook,
-    getLibraryPath: () => '/lib',
+    getLibraryPath: () => folder,
   });
   return { opening, announceOpenBook, announceClosedBook };
 }
@@ -100,13 +105,15 @@ const firstLine = (outcome: OpeningOutcome) => sessionOf(outcome).lines.getLine(
 beforeEach(() => {
   vi.resetAllMocks();
   events.length = 0;
+  folder = '/lib';
+  disk = new Map();
   slot = null;
   records = {};
   held = new Map();
   holdDecodes = false;
 
   rust.openBook.mockImplementation(
-    async (fileName: string, _path: string | null, encoding: string | null) => {
+    async (fileName: string, path: string | null, encoding: string | null) => {
       if (holdDecodes) {
         const gate = deferred<void>();
         held.set(decodeKey(fileName, encoding), () => gate.resolve());
@@ -114,7 +121,8 @@ beforeEach(() => {
       }
       const label = encoding ?? 'UTF-8';
       const fingerprint = `fp-${fileName[0]}`;
-      slot = { fingerprint, encoding: label };
+      const text = disk.get(`${path}/${fileName}`) ?? fingerprint;
+      slot = { fingerprint, text, encoding: label };
       const result: OpenBookResult = {
         status: 'opened',
         encoding: report(label, encoding !== null),
@@ -126,7 +134,7 @@ beforeEach(() => {
   rust.readBookLines.mockImplementation(async (fingerprint: string, start: number, end: number) => {
     events.push('fetch');
     if (slot?.fingerprint !== fingerprint) throw new Error('A different book is open');
-    const line = `${fingerprint}/${slot.encoding}`;
+    const line = `${slot.text}/${slot.encoding}`;
     return { start, lines: Array(end - start).fill(line), lineCount: LINE_COUNT };
   });
   rust.indexOpenBook.mockResolvedValue(undefined);
@@ -311,6 +319,51 @@ describe('a reopen', () => {
     // Neither replaced what Rust holds.
     expect(firstLine(await opening.open(A))).toBe('fp-a/UTF-8');
     expect(rust.openBook).not.toHaveBeenCalled();
+  });
+});
+
+describe('a file that is no longer the one last shown', () => {
+  it.each([
+    ['a later modified time', { ...A, modifiedMs: 8 }, '/lib'],
+    ['another size', { ...A, sizeBytes: 101 }, '/lib'],
+    ['the same name in another folder', A, '/other'],
+  ])('%s is decoded, not reopened', async (_name, listed, listedFolder) => {
+    const { opening } = setup();
+    expect(firstLine(await opening.open(A))).toBe('fp-a/UTF-8');
+    opening.leave();
+    folder = listedFolder;
+    disk.set(`${folder}/a.txt`, 'new text');
+
+    expect(firstLine(await opening.open(listed))).toBe('new text/UTF-8');
+    expect(rust.openBook).toHaveBeenLastCalledWith('a.txt', listedFolder, null);
+
+    // The new file is now the one last shown.
+    opening.leave();
+    expect(firstLine(await opening.open({ ...listed }))).toBe('new text/UTF-8');
+    expect(rust.openBook).toHaveBeenCalledTimes(2);
+  });
+
+  it('has its encoding detected, whatever was chosen for the old one', async () => {
+    const { opening } = setup();
+    await opening.open(A, 'Big5');
+    opening.leave();
+
+    expect(firstLine(await opening.open({ ...A, modifiedMs: 8 }))).toBe('fp-a/UTF-8');
+  });
+
+  it('replaces the opening in progress, though it has the same name', async () => {
+    const { opening } = setup();
+    holdDecodes = true;
+    const old = opening.open(A);
+    await tick();
+    const changed = opening.open({ ...A, modifiedMs: 8 });
+    disk.set('/lib/a.txt', 'new text');
+    holdDecodes = false;
+    held.get('a.txt:null')!();
+
+    expect((await old).kind).toBe('superseded');
+    expect(firstLine(await changed)).toBe('new text/UTF-8');
+    expect(rust.openBook).toHaveBeenCalledTimes(2);
   });
 });
 

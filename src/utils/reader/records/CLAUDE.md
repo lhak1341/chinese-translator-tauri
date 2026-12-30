@@ -2,6 +2,10 @@
 
 Book records and the binding. What runs between opening a book and its text is in [`../CLAUDE.md`](../CLAUDE.md), with the gate to run after changing the binding's apply.
 
+## A name or a fingerprint does not say the text is the same
+
+The file name is reused (a file replaced on disk, another library folder), and the fingerprint covers only the size and the first 64 KB: it finds the record, not the content. Before reusing anything made from a book's text, compare folder, name, size and modified time, as `isSameFile` in `BookOpening.ts` does; matching on the name showed the old text for a new file (ADR-118 addendum). A test of such reuse changes the text and keeps the fingerprint.
+
 ## A required field added to a shared type
 
 A new `BookRecord` field needs the type, a default in `emptyBookRecord` and a repair in `validateBookRecord`; `tsc` fails until all three are there (one schema deriving them was declined, ADR-054). No tool decides whether it is one of the reader's answers: if so, add it to `READER_ANSWER_FIELDS`, to both `ANSWER_SAMPLES` (`BookRecordsBackend.test.ts`, `ReconcileLibrary.test.ts`) and to `BookRecord.test.ts`'s empty-record check. Tests build records with `makeBookRecord`, except `BookRecordValidation.test.ts`'s `rawRecord`, which is malformed on purpose. Mocked backend returns are partial literals `tsc` never sees: give them every field the code under test reads.

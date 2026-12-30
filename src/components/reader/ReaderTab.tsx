@@ -259,7 +259,7 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
         isUsingDefaultPath={library.isUsingDefaultPath}
         isLoading={library.isScanning}
         notice={openError ?? library.folderError}
-        openFileName={open?.book.fileName ?? null}
+        openBook={open?.book ?? null}
         continueBook={continueBook}
         onOpen={(book) => void openBook(book)}
         onChooseFolder={() => void library.changeFolder()}

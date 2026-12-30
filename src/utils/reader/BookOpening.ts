@@ -48,7 +48,8 @@ export interface BookOpeningDeps {
 
 export interface BookOpening {
   /** Open a book. The book last shown skips the decode while Rust still holds it, and is
-   * decoded with the encoding it was opened with otherwise. */
+   * decoded with the encoding it was opened with otherwise. A file changed since, or one of
+   * the same name in another folder, is a different book: decoded, its encoding detected. */
   open: (book: LibraryBook, encoding?: string) => Promise<OpeningOutcome>;
   /** The launch's open, which gives way to anything the reader has already done. */
   resume: (book: LibraryBook) => Promise<OpeningOutcome>;
@@ -64,9 +65,27 @@ export interface BookOpening {
 
 const SUPERSEDED: OpeningOutcome = { kind: 'superseded' };
 
+/** A book file as the shelf listed it, and the library folder setting it was opened under. */
+interface BookFile {
+  folder: string | null;
+  book: LibraryBook;
+}
+
+/** Whether two openings mean the same file, unchanged: what lets a decode be shown again.
+ * The name alone does not say: a file is replaced on disk, and another folder can hold the
+ * same name. Nor does the fingerprint, which covers only the size and the first 64 KB. */
+function isSameFile(a: BookFile, b: BookFile): boolean {
+  return (
+    a.folder === b.folder &&
+    a.book.fileName === b.book.fileName &&
+    a.book.sizeBytes === b.book.sizeBytes &&
+    a.book.modifiedMs === b.book.modifiedMs
+  );
+}
+
 /** The book the Reader last showed, and what it was opened with. */
 interface ShownBook {
-  libraryBook: LibraryBook;
+  file: BookFile;
   /** The encoding asked for, not the one detected: `undefined` when detection decided. */
   requestedEncoding: string | undefined;
   session: ReadingSession;
@@ -116,7 +135,7 @@ function indexForCandidateFinder(fingerprint: string): void {
 export function createBookOpening(deps: BookOpeningDeps): BookOpening {
   let claim = 0;
   /** What the current claim is opening, so a second click on it is ignored. */
-  let inProgress: { fileName: string; encoding: string | undefined } | null = null;
+  let inProgress: { file: BookFile; encoding: string | undefined } | null = null;
   /** Settles, never rejects, when the latest decode does. */
   let decoding: Promise<void> = Promise.resolve();
   let shown: ShownBook | null = null;
@@ -176,11 +195,11 @@ export function createBookOpening(deps: BookOpeningDeps): BookOpening {
   }
 
   /** One decode at a time: the caller has already waited for `decoding`. */
-  function decode(book: LibraryBook, encoding: string | undefined): Promise<OpenBookResult> {
+  function decode(file: BookFile, encoding: string | undefined): Promise<OpenBookResult> {
     const result = (async () => {
       const decoded = await window.electronAPI.openBook(
-        book.fileName,
-        deps.getLibraryPath(),
+        file.book.fileName,
+        file.folder,
         encoding ?? null
       );
       // Rust stores only a decoded book: a failure or an unsure encoding leaves the slot be.
@@ -223,12 +242,13 @@ export function createBookOpening(deps: BookOpeningDeps): BookOpening {
 
   /** Decode the book, record it, and make it ready. */
   async function openInFull(
-    libraryBook: LibraryBook,
+    file: BookFile,
     requestedEncoding: string | undefined,
     isCurrent: () => boolean
   ): Promise<OpeningOutcome> {
+    const { book: libraryBook } = file;
     try {
-      const { book, encoding } = await decode(libraryBook, requestedEncoding);
+      const { book, encoding } = await decode(file, requestedEncoding);
       // Before the record write: an encoding the reader backed out of must not replace the
       // record's, which drops its chapter outline.
       if (!isCurrent()) return SUPERSEDED;
@@ -272,7 +292,7 @@ export function createBookOpening(deps: BookOpeningDeps): BookOpening {
         return SUPERSEDED;
       }
       const session: ReadingSession = { book, encoding, record, lines };
-      shown = { libraryBook, requestedEncoding, session };
+      shown = { file, requestedEncoding, session };
       rustHoldsShown = true;
       rememberReading({ lastBook: book.fingerprint, resumeOnLaunch: true });
       indexForCandidateFinder(book.fingerprint);
@@ -287,15 +307,17 @@ export function createBookOpening(deps: BookOpeningDeps): BookOpening {
   }
 
   async function open(book: LibraryBook, encoding?: string): Promise<OpeningOutcome> {
-    const { fileName } = book;
-    if (inProgress?.fileName === fileName && inProgress.encoding === encoding) return SUPERSEDED;
-    const isCurrent = takeClaim({ fileName, encoding });
+    const file: BookFile = { folder: deps.getLibraryPath(), book };
+    if (inProgress && isSameFile(inProgress.file, file) && inProgress.encoding === encoding) {
+      return SUPERSEDED;
+    }
+    const isCurrent = takeClaim({ file, encoding });
     try {
       await decoding;
       if (!isCurrent()) return SUPERSEDED;
-      const last = shown?.libraryBook.fileName === fileName ? shown : null;
+      const last = shown && isSameFile(shown.file, file) ? shown : null;
       if (last && rustHoldsShown && encoding === undefined) return await reopen(last, isCurrent);
-      return await openInFull(book, encoding ?? last?.requestedEncoding, isCurrent);
+      return await openInFull(file, encoding ?? last?.requestedEncoding, isCurrent);
     } finally {
       if (isCurrent()) inProgress = null;
     }
@@ -306,7 +328,7 @@ export function createBookOpening(deps: BookOpeningDeps): BookOpening {
     await decoding;
     if (!isCurrent() || !shown) return SUPERSEDED;
     const last = shown;
-    if (!rustHoldsShown) return openInFull(last.libraryBook, last.requestedEncoding, isCurrent);
+    if (!rustHoldsShown) return openInFull(last.file, last.requestedEncoding, isCurrent);
     // The decode and the binding are untouched, so nothing is decoded or announced again.
     const fresh = await readShownRecord(last.session);
     if (!isCurrent()) return SUPERSEDED;

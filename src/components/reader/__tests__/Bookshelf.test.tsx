@@ -36,7 +36,15 @@ async function seedRecords(records: BookRecords): Promise<void> {
 
 function renderShelf(
   unavailableBooks: UnavailableBook[] = [],
-  { books = [book], recordsUnavailable = false } = {}
+  {
+    books = [book],
+    recordsUnavailable = false,
+    openBook = null,
+  }: {
+    books?: ShelfBook[];
+    recordsUnavailable?: boolean;
+    openBook?: { fileName: string; fingerprint: string } | null;
+  } = {}
 ) {
   const outcome: ShelfOutcome = recordsUnavailable
     ? { kind: 'recordsUnknown', libraryPath: '/library', books }
@@ -48,7 +56,7 @@ function renderShelf(
       isUsingDefaultPath={false}
       isLoading={false}
       notice={null}
-      openFileName={null}
+      openBook={openBook}
       continueBook={null}
       onOpen={vi.fn()}
       onChooseFolder={vi.fn()}
@@ -94,6 +102,28 @@ describe('Bookshelf when the book records could not be read', () => {
   test('says nothing when the records were read', () => {
     renderShelf();
     expect(screen.queryByText(/Reading progress couldn't be loaded/)).toBeNull();
+  });
+});
+
+describe('the mark on the loaded book', () => {
+  const loaded = { fileName: 'novel.txt', fingerprint: 'fp1' };
+
+  test('shows in both layouts', () => {
+    renderShelf([], { openBook: loaded });
+    expect(screen.getByText('open')).toBeTruthy();
+    fireEvent.click(screen.getByText('Cards'));
+    expect(screen.getByText('open')).toBeTruthy();
+  });
+
+  test.each([
+    ['another file of its name', { openBook: { ...loaded, fingerprint: 'fp-old' } }],
+    ['a copy under another name', { openBook: { ...loaded, fileName: 'copy.txt' } }],
+    ['a book whose identity is unknown', { openBook: loaded, recordsUnavailable: true }],
+  ])('is not on %s', (_name, options) => {
+    renderShelf([], options);
+    expect(screen.queryByText('open')).toBeNull();
+    fireEvent.click(screen.getByText('Cards'));
+    expect(screen.queryByText('open')).toBeNull();
   });
 });
 
@@ -303,7 +333,7 @@ describe('Continue reading', () => {
         isUsingDefaultPath={false}
         isLoading={false}
         notice={null}
-        openFileName={null}
+        openBook={null}
         continueBook={book}
         onOpen={onOpen}
         onChooseFolder={vi.fn()}
