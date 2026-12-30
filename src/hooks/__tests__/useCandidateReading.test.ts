@@ -1,13 +1,10 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { useCandidateReading } from '../useCandidateReading';
-import type { EngineCall } from '../../utils/reader/ReaderEngine';
 import type { CandidateGloss } from '../../utils/reader/CandidateHighlight';
 
 const glossCall = () =>
-  vi.fn((text: string) =>
-    Promise.resolve({ text: `g:${text}`, units: [] })
-  ) as unknown as EngineCall<CandidateGloss> & ReturnType<typeof vi.fn>;
+  vi.fn(async (text: string): Promise<CandidateGloss> => ({ text: `g:${text}`, units: [] }));
 
 const setup = (overrides: Partial<Parameters<typeof useCandidateReading>[0]> = {}) => {
   const glossCandidate = glossCall();

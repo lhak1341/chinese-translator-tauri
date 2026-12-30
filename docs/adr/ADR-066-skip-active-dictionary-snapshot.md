@@ -1,6 +1,6 @@
 # ADR-066: Skip an Active-Dictionary Snapshot Module
 
-**Status:** Decided
+**Status:** Decided; superseded in part (2026-12-30, ADR-121)
 **Date:** 2026-10-03
 
 ## Context
@@ -22,3 +22,7 @@ Two small changes came out of the review, neither a deepening: `activeProperNoun
 ## Consequence
 
 A future review that sees several holders of the active list should not re-propose merging them from that alone. Revisit if the Configuration tab needs to show that a toggle has not reached the engine yet, which would give the engine's list a second reader.
+
+## Addendum 2026-12-30: a toggle no longer waits for a reload
+
+There is still no snapshot module. But the two lists no longer differ until a reload: the engine's index follows the active list (`useEngineIndex`), so a toggle shows in translations by itself.

@@ -24,10 +24,10 @@ export interface UseReaderCommandsOptions {
   openBindingDialog: () => void;
   /** Open the book's Omissions dialog, seeded with the palette's source text. */
   openOmissions: (seed: string) => void;
-  /** The Add form's "Full" line while the Reader reads with the native engine. Stable. */
-  nativePreview?: TranslatePreview;
-  /** What won over an entry added from selected text, while the Reader reads with that engine. */
-  whatWon?: WhatWon;
+  /** The Add form's "Full" line. Stable. */
+  translatePreview: TranslatePreview;
+  /** What won over an entry added from selected text. */
+  whatWon: WhatWon;
 }
 
 export interface ReaderCommands {
@@ -54,7 +54,7 @@ export function useReaderCommands({
   pageBy,
   openBindingDialog,
   openOmissions,
-  nativePreview,
+  translatePreview,
   whatWon,
 }: UseReaderCommandsOptions): ReaderCommands {
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
@@ -72,8 +72,7 @@ export function useReaderCommands({
   // Translator uses, over the same quick-add view — the binding provider's, which with a book
   // open is config as its binding implies it (`quickAddViewForBinding` says why).
   const { handlers: quickAddHandlers, dialog: quickAddDialog } = useDictionaryModals({
-    owner: 'reader',
-    nativePreview,
+    translatePreview,
     whatWon,
   });
 

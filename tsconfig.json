@@ -64,7 +64,6 @@
     "node_modules",
     "dist",
     "build",
-    "wasm-core/target", // Exclude Rust build artifacts
     "scripts",
     "**/*.spec.ts",
     "**/*.spec.tsx",

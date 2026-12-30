@@ -30,7 +30,6 @@ import {
   type TierMoveResult,
 } from './BookBindingStore';
 import { useDictionary } from './dictionary/DictionaryContext';
-import { useEngine } from './EngineContext';
 
 export type { BookBindingSnapshot, DictionaryRenameResult, OpenBookIdentity, TierMoveResult };
 
@@ -59,7 +58,7 @@ export interface BookBindingActions {
   /** Called by the Reader whenever it stops showing a book (Back to the shelf, or a new
    * book waiting on an encoding choice). The book gives up authority over the fiction
    * slice and stops saving its dictionary set: `isBookOpen` goes false and the Configuration
-   * tab unlocks. Writes no config and rebuilds nothing — the last book's dictionaries stay
+   * tab unlocks. Writes no config — the last book's dictionaries stay
    * active (GLOSSARY.md "Dictionary
    * Binding"). Reopening a book announces it again. */
   announceClosedBook: () => void;
@@ -94,12 +93,11 @@ export interface BookBindingActions {
    * book bound to it — a book binds only to fiction — and adds it to each one's dictionary
    * set and to the active list, so those books keep its names. Demoting takes it out of
    * every book's set and every preset, and leaves the fiction slice to the open book's
-   * binding. Rebuilds the engine whenever the dictionary is in use: its trie
-   * priority follows its tier.
+   * binding.
    */
   moveDictionaryTier: (dictionaryId: string) => Promise<TierMoveResult>;
   /** "Keep them" after a Consolidation or a Gather: the books named read `dictionaryId` from
-   * now on (the open book through config, with a rebuild; the others through their records).
+   * now on (the open book through config; the others through their records).
    * Rejects when a write failed. */
   keepReading: (dictionaryId: string, fingerprints: readonly string[]) => Promise<void>;
 }
@@ -120,8 +118,8 @@ const BookBindingUiContext = createContext<BookBindingUi | undefined>(undefined)
  *
  * It sits above the tab container rather than inside the Reader because the binding is not a
  * Reader-local preference: while a book is open it is **authoritative for the fiction slice
- * of `activeProperNouns`**, which the Configuration tab renders and the engine initializes
- * from. Putting it here is what lets Configuration reflect the binding read-only without the
+ * of `activeProperNouns`**, which the Configuration tab renders and the engine's index
+ * is built from. Putting it here is what lets Configuration reflect the binding read-only without the
  * two tabs writing the same config key from opposite directions.
  *
  * Consumers read it through three hooks, never a whole snapshot: `useBookBindingSelector` for
@@ -134,31 +132,13 @@ export function BookBindingProvider({
 }: {
   children: React.ReactNode;
 }): React.JSX.Element {
-  const {
-    loadDictionary,
-    renameDictionaryFiles,
-    getDictionaries,
-    subscribeRenames,
-    dictionaryTypes,
-  } = useDictionary();
-  const { reinitializeEngine } = useEngine();
+  const { loadDictionary, renameDictionaryFiles, subscribeRenames, dictionaryTypes } =
+    useDictionary();
 
   // The store is made once; what it needs from other contexts reaches it through this ref,
   // so a changed identity is picked up at the next call instead of needing a new store.
-  const latest = useRef({
-    loadDictionary,
-    renameDictionaryFiles,
-    getDictionaries,
-    subscribeRenames,
-    reinitializeEngine,
-  });
-  latest.current = {
-    loadDictionary,
-    renameDictionaryFiles,
-    getDictionaries,
-    subscribeRenames,
-    reinitializeEngine,
-  };
+  const latest = useRef({ loadDictionary, renameDictionaryFiles, subscribeRenames });
+  latest.current = { loadDictionary, renameDictionaryFiles, subscribeRenames };
 
   const [store] = useState(() => {
     const pairOps = {
@@ -176,9 +156,6 @@ export function BookBindingProvider({
       addToDictionarySets,
       createDictionaryFiles: (dictionaryId) => createDictionary(dictionaryId, pairOps),
       renameDictionary: (oldId, newId) => latest.current.renameDictionaryFiles(oldId, newId),
-      reinitializeEngine: (rawDictionaries, options) =>
-        latest.current.reinitializeEngine(rawDictionaries, options),
-      getDictionaries: () => latest.current.getDictionaries(),
       onRename: (listener) => latest.current.subscribeRenames(listener),
     });
   });

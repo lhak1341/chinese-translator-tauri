@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import wasm from 'vite-plugin-wasm';
 
 // Plugin to remove crossorigin attribute for Tauri compatibility
 function removeCrossOriginPlugin() {
@@ -47,12 +46,7 @@ export default defineConfig(({ mode }) => {
   // profile bundle never reaches `tauri build`.
   const profile = mode === 'profile';
   return {
-    plugins: [
-      wasm(),
-      react(),
-      removeCrossOriginPlugin(),
-      ...(profile ? [readerProfilePlugin()] : []),
-    ],
+    plugins: [react(), removeCrossOriginPlugin(), ...(profile ? [readerProfilePlugin()] : [])],
 
     // Use relative paths for Tauri production builds
     base: './',
@@ -92,19 +86,6 @@ export default defineConfig(({ mode }) => {
       sourcemap: true,
       // Disable crossorigin attribute for Tauri compatibility
       cssCodeSplit: true,
-      // Disable manual chunk splitting to avoid circular dependency issues
-      rollupOptions: {
-        output: {
-          // Let Vite handle chunking automatically
-          // Preserve WASM file names (no hashing) to match wasm-pack generated code
-          assetFileNames: (assetInfo) => {
-            if (assetInfo.name && assetInfo.name.endsWith('.wasm')) {
-              return 'assets/[name][extname]';
-            }
-            return 'assets/[name]-[hash][extname]';
-          },
-        },
-      },
     },
 
     // Prevent Vite from obscuring Rust errors

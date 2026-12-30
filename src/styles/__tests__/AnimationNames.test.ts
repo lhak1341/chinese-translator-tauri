@@ -2,7 +2,7 @@
 // Every animation a stylesheet names has keyframes to run. Each CSS module is compiled the way
 // `vite build` compiles it: CSS Modules renames every name in `animation`, so `animation: spin`
 // in a module becomes `_spin_<hash>`, which no keyframes define, and the animation never runs.
-// A module reaches a global keyframes (index.css, streaming-animations.css, shared.module.css's
+// A module reaches a global keyframes (index.css, shared.module.css's
 // `:global(@keyframes …)`) only through `global(name)`.
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -12,7 +12,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 const stylesDir = path.resolve(__dirname, '..');
 const srcDir = path.resolve(stylesDir, '..');
 const modules = readdirSync(stylesDir).filter((f) => f.endsWith('.module.css'));
-const PLAIN = [path.join(srcDir, 'index.css'), path.join(stylesDir, 'streaming-animations.css')];
+const PLAIN = [path.join(srcDir, 'index.css')];
 
 const keyframes = (css: string) => [...css.matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1]!);
 const animationValues = (css: string) =>

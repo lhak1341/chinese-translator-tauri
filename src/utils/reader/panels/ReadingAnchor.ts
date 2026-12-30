@@ -36,14 +36,14 @@ const RESTORE_RETRY_FRAMES = 10;
 /**
  * How long the refill must stay quiet before a reload's re-anchor leaves the reader alone.
  *
- * One restore is not enough: the refill replaces a chunk's text at a time, and each swap
+ * One restore is not enough: the refill replaces a few lines at a time, and each swap
  * changes the offset of every row below it, so the line under the reader keeps moving for
  * as long as the band takes to come back. The loop therefore runs until the thing that
  * moves rows has stopped.
  *
  * `isTranslating` alone is not that signal — it goes false and true again each time the
  * fill is re-planned, so a bare `!isTranslating` would end the window in the gap between
- * two chunks. Continuously false for this long is: re-planning turns it back on within a
+ * two calls. Continuously false for this long is: re-planning turns it back on within a
  * frame or two, well inside the interval.
  */
 const REFILL_SETTLE_MS = 250;
@@ -61,7 +61,7 @@ const REFILL_GRACE_MS = 1500;
 /**
  * The hard ceiling on a re-anchor, whatever the refill is doing.
  *
- * A fill that never settles — an engine erroring on every chunk, a band that keeps being
+ * A fill that never settles — an engine erroring on every call, a band that keeps being
  * re-planned — must not leave a loop fighting the reader forever. Generous, because the
  * cheaper protection is the reader's own first wheel or keypress, which ends it instantly.
  */

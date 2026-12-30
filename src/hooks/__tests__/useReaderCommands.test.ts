@@ -44,6 +44,8 @@ function setup(overrides: Partial<UseReaderCommandsOptions> = {}) {
     pageBy: vi.fn(),
     openBindingDialog: vi.fn(),
     openOmissions: vi.fn(),
+    translatePreview: vi.fn(async () => ''),
+    whatWon: vi.fn(async () => null),
     ...overrides,
   };
   return { options, view: renderHook(() => useReaderCommands(options)) };
@@ -73,17 +75,11 @@ afterEach(() => {
 });
 
 describe('useReaderCommands', () => {
-  it("opens its Adds as the Reader, so the form's Full line asks the engine as the Reader", () => {
+  it("hands its Adds the Reader's preview and its answer to what won", () => {
     modalsOptions.length = 0;
-    setup();
-    expect(modalsOptions.at(-1)).toEqual({ owner: 'reader' });
-  });
-
-  it("hands its Adds the native engine's preview", () => {
-    modalsOptions.length = 0;
-    const nativePreview = vi.fn(async () => '');
-    setup({ nativePreview });
-    expect(modalsOptions.at(-1)).toEqual({ owner: 'reader', nativePreview });
+    const { options } = setup();
+    const { translatePreview, whatWon } = options;
+    expect(modalsOptions.at(-1)).toEqual({ translatePreview, whatWon });
   });
 
   it('fires the same function from a palette row and from the key its hint names', () => {

@@ -1,6 +1,6 @@
 /**
- * The Translator's text on the native engine (#170): the hook and the three panels together, over
- * a fake of the app's one native call and the real config module.
+ * The Translator's text (#170): the hook and the three panels together, over
+ * a fake of the app's one engine call.
  */
 import React, { useRef, useState } from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
@@ -12,7 +12,6 @@ import {
   publishEngineIndexVersion,
 } from '../../../utils/dictionary/EngineIndexVersion';
 import { fakeNativeEngine } from '../../../utils/reader/__tests__/fakeNativeEngine';
-import { installFakeConfigDisk } from '../../../test/fakeConfigDisk';
 
 vi.mock(import('react-resizable-panels'), () => ({
   Panel: (({ children }) => <>{children}</>) as typeof Panel,
@@ -53,15 +52,6 @@ let setText: (text: string) => void;
 let refs: Record<'original' | 'translation' | 'characterOnly', React.RefObject<HTMLDivElement>>;
 const onTranslated = vi.fn();
 const PLAIN = {
-  translatedText: '',
-  characterOnlyText: '',
-  semanticArrays: { original: [], translated: [], metadata: [] },
-  characterOnlySemanticArrays: { original: [], translated: [], metadata: [] },
-  prebuiltSegments: [],
-  highlightedUnitIndex: null,
-  highlightedCharacterOnlyUnitIndex: null,
-  throttledStreamingState: { isStreaming: false } as never,
-  handleSemanticSegmentClick: () => {},
   inputTextStyle: {},
   outputTextStyle: {},
   characterOnlyTextStyle: {},
@@ -85,8 +75,7 @@ const Harness: React.FC<{ isActive: boolean }> = ({ isActive }) => {
   return (
     <TranslatorDisplayPanels
       {...PLAIN}
-      inputText={text}
-      native={native.view}
+      view={native.view}
       originalTextRef={original}
       translationTextRef={translation}
       characterOnlyTextRef={characterOnly}
@@ -115,9 +104,7 @@ const answerAll = async (words?: Words) => {
   }
 };
 
-async function mount({ nativeOn = true, isActive = true, isUnreadable = false } = {}) {
-  const disk = installFakeConfigDisk({ translatorNativeEngine: nativeOn });
-  if (isUnreadable) disk.loadConfiguration.mockResolvedValue({ success: false, data: {} });
+async function mount() {
   window.electronAPI = {
     ...window.electronAPI,
     translateWithIndex: (text: string) =>
@@ -131,10 +118,9 @@ async function mount({ nativeOn = true, isActive = true, isUnreadable = false } 
         });
       }),
   } as typeof window.electronAPI;
-  const view = render(<Harness isActive={isActive} />);
-  await waitFor(() => expect(disk.loadConfiguration).toHaveBeenCalled());
+  const view = render(<Harness isActive />);
   await act(async () => {});
-  return { ...view, disk, show: (active: boolean) => view.rerender(<Harness isActive={active} />) };
+  return { ...view, show: (active: boolean) => view.rerender(<Harness isActive={active} />) };
 }
 
 beforeEach(() => {
@@ -146,43 +132,17 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-describe('the setting', () => {
-  it('off, asks the native engine nothing and shows nothing of it', async () => {
-    await mount({ nativeOn: false });
-    await paste('他出现');
-    expect(native.isOn).toBe(false);
-    expect(native.view).toBeNull();
-    expect(requests).toEqual([]);
-  });
-
-  it('is its default when config.json cannot be read, as the checkbox shows', async () => {
-    await mount({ nativeOn: false, isUnreadable: true });
-    expect(native.isOn).toBe(true);
-  });
-
-  it('keeps its last answer when config.json can no longer be read', async () => {
-    const { disk } = await mount({ nativeOn: false });
-    disk.loadConfiguration.mockResolvedValue({ success: false, data: {} });
-    const { invalidateAppConfig } = await import('../../../utils/appConfig');
-    await act(async () => invalidateAppConfig());
-    await waitFor(() => expect(disk.loadConfiguration).toHaveBeenCalledTimes(2));
-    await act(async () => {});
-    expect(native.isOn).toBe(false);
-  });
-
-  it('is taken up when the tab is shown, not behind it', async () => {
-    const { show, disk } = await mount({ nativeOn: false });
-    show(false);
-    const { saveAppConfig } = await import('../../../utils/appConfig');
-    await act(() => saveAppConfig({ translator: { nativeEngine: true } }));
-    expect(disk.disk.raw.translatorNativeEngine).toBe(true);
-    expect(native.isOn).toBe(false);
-    show(true);
-    expect(native.isOn).toBe(true);
-  });
-});
-
 describe('the text', () => {
+  it('shows a placeholder in each panel until there is one, in its own scroller', async () => {
+    await mount();
+    const placeholders = Object.values(refs).map((ref) => ref.current.textContent);
+    expect(placeholders).toEqual([
+      expect.stringContaining('Paste Chinese text'),
+      'Translation will appear here',
+      'Character-by-character translation',
+    ]);
+  });
+
   it('shows both readings, line by line', async () => {
     await mount();
     await paste('他出现\n在');
@@ -208,7 +168,7 @@ describe('the text', () => {
     expect(shown('translation')).toEqual(['他']);
   });
 
-  it('refuses text that is too long, as today', async () => {
+  it('refuses text that is too long', async () => {
     await mount();
     await paste('他'.repeat(500_001));
     expect(toast.error).toHaveBeenCalledTimes(1);
@@ -418,9 +378,9 @@ describe('adding from the text', () => {
     expect(native.mapSelection(select(chinese, chinese))).toEqual(mapped);
   });
 
-  it('previews with this engine, and asks again after an edit', async () => {
+  it('previews an entry, and asks again after an edit', async () => {
     await mount();
-    const before = native.preview!;
+    const before = native.preview;
     const preview = before('出门');
     await requests.shift()!.answer();
     expect(await preview).toBe('ra cửa');

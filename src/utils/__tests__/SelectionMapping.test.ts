@@ -4,12 +4,9 @@ import {
   touchedUnits,
   registerSelectionMapper,
   resolveQuickAddSource,
-  mapTranslatorSelection,
   mapPanelSelection,
   type SourceRun,
 } from '../highlighting/SelectionMapping';
-import type { SemanticArrays } from '../../types/SemanticTypes';
-import type { ReaderSegment } from '../reader/LineSegments';
 
 // 林风走进南京城。 — three units, then passthrough punctuation.
 const SOURCE = '林风走进南京城。\n他笑了';
@@ -67,9 +64,9 @@ describe('touchedUnits', () => {
   });
 
   const HTML =
-    '<span data-unit-index="0">Lâm Phong</span><span> </span>' +
-    '<span data-unit-index="1">đi vào</span><span> </span>' +
-    '<span data-unit-index="2">Nam Kinh thành</span><span>.</span>';
+    '<span data-entry="0-2">Lâm Phong</span><span> </span>' +
+    '<span data-entry="2-4">đi vào</span><span> </span>' +
+    '<span data-entry="4-7">Nam Kinh thành</span><span>.</span>';
 
   test('snaps a partial selection to the whole units it touches', () => {
     const container = renderTranslation(HTML);
@@ -80,9 +77,7 @@ describe('touchedUnits', () => {
   });
 
   test('ignores runs no unit produced', () => {
-    const container = renderTranslation(
-      '<span data-unit-index="-1">…</span><span data-unit-index="0">Lâm</span>'
-    );
+    const container = renderTranslation('<span>…</span><span data-entry="0-1">Lâm</span>');
     const spans = container.querySelectorAll('span');
     const range = select(spans[0].firstChild!, 0, spans[1].firstChild!, 3);
     expect(touchedUnits(range, container)).toEqual([spans[1]]);
@@ -103,42 +98,6 @@ describe('touchedUnits', () => {
   });
 });
 
-describe('mapTranslatorSelection', () => {
-  afterEach(() => {
-    document.body.innerHTML = '';
-  });
-
-  // Units recorded in completion order, not text order: 南京城 first.
-  const ORIGINAL = '林风走进南京城。';
-  const ARRAYS = {
-    original: ['南京城', '林风', '走进'],
-    translated: ['Nam Kinh thành', 'Lâm Phong', 'đi vào'],
-    metadata: [{ tokenIndex: 2 }, { tokenIndex: 0 }, { tokenIndex: 1 }],
-  } as unknown as SemanticArrays;
-
-  test('maps selected Vietnamese units to their covering span of the input', () => {
-    const container = renderTranslation(
-      '<span data-unit-index="1">Lâm Phong</span><span> </span>' +
-        '<span data-unit-index="2">đi vào</span><span> </span>' +
-        '<span data-unit-index="0">Nam Kinh thành</span>'
-    );
-    const spans = container.querySelectorAll('span');
-    const range = select(spans[2].firstChild!, 1, spans[4].firstChild!, 3);
-    expect(mapTranslatorSelection(range, container, ORIGINAL, ARRAYS)).toMatchObject({
-      kind: 'mapped',
-      source: '走进南京城',
-    });
-  });
-
-  test('is unmapped with no container or no translation yet', () => {
-    const container = renderTranslation('<span data-unit-index="1">Lâm Phong</span>');
-    const span = container.querySelector('span')!;
-    const range = select(span.firstChild!, 0, span.firstChild!, 3);
-    expect(mapTranslatorSelection(range, null, ORIGINAL, ARRAYS).kind).toBe('unmapped');
-    expect(mapTranslatorSelection(range, container, ORIGINAL, null).kind).toBe('unmapped');
-  });
-});
-
 /** Both panels on the page, the other one empty: a tab always passes both. */
 const inTranslation = (translation: HTMLElement) => ({
   translation,
@@ -153,55 +112,30 @@ describe('mapPanelSelection in the Translation panel', () => {
 
   const row = (index: number, spans: string): string =>
     `<div data-index="${index}"><p>${spans}</p></div>`;
-  const unit = (chunkKey: string, unitIndex: number, text: string): string =>
-    `<span data-chunk-key="${chunkKey}" data-unit-index="${unitIndex}">${text}</span>`;
+  const entry = (range: string, text: string): string =>
+    `<span data-entry="${range}">${text}</span>`;
 
   const LINE = '他说林风来了';
-  const originalRow = (index: number): { text: string; segments: ReaderSegment[] } | undefined =>
-    index === 7
-      ? {
-          text: LINE,
-          segments: [
-            { text: '他说', unitIndex: 4, chunkKey: 'c1', lineStart: 0 },
-            { text: '林风', unitIndex: 5, chunkKey: 'c1', lineStart: 2 },
-            { text: '来了', unitIndex: 6, chunkKey: 'c1', lineStart: 4 },
-          ],
-        }
-      : undefined;
+  const SEGMENTS = [
+    { text: '他说', lineStart: 0, entry: null },
+    { text: '林风', lineStart: 2, entry: { line: 7, start: 2, end: 4 } },
+    { text: '来了', lineStart: 4, entry: { line: 7, start: 4, end: 6 } },
+  ];
+  const originalRow = (index: number) =>
+    index === 7 ? { text: LINE, segments: SEGMENTS } : undefined;
 
-  test('maps units within one row, matched by chunk and unit', () => {
+  test('maps entries within one row by the Chinese they cover', () => {
     const container = renderTranslation(
-      row(7, unit('c1', 4, 'Hắn nói') + '<span> </span>' + unit('c1', 5, 'Lâm Phong'))
-    );
-    const spans = container.querySelectorAll('span[data-unit-index]');
-    const range = select(spans[1].firstChild!, 0, spans[1].firstChild!, 3);
-    expect(mapPanelSelection(range, inTranslation(container), originalRow)).toMatchObject({
-      kind: 'mapped',
-      source: '林风',
-    });
-  });
-
-  test('maps the native engine’s entries by the Chinese they cover', () => {
-    const container = renderTranslation(
-      row(
-        7,
-        '<span data-entry="4-6">đến</span><span> </span><span data-entry="2-4">Lâm Phong</span>'
-      )
+      row(7, entry('4-6', 'đến') + '<span> </span>' + entry('2-4', 'Lâm Phong'))
     );
     const spans = container.querySelectorAll('span[data-entry]');
-    const segments = [
-      { text: '他说', lineStart: 0, entry: null },
-      { text: '林风', lineStart: 2, entry: { line: 7, start: 2, end: 4 } },
-      { text: '来了', lineStart: 4, entry: { line: 7, start: 4, end: 6 } },
-    ];
-    const nativeRow = () => ({ text: LINE, segments });
     const one = select(spans[1].firstChild!, 0, spans[1].firstChild!, 3);
-    expect(mapPanelSelection(one, inTranslation(container), nativeRow)).toMatchObject({
+    expect(mapPanelSelection(one, inTranslation(container), originalRow)).toMatchObject({
       kind: 'mapped',
       source: '林风',
     });
     const both = select(spans[0].firstChild!, 0, spans[1].firstChild!, 3);
-    expect(mapPanelSelection(both, inTranslation(container), nativeRow)).toMatchObject({
+    expect(mapPanelSelection(both, inTranslation(container), originalRow)).toMatchObject({
       kind: 'mapped',
       source: '林风来了',
     });
@@ -209,15 +143,15 @@ describe('mapPanelSelection in the Translation panel', () => {
 
   test('refuses a selection across rows', () => {
     const container = renderTranslation(
-      row(7, unit('c1', 5, 'Lâm Phong')) + row(8, unit('c1', 9, 'đến'))
+      row(7, entry('2-4', 'Lâm Phong')) + row(8, entry('0-1', 'đến'))
     );
-    const spans = container.querySelectorAll('span[data-unit-index]');
+    const spans = container.querySelectorAll('span[data-entry]');
     const range = select(spans[0].firstChild!, 0, spans[1].firstChild!, 2);
     expect(mapPanelSelection(range, inTranslation(container), originalRow).kind).toBe('refused');
   });
 
   test('is unmapped when the row has no Chinese segments yet', () => {
-    const container = renderTranslation(row(3, unit('c1', 5, 'Lâm Phong')));
+    const container = renderTranslation(row(3, entry('2-4', 'Lâm Phong')));
     const span = container.querySelector('span')!;
     const range = select(span.firstChild!, 0, span.firstChild!, 3);
     expect(mapPanelSelection(range, inTranslation(container), originalRow).kind).toBe('unmapped');

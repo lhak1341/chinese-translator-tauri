@@ -13,7 +13,7 @@ describe('productionSources', () => {
     expect(files.some((f) => f.endsWith('tauriAPI.ts'))).toBe(true);
   });
 
-  it('skips tests, declarations, skipped directories and skipPaths', () => {
+  it('skips tests, declarations, and skipped directories', () => {
     const root = mkdtempSync(path.join(tmpdir(), 'source-scan-'));
     try {
       for (const rel of [
@@ -24,7 +24,6 @@ describe('productionSources', () => {
         'types.d.ts',
         '__tests__/helper.ts',
         '__devtools__/dev.js',
-        'wasm/glue.js',
         'notes.md',
       ]) {
         mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
@@ -35,9 +34,8 @@ describe('productionSources', () => {
           .map((f) => path.relative(root, f).split(path.sep).join('/'))
           .sort();
 
-      expect(rels({ skipPaths: ['wasm/'] })).toEqual(['keep.ts', 'nested/keep.jsx']);
-      expect(rels()).toEqual(['keep.ts', 'nested/keep.jsx', 'wasm/glue.js']);
-      expect(rels({ skipDirs: [], skipPaths: ['wasm/'] })).toEqual([
+      expect(rels()).toEqual(['keep.ts', 'nested/keep.jsx']);
+      expect(rels({ skipDirs: [] })).toEqual([
         '__devtools__/dev.js',
         '__tests__/helper.ts',
         'keep.ts',

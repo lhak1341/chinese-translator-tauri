@@ -15,5 +15,5 @@
     "types": ["node", "react", "react-dom", "vitest/globals", "@testing-library/jest-dom/vitest"]
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.d.ts", "src/**/*.js", "src/**/*.jsx"],
-  "exclude": ["node_modules", "dist", "build", "wasm-core/target", "scripts", "src/wasm"]
+  "exclude": ["node_modules", "dist", "build", "scripts"]
 }

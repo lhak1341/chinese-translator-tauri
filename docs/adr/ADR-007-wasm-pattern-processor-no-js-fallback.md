@@ -1,6 +1,6 @@
 # ADR-007: TwoPhasePatternProcessor — No JS Fallback, Hard Failure on WASM Error
 
-**Status**: Accepted; the JS-path clause is superseded by ADR-101 (whose 2026-10-11 addendum also removes the JS pattern analysis)
+**Status**: Superseded by ADR-121 (2026-12-30)
 **Date**: 2026-05-16
 **Decision Makers**: Development Team
 **Affected Components**: `TwoPhasePatternProcessor.js`, `WasmPatternProcessor.js`, `TranslationEngine.js`
@@ -101,3 +101,7 @@ ADR-101 deletes the JS matcher. "Subsequent calls use `SemanticPatternProcessor`
 ## Addendum — 2026-10-21
 
 "`applyPatterns()` owns the fallback" no longer holds. `PatternStore` owns the skip decision, the failure tracker and the toasts, and `applyPatterns()` applies what `patternStore.matchTokens` returns (ADR-101 addendum 2026-10-21). An error in `applyHierarchicalResults` is no longer counted as a matcher failure. Everything else here stands.
+
+## Addendum 2026-12-30: superseded
+
+The WASM matcher is deleted, so there is no failure to fall back from. The engine is native Rust; what can fail is building its index, which `EngineIndexBanner` reports.

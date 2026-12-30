@@ -755,7 +755,7 @@ describe('ReadingAnchor — frames that need no correction', () => {
     expect(master.scrollToIndex).not.toHaveBeenCalled();
   });
 
-  it('corrects as soon as a landed chunk moves the rows under the reader', () => {
+  it('corrects as soon as a landed line moves the rows under the reader', () => {
     const { anchor, master, runFrame } = settledSetup();
     anchor.engineReloaded();
     runFrame();

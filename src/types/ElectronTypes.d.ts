@@ -130,10 +130,6 @@ declare global {
     /** The Tauri IPC wrapper (`src/tauriAPI.ts`), installed there. Its type is the module's own,
      * so a command is declared once, in the wrapper. */
     electronAPI: ElectronAPI;
-    /** Translation engine instance (development mode only) */
-    translationEngine?: any;
-    /** Performance dashboard (development mode only) */
-    performanceDashboard?: any;
   }
 }
 

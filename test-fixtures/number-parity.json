@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared contract for Phase 3 number conversion. Each case is read by src/utils/__tests__/NumberProcessor.parity.test.js (NumberProcessor.processTokens) and by wasm-core/src/number_processor.rs (mod tests::parity -> NumberProcessor::process_tokens, the Rust spec of the JS module; ADR-041), and by src-tauri/tests/engine_cases.rs (the native engine, ADR-121, which checks the spans only). One chinese_char token per character of `text`; `converted` lists the spans the processor converts: `start` and `length` are token (= character) indices, `translated` is the leader token value. An empty list means nothing converts. The first two runners also assert the consumed-token contract: a leader carries translationSource number_conversion, each follower number_conversion_consumed with translated null. A case the Rust spec intentionally does not match carries `ignore: { rust: \"<reason>\" }`; a case with no reason fails. Update this file first when a rule changes.",
+  "_comment": "What converts to a number, read by src-tauri/tests/engine_cases.rs. Each `converted` entry is one number: `start` and `length` count characters of `text`, `translated` is what is written for it. An empty list means nothing converts. Update this file first when a rule changes.",
   "cases": [
     {
       "name": "tens + units 三十五",
@@ -107,6 +107,28 @@
           "start": 0,
           "length": 3,
           "translated": "330"
+        }
+      ]
+    },
+    {
+      "name": "hundred with implicit tens 一百十五",
+      "text": "一百十五",
+      "converted": [
+        {
+          "start": 0,
+          "length": 4,
+          "translated": "115"
+        }
+      ]
+    },
+    {
+      "name": "thousand with implicit tens 一千十五",
+      "text": "一千十五",
+      "converted": [
+        {
+          "start": 0,
+          "length": 4,
+          "translated": "1,015"
         }
       ]
     },

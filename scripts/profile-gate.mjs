@@ -28,8 +28,6 @@ const FULL_ALLOWED_MISSES = 1;
 
 /**
  * @typedef {import('../src/profiling/ProbeEvents').LoggedEvent} LoggedEvent
- * @typedef {'native' | 'today'} Engine
- * @typedef {Engine | 'both' | 'none'} EngineTimed
  * @typedef {{ run: number, events: LoggedEvent[] }} RunEvents
  * @typedef {ReturnType<typeof summarize>[number]} StepRow
  * @typedef {{ run: number, rows: StepRow[] }} RunRows
@@ -46,7 +44,6 @@ const FULL_ALLOWED_MISSES = 1;
  * @typedef {{
  *   passed: boolean,
  *   runs: number,
- *   engine: string,
  *   conditions: Condition[],
  *   judged: StepFigures[],
  *   openVia: StepFigures,
@@ -91,10 +88,9 @@ export function gateRefusal(options) {
 /**
  * Judges the runs: `SCREEN_RUNS` of them by the screen, `FULL_RUNS` by the full gate.
  * @param {RunEvents[]} runEvents
- * @param {Engine | null} [asked] the engine the runs were told to use (`--engine`), if any
  * @returns {Verdict}
  */
-export function judgeOpens(runEvents, asked = null) {
+export function judgeOpens(runEvents) {
   if (runEvents.length !== SCREEN_RUNS && runEvents.length !== FULL_RUNS) {
     throw new Error(`The gate judges ${SCREEN_RUNS} or ${FULL_RUNS} runs, not ${runEvents.length}`);
   }
@@ -139,11 +135,10 @@ export function judgeOpens(runEvents, asked = null) {
         : []),
     ];
   });
-  const conditions = [framesRecorded(runEvents), oneEngine(runEvents, asked), ...stepConditions];
+  const conditions = [framesRecorded(runEvents), engineAsked(runEvents), ...stepConditions];
   return {
     passed: conditions.every((condition) => condition.passed),
     runs: runs.length,
-    engine: ENGINE_NAMES[engineTimed(runEvents[0].events)],
     conditions,
     judged: JUDGED_STEPS.map((step) => figures(runs, step)),
     openVia: figures(runs, 'openVia'),
@@ -177,7 +172,7 @@ export function formatVerdict(verdict) {
     ),
     ...verdict.judged.map((step) => `${step.step}: ${describe(step)}`),
     `openVia, not judged: ${describe(verdict.openVia)}`,
-    `Gate: ${verdict.passed ? 'PASS' : 'FAIL'} (${verdict.runs} runs, ${verdict.engine})`,
+    `Gate: ${verdict.passed ? 'PASS' : 'FAIL'} (${verdict.runs} runs)`,
   ].join('\n');
 }
 
@@ -201,44 +196,19 @@ function framesRecorded(runEvents) {
   };
 }
 
-/** @type {Record<EngineTimed, string>} */
-const ENGINE_NAMES = {
-  native: 'the native engine',
-  today: "today's engine",
-  both: 'both engines',
-  none: 'no engine call',
-};
-
 /**
- * Which engine the Reader read with, from the calls the run logged and not from the setting, so
- * that a setting the app ignored cannot name the wrong one.
- * @param {LoggedEvent[]} events
- * @returns {EngineTimed}
- */
-function engineTimed(events) {
-  const native = ofKind(events, 'window').length > 0;
-  const today = ofKind(events, 'chunk').length > 0;
-  if (native && today) return 'both';
-  if (native) return 'native';
-  return today ? 'today' : 'none';
-}
-
-/**
- * Every run timed one engine alone: the one asked for, or else the first run's.
+ * Every run logged an engine call for a Reader window: without one, the text timed was not
+ * translated in the run.
  * @param {RunEvents[]} runEvents
- * @param {Engine | null} asked
  * @returns {Condition}
  */
-function oneEngine(runEvents, asked) {
-  const engine = asked ?? engineTimed(runEvents[0].events);
-  const isOne = engine === 'native' || engine === 'today';
+function engineAsked(runEvents) {
   const misses = runEvents
-    .map(({ run, events }) => ({ run, timed: engineTimed(events) }))
-    .filter(({ timed }) => !isOne || timed !== engine)
-    .map(({ run, timed }) => ({ run, value: ENGINE_NAMES[timed] }));
+    .filter(({ events }) => ofKind(events, 'window').length === 0)
+    .map(({ run }) => ({ run, value: 'no engine call' }));
   return {
     step: 'whole run',
-    name: isOne ? `timed ${ENGINE_NAMES[engine]}` : 'timed one engine',
+    name: 'the engine was asked',
     allowed: 0,
     misses,
     passed: misses.length === 0,

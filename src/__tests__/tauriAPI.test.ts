@@ -24,7 +24,7 @@ beforeEach(() => {
 
 describe('callTauriCommand seam — via a representative wrapper (loadConfiguration)', () => {
   it('returns the invoke result on success', async () => {
-    const configResult = { success: true, data: { wasmEnabled: true } };
+    const configResult = { success: true, data: { activeProperNouns: [] } };
     mockInvoke.mockResolvedValueOnce(configResult);
 
     const result = await tauriAPI.loadConfiguration();

@@ -4,13 +4,10 @@ import { loadAppConfig } from '../../utils/appConfig';
 import { findLastBook } from '../../utils/reader/LastBook';
 import type { EncodingChoiceTrigger, EncodingReport, LibraryBook } from '../../types/ReaderTypes';
 import { setOmissions } from '../../utils/reader/records/BookRecordsBackend';
+import { startFrameClock } from '../../utils/reader/FramePacing';
 import { createBookOpening } from '../../utils/reader/BookOpening';
 import type { OpeningOutcome, ReadingSession } from '../../utils/reader/BookOpening';
-import { OVERSCAN_ROWS } from '../../hooks/useReaderPanel';
-import { useEngine } from '../EngineContext';
 import { useBookBindingActions } from '../BookBindingContext';
-import { useAppConfig } from '../../hooks/useAppConfig';
-import { useReaderEngine } from '../../hooks/useReaderEngine';
 import { useLibrary } from '../../hooks/useLibrary';
 import Bookshelf from './Bookshelf';
 import BookReader from './BookReader';
@@ -61,37 +58,16 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
    * shelf's "Continue reading" card offers. */
   const [lastBook, setLastBook] = useState<string | null>(null);
   const { announceOpenBook, announceClosedBook, openDialog } = useBookBindingActions();
-  // The Reader's engine calls are built here, above every `BookReader` instance — see
-  // `useReaderEngine`.
-  const readerEngine = useReaderEngine();
-  // The opening reads these when it needs them, not as of the click's render.
-  const { engineVersion } = useEngine();
-  const engineVersionRef = useRef(engineVersion);
-  engineVersionRef.current = engineVersion;
-  const isNativeEngineOn = useAppConfig().config.reader.nativeEngine;
-  const isNativeEngineOnRef = useRef(isNativeEngineOn);
-  isNativeEngineOnRef.current = isNativeEngineOn;
+  useEffect(startFrameClock, []);
+  // The opening reads this when it needs it, not as of the click's render.
   const libraryPathRef = useRef(configuredPath);
   libraryPathRef.current = configuredPath;
-  /** The last mount's viewport height in lines, which the reopen's warm-up plans with; 0
-   * until a Reader has measured one. */
-  const viewportLinesRef = useRef(0);
-  const rememberViewport = useCallback((viewportLines: number): void => {
-    if (viewportLines > 0) viewportLinesRef.current = viewportLines;
-  }, []);
 
   const [opening] = useState(() =>
     createBookOpening({
       announceOpenBook,
       announceClosedBook,
       getLibraryPath: () => libraryPathRef.current,
-      getEngineVersion: () => engineVersionRef.current,
-      getViewport: () => ({
-        // 0 warms nothing: the warm-up fills today's engine's cache, which the native one never reads.
-        viewportLines: isNativeEngineOnRef.current ? 0 : viewportLinesRef.current,
-        overscanLines: OVERSCAN_ROWS,
-      }),
-      engine: readerEngine,
     })
   );
 
@@ -264,11 +240,7 @@ const ReaderTab: React.FC<ReaderTabProps> = ({ isActive }) => {
             encoding={onScreen.encoding}
             record={onScreen.record}
             isActive={isActive}
-            engine={readerEngine}
-            isNativeEngineOn={isNativeEngineOn}
             lines={onScreen.lines}
-            warmCache={onScreen.warmCache}
-            rememberViewport={rememberViewport}
             shelf={shelf}
             onBack={backToShelf}
             onOmissionsChange={changeOmissions}

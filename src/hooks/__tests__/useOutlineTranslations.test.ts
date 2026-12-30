@@ -3,7 +3,7 @@ import type { Mock } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { useOutlineTranslations } from '../useOutlineTranslations';
 import type { OutlineGate } from '../useOutlineTranslations';
-import { EngineTurnDeclinedError } from '../../utils/reader/ReaderEngine';
+import { OutlineBatchDeclinedError } from '../../utils/reader/ReaderEngine';
 import type { OutlineBatchCall, OutlineBatchOptions } from '../../utils/reader/ReaderEngine';
 import { logger } from '../../utils/logger';
 
@@ -273,13 +273,13 @@ describe('useOutlineTranslations', () => {
     expect(mayStart()).toBe(false);
   });
 
-  it('a batch declined at its turn is not logged as lost, and is asked for again, nearest first, at the next opening', async () => {
+  it('a batch declined as it is sent is not logged as lost, and is asked for again, nearest first, at the next opening', async () => {
     const headers: ChapterHeader[] = [
       { line: 0, title: '字'.repeat(200) },
       { line: 1000, title: 'Chapter Two' },
     ];
     const translateBatch = titleCall(async (text: string): Promise<string> => text);
-    translateBatch.mockRejectedValueOnce(new EngineTurnDeclinedError());
+    translateBatch.mockRejectedValueOnce(new OutlineBatchDeclinedError());
     const logError = vi.spyOn(logger, 'error').mockImplementation(() => {});
     const { result, rerender } = renderHook(
       (props: { gate: OutlineGate }) =>

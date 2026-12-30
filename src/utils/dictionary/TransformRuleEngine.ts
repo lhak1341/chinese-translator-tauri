@@ -1,5 +1,5 @@
 /**
- * Pure matching/transform logic for Transform Rules. No React/Tauri/WASM
+ * Pure matching/transform logic for Transform Rules. No React/Tauri
  * dependency — see GLOSSARY.md's "Transform Rule" glossary entry for the
  * full contract this implements.
  */

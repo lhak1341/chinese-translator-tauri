@@ -47,3 +47,7 @@ The real gap was symbols. Which keys the lookup reads through was decided by `\p
 Numbers on that day: 104 production keys hold punctuation, all in one proper-noun dictionary (`-` 93, `－` 8, `：` 3, `?` 1; longest 11 characters), not 2. The new test selects the same 104 keys and gives the same WASM spelling for every key as `\p{P}` did; no production key holds a symbol. A frozen-dictionary corpus A/B is in the round's report. The "negligible" chunker scan above was argued for 2 keys and has not been measured at 104.
 
 Not changed: the `phrases` chunk gap, `candidate_finder.rs` (still Han runs only) and the longest punctuated key length, still computed on each `findMatchesAtToken` call.
+
+## Addendum 2026-12-30: still holds in the new engine
+
+The mechanism above (chunker, lookup walk, variable cache) is deleted, and the decision stands: a proper-noun key that holds marks is matched whole, whichever marks they are. The engine cuts text for phrases at a mark, not for names (`in_name` and `in_phrase` in `src-tauri/src/engine/split.rs`).

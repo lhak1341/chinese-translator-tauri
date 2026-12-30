@@ -1,6 +1,6 @@
 # ADR-006: PatternProcessor Interface — Return Results, No Inline Mutation
 
-**Status**: Accepted
+**Status**: Superseded by ADR-121 (2026-12-30)
 **Date**: 2026-05-03
 **Decision Makers**: Development Team
 **Affected Components**: `SemanticPatternProcessor.js`, `TwoPhasePatternProcessor.js`, `TranslationEngine.js`
@@ -111,3 +111,7 @@ the `@typedef PatternProcessor` contract defined in `TranslationEngine.js:276`.
 ## Addendum (2026-10-12, architecture review round 32, candidate #4)
 
 The `createOptimalPhraseGroups` bullet under the Decision is out of date. That method and `createOptimalPhraseGroupsHierarchical` are deleted. Both branches of the `enableTwoPhasePatterns` check called `processRemainingPhrases`, so the flag changed only the error text: a phrase failure was rethrown as "Two-phase pattern processing failed …". `translateSinglePass` now calls `processRemainingPhrases` as Phase 4, which reads no pattern setting. A phrase failure reaches the Phase 4 `catch` with its own message, which is recorded in `lastPhaseFailures`. The intent is unchanged: phrases run whether or not patterns load. `TranslationEngine.pipeline.test.js` now pins it, with the flag off.
+
+## Addendum 2026-12-30: superseded
+
+Both pattern adapters and `TranslationEngine.js` are deleted. Patterns are read in `src-tauri/src/engine/patterns.rs`.

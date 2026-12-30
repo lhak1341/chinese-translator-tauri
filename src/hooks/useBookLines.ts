@@ -9,8 +9,8 @@ export interface BookLineWindow {
    *
    * `getLine` is referentially stable and reads the live pages, so nothing downstream can
    * tell from its identity that new lines exist. Anything that plans work over line text —
-   * the translation window, whose chunk plan stops at the first unfetched line — depends on
-   * this instead.
+   * the translation window, whose plan leaves out lines not yet fetched — depends on this
+   * instead.
    */
   linesVersion: number;
   /** Ask for every page covering `[start, end)`. Already-loaded pages are free. */

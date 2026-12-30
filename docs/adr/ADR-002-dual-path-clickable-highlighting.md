@@ -1,6 +1,6 @@
 # ADR-002: Dual-Path Clickable Highlighting Architecture
 
-**Status**: Accepted
+**Status**: Superseded by ADR-121 (2026-12-30)
 **Date**: 2026-01-28
 **Decision Makers**: Development Team
 **Affected Components**: Clickable highlighting system, segment computation
@@ -272,3 +272,7 @@ We maintain two independent implementations for the following reasons:
 
 - ADR-004: 5-Phase Processing Order (affects semantic array structure)
 - Future: Position Mapping Precision Improvements (may enable consolidation)
+
+## Addendum 2026-12-30: superseded
+
+Both paths are deleted with the old engine. The engine returns a span for every source character, with its place in both texts, so nothing searches the output and one row model (`src/utils/reader/NativeLines.ts`) serves every panel of both tabs.

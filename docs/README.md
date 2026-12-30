@@ -6,20 +6,20 @@ Start at [`CLAUDE.md`](../CLAUDE.md) for critical constraints, then follow which
 
 | Guide                                           | Covers                                                                                    |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| [architecture.md](guides/architecture.md)       | execution paths, semantic arrays, token contracts                                         |
+| [architecture.md](guides/architecture.md)       | the engine, its index, the two tabs, highlighting                                         |
 | [development.md](guides/development.md)         | Logging, debugging tools, testing conventions, CI/CD, production build requirements       |
 | [deleted-symbols.md](guides/deleted-symbols.md) | What's already been removed and why — check before recreating anything that looks missing |
-| [gotchas.md](guides/gotchas.md)                 | Confirmed pitfalls: Edit tooling, JS/TS, types, Rust/WASM, testing, CSS                   |
+| [gotchas.md](guides/gotchas.md)                 | Confirmed pitfalls: Edit tooling, JS/TS, types, Rust, testing, CSS                        |
 | [performance.md](guides/performance.md)         | Profiling strategy, cache management, memory leak prevention, failed patterns             |
 | [troubleshooting.md](guides/troubleshooting.md) | Wrong translation, wrong highlighting, stale cache, error handling patterns               |
 
 ## Decisions
 
-[`adr/`](adr/) holds the architectural decision records, including the rationale behind the constraints that look arbitrary from the code alone — dual-path highlighting, phase-order immutability, and the TypeScript/JavaScript split. See [`adr/README.md`](adr/README.md) for the full list.
+[`adr/`](adr/) holds the architectural decision records, including the rationale behind the constraints that look arbitrary from the code alone — the scoring rule and span list, the dictionary store's one queue, and the TypeScript/JavaScript split. See [`adr/README.md`](adr/README.md) for the full list.
 
 ## Reference
 
-- [CSP_SECURITY.md](CSP_SECURITY.md) — why the app needs `wasm-unsafe-eval`, and the mitigations around it
+- [CSP_SECURITY.md](CSP_SECURITY.md) — what the policy allows, and what must not be added back
 - [HOTKEYS.md](HOTKEYS.md) — keyboard shortcuts
 
 ## Archive

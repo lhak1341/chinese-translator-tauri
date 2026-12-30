@@ -14,8 +14,7 @@
  */
 
 import type { NativeReading, NativeSpan, NativeTranslation } from '../../types/NativeEngineTypes';
-import { rowAt } from './PanelRows';
-import type { Panel, PanelRow, PanelRowsSnapshot } from './PanelRows';
+import type { Panel } from './PanelRows';
 
 /** An entry of the full reading: a file line, and the UTF-16 range it covers there. */
 export interface NativeEntry {
@@ -35,8 +34,6 @@ export interface NativeRun {
   originalText?: string;
   translatedText?: string;
   source?: string;
-  /** Never set: a line lands whole. */
-  isPending?: undefined;
 }
 
 /** A line of the book as it is sent. */
@@ -59,7 +56,7 @@ export const windowText = (lines: readonly SentLine[]): string =>
 const isClickable = ({ kind }: NativeSpan): boolean => kind !== 'punctuation' && kind !== 'plain';
 
 /** What a run says about the entry that holds it. */
-type Holder = Required<Omit<NativeRun, 'text' | 'lineStart' | 'isPending'>>;
+type Holder = Required<Omit<NativeRun, 'text' | 'lineStart'>>;
 
 /** Collects a row's runs. Neighbours that belong to no entry become one run. */
 class Row {
@@ -177,48 +174,4 @@ export function readNativeLines(
       },
     };
   });
-}
-
-const isWhole = ({ isPending, segments }: PanelRow): boolean =>
-  !isPending && !segments?.some((run) => run.isPending);
-
-/** What both engines have for the lines, and which one the Reader reads with. */
-export interface BothEngines {
-  isNativeOn: boolean;
-  native: ReadonlyMap<number, NativeLine>;
-  today: PanelRowsSnapshot;
-}
-
-/**
- * Panel `panel`'s row for file line `index`: from the engine in use, or from the other while that
- * one does not have the whole line, so changing the setting never takes text off the screen.
- *
- * Chosen for the line, not for the panel: a highlight names one engine's unit, so rows of both
- * engines side by side would not light together, nor map a selection.
- */
-export function shownRow(
-  { isNativeOn, native, today }: BothEngines,
-  panel: Panel,
-  index: number,
-  line: string | undefined
-): PanelRow {
-  const todaysRow = (of: Panel): PanelRow => rowAt(today, of, index, line);
-  const translated = native.get(index);
-  const isNativeShown =
-    translated &&
-    (isNativeOn || !isWhole(todaysRow('translation')) || !isWhole(todaysRow('characterOnly')));
-  return (isNativeShown ? nativeRowAt(translated, panel, line) : null) ?? todaysRow(panel);
-}
-
-/** Panel `panel`'s row for a translated line, or `null` when there is none to show: the line is not
- * translated, or its page is gone and the original panel has no text. */
-export function nativeRowAt(
-  translated: NativeLine | undefined,
-  panel: Panel,
-  line: string | undefined
-): PanelRow | null {
-  if (!translated || (panel === 'original' && line === undefined)) return null;
-  const { text, runs } = translated.rows[panel];
-  const lang = panel === 'original' ? 'zh' : 'vi';
-  return { text, isPending: false, lang, isBlank: false, segments: runs };
 }

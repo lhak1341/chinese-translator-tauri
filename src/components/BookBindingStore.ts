@@ -1,9 +1,7 @@
 import type { BookBinding, BookDictionarySet, BookRecord } from '../types/ReaderTypes';
 import type { DictionaryCreateResult } from '../types/ElectronTypes';
-import type { EngineInitOutcome } from './EngineContext';
 import {
   appConfigFile,
-  loadAppConfig,
   subscribeAppConfig,
   transformAppConfig,
   type AppConfig,
@@ -38,20 +36,6 @@ import { loadQuickAddConfig, type QuickAddView } from '../utils/dictionary/Quick
  * but activating the dictionary failed. Only the store sets it; Rust never sends one.
  */
 export type DictionaryCreateOutcome = DictionaryCreateResult & { warning?: string };
-
-/** What a config write did to the engine's list: whether it changed, and the list it left. */
-interface ActiveListWrite {
-  activeChanged: boolean;
-  activeProperNouns: string[];
-}
-
-/** A `transformAppConfig` step writing `value`, reporting the list it writes. */
-function activeListWrite(
-  value: AppConfig,
-  activeChanged: boolean
-): { value: AppConfig; result: ActiveListWrite } {
-  return { value, result: { activeChanged, activeProperNouns: value.engine.activeProperNouns } };
-}
 
 export interface DictionaryRenameResult {
   success: boolean;
@@ -95,7 +79,7 @@ export interface BookBindingSnapshot {
   isApplying: boolean;
   /** The last operation's failure, for the dialog. */
   error: string | null;
-  /** Set only when *applying* an answer failed — the config write or the engine rebuild. */
+  /** Set only when *applying* an answer failed — the config write. */
   applyError: string | null;
 }
 
@@ -134,13 +118,6 @@ export interface BookBindingDeps {
   /** The Dictionary Store's `rename`: a dictionary's files, a pair's two halves together, and
    * memory with them. */
   renameDictionary: (oldId: string, newId: string) => Promise<{ success: boolean; error?: string }>;
-  /** The engine's `reinitializeEngine`: never rejects, reports a failed build as `ok: false`. */
-  reinitializeEngine: (
-    rawDictionaries: Record<string, unknown>,
-    options: { forceConfigReload?: boolean; activeProperNouns?: string[] }
-  ) => Promise<EngineInitOutcome>;
-  /** The Dictionary Store's current map. */
-  getDictionaries: () => Record<string, unknown>;
   /** The Dictionary Store's `onRename`: its listeners run in the turn that drops the old ids,
    * before any subscriber hears of it. The open book's binding follows it from `attach`. */
   onRename: (listener: (renames: readonly DictionaryRename[]) => void) => () => void;
@@ -158,7 +135,7 @@ export interface BookBindingStore {
    * dictionary set (none yet: `properNouns` only). The ones given show at once; the apply
    * reads the record again at its turn. From then on, until the book closes, every
    * change to the active non-fiction dictionaries or the default is saved into the book.
-   * Resolves once the apply has run, engine rebuild included, or was skipped because the book
+   * Resolves once the apply has run, or was skipped because the book
    * was left before it began. Never rejects: a failure lands in `error`/`applyError`. Only the fresh open waits for it (`BookOpening`). */
   announceOpenBook: (
     book: OpenBookIdentity,
@@ -166,7 +143,7 @@ export interface BookBindingStore {
     dictionarySet: BookDictionarySet | null
   ) => Promise<void>;
   /** The book gives up authority over the fiction slice and stops saving its dictionary set.
-   * Writes no config, rebuilds nothing. */
+   * Writes no config. */
   announceClosedBook: () => void;
   /** Persist and apply an answer for the book open at the call. Resolves `true` once both
    * landed; on failure the reason is in `error` and it resolves `false`. `false` also for no
@@ -190,7 +167,7 @@ export interface BookBindingStore {
   /**
    * "Keep them" after a move (GLOSSARY.md "Reach"): the books `fingerprints` names read
    * `dictionaryId` from now on. The open book, while its set is saving, through config: the
-   * dictionary is activated and the engine rebuilt, and the set saves itself. Every other book
+   * dictionary is activated, and the set saves itself. Every other book
    * through its record, as a promote does. With no book open config is left alone. Refuses a
    * fiction dictionary, which only a binding may name. Rejects when a write failed.
    */
@@ -223,15 +200,13 @@ function bindingConfigFields(config: AppConfig) {
  *
  * It is not a Reader-local preference: while a book is open it is **authoritative for the
  * fiction slice of `activeProperNouns`**, which the Configuration tab renders and the
- * engine initializes from. A plain module for the same reason `DictionaryStore` is: its
+ * engine's index is built from. A plain module for the same reason `DictionaryStore` is: its
  * correctness is ordering across async work — one queue for every operation, state that
  * several exits clear — and in a component that ordering is reachable only through a mounted
  * provider and timers. `BookBindingProvider` is the adapter over `useSyncExternalStore`.
  *
- * Applying a binding is the same operation as Engine Reinitialization, triggered
- * differently: write the active dictionaries, then rebuild. Nothing inside the engine
- * survives that, which is fine — every piece of Reader state that matters (scroll anchor,
- * position, outline) lives outside it by construction.
+ * Applying a binding writes the active dictionaries to config, and nothing else: the engine's
+ * index follows the list by itself, once `isApplying` ends (`useEngineIndex`).
  */
 export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore {
   let snapshot: BookBindingSnapshot = {
@@ -272,28 +247,9 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
     return true;
   }
 
-  /**
-   * Rebuilds the engine after a config write, with the `activeProperNouns` that write just
-   * stored. Handed over rather than read back with `forceConfigReload`: the reload re-read
-   * `config.json` from disk in the open's frames for a list this store already holds (#128).
-   * The map is read now, not captured earlier: a pair just loaded or renamed is in it before
-   * React re-renders. With none in memory (a full reload failed, ADR-053) it refuses: the build
-   * would succeed over nothing and report ready. The config is written, so the next good reload
-   * builds with this list. Rejects when the build failed, which is how `applyError` and a tier
-   * move's failure learn.
-   */
-  async function rebuildEngine(activeProperNouns: string[]): Promise<void> {
-    const dictionaries = deps.getDictionaries();
-    if (Object.keys(dictionaries).length === 0) {
-      throw new Error('No dictionary is loaded. Use Reload Dictionary.');
-    }
-    const outcome = await deps.reinitializeEngine(dictionaries, { activeProperNouns });
-    if (!outcome.ok) throw new Error(outcome.error);
-  }
-
-  // Serializes every operation. Opening a book and answering the dialog both do a
-  // read-modify-write of `activeProperNouns` followed by an engine rebuild; overlapping them
-  // would rebuild against a half-written config. Creating, renaming and moving a dictionary
+  // Serializes every operation. Opening a book and answering the dialog both read the book's
+  // answers and then write `activeProperNouns`; overlapping them could write the older answer
+  // last. Creating, renaming and moving a dictionary
   // pair rewrite the same config key on the Rust side, so they take the same queue — fiction
   // or not (ADR-062).
   let queue: Promise<unknown> = Promise.resolve();
@@ -406,9 +362,9 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
    * Adds `dictionaryId` to the active list, decided against the config as it is at its turn;
    * only the list changes (a quick-add default the reader set is not this operation's to move).
    * With a book open the fiction slice is its binding's, so an unbound fiction dictionary does
-   * not join the list. Whether the list changed, and the list written.
+   * not join the list.
    */
-  async function activateInConfig(dictionaryId: string): Promise<ActiveListWrite> {
+  async function activateInConfig(dictionaryId: string): Promise<void> {
     return transformAppConfig((config) => {
       const { activeProperNouns, changed } = activeListChange(config.engine.activeProperNouns, {
         activate: dictionaryId,
@@ -416,10 +372,10 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
           ? { bound: dictionaryInUse(snapshot.binding, snapshot.missingFictionDictionary) }
           : undefined,
       });
-      return activeListWrite(
-        changed ? { ...config, engine: { ...config.engine, activeProperNouns } } : config,
-        changed
-      );
+      return {
+        value: changed ? { ...config, engine: { ...config.engine, activeProperNouns } } : config,
+        result: undefined,
+      };
     });
   }
 
@@ -459,13 +415,8 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
   }
 
   /**
-   * Write the config a binding implies and, when the engine's dictionary set actually
-   * changed, rebuild.
-   *
-   * Both early returns matter. Reopening the book already open recomputes the same list,
-   * and a rebuild there would throw away every cached translation on screen for no change at
-   * all. A quick-add default that moved on its own is a config write with no engine
-   * consequence — the engine never reads that key.
+   * Write the config a binding implies. Reopening the book already open recomputes the same
+   * list, which saves nothing and so rebuilds no index.
    */
   async function writeAnswer(
     bound: string | null,
@@ -474,14 +425,12 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
     // Decided against the config as it is when the write's turn comes, not as it was when
     // the open began. The book's set replaces the whole non-fiction slice, so a toggle saved
     // in between is overwritten: it was made for no book (or the last one).
-    const written = await transformAppConfig((config) => {
+    await transformAppConfig((config) => {
       const change = bindingConfigChange(bindingConfigFields(config), {
         binding: { bound, dictionarySet },
       });
-      return activeListWrite(withBindingConfig(config, change), change.activeChanged);
+      return { value: withBindingConfig(config, change), result: undefined };
     });
-    if (!written.activeChanged) return;
-    await rebuildEngine(written.activeProperNouns);
   }
 
   /** `writeAnswer`, recording whether the dictionaries actually switched — see
@@ -566,13 +515,13 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
         applyError: null,
       });
       return enqueue(async () => {
-        // Left before its turn: config and the engine stay as they are for whatever is open
+        // Left before its turn: config stays as it is for whatever is open
         // now, which applies its own.
         if (!setForOpening(opening, { isApplying: true })) return;
         try {
           const { binding, missingFictionDictionary, dictionarySet } = await answersNow(opening);
           // Left while they were read, with nothing written yet. Past this point the apply runs
-          // to its end, so config and the engine never disagree.
+          // to its end.
           if (snapshot.openBook !== opening) return;
           // An unanswered book applies `null` without persisting one: it reads right now
           // with no fiction dictionary, and the offer stays on screen. Leaving the
@@ -682,7 +631,7 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
     renameDictionary: (oldId, newId) =>
       enqueue(async () => {
         // The tier is part of the typed name, so a rename could otherwise promote a fiction
-        // dictionary with its books still bound and no rebuild. Moving tiers is
+        // dictionary with its books still bound. Moving tiers is
         // `moveDictionaryTier`'s, which calls `deps.renameDictionary` directly.
         if (tierOf(oldId) !== tierOf(newId)) {
           return {
@@ -702,8 +651,7 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
         // failure there is reported, not rolled back: the files did move, and the open-time
         // existence checks catch every record left naming the old id (a set or preset entry is
         // then skipped). The open book's own set follows config through the save-on-change
-        // subscription. No engine rebuild: config already names the new id, and the data is
-        // unchanged.
+        // subscription.
         const failures = await carryNewId(oldId, newId, boundOpening);
         return failures.length > 0
           ? {
@@ -726,7 +674,6 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
           };
         }
         const promoting = isFictionProperNounsId(dictionaryId);
-        const wasActive = (await loadAppConfig()).engine.activeProperNouns.includes(dictionaryId);
 
         // Rust moves both halves and substitutes the id in config; a name already taken in
         // the target tier is refused there, before anything moves.
@@ -742,7 +689,7 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
 
         try {
           // Rust's rename has already written config; the transform reads what it left.
-          const written = await transformAppConfig((config) => {
+          await transformAppConfig((config) => {
             // With a book open the fiction slice is its binding's: a demoted dictionary the
             // book is not bound to leaves the active list rather than join it as a second
             // fiction dictionary.
@@ -752,9 +699,8 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
                 ? { bound: dictionaryInUse(snapshot.binding, snapshot.missingFictionDictionary) }
                 : undefined,
             });
-            return activeListWrite(withBindingConfig(config, change), change.activeChanged);
+            return { value: withBindingConfig(config, change), result: undefined };
           });
-          if (wasActive || written.activeChanged) await rebuildEngine(written.activeProperNouns);
         } catch (cause) {
           logger.error('Failed to apply a dictionary tier move:', cause);
           failures.push(`the dictionaries in use were not updated: ${extractErrorMessage(cause)}`);
@@ -785,8 +731,7 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
         const closed = fingerprints.filter((fingerprint) => fingerprint !== throughConfig);
         if (closed.length > 0) await deps.addToDictionarySets(dictionaryId, closed);
         if (throughConfig === null) return;
-        const written = await activateInConfig(dictionaryId);
-        if (written.activeChanged) await rebuildEngine(written.activeProperNouns);
+        await activateInConfig(dictionaryId);
       }),
 
     loadQuickAddView: async () => {

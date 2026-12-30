@@ -1,6 +1,5 @@
-//! The shared case list (src/test/fixtures/engine-cases.json) against the native engine. Today's
-//! engine runs the same list in src/utils/__tests__/EngineCases.test.js. Every case also checks
-//! that the spans cover the source once and point at the right output (ADR-121).
+//! The shared case list (src/test/fixtures/engine-cases.json) against the engine. Every case
+//! also checks that the spans cover the source once and point at the right output (ADR-121).
 
 mod cover;
 
@@ -9,7 +8,7 @@ use cover::{check_cover, nfc, slice};
 use serde_json::{json, Map, Value};
 
 const CASES: &str = include_str!("../../src/test/fixtures/engine-cases.json");
-/// What converts to a number and what does not, shared with `NumberProcessor.js`.
+/// What converts to a number and what does not.
 const NUMBERS: &str = include_str!("../../test-fixtures/number-parity.json");
 /// Which characters of a pattern are variables, shared with `PatternTemplateEngine.js`.
 const VARIABLES: &str = include_str!("../../test-fixtures/pattern-variable-parity.json");

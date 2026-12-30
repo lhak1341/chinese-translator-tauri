@@ -17,7 +17,7 @@ export interface NativeWindowInputs extends BandGeometry {
   getLine: (index: number) => string | undefined;
   /** The newest index the app knows of. A line made with an older one is translated again. */
   indexVersion: number;
-  /** The Reader is on screen, on this engine, and an index is built. */
+  /** The Reader is on screen and an index is built. */
   isEnabled: boolean;
 }
 

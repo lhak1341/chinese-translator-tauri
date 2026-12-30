@@ -1,6 +1,6 @@
 # ADR-087: Phase 5 Is a Point Lookup, Not a MatchSource Reader
 
-**Status:** Decided (punctuation line in "Not done" superseded by ADR-089; character-only line done, see Addendum)
+**Status:** Superseded by ADR-121 (2026-12-30)
 **Date:** 2026-10-08
 
 ## Context
@@ -55,3 +55,7 @@ The Decision kept "the skip guard (translated, or stamped and not released by a 
 The engine no longer takes the `characters` trie. `DictionaryManager.lookupCharacter(word) → string | null` answers the point lookup; `characterMatchFor(source, token)` takes anything with that one method, so `CharacterLookup` is now `{ lookupCharacter }`, not the trie's `get`. Both character passes and the two `postProcess` fallbacks (orphaned consumed token, untranslated Chinese token) call it, so four sites that used three shapes (trie handed out, `translate(…, ['characters'])`, `characterMatchFor`) use one. It returns `null` for a miss, for a manager that is not ready and for a missing `characters` dictionary, and logs nothing; the character-only pass's "No character dictionary found" error and both passes' `if (!dictionary)` branches are deleted. A missing `characters` dictionary was never reachable after `loadDictionaries`. The `postProcess` fallbacks no longer build a `{word, translation, dictionary, metadata}` object per token.
 
 `getDictionary` stays: `PatternVariableCache` calls `getDictionary?.('phrases')` for a span search on the raw trie. The review's first report missed that caller because its grep read `getDictionary\(`, not `getDictionary?.(`. Pinned in `CharacterMatch.test.ts`, `DictionaryManager.exactLookup.test.js` ("lookupCharacter") and `TextFinishing.test.ts` (no `characters` dictionary: nothing throws, the characters are kept). Not compared: the exact spacing of the character-only output when `characters` is absent, which differs from the old early return and cannot happen after a load.
+
+## Addendum 2026-12-30: superseded
+
+The phase is deleted. Its premise holds: every `characters` key is one character, and the engine never matches a longer one (`only_character` in `src-tauri/src/engine/dictionaries.rs`).

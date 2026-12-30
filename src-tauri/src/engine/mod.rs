@@ -1,7 +1,7 @@
 //! The native translation engine (spec #153, ADR-121): a text in, finished Vietnamese and a list
 //! of spans out. Pure: it is handed the dictionaries and the text, with no Tauri and no
-//! filesystem. The Reader and the Translator each use it unless their setting is off;
-//! `bun run explain` prints its result, and from a request of its own (`explain`) what lost and why.
+//! filesystem. The Reader and the Translator both use it; `bun run explain` prints its result, and
+//! from a request of its own (`explain`) what lost and why.
 //!
 //! One request goes through three steps:
 //! 1. `pieces` cuts the text into pieces that no entry can split.
@@ -33,7 +33,7 @@ pub use explain::{Explanation, LostEntry, LostSplit, ReadingScore, ReadingScores
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use pieces::Piece;
-use split::{Chosen, Notes, Wording};
+use split::{Chosen, Notes};
 
 /// The dictionaries, indexed once and read by every request, and the word counts.
 pub struct Engine {
@@ -123,15 +123,6 @@ pub struct Variable {
     pub within: Vec<Origin>,
 }
 
-/// What today's engine chose for a stretch of a text (the finishing check).
-#[derive(Debug, Clone, Deserialize)]
-pub struct Choice {
-    pub source: Range,
-    pub kind: Kind,
-    /// As it goes into the text, a pattern's variables filled in.
-    pub translation: String,
-}
-
 impl Engine {
     /// `dictionaries` maps a dictionary's id to its JSON, as the app-data files hold it. `active`
     /// lists the name dictionaries to read; names in any other are ignored. Without counts
@@ -174,22 +165,6 @@ impl Engine {
 
     fn character_only(&self, sent: &nfc::Sent, pieces: &[Piece]) -> Reading {
         finish(sent, &split::one_by_one(&sent.text, pieces, &self.dictionaries))
-    }
-
-    /// Finishes choices this engine did not make, so that its finishing can be compared with today's
-    /// by itself (`bun run finishing-check`). `text` is in NFC; the choices are in order and apart.
-    pub fn finish_choices(&self, text: &str, choices: &[Choice]) -> Reading {
-        let mut bytes = vec![];
-        for (at, c) in text.char_indices() {
-            bytes.extend(std::iter::repeat_n(at, c.len_utf16()));
-        }
-        bytes.push(text.len());
-        let choices = choices.iter().map(|Choice { source, kind, translation }| {
-            // No entry is known for it, as for a number.
-            let wording = Wording::Number(translation.clone());
-            (bytes[source.start]..bytes[source.end], *kind, wording)
-        });
-        finish::finish(&split::given(text, choices, &self.dictionaries))
     }
 }
 

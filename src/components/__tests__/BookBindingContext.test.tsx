@@ -2,7 +2,7 @@
  * Tests for `BookBindingProvider`'s wiring: what it takes from other contexts, what it hands
  * to consumers, and the dialog flag, which is the one piece of state it owns.
  *
- * The rules — when config is written, when the engine is rebuilt, what a failure leaves — are
+ * The rules — when config is written, what a failure leaves — are
  * `BookBindingStore`'s, and are covered in `BookBindingStore.test.ts` with no React.
  */
 
@@ -17,8 +17,6 @@ import {
 } from '../BookBindingContext';
 import { selectBoundFictionDictionary, selectIsBookOpen } from '../BookBindingStore';
 import { installFakeConfigDisk } from '../../test/fakeConfigDisk';
-
-// The engine module is 300+ KB and only its debug-level enum is needed here.
 
 const { loadBookRecords, setBookBinding } = vi.hoisted(() => ({
   loadBookRecords: vi.fn(),
@@ -37,21 +35,14 @@ vi.mock('../../utils/reader/records/BookRecordsBackend', () => ({
 const listProperNounsDictionaryIds = vi.hoisted(() => vi.fn());
 vi.mock('../../utils/dictionary/DictionaryBackend', () => ({ listProperNounsDictionaryIds }));
 
-// `engine.reinitializeEngine` is swappable: the provider must call whichever the latest render
-// handed it, since its store is made once.
-const { engine, dictionaries, dictionaryContext, renameListeners } = vi.hoisted(() => {
-  const dictionaries = { properNouns: {} };
+const { dictionaryContext, renameListeners } = vi.hoisted(() => {
   const renameListeners = new Set<(renames: readonly (readonly [string, string])[]) => void>();
   return {
     renameListeners,
-    engine: { reinitializeEngine: vi.fn() },
-    dictionaries,
     dictionaryContext: {
-      dictionaries,
       dictionaryTypes: {} as Record<string, unknown>,
       loadDictionary: vi.fn().mockResolvedValue(undefined),
       renameDictionaryFiles: vi.fn().mockResolvedValue({ success: true }),
-      getDictionaries: vi.fn(() => dictionaries),
       subscribeRenames: (listener: (renames: readonly (readonly [string, string])[]) => void) => {
         renameListeners.add(listener);
         return () => renameListeners.delete(listener);
@@ -59,9 +50,6 @@ const { engine, dictionaries, dictionaryContext, renameListeners } = vi.hoisted(
     },
   };
 });
-vi.mock('../EngineContext', () => ({
-  useEngine: () => ({ reinitializeEngine: engine.reinitializeEngine }),
-}));
 vi.mock('../dictionary/DictionaryContext', () => ({
   useDictionary: () => dictionaryContext,
 }));
@@ -88,8 +76,6 @@ function setup() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  engine.reinitializeEngine = vi.fn().mockResolvedValue({ ok: true });
-  dictionaryContext.getDictionaries.mockImplementation(() => dictionaries);
   dictionaryContext.dictionaryTypes = {};
   loadBookRecords.mockResolvedValue({ records: {}, droppedCount: 0 });
   setBookBinding.mockResolvedValue(undefined);
@@ -211,37 +197,21 @@ describe('what consumers read', () => {
   });
 });
 
-describe('the engine the store rebuilds', () => {
-  test('is the one the latest render handed over, not the first', async () => {
-    const first = engine.reinitializeEngine;
+describe("the store's operations", () => {
+  test('are the ones the latest render handed over, not the first', async () => {
+    const first = dictionaryContext.renameDictionaryFiles;
     const { result, rerender } = setup();
-    engine.reinitializeEngine = vi.fn().mockResolvedValue({ ok: true });
+    const latest = vi.fn().mockResolvedValue({ success: true });
+    dictionaryContext.renameDictionaryFiles = latest;
     rerender();
 
     await act(async () => {
-      result.current.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
+      await result.current.renameDictionary('properNouns-f_TapDo', 'properNouns-f_TapDoMoi');
     });
-    await waitFor(() => expect(engine.reinitializeEngine).toHaveBeenCalled());
+    dictionaryContext.renameDictionaryFiles = first;
 
-    expect(engine.reinitializeEngine).toHaveBeenCalledTimes(1);
+    expect(latest).toHaveBeenCalledTimes(1);
     expect(first).not.toHaveBeenCalled();
-    // The Dictionary Store's map, read when the rebuild runs.
-    expect(engine.reinitializeEngine).toHaveBeenCalledWith(dictionaries, {
-      activeProperNouns: ['properNouns', 'properNouns-f_TapDo'],
-    });
-  });
-});
-
-describe('a rebuild the engine reports as failed', () => {
-  test("reaches applyError, through the store's own failure path", async () => {
-    engine.reinitializeEngine = vi.fn().mockResolvedValue({ ok: false, error: 'WASM exploded' });
-    const { result } = setup();
-
-    await act(async () => {
-      result.current.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
-    });
-
-    await waitFor(() => expect(result.current.applyError).toBe('WASM exploded'));
   });
 });
 

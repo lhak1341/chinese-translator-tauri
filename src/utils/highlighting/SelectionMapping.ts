@@ -13,18 +13,15 @@
  * registration asks the same registry, and only the mapper whose panel holds the selection
  * answers.
  *
- * Where panels are drawn by row (`mapPanelSelection`), the Original panel is mapped too, exactly as
- * selected, for the selected place.
+ * The Original panel is mapped too, exactly as selected, for the selected place.
  *
  * `resolveQuickAddSource` is the whole question every Add route asks — the keys and the
  * Reader's palette alike: the mapped Chinese, else the plain selected text, else the
  * clipboard. It never writes the clipboard.
  */
 
-import type { SemanticArrays } from '../../types/SemanticTypes';
 import { entryKey } from '../reader/ReaderHighlight';
-import type { RowRun } from '../reader/ReaderHighlight';
-import { precomputeOriginalSegments } from './SegmentPrecomputer';
+import type { NativeRun } from '../reader/NativeLines';
 import { logger } from '../logger';
 
 /** One unit's run over the source text: `key` identifies the unit within its surface. */
@@ -55,7 +52,7 @@ export const CROSSES_LINE_REASON = 'Selection spans more than one line — selec
 
 /**
  * The covering span of the units named by `keys`, over `sourceText`. Exported as the pure
- * test seam of `mapTranslatorSelection` and `mapPanelSelection` (ADR-049 addendum).
+ * test seam of `mapPanelSelection` (ADR-049 addendum).
  *
  * Refused when the span crosses a line break: no dictionary entry spans lines, so a span
  * that does is a drag that went further than meant.
@@ -95,44 +92,21 @@ function mappedRange(text: string, start: number, end: number): SelectionMapping
  *
  * Null when the range is not wholly inside the container, or touches no unit — both mean
  * "not a translation-panel selection", which the caller answers with the raw text. A unit
- * is an element carrying a non-negative `data-unit-index`, or a `data-entry` where the native
- * engine translated; runs no unit produced carry -1 or no attribute at all.
- * Exported as the DOM test seam of the two mappers (ADR-049 addendum).
+ * is an element carrying a `data-entry`; runs no entry produced carry none.
+ * Exported as the DOM test seam of the mapper (ADR-049 addendum).
  */
 export function touchedUnits(range: Range, container: HTMLElement): HTMLElement[] | null {
   if (!container.contains(range.commonAncestorContainer)) return null;
-  const elements = Array.from(
-    container.querySelectorAll<HTMLElement>('[data-unit-index], [data-entry]')
-  )
-    .filter(({ dataset }) => dataset.entry !== undefined || Number(dataset.unitIndex) >= 0)
-    .filter((element) => range.intersectsNode(element));
+  const elements = Array.from(container.querySelectorAll<HTMLElement>('[data-entry]')).filter(
+    (element) => range.intersectsNode(element)
+  );
   return elements.length === 0 ? null : elements;
-}
-
-/**
- * The Translator's Full Translation panel: units are keyed by `data-unit-index`, and their
- * runs over the input are the ones the Original Chinese panel draws.
- */
-export function mapTranslatorSelection(
-  range: Range,
-  container: HTMLElement | null,
-  originalText: string,
-  semanticArrays: SemanticArrays | null | undefined
-): SelectionMapping {
-  if (!container || !semanticArrays) return UNMAPPED;
-  const selected = touchedUnits(range, container);
-  if (!selected) return UNMAPPED;
-  const runs = precomputeOriginalSegments(originalText, semanticArrays)
-    .filter((segment) => segment.unitIndex >= 0)
-    .map((segment) => ({ key: String(segment.unitIndex), start: segment.start, end: segment.end }));
-  const keys = selected.map((element) => element.dataset.unitIndex ?? '');
-  return mapSelectedUnits(keys, runs, originalText);
 }
 
 /** A row's Chinese, as the Original panel draws it. */
 interface OriginalRow {
   text: string | undefined;
-  segments?: readonly RowRun[];
+  segments?: readonly NativeRun[];
 }
 
 type OriginalRowAt = (index: number) => OriginalRow | undefined;
@@ -144,8 +118,8 @@ export interface MappedPanels {
 }
 
 /**
- * A selection in panels drawn by row (`data-index`), one row to a line of text: the Reader's, and
- * the Translator's on the native engine. In the Translation panel it is the Chinese of the whole
+ * A selection in panels drawn by row (`data-index`), one row to a line of text: the Reader's and
+ * the Translator's. In the Translation panel it is the Chinese of the whole
  * units touched; in the Original panel, exactly the Chinese selected. Refused in both when it
  * takes in more than one line, and unmapped anywhere else, across the two panels included.
  * `originalRow` gives a line's Chinese by its row index.
@@ -161,14 +135,8 @@ export function mapPanelSelection(
   return UNMAPPED;
 }
 
-const chunkUnitKey = (chunkKey: string, unitIndex: number | string): string =>
-  `${chunkKey}:${unitIndex}`;
-
-/**
- * A unit index is only unique within its chunk, so units are keyed by chunk and index, and
- * matched against the same row of the Original panel. The native engine's entries are keyed by
- * the Chinese they cover.
- */
+/** Entries are keyed by the Chinese they cover, and matched against the same row of the Original
+ * panel. */
 function mapTranslationRows(
   range: Range,
   container: HTMLElement,
@@ -183,17 +151,10 @@ function mapTranslationRows(
   const [rowIndex] = rows;
   const row = rowIndex === undefined ? undefined : originalRow(Number(rowIndex));
   if (!row?.text || !row.segments) return UNMAPPED;
-  const runs = row.segments.flatMap((segment): SourceRun[] => {
-    const start = segment.lineStart;
-    const end = start + segment.text.length;
-    if ('entry' in segment)
-      return segment.entry ? [{ key: entryKey(segment.entry), start, end }] : [];
-    if (segment.chunkKey === '') return [];
-    return [{ key: chunkUnitKey(segment.chunkKey, segment.unitIndex), start, end }];
-  });
-  const keys = selected.map(
-    ({ dataset }) => dataset.entry ?? chunkUnitKey(dataset.chunkKey ?? '', dataset.unitIndex ?? '')
+  const runs = row.segments.flatMap(({ entry, text, lineStart }): SourceRun[] =>
+    entry ? [{ key: entryKey(entry), start: lineStart, end: lineStart + text.length }] : []
   );
+  const keys = selected.map(({ dataset }) => dataset.entry ?? '');
   return mapSelectedUnits(keys, runs, row.text);
 }
 

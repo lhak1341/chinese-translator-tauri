@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach, onTestFinished } from 'vitest';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import ReaderTab from '../ReaderTab';
 import type {
@@ -56,11 +56,7 @@ vi.mock(import('../../../hooks/useAppConfig'), async () => {
   const { DEFAULT_APP_CONFIG } = await vi.importActual<typeof import('../../../utils/appConfig')>(
     '../../../utils/appConfig'
   );
-  // These tests time today's engine's warm-up; the one for the native engine turns it on itself.
-  publisher.setConfig({
-    ...DEFAULT_APP_CONFIG,
-    reader: { ...DEFAULT_APP_CONFIG.reader, nativeEngine: false },
-  });
+  publisher.setConfig(DEFAULT_APP_CONFIG);
   return {
     useAppConfig: () => {
       const config = useSyncExternalStore(publisher.subscribe, publisher.getConfig);
@@ -122,40 +118,16 @@ vi.mock('../../BookBindingContext', () => ({
   useBookBindingActions: () => ({ announceOpenBook, announceClosedBook, openDialog }),
 }));
 
-// The real hook needs `EngineProvider`; the queue itself is `createReaderEngine`'s to test.
-const readerEngine = vi.hoisted(() => ({
-  translateChunk: vi.fn(),
-  translateGloss: vi.fn(),
-  translateOutlineBatch: vi.fn(),
-  glossCandidate: vi.fn(),
-  native: { translateWindow: vi.fn(), previewAt: vi.fn() },
-}));
-vi.mock('../../../hooks/useReaderEngine', () => ({ useReaderEngine: () => readerEngine }));
-vi.mock(import('../../EngineContext'), () => ({
-  useEngine: () => ({ enginePhase: 'ready', engineVersion: 5 }) as never,
-}));
-
-/** What the reopen did, in order: each page read, yield and warm-up, and each mount. */
+/** What the reopen did, in order: each page read and yield, and each mount. */
 const events = vi.hoisted(() => [] as string[]);
-/** The reopen's warm-up and its yields, recorded rather than run: the warm-up itself is
- * `ReaderWarmUp.test.ts`'s. Each warm-up hands back a cache of its own. */
-const warmUp = vi.hoisted(() => ({
-  warmOpeningChunks: vi.fn(async (_options: unknown) => {
-    events.push('warm');
-    return { warmed: true } as unknown;
-  }),
+vi.mock(import('../../../utils/frameYield'), () => ({
   yieldFrame: vi.fn(async () => {
     events.push('yield');
   }),
 }));
-vi.mock(import('../../../utils/reader/ReaderWarmUp'), () => warmUp as never);
-vi.mock(import('../../../utils/frameYield'), () => ({
-  yieldFrame: warmUp.yieldFrame,
-  nextTask: vi.fn(async () => {}),
-}));
 
 // Stubs stand in for the three heavy children: real Bookshelf/BookReader/EncodingPrompt
-// pull in virtualizers and engine context this suite has no reason to set up. Each exposes
+// pull in virtualizers and contexts this suite has no reason to set up. Each exposes
 // just enough to drive `openBook`'s branches and observe what state it produced.
 vi.mock('../Bookshelf', () => ({
   default: ({
@@ -180,11 +152,8 @@ vi.mock('../Bookshelf', () => ({
     </div>
   ),
 }));
-/** Every `BookReader` mount, in order: the book it mounted for, the engine and the lines
- * store it got. */
-const readerMounts = vi.hoisted(
-  () => [] as { fingerprint: string; engine: unknown; lines: unknown; warmCache: unknown }[]
-);
+/** Every `BookReader` mount, in order: the book it mounted for and the lines store it got. */
+const readerMounts = vi.hoisted(() => [] as { fingerprint: string; lines: unknown }[]);
 /** The shelf navigation the mounted stub was handed, so a test can switch books from it. */
 const readerShelf = vi.hoisted(() => ({
   current: null as { switchBook: (fileName: string) => void } | null,
@@ -199,31 +168,24 @@ vi.mock('../BookReader', async () => {
     default: function BookReader(props: {
       book: OpenBook;
       record: { position: unknown; omissions?: string[] };
-      engine: unknown;
       lines: unknown;
       onBack: () => void;
       onOmissionsChange: (omissions: string[]) => Promise<void>;
       shelf: { switchBook: (fileName: string) => void; reopenWithEncoding: () => void };
-      warmCache: unknown;
-      rememberViewport: (viewportLines: number) => void;
     }) {
-      const { book, record, engine, lines, onBack, shelf, onOmissionsChange } = props;
-      const { warmCache, rememberViewport } = props;
+      const { book, record, lines, onBack, shelf, onOmissionsChange } = props;
       readerRenders.push({ ...props });
       readerShelf.current = shelf;
       // Mount-only on purpose: a re-render with a new book must not look like a mount. Recorded in
       // a layout effect, so it is there once `findByText` sees the text; an effect can run after.
       useLayoutEffect(() => {
-        readerMounts.push({ fingerprint: book.fingerprint, engine, lines, warmCache });
+        readerMounts.push({ fingerprint: book.fingerprint, lines });
         events.push('mount');
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, []);
       // The unmount stays here: earlier, its position write could hide an ordering bug.
       useEffect(() => {
-        // The real reader reports its measured viewport as it lays out.
-        rememberViewport(30);
         return () => readerUnmount.run();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
       }, []);
       return (
         <div>
@@ -397,7 +359,7 @@ describe('ReaderTab openBook', () => {
     expect(announceClosedBook).toHaveBeenCalledTimes(1);
   });
 
-  it('a palette switch mounts a new reader for the new book, sharing one engine queue', async () => {
+  it('a palette switch mounts a new reader for the new book', async () => {
     const otherLibraryBook: LibraryBook = { ...libraryBook, fileName: 'other.txt', title: 'other' };
     const otherBook: OpenBook = { ...openedBook, fingerprint: 'fp-2', fileName: 'other.txt' };
     tauriAPI.scanLibrary.mockResolvedValue({
@@ -432,9 +394,6 @@ describe('ReaderTab openBook', () => {
     // Two mounts, not one mount re-rendered: the second book starts with nothing the
     // first left behind.
     expect(readerMounts.map((mount) => mount.fingerprint)).toEqual(['fp-1', 'fp-2']);
-    // The queue outlives the reader, so a call still in flight from the first book is
-    // ahead of the second book's calls on the same queue.
-    expect(readerMounts[1].engine).toBe(readerMounts[0].engine);
   });
 
   it('reopening with another encoding asks, then decodes the same file with the choice', async () => {
@@ -808,7 +767,7 @@ describe('ReaderTab keeps BookReader memoizable', () => {
   });
 });
 
-describe('ReaderTab warms the reopen before the Reader mounts', () => {
+describe('ReaderTab reads the reopened page before the Reader mounts', () => {
   const longBook: OpenBook = { ...openedBook, lineCount: 10_000 };
   const SAVED = { line: 6_600, fraction: 0 };
 
@@ -840,41 +799,14 @@ describe('ReaderTab warms the reopen before the Reader mounts', () => {
     fireEvent.click(screen.getByText('back'));
     await screen.findByText('open:novel.txt');
     events.length = 0;
-    warmUp.warmOpeningChunks.mockClear();
   }
 
-  it('reopen: fetch, yield, warm, yield again, then mount, with the warm cache handed to the Reader', async () => {
+  it('reopen: fetch, yield twice, then mount on a new lines store', async () => {
     await openThenBack();
 
     fireEvent.click(screen.getByText('open:novel.txt'));
     // Nothing else says the reopen is over: the mount is its last event.
-    await waitFor(() =>
-      expect(events).toEqual(['fetch', 'fetch', 'yield', 'warm', 'yield', 'mount'])
-    );
-    // Planned at the saved line, in the last mount's viewport, through the Reader's own calls.
-    expect(warmUp.warmOpeningChunks).toHaveBeenCalledWith(
-      expect.objectContaining({
-        geometry: { lineCount: 10_000, anchorLine: 6_600, viewportLines: 30, overscanLines: 24 },
-        dictionaryVersion: 5,
-        engine: readerEngine,
-      })
-    );
-    const warmed = await warmUp.warmOpeningChunks.mock.results[0]!.value;
-    expect(readerMounts[1]!.warmCache).toBe(warmed);
+    await waitFor(() => expect(events).toEqual(['fetch', 'fetch', 'yield', 'yield', 'mount']));
     expect(readerMounts[1]!.lines).not.toBe(readerMounts[0]!.lines);
-  });
-
-  it('with the native engine on, a reopen asks today’s engine to warm no line', async () => {
-    await openThenBack();
-    const before = publisher.getConfig() as { reader: object };
-    onTestFinished(() => publisher.setConfig(before));
-    publisher.setConfig({ ...before, reader: { ...before.reader, nativeEngine: true } });
-    act(() => publisher.publish());
-    fireEvent.click(screen.getByText('open:novel.txt'));
-    await waitFor(() => expect(events).toContain('mount'));
-    for (const [options] of warmUp.warmOpeningChunks.mock.calls) {
-      expect(options).toMatchObject({ geometry: { viewportLines: 0 } });
-    }
-    expect(readerRenders.at(-1)).toMatchObject({ isNativeEngineOn: true });
   });
 });

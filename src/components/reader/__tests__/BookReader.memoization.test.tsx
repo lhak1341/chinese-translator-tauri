@@ -77,9 +77,6 @@ const fixture = vi.hoisted(() => {
 vi.mock(import('../../../utils/reader/records/BookRecordsBackend'), () => ({
   setReadingPosition: () => Promise.resolve(),
 }));
-vi.mock(import('../../EngineContext'), () => ({
-  useEngine: () => ({ enginePhase: 'ready', engineVersion: 1 }) as never,
-}));
 // A binding whose every publish re-renders its subscribers, as the real store does.
 vi.mock(import('../../BookBindingContext'), () => ({
   useBookBindingActions: () => {
@@ -130,7 +127,6 @@ vi.mock(import('../CandidateFinderPanel'), () => ({ default: () => null }));
 vi.mock(import('../CommandPalette'), () => ({ default: () => null }));
 vi.mock(import('../OmissionsDialog'), () => ({ default: () => null }));
 vi.mock(import('../LineJumpField'), () => ({ default: () => null }));
-vi.mock(import('../ReaderEngineErrorBanner'), () => ({ default: () => null }));
 vi.mock(import('../ReaderPanel'), () => ({ default: (() => null) as never }));
 
 import BookReader from '../BookReader';
@@ -145,20 +141,10 @@ const props = {
   encoding: { label: 'UTF-8', strictlyClean: true, overridden: false },
   record: { position: null, omissions: [], chapterOutline: null, manualChapterPattern: null },
   isActive: true,
-  engine: {
-    translateChunk: vi.fn(),
-    translateGloss: vi.fn(),
-    translateOutlineBatch: vi.fn(),
-    glossCandidate: vi.fn(),
-    native: { translateWindow: vi.fn(), previewAt: vi.fn() },
-  },
-  isNativeEngineOn: false,
   shelf: {},
   onBack: vi.fn(),
   onOmissionsChange: vi.fn(),
   openBindingDialog: openDialog,
-  warmCache: null,
-  rememberViewport: vi.fn(),
 } as unknown as React.ComponentProps<typeof BookReader>;
 
 beforeEach(() => {
@@ -185,16 +171,13 @@ describe('BookReader memoization', () => {
     expect(fixture.bodyRenders).toBe(afterMount);
   });
 
-  it('renders again on a new engine index only while it reads with that engine', () => {
-    const view = render(<BookReader {...props} />);
+  it('renders again on a new engine index', () => {
+    render(<BookReader {...props} />);
     const afterMount = fixture.bodyRenders;
-    act(() => publishEngineIndexVersion(getEngineIndexVersion() + 1));
-    expect(fixture.bodyRenders).toBe(afterMount);
 
-    view.rerender(<BookReader {...props} isNativeEngineOn />);
-    const afterSwitch = fixture.bodyRenders;
     act(() => publishEngineIndexVersion(getEngineIndexVersion() + 1));
-    expect(fixture.bodyRenders).toBe(afterSwitch + 1);
+
+    expect(fixture.bodyRenders).toBe(afterMount + 1);
   });
 
   it('opens the binding dialog through the opener it is given', () => {

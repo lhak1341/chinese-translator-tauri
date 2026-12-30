@@ -1,18 +1,10 @@
 import React from 'react';
 import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual';
-import { entryKey, highlightOf, isSameHighlight } from '../../utils/reader/ReaderHighlight';
-import type { ReaderHighlight, RowRun } from '../../utils/reader/ReaderHighlight';
+import { entryKey, isSameHighlight } from '../../utils/reader/ReaderHighlight';
+import type { NativeEntry, NativeRun } from '../../utils/reader/NativeLines';
 import type { PanelRow } from '../../utils/reader/PanelRows';
 import { segmentTitle } from '../../utils/reader/RunTitle';
 import styles from '../../styles/Reader.module.css';
-
-/** What selection mapping (`mapPanelSelection`) finds a clickable run by. */
-function selectionAttributes(target: ReaderHighlight): Record<string, string | number> {
-  return 'line' in target
-    ? { 'data-entry': entryKey(target) }
-    : // A unit index is only unique within its chunk, so it needs both.
-      { 'data-unit-index': target.unitIndex, 'data-chunk-key': target.chunkKey };
-}
 
 /** Which Appearance section's font this panel renders in. */
 export type PanelVariant = 'original' | 'translation' | 'characterOnly';
@@ -57,7 +49,7 @@ export interface ReaderPanelProps {
    * Changes whenever what `getRow` would return has changed.
    *
    * `getRow` is built from getters that read through refs and never change identity, so it
-   * cannot itself signal that a chunk landed or a page was fetched. This component is
+   * cannot itself signal that lines landed or a page was fetched. This component is
    * memoized, so without an explicit signal new text would sit in the refs unrendered
    * until something unrelated moved. Unused in the body on purpose: its only job is to be
    * part of the props comparison.
@@ -68,10 +60,10 @@ export interface ReaderPanelProps {
   onWheel?: (event: React.WheelEvent<HTMLDivElement>) => void;
   /** A line the Candidate finder jumped to, lit in every panel. */
   litLine?: number | null;
-  /** The lit unit, shared by every panel — clicking one lights its counterparts. */
-  highlight?: ReaderHighlight | null;
+  /** The lit entry, shared by every panel — clicking one lights its counterparts. */
+  highlight?: NativeEntry | null;
   /** Clicking a run. Must be referentially stable, or every span re-renders per click. */
-  onSegmentClick?: (highlight: ReaderHighlight) => void;
+  onSegmentClick?: (entry: NativeEntry) => void;
 }
 
 /**
@@ -86,32 +78,24 @@ export interface ReaderPanelProps {
  * 75,000-line book.
  */
 const SegmentedLine: React.FC<{
-  segments: readonly RowRun[];
-  highlight: ReaderHighlight | null;
-  onSegmentClick: (highlight: ReaderHighlight) => void;
+  segments: readonly NativeRun[];
+  highlight: NativeEntry | null;
+  onSegmentClick: (entry: NativeEntry) => void;
 }> = React.memo(({ segments, highlight, onSegmentClick }) => (
   <>
     {segments.map((segment) => {
-      if (segment.isPending) {
-        // Chinese no landed chunk has translated yet, in an otherwise Vietnamese row:
-        // dimmed like a pending row, so the reader can see what is still untranslated.
-        return (
-          <span key={segment.lineStart} lang="zh" className={styles.pending}>
-            {segment.text}
-          </span>
-        );
-      }
-      const target = highlightOf(segment);
-      if (target === null) return <span key={segment.lineStart}>{segment.text}</span>;
+      const { entry } = segment;
+      if (entry === null) return <span key={segment.lineStart}>{segment.text}</span>;
       return (
         <span
           key={segment.lineStart}
-          {...selectionAttributes(target)}
+          // What selection mapping (`mapPanelSelection`) finds a clickable run by.
+          data-entry={entryKey(entry)}
           className={`${styles.clickableSegment} ${
-            isSameHighlight(target, highlight) ? styles.clickableSegmentHighlighted : ''
+            isSameHighlight(entry, highlight) ? styles.clickableSegmentHighlighted : ''
           }`}
           title={segmentTitle(segment)}
-          onClick={() => onSegmentClick(target)}
+          onClick={() => onSegmentClick(entry)}
         >
           {segment.text}
         </span>
@@ -218,7 +202,7 @@ ReaderPanelInner.displayName = 'ReaderPanel';
 /**
  * Memoized, because BookReader re-renders far more often than any panel's content changes.
  *
- * A rebuild publishes one chunk at a time and each publication is a render; so is every
+ * A fill lands its lines a part at a time and each landing is a render; so is every
  * anchor move while scrolling, and every frame of the post-reload re-anchor loop. Without
  * this, each of those re-runs all three panels' `getVirtualItems().map` over fifty-odd
  * rows — rebuilding spans for two panels whose rows did not change — and the two reference

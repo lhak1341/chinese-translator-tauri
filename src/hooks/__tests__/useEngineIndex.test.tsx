@@ -24,8 +24,6 @@ vi.mock(import('../../utils/reader/records/BookRecordsBackend'), () => ({
   addToDictionarySets: vi.fn().mockResolvedValue(undefined),
   setBookBinding: vi.fn().mockResolvedValue(undefined),
 }));
-const engine = vi.hoisted(() => ({ reinitializeEngine: vi.fn() }));
-vi.mock(import('../../components/EngineContext'), () => ({ useEngine: () => engine as never }));
 
 const holder = vi.hoisted(() => ({
   useDictionary: (() => ({})) as () => unknown,
@@ -80,7 +78,6 @@ async function mount(active: string[]) {
 beforeEach(() => {
   rebuild.mockReset().mockResolvedValue({ indexVersion: 1, unread: [], countError: null });
   recountAtLaunch.mockReset().mockResolvedValue(undefined);
-  engine.reinitializeEngine.mockReset().mockResolvedValue({ ok: true });
 });
 
 test('config’s list is built at the start, and a toggle there rebuilds with the new one', async () => {

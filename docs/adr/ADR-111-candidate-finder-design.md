@@ -1,6 +1,6 @@
 # ADR-111: Candidate Finder Design
 
-**Status:** Decided (built #44-#51; measured and tuned #52)
+**Status:** Decided (built #44-#51; measured and tuned #52); superseded in part (2026-12-30, ADR-121)
 **Date:** 2026-10-24
 
 ## Context
@@ -92,3 +92,7 @@ Decided 2026-11-18 (architecture review round 43, #1): the cut comes after dismi
 - **Running with a notice when only patterns are unread** was declined: the extra rows look like real candidates, so a notice cannot say which to ignore, and the fix is the same.
 - **An unread inactive dictionary still does not refuse.** It only loses its "also in X" tag, and another novel's broken file should not block this book.
 - **A patterns pair that does not exist** is not unread, and the run goes on.
+
+## Addendum 2026-12-30: the mask is the finder’s own rule
+
+The mask no longer follows an engine phase: there are none. Its rule stays as it is, as the finder's own, and `src/test/fixtures/coverage-mask-parity.json` is now its Rust test's alone. It can hide a string the engine reads another way; the effect is the one accepted above. An Add now shows in the translated panels by itself (ADR-106's addendum of this date); it still never re-runs the finder.

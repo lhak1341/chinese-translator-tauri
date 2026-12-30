@@ -17,11 +17,8 @@ dist-profile
 # …except @lhak/style's vendored build, which the app commits (lhak-style-guide scripts/vendor.mjs)
 !vendor/lhak-style/dist
 
-# Rust / WASM build artifacts
+# Rust build artifacts
 src-tauri/target
-wasm-core/target
-wasm-core/pkg
-src/wasm-core
 
 # Tauri generated
 src-tauri/gen

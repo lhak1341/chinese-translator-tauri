@@ -94,8 +94,7 @@ pub fn holds_words(id: &str) -> bool {
 }
 
 /// Which name dictionary wins for the same text, lowest first: the book's own, general, the rest.
-/// `None` for a dictionary that holds no names. Today's engine has the same order (`priorityOf` in
-/// `DictionaryIdClassifier.ts`).
+/// `None` for a dictionary that holds no names.
 fn name_rank(id: &str) -> Option<u8> {
     let own_name = id.strip_prefix(NAMES)?;
     match own_name.strip_prefix('-') {
@@ -127,8 +126,7 @@ fn without_value((entry, _): (Entry, &Value)) -> Entry {
 }
 
 /// The entries of one dictionary, each with its value as the file has it. A value is the
-/// translation itself or an object holding it; an entry without a translation is skipped, as
-/// today's engine skips it.
+/// translation itself or an object holding it; an entry without a translation is skipped.
 pub fn entries<'a>(
     dictionaries: &'a Map<String, Value>,
     id: &'a str,

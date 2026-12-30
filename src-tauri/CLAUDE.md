@@ -1,6 +1,6 @@
 # Tauri Backend — Gotchas
 
-Rules for `wasm-core/` are in [`wasm-core/CLAUDE.md`](../wasm-core/CLAUDE.md), for the native engine in [`src/engine/CLAUDE.md`](src/engine/CLAUDE.md). What a shared helper does is in its doc comment; this file says which one you must use, and what goes wrong when you don't.
+Rules for the engine are in [`src/engine/CLAUDE.md`](src/engine/CLAUDE.md). What a shared helper does is in its doc comment; this file says which one you must use, and what goes wrong when you don't.
 
 ## One helper per kind of file access
 
@@ -53,7 +53,7 @@ The compiler asks for none of these, and a new command starts with none of them.
 
 - **Never run `cargo fmt`.** The crate is not rustfmt-clean, so it rewrites code you didn't touch. Match the style by hand.
 - **Bare `cargo check` skips the test modules**: a broken test signature shows only in `cargo check --tests` or `cargo test`.
-- **CI builds on Linux, and with its own Rust version** (`wasm-core/CLAUDE.md`, "Toolchain posture"). An item whose only caller is behind `#[cfg(target_os = "macos")]` is dead code there, and fails there alone: give it the same cfg.
+- **CI builds on Linux, and with its own Rust version**: it installs the current stable and can fail on a lint yours lacks. Before pushing: `rustup toolchain install <ver> -c clippy`, then `RUSTUP_TOOLCHAIN=<ver> bun run lint:rust`. Warnings are errors locally too (`/.cargo/config.toml`); fix the cause rather than adding `#[allow(...)]`. An item whose only caller is behind `#[cfg(target_os = "macos")]` is dead code there, and fails there alone: give it the same cfg.
 - **A measurement after a failed build runs the old binary.** A `grep` on the build's output hid the error, and a 30-run sweep gave one result for every setting. Build alone, check the exit status, and make one run that must differ before a sweep.
 - **To try a private module on real data**, copy the app data to the scratchpad and append a temporary `#[test]` that reads the folder from an env var; run it with `--release … -- --nocapture`, then write the file back and delete the copy. An example cannot reach private functions, and no command has to run on the live folder.
 - **A `tauriAPI` wrapper proves nothing about use**, since `IpcCommands.parity.test.ts` demands one for every command. Count callers outside `tauriAPI.ts`, `lib.rs`, `.d.ts` files and the command's own tests.

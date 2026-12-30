@@ -1,7 +1,6 @@
 /**
  * Dictionary subsystem public API — only what other modules import through the barrel.
- * Everything else in this directory (DictionaryManager, the trie, the loaders, the id
- * classifier's tier helpers, the validators beyond these) is imported from its own file.
+ * Everything else in this directory (the edits, the index sync, the id classifier's tier helpers, the validators beyond these) is imported from its own file.
  *
  * Primary entry points:
  *   - sortDictionaryEntries()    — sort a dict by length then alphabetically

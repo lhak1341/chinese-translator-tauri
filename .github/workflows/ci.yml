@@ -35,8 +35,7 @@ jobs:
           components: clippy
 
       # src-tauri links GTK/WebKit through Tauri, so it will not build on a bare Linux
-      # runner — glib-sys fails at pkg-config before any test runs. wasm-core needs none of
-      # this (it targets wasm32), but the packages are installed once for the whole job.
+      # runner — glib-sys fails at pkg-config before any test runs.
       # Canonical list from Tauri v2's Debian/Ubuntu prerequisites, minus what the runner
       # image already ships (build-essential, curl, wget, file).
       - name: Install Tauri Linux dependencies
@@ -50,9 +49,6 @@ jobs:
             libayatana-appindicator3-dev \
             librsvg2-dev
 
-      - name: Run wasm-core Rust tests
-        run: cargo test --manifest-path wasm-core/Cargo.toml
-
       # book_loader/chapter_outline's corpus tests read a real personal novel library
       # (~/Downloads/_FICTION by default) that CI has no access to and can't be given —
       # the fixture is real books on purpose (see book_loader.rs's `corpus_dir()`). The
@@ -63,16 +59,9 @@ jobs:
           SKIP_READER_CORPUS_TESTS: '1'
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
-      # Every target of both crates: lib, bins, tests and benches. Warnings fail it. cargo test
-      # never compiles benches, so this is also what stops a bench bit-rotting on a changed signature.
+      # Every target: lib, bins, tests and examples. Warnings fail it.
       - name: Clippy
         run: bun run lint:rust
-
-      - name: Install wasm-pack
-        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
-
-      - name: Build WASM modules
-        run: bun run build-wasm-dev
 
       - name: Type check
         run: bun run type-check

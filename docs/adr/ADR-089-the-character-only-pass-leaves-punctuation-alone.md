@@ -1,6 +1,6 @@
 # ADR-089: The Character-Only Pass Leaves Punctuation Alone
 
-**Status:** Decided
+**Status:** Superseded by ADR-121 (2026-12-30)
 **Date:** 2026-10-08
 
 ## Context
@@ -31,3 +31,7 @@ ADR-087's "Not done" item on the character-only `characters` lookup was done on 
 ## Addendum (2026-11-24)
 
 Finishing no longer goes through `lookupPunctuation`, which is deleted along with the 26 marks `cleanupFormatting` used to look up one at a time. `cleanupFormatting` applies the whole punctuation dictionary in one pass, `DictionaryManager.translatePunctuationText`, the same scan Full Translation's chunk punctuation uses. Keys outside the old list now apply in character-only mode too (architecture review round 45, candidate #1; numbers in `docs/guides/deleted-symbols.md`). The pass itself still matches no punctuation, as decided above.
+
+## Addendum 2026-12-30: superseded
+
+The character-only pass is deleted. Both readings are written by one walk, `src-tauri/src/engine/finish.rs`, which translates marks for both.

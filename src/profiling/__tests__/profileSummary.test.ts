@@ -110,17 +110,14 @@ describe('summarizePanels', () => {
 });
 
 describe('summarize', () => {
-  it("counts the native engine's windows apart from today's chunks", () => {
-    const call = { t: 1200, step: 'open', chars: 9, waitMs: 0 };
+  it("adds up the engine's calls", () => {
+    const call = { t: 1200, step: 'open', chars: 9 };
     const events: LoggedEvent[] = [
       { ...call, kind: 'window', runMs: 12 },
       { ...call, kind: 'window', runMs: 30 },
-      { ...call, kind: 'chunk', runMs: 5 },
       shown('open', 1400),
     ];
-    expect(summarize(events)).toMatchObject([
-      { windows: 2, windowRunMs: 42, chunks: 1, chunkRunMs: 5 },
-    ]);
+    expect(summarize(events)).toMatchObject([{ windows: 2, windowRunMs: 42 }]);
   });
 });
 

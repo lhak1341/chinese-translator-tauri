@@ -41,9 +41,6 @@ vi.mock(
         .mockResolvedValue(['properNouns', 'properNouns-f_TapDo', 'properNouns-f_TruTien']),
     }) as never
 );
-vi.mock(import('../EngineContext'), () => ({
-  useEngine: () => ({ reinitializeEngine: vi.fn().mockResolvedValue({ ok: true }) }) as never,
-}));
 const dictionaryContext = vi.hoisted(() => {
   const dictionaries = { properNouns: {}, 'properNouns-f_TapDo': {} };
   return {
@@ -52,7 +49,6 @@ const dictionaryContext = vi.hoisted(() => {
     loadDictionary: vi.fn().mockResolvedValue(undefined),
     renameDictionaryFiles: vi.fn().mockResolvedValue({ success: true }),
     subscribeRenames: () => () => {},
-    getDictionaries: () => dictionaries,
   };
 });
 vi.mock(import('../dictionary/DictionaryContext'), () => ({

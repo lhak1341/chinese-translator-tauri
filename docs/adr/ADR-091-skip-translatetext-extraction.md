@@ -1,6 +1,6 @@
 # ADR-091: Skip Extracting translateText from Translator.jsx
 
-**Status:** Decided
+**Status:** Superseded (2026-12-30, the old engine deleted: ADR-121)
 **Date:** 2026-10-09
 
 ## Context
@@ -26,3 +26,7 @@ Do not extract it. `translateText` stays in `Translator.jsx`, and the preempted,
 ## Consequence
 
 Future architecture reviews should not re-propose extracting `translateText`, or only its guards or its error mapping, from the missing test alone. Revisit if a second caller needs the same body (a Reader-side translate, say), or if a `Translator.jsx` test harness gets built for other reasons, in which case pin the three mappings there.
+
+## Addendum 2026-12-30: superseded
+
+`translateText` is deleted. The Translator's run lives in `src/utils/NativeDocument.ts`, a plain class with its own tests, adapted by `useNativeTranslation`.

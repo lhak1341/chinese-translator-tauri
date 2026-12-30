@@ -142,7 +142,7 @@ class Logger {
 
   /**
    * Debug-log an operation that exceeded a duration threshold (dev console only — a slow
-   * dev build, with its unoptimised WASM, trips the default routinely).
+   * dev build, with its unoptimised Rust, trips the default routinely).
    * @param operation - Operation name/description
    * @param startTime - `performance.now()` value captured at the operation's start
    * @param context - Additional context data for the log line

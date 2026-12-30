@@ -3,13 +3,13 @@ import { PatternTemplateEngine } from '../pattern/PatternTemplateEngine.js';
 import { MAX_NUMERAL_SPAN, NUMERAL_CHARS } from '../pattern/Numerals';
 
 /**
- * Candidates a Phase 1 pattern already reads whole (ADR-111). The Rust coverage mask only
- * models Phase 2, so `三星卡片` under the pattern `#星X` (X = the phrase `卡片`) survives it. A
+ * Candidates a pattern already reads whole (ADR-111). The Rust coverage mask knows only
+ * names, so `三星卡片` under the pattern `#星X` (X = the phrase `卡片`) survives it. A
  * pattern covers a candidate when the entire text matches it, `#` as a numeral run and each
  * X/Y/Z as a known variable: a `phrases` entry with `allowAsPatternVariable`, or a key of an
- * active proper-noun dictionary (what `PatternVariableCache` offers). A slot holding an
+ * active proper-noun dictionary. A slot holding an
  * unknown string does not count, since that string may be the missing name. Allowed variable
- * types are not checked, so a match is a little more generous than Phase 1's. Pure: the caller
+ * types are not checked, so a match is a little more generous than the engine's. Pure: the caller
  * owns the dictionaries and the active list.
  *
  * Applied once, when a run lands, over the dictionaries that run read (`CandidateFinderStore`),
@@ -21,7 +21,7 @@ import { MAX_NUMERAL_SPAN, NUMERAL_CHARS } from '../pattern/Numerals';
 // A numeral run as a pattern's `#` reads one.
 const NUMERAL_RUN = `[${[...NUMERAL_CHARS].join('')}]{1,${MAX_NUMERAL_SPAN}}`;
 
-/** The patterns dictionaries a book's Phase 1 reads: the root, and the pair of each active
+/** The patterns dictionaries a book is read with: the root, and the pair of each active
  * proper-noun dictionary. */
 export function activePatternIds(activeProperNouns: readonly string[]): string[] {
   return ['patterns', ...activeProperNouns.filter(hasPairedPatterns).map(toPatternsId)];

@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react';
 /**
  * Returns a copy of `value` that trails by `ms` milliseconds.
  * Cancels the pending update whenever `value` changes, preventing UI flooding
- * during rapid successive updates (e.g. streaming translation progress).
+ * during rapid successive updates (e.g. typing in a search box).
  */
 export function useThrottledValue<T>(value: T, ms: number): T {
   const [throttled, setThrottled] = useState<T>(value);

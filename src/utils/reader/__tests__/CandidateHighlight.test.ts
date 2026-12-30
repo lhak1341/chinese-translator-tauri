@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { NativeReading } from '../../../types/NativeEngineTypes';
 import {
   clipAroundMatch,
-  glossOfArrays,
+  glossOfReading,
   glossParts,
   splitAroundMatches,
 } from '../CandidateHighlight';
@@ -79,24 +80,30 @@ describe('clipAroundMatch', () => {
 });
 
 describe('glossParts', () => {
-  // A character-only gloss of 他说滕青山来了: one unit per character.
-  const arrays = {
-    original: ['他', '说', '滕', '青', '山', '来', '了'],
-    translated: ['anh', 'nói', 'Đằng', 'Thanh', 'Sơn', 'đến', 'rồi'],
-    metadata: [0, 1, 2, 3, 4, 5, 6].map((tokenIndex) => ({ tokenIndex })),
+  // The character-only reading of 他说滕青山来了: one span per character.
+  const SOURCE = '他说滕青山来了';
+  const WORDS = ['anh', 'nói', 'Đằng', 'Thanh', 'Sơn', 'đến', 'rồi'];
+  const text = WORDS.join(' ');
+  const reading: NativeReading = {
+    text,
+    spans: WORDS.map((word, at) => {
+      const start = WORDS.slice(0, at).join(' ').length + (at ? 1 : 0);
+      return {
+        source: { start: at, end: at + 1 },
+        output: { start, end: start + word.length },
+      } as NativeReading['spans'][number];
+    }),
   };
-  const text = 'anh nói Đằng Thanh Sơn đến rồi';
 
   it('marks the stretch of units that spell the candidate', () => {
-    const parts = glossParts(glossOfArrays(text, arrays), '滕青山');
+    const parts = glossParts(glossOfReading(SOURCE, reading), '滕青山');
     expect(parts.filter((part) => part.match).map((part) => part.text)).toEqual(['Đằng Thanh Sơn']);
     expect(parts.map((part) => part.text).join('')).toBe(text);
   });
 
   it('is one plain part with no units or no match', () => {
-    expect(glossParts(glossOfArrays(text, null), '滕青山')).toEqual([{ text, match: false }]);
-    expect(glossParts(glossOfArrays(text, arrays), '云梦泽').every((part) => !part.match)).toBe(
-      true
-    );
+    const plain = [{ text, match: false }];
+    expect(glossParts({ text, units: [] }, '滕青山')).toEqual(plain);
+    expect(glossParts(glossOfReading(SOURCE, reading), '云梦泽')).toEqual(plain);
   });
 });

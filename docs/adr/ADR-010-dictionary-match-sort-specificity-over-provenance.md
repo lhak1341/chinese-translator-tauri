@@ -1,6 +1,6 @@
 # ADR-010: Dictionary Match Sort — Specificity Over Provenance
 
-**Status:** Accepted  
+**Status:** Accepted; superseded in part (2026-12-30, ADR-121)
 **Date:** 2026-05-17
 
 ## Context
@@ -44,3 +44,7 @@ The priority ladder still matters: if `f_*` and general both have a 2-char entry
 **Keep priority-first sort:** Allows fiction-specific dicts to fully override general dicts regardless of length. Rejected because it produces shorter (less specific) matches at positions where a longer entry exists, breaking longer proper noun lookups.
 
 **Composite score (length × priority weight):** More nuanced but harder to reason about and tune. Rejected in favour of the clear two-key sort.
+
+## Addendum 2026-12-30: length no longer decides
+
+The scoring rule decides between texts of different length: fewer entries, then word counts, then the longer first entry. The order of the dictionaries for the same text stays: fiction, generic, then the rest (`name_rank` in `src-tauri/src/engine/dictionaries.rs`).

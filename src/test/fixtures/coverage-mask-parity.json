@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared contract for the Candidate finder's coverage mask (GLOSSARY.md). Each case is read by src/utils/__tests__/CoverageMask.parity.test.js (TranslationEngine.applyProperNouns, Phase 2, over DictionaryManager.findMatchesAtToken: the product) and by src-tauri/src/candidate_finder.rs (mod tests, mask_spans through line_mask_spans). `keys` are the active proper-noun dictionary keys; `masked` lists the spans Phase 2 claims in `text`, as `start` and `length` in characters (code points), left to right. Phase 1 pattern claims are not modeled on either side. Rule: left to right, the longest key at a position wins, unless a position inside its span starts a strictly longer key, which defers it.",
+  "_comment": "The Candidate finder's coverage mask (GLOSSARY.md), read by src-tauri/src/candidate_finder.rs (mod tests, mask_spans through line_mask_spans). `keys` are the active proper-noun dictionary keys; `masked` lists the spans they cover in `text`, as `start` and `length` in characters (code points), left to right. Patterns are not modeled. Rule: left to right, the longest key at a position wins, unless a position inside its span starts a strictly longer key, which defers it.",
   "cases": [
     {
       "name": "a key in running text",

@@ -84,43 +84,6 @@
   hyphens: auto;
 }
 
-/* Streaming Overlay */
-.streamingOverlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: var(--surface-color);
-  z-index: 10;
-  overflow: hidden;
-  border-radius: var(--radius-lg);
-  transition: opacity 0.2s ease;
-}
-
-.streamingOverlayVisible {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.streamingOverlayHidden {
-  opacity: 0;
-  pointer-events: none;
-}
-
-/* Translation Content */
-.translationContent {
-  transition: opacity 0.2s ease;
-}
-
-.translationContentVisible {
-  opacity: 1;
-}
-
-.translationContentHidden {
-  opacity: 0;
-}
-
 /* Resize Handles */
 .resizeHandleVertical {
   width: 8px;

@@ -7,8 +7,7 @@
  * - `'lookupTable'` — the string-only tables (`characters`, `conversion`, `punctuation`), and
  *   any id this function does not recognize: the most inert kind (not movable, no Semantic
  *   column, no pattern validation). Rust's `DictionaryType::from_name` defaults unknown ids to
- *   `Phrases` instead — harmless there, since each engine phase filters matches by its own
- *   `dictionarySet`.
+ *   `Phrases` instead.
  */
 export type DictionaryKind = 'patterns' | 'phrases' | 'properNouns' | 'lookupTable';
 
@@ -35,8 +34,7 @@ export const isLookupTableDict = (id: string): boolean => kindOf(id) === 'lookup
  * - `'custom'` — a user-created `properNouns-Foo` with neither marker
  *
  * The Configuration screen groups `root` and `custom` together as "Base"; they are separate
- * tiers because only a custom id has a name of its own (`bareNameOf`). `priorityOf` ranks a
- * root and a custom proper-nouns dictionary the same.
+ * tiers because only a custom id has a name of its own (`bareNameOf`).
  */
 export type DictionaryTier = 'root' | 'fiction' | 'generic' | 'custom';
 
@@ -48,33 +46,6 @@ export function tierOf(id: string): DictionaryTier {
   if (suffix.startsWith('f_')) return 'fiction';
   if (suffix.startsWith('_')) return 'generic';
   return 'custom';
-}
-
-/** Priorities of the fixed-name dictionaries. Lower wins. */
-const ROOT_PRIORITIES: Readonly<Record<string, number>> = {
-  patterns: 2,
-  phrases: 3,
-  properNouns: 3,
-  characters: 4,
-  punctuation: 5,
-  conversion: 6,
-};
-
-/**
- * A dictionary's rank in the priority ladder, lower first. It breaks ties between equal-length
- * matches (ADR-010) and orders the default search. Proper nouns rank by tier: fiction 1,
- * generic 2, root and custom 3. Other ids take their fixed-name value, or 10 when unknown
- * (a `patterns-*` pair half included). The one source of dictionary priority; nothing passes
- * its own table.
- */
-export function priorityOf(id: string): number {
-  if (isProperNounsDict(id)) {
-    const tier = tierOf(id);
-    if (tier === 'fiction') return 1;
-    if (tier === 'generic') return 2;
-    return 3;
-  }
-  return ROOT_PRIORITIES[id] ?? 10;
 }
 
 /** The fixed-name dictionaries, in the order a picker lists them ahead of every other id. */

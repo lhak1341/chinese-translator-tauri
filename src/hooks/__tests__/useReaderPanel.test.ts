@@ -24,7 +24,7 @@ vi.mock('@tanstack/react-virtual', () => ({
 }));
 
 import { useReaderPanel } from '../useReaderPanel';
-import { EMPTY_PANEL_ROWS, rowAt } from '../../utils/reader/PanelRows';
+import { rowAt } from '../../utils/reader/PanelRows';
 import { isBlankLine } from '../../utils/reader/TranslationWindow';
 
 /** The lines every case below draws from: blank, unfetched, and ordinary prose. */
@@ -88,7 +88,7 @@ describe('useReaderPanel estimateSize', () => {
     };
     renderPanel(sample);
     for (const index of [0, 1, 2, 3, 4]) {
-      const collapsed = rowAt(EMPTY_PANEL_ROWS, 'translation', index, sample[index]).isBlank;
+      const collapsed = rowAt(undefined, 'translation', sample[index]).isBlank;
       expect(capturedOptions.estimateSize?.(index) === 0).toBe(collapsed);
     }
   });

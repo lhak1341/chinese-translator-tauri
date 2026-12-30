@@ -4,7 +4,7 @@
  * listener (#90, `src/utils/reader/panels/CLAUDE.md`). The real `useReadingAnchor` runs here; the panels are stubs that
  * keep only what the wiring needs (a follower's own `onWheel`, which a wheel bubbles past).
  */
-import React, { useSyncExternalStore } from 'react';
+import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
@@ -21,7 +21,6 @@ const fixture = vi.hoisted(() => {
   };
   const scrollRef = { current: scrollElement };
   const noop = (): void => {};
-  const engineListeners = new Set<() => void>();
   const follower = (): Record<string, unknown> => ({
     scrollRef: { current: null },
     virtualizer,
@@ -35,12 +34,6 @@ const fixture = vi.hoisted(() => {
   });
   return {
     scrollElement,
-    engine: { enginePhase: 'ready', engineVersion: 1 },
-    subscribeEngine: (listener: () => void) => {
-      engineListeners.add(listener);
-      return () => engineListeners.delete(listener);
-    },
-    notifyEngine: () => engineListeners.forEach((listener) => listener()),
     readerPanels: {
       master: { scrollRef, virtualizer },
       relayout: noop,
@@ -83,13 +76,6 @@ const fixture = vi.hoisted(() => {
 vi.mock(import('../../../utils/reader/records/BookRecordsBackend'), () => ({
   setReadingPosition: () => Promise.resolve(),
 }));
-// A context in the app: a new engine re-renders its consumers, memoized `BookReader` included.
-vi.mock(import('../../EngineContext'), () => ({
-  useEngine: () => {
-    useSyncExternalStore(fixture.subscribeEngine, () => fixture.engine.engineVersion);
-    return fixture.engine as never;
-  },
-}));
 vi.mock(import('../../../hooks/useReaderPanels'), () => ({
   useReaderPanels: () => fixture.readerPanels as never,
 }));
@@ -124,7 +110,6 @@ vi.mock(import('../CandidateFinderPanel'), () => ({ default: () => null }));
 vi.mock(import('../CommandPalette'), () => ({ default: () => null }));
 vi.mock(import('../OmissionsDialog'), () => ({ default: () => null }));
 vi.mock(import('../LineJumpField'), () => ({ default: () => null }));
-vi.mock(import('../ReaderEngineErrorBanner'), () => ({ default: () => null }));
 vi.mock(import('../ReaderPanel'), () => ({
   default: (({
     variant,
@@ -138,12 +123,15 @@ vi.mock(import('../ReaderPanel'), () => ({
 }));
 
 import BookReader from '../BookReader';
+import {
+  getEngineIndexVersion,
+  publishEngineIndexVersion,
+} from '../../../utils/dictionary/EngineIndexVersion';
 
 const frames: FrameRequestCallback[] = [];
 
 beforeEach(() => {
   frames.length = 0;
-  fixture.engine.engineVersion = 1;
   fixture.scrollElement.scrollTop = 0;
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
   vi.stubGlobal('cancelAnimationFrame', () => {
@@ -161,33 +149,22 @@ function renderReader() {
     encoding: { label: 'UTF-8', strictlyClean: true, overridden: false },
     record: { position: null, omissions: [], chapterOutline: null, manualChapterPattern: null },
     isActive: true,
-    engine: {
-      translateChunk: vi.fn(),
-      translateGloss: vi.fn(),
-      translateOutlineBatch: vi.fn(),
-      glossCandidate: vi.fn(),
-      native: { translateWindow: vi.fn(), previewAt: vi.fn() },
-    },
-    isNativeEngineOn: false,
     shelf: {},
     onBack: vi.fn(),
     onOmissionsChange: vi.fn(),
     openBindingDialog: vi.fn(),
-    warmCache: null,
-    rememberViewport: vi.fn(),
   } as unknown as React.ComponentProps<typeof BookReader>;
   render(<BookReader {...props} />);
-  return { rerender: () => act(() => fixture.notifyEngine()) };
 }
 
 describe('BookReader wheel', () => {
   it('a wheel over a follower panel ends a running re-anchor', () => {
-    const { rerender } = renderReader();
+    renderReader();
     fixture.scrollElement.scrollTop = 50;
     fireEvent.scroll(screen.getByTestId('translation'));
     fixture.scrollElement.scrollTop = 500;
-    fixture.engine.engineVersion = 2;
-    rerender();
+    // An edit: the lines change, so the reader is held where they are.
+    act(() => publishEngineIndexVersion(getEngineIndexVersion() + 1));
     expect(frames.length).toBeGreaterThan(0);
 
     fireEvent.wheel(screen.getByTestId('original'));

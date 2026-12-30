@@ -1,15 +1,13 @@
 //! Converts Han numerals to digits: the one source of a translation that is not a dictionary entry.
 //!
-//! What converts is pinned by `test-fixtures/number-parity.json`, which today's engine
-//! (`NumberProcessor.js`) runs too; a rule changes there first. A rule of this engine alone is pinned
-//! by a case with a `today` block in `src/test/fixtures/engine-cases.json`.
+//! What converts is pinned by `test-fixtures/number-parity.json`, where a rule changes first.
 
 use std::sync::LazyLock;
 
 use regex::Regex;
 
-/// The longest text read as one number, in characters, as in `findLongestNumberMatch` of
-/// `NumberProcessor.js`. Only a percentage with many decimals could be longer.
+/// The longest text read as one number, in characters. Only a percentage with many decimals could
+/// be longer.
 pub const LONGEST: usize = 21;
 
 /// Every character a number can hold.
@@ -165,8 +163,7 @@ const WORDS: [&str; 11] =
     ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín", "mười"];
 
 /// The number a numeral gives a pattern's #: up to ten in words, above that as `convert` has it.
-/// Here a single digit is a number too. Percentages and years are not. As `translateNumeral` in
-/// `NumberVariable.js`.
+/// Here a single digit is a number too. Percentages and years are not.
 pub fn in_pattern(text: &str) -> Option<String> {
     if text.contains(['分', '之', '点', '年']) {
         return None;

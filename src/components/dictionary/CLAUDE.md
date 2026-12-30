@@ -9,12 +9,12 @@ Vocabulary is in GLOSSARY.md (terms in quotes below are its headings). Each modu
 - No `setState` beside the store, no second loader, no re-read from disk on selection. A command that changes dictionary files runs inside a store turn, the file change as well as the reload (`restoreFiles`, `rename`): ahead of it, a waiting edit saves the old file back. Only create is exempt (ADR-055).
 - One user action is one commit. A plan may span dictionaries, so never loop commits per dictionary: that splits undo and can leave part of the action on disk (ADR-052 addendum).
 - Loads go through `loadAllDictionaries()`. `window.electronAPI.loadDictionariesParallel` has no retry (ADR-014). `loadError` and its toast are rendered from the snapshot's `lastLoad`, never set by a caller.
-- An edit never reaches today's running engine; it shows after a rebuild. Do not add a cache invalidation after a commit (ADR-106). The native engine's index follows every save by `onSaved`. Anything else that reads the dictionary files goes through `betweenWrites`, or it can read half of an edit that then rolls back.
+- The engine's index follows every save by `onSaved`. Anything else that reads the dictionary files goes through `betweenWrites`, or it can read half of an edit that then rolls back.
 
 **Read entries at the moment they are used.**
 
 - A plan reads only its own `dicts` argument, inside the commit turn, never a closure or the provider's `dictionaries`. So callers pass only the change: `patchEntry` for fields, `renameEntry` for a source. Renaming through `updateEntry` wrote back a VAR that a queued patch had just changed.
-- After awaiting a store operation, read `getDictionaries()`, or `getDictionarySnapshot()` when you also need `unreadDictionaryIds`. The rendered `dictionaries` is still the old one, and an engine was once rebuilt from it under a dictionary's old id.
+- After awaiting a store operation, read `getDictionaries()`, or `getDictionarySnapshot()` when you also need `unreadDictionaryIds`. The rendered `dictionaries` is still the old one.
 - Context-menu actions use the row's own `dictionaryId`, never `selectedDictionary`, which is wrong for Rule Matches rows.
 
 **A dictionary that fails to load is absent, never `{}`** ("Unread dictionary", ADR-053). A `dictionaries[id] ?? {}` fallback on any path that can reach a save lets an Add write a one-entry file over the unread one.
@@ -52,15 +52,15 @@ Move and Gather stay two plans; merging them was ruled out (ADR-110 addendum).
 
 - `SEMANTIC_TYPE_LIST` (`src/constants/SemanticTypes.ts`) is the one list, and its order is the Add form's digit keys: inserting a type renumbers them.
 - Dictionary JSON stores the strings. A stale value (`'person'`, `'place'`) shows no badge and fails filters silently: migrate with `scripts/migrate-semantic-types.py`.
-- An untyped proper noun reaches the matcher as `null` (`resolveType`, `PatternVariableCache.js`), read as `'unknown'`, so it fails every `allowedVariableTypes` constraint.
+- An untyped entry counts as `'unknown'` (`UNTYPED`, `patterns.rs`), so it fails every `allowedVariableTypes` constraint that does not list it.
 - A pattern's `semanticType` may be `$X` or `$Y`: the type of what filled that variable, resolved in Rust at match time. An untyped filler or a variable the pattern lacks resolves to none, with no error.
 
 ## Pattern Variable Contract
 
 `PatternEntryRules.ts` owns the rules (order X, Y, Z; none repeated in the source; both sides hold the same set), reached by the form and every write through `checkEntry`. Add a rule and its wording there only: two copies once let a pattern pass the form and fail at save, and a footer that worded the rules itself misread `#` and the X in `Xích`.
 
-- A pattern with no variable is valid, and is how to override a same-length variable pattern: fewer variables wins (这种马上 against 这X上).
-- `#o` (ordinal) belongs in the translation only. In the source the `o` is a literal that never matches. Mechanism: `wasm-core/CLAUDE.md`.
+- A pattern with no variable is valid, and is how to override a same-length variable pattern: it comes first for the same text (这种马上 against 这X上).
+- `#o` (ordinal) belongs in the translation only. In the source the `o` is a literal that never matches. Mechanism: `src-tauri/src/engine/patterns.rs`.
 - A letter fused into a word (the `X` in `Xích`) is not a variable on either side, so a missing-space typo already fails validation. Check that before proposing another template check.
 
 ## Table state: each concern has one owner

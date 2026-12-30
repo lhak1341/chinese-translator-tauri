@@ -6,7 +6,6 @@ import {
   type ReadingAnchorSnapshot,
 } from '../utils/reader/panels/ReadingAnchor';
 import type { ReadingPosition } from '../types/ReaderTypes';
-import type { TranslationVersion } from '../utils/reader/ReaderEngine';
 import { useAppearanceVersion } from './useAppearanceVersion';
 
 export interface UseReadingAnchorOptions extends ReadingAnchorInputs {
@@ -15,9 +14,8 @@ export interface UseReadingAnchorOptions extends ReadingAnchorInputs {
   initialPosition: ReadingPosition | null;
   /** Whether the Reader is the visible tab. */
   isActive: boolean;
-  /** Changes when every row is about to be translated again: a reload of today's engine, a new
-   * index of the native one, or a change between the two. */
-  translationVersion: TranslationVersion;
+  /** Changes when every row is about to be translated again: a new index. */
+  translationVersion: number;
 }
 
 export interface UseReadingAnchorResult extends ReadingAnchorSnapshot {

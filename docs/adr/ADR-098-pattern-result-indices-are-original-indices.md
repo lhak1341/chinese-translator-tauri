@@ -1,6 +1,6 @@
 # ADR-098: Pattern Result Indices Are Original Indices
 
-**Status:** Decided
+**Status:** Superseded by ADR-121 (2026-12-30)
 **Date:** 2026-10-11
 
 ## Context
@@ -34,3 +34,7 @@ The one changed chunk call adds a chapter-heading match (`chương thứ bảy`)
 ## Consequence
 
 A new consumer of `PatternProcessingResult` indices that touches `semantic_tokens` converts with `position_of` / `position_after` first. The Rust tests build gapped `original_index` values to stand for non-semantic tokens, so a consumer that forgets fails there. The `isPatternMatchInBounds` check on the JS side still bounds results against the original array, as before.
+
+## Addendum 2026-12-30: superseded
+
+The matcher and its two kinds of index are deleted.

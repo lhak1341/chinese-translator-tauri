@@ -2,14 +2,13 @@
 
 use std::cmp::Ordering;
 use std::mem::take;
-use std::ops::Range;
 
 use super::counts::Counts;
 use super::dictionaries::{Dictionaries, Entry, Trie, Walk};
 use super::explain::{Score, Step};
 use super::numbers;
 use super::patterns::{self, LostReading, Match};
-use super::pieces::{cut, Piece, PieceKind};
+use super::pieces::{Piece, PieceKind};
 use super::Kind;
 
 /// A stretch of the source and what was chosen for it. A split is a list of these that, joined,
@@ -57,8 +56,7 @@ impl<'a> Wording<'a> {
     }
 }
 
-/// 两 as the unit of weight, and what `characters` has to give it for the rule to hold. Today's engine
-/// has the same two (`NumberLiangFix.ts`).
+/// 两 as the unit of weight, and what `characters` has to give it for the rule to hold.
 const TAEL: &str = "lượng";
 const TAEL_ENTRY: &str = "lưỡng";
 
@@ -360,28 +358,6 @@ pub fn each_number(
             found(number, next + 1);
         }
     }
-}
-
-/// Choices made elsewhere, in order and apart, with the source range of each in bytes. The text that
-/// no choice covers stands piece by piece, as in the character-only reading.
-pub fn given<'a>(
-    text: &'a str,
-    choices: impl Iterator<Item = (Range<usize>, Kind, Wording<'a>)>,
-    dictionaries: &'a Dictionaries,
-) -> Vec<Chosen<'a>> {
-    let one_by_one = |text: &'a str| {
-        let pieces = cut(text, &dictionaries.punctuation);
-        one_by_one(text, &pieces, dictionaries)
-    };
-    let mut split = vec![];
-    let mut at = 0;
-    for (source, kind, wording) in choices {
-        split.extend(one_by_one(&text[at..source.start]));
-        at = source.end;
-        split.push(Chosen { source: &text[source], kind, wording });
-    }
-    split.extend(one_by_one(&text[at..]));
-    split
 }
 
 /// A piece that no candidate holds, in a full reading: right after a plain number, 两 is the tael

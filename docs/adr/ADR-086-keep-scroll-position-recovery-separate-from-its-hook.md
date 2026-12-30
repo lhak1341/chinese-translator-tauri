@@ -1,6 +1,6 @@
 # ADR-086: Keep ScrollPositionRecovery Separate From useScrollPositionManager
 
-**Status:** Decided
+**Status:** Superseded (2026-12-30, the old engine deleted: ADR-121)
 **Date:** 2026-10-07
 
 ## Context
@@ -24,3 +24,7 @@ Keep the class as its own module, and keep it generic. Do not merge it into `use
 ## Consequence
 
 A review that sees one adapter on the class should find this ADR first. Reconsider if the hook's own tests end up driving `restore()` through fake timers anyway (the testability argument is gone), or if the class gains options only a second caller would use (then it is a hook in disguise). Do not add a second caller's options speculatively.
+
+## Addendum 2026-12-30: superseded
+
+Both are deleted. In the Translator each panel's top line keeps its place while new text lands (`src/utils/ui/TopLine.ts`).

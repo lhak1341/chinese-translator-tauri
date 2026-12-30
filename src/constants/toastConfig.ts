@@ -10,7 +10,7 @@
  *
  * toast.success('Operation completed', { duration: TOAST_DURATIONS.SUCCESS });
  * toast.error('Failed to save', { duration: TOAST_DURATIONS.ERROR });
- * toast.warning('Cache degraded', { duration: TOAST_DURATIONS.WARNING });
+ * toast.warning('Partly saved', { duration: TOAST_DURATIONS.WARNING });
  * ```
  */
 
@@ -42,7 +42,7 @@ export const TOAST_DURATIONS = {
   /** Move/complex operation errors - 7 seconds (includes rollback info) */
   MOVE_ERROR: 7000,
 
-  /** Resource loading failures - 5 seconds (WASM, dictionary, Rust index) */
+  /** Resource loading failures - 5 seconds (dictionary) */
   LOAD_FAILURE: 5000,
 
   /** Persistent notification - requires manual dismiss (0 = no auto-dismiss) */
@@ -60,19 +60,13 @@ export const TOAST_DURATIONS = {
  * ```typescript
  * import { TOAST_IDS } from '@/constants/toastConfig';
  *
- * toast.warning('Cache degraded...', {
- *   duration: TOAST_DURATIONS.WARNING,
- *   id: TOAST_IDS.CACHE_DEGRADATION
+ * toast.error('Backup failed', {
+ *   duration: TOAST_DURATIONS.CRITICAL,
+ *   id: TOAST_IDS.BACKUP_PROBLEM
  * });
  * ```
  */
 export const TOAST_IDS = {
-  /** Cache performance degradation warning */
-  CACHE_DEGRADATION: 'cache-degradation',
-
-  /** WASM number processor fallback */
-  WASM_NUMBER_FALLBACK: 'wasm-number-fallback',
-
   /** Dictionary reload in progress */
   DICT_RELOAD_IN_PROGRESS: 'dict-reload-in-progress',
 
@@ -87,14 +81,6 @@ export const TOAST_IDS = {
 
   /** Cache mutex poisoning detected (CODE REVIEW FIX CRITICAL-2) */
   CACHE_POISONING: 'cache-poisoning',
-
-  /** Translation in progress */
-  TRANSLATION_IN_PROGRESS: 'translation-in-progress',
-
-  /** Translation completed successfully */
-  TRANSLATION_COMPLETED: 'translation-completed',
-
-  /** Translation limit reached (CODE REVIEW FIX HIGH-4) */
 
   /** Configuration save failure */
   CONFIG_SAVE_FAILED: 'config-save-failed',

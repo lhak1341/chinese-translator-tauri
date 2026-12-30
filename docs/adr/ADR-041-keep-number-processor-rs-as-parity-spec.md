@@ -1,6 +1,6 @@
 # ADR-041: Keep `number_processor.rs` — It's a Parity Spec, Not Dead Code
 
-**Status:** Decided
+**Status:** Superseded in part (2026-12-30, ADR-121)
 **Date:** 2026-09-09
 
 ## Context
@@ -41,3 +41,7 @@ If `NumberProcessor.js` and this file's spec ever diverge in structure enough th
 The decision stands; its cost fell. Architecture review round 17 (candidate #4) found `59fa288` fixing the same 两 (tael) bug twice, by hand, with separately written tests. `test-fixtures/number-parity.json` now holds the conversion cases (49, each a text and the spans it converts). `src/utils/__tests__/NumberProcessor.parity.test.js` runs it against `NumberProcessor.js`, the product, and `mod tests::parity` in `number_processor.rs` runs the same file through `process_tokens`. A case the spec intentionally does not match carries `ignore: { rust: "<reason>" }`; none does today. The JS cases that were plain text-to-spans moved into the fixture and left `NumberProcessor.test.js`, which keeps the internal-function and token-state cases. Rust's helper-level tests stay.
 
 The first Rust run found two real divergences, both fixed in the spec to follow the product: `process_tokens` skipped any token that was not a digit, so no `百分之…` percentage ever started (JS has no such gate), and 五千万 read "5,000 vạn" where JS reads "50,000,000". The old hand-maintained suite had missed both because its tests called the converters directly, not the entry point. The revisit trigger above (parity maintenance cost exceeds its bug-catching value) is now less likely to fire: one new case covers both sides.
+
+## Addendum 2026-12-30: the Rust number code is the one that runs
+
+`NumberProcessor.js` and `number_processor.rs` are both deleted. The engine's `src-tauri/src/engine/numbers.rs` converts numbers, and `test-fixtures/number-parity.json` still says what converts to what. Change the fixture first.

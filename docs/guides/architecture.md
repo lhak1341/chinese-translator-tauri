@@ -1,66 +1,37 @@
 # System Architecture
 
-What the source can't tell you quickly: which code path runs, and the contracts that cross the WASM boundary. The 5-phase order and the consumed-token contract are in the root `CLAUDE.md` and ADR-004; the WASM modules are described in `wasm-core/CLAUDE.md` and `src/utils/wasm/CLAUDE.md`. Number processing is pure JS (`NumberProcessor.js`); the Rust `number_processor.rs` is a parity spec only (ADR-041).
+What the source can't tell you quickly: what a text goes through, and which side of the IPC line each part is on.
 
 ---
 
-## Execution Paths (Full Translation vs Character-only)
+## One text, two tabs
 
-Know which path runs before adding a debug log.
+One engine, in Rust (`src-tauri/src/engine/`, ADR-121), translates everything. It is pure and holds no state between calls: dictionaries and a text in, finished Vietnamese and a list of spans out. Each request returns the readings asked for, the full translation and the character-only one.
 
-| Aspect                  | Full Translation                                                                    | Character-only                                         |
-| ----------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| **Chunking**            | `TextChunker` (JavaScript)                                                          | None: tokenizes the whole text                         |
-| **Text Reconstruction** | `reconstructText()`                                                                 | char-only assembles tokens directly                    |
-| **Semantic Arrays**     | Built during translation (`SemanticArrayBuilder`); segments via `matchWordSegments` | Built from the stamped tokens by `CharOnlyAssembly.ts` |
-| **Parallel Processing** | `processChunksInParallel()`                                                         | Simpler sequential path                                |
+1. `pieces.rs` cuts the text into pieces that no entry can split.
+2. `split.rs` covers the pieces with entries, by the scoring rule: fewer entries, then the word counts, then the longer first entry.
+3. `finish.rs` writes the text in one walk and records where each span landed.
 
-**Log where every content type arrives.** `postProcess()` runs only for content a phase translated. A number already in Arabic digits (`23/30`), Latin text and punctuation skip it, so a log there never fires for them. `finishFullText()` and `finishCharOnlyText()` (`FormattingPasses.ts`) run on all translated text, one per mode, so put it there (a `(23/30)` spacing bug was chased through `postProcess()` for exactly this reason).
+The screens call it through `nativeCalls` (`src/utils/reader/ReaderEngine.ts`), which calls `translateWithIndex`:
 
-**A `/` between two digits stays inside its chunk.** `isDigitSlash` in `TextChunker.js` keeps it out of the chunk separators (regression test `TranslationEngine.regression.test.js`, `cleanup('(23/30)')`).
+| Tab            | Owner of the text                                                 | Panels                |
+| -------------- | ----------------------------------------------------------------- | --------------------- |
+| **Reader**     | `NativeWindowFiller`: the lines around the reader, as they scroll | `ReaderPanel.tsx`     |
+| **Translator** | `NativeDocument`: the whole pasted text, a request at a time      | `NativeTextPanel.tsx` |
 
----
+Both read an answer with `readNativeLines` (`NativeLines.ts`), so a fix to rows, entries or highlighting reaches both.
 
-## WASM/JS Lookup Parity
+## The index
 
-**4-layer state synchronization** (React → JS → WASM → Rust) can diverge if WASM sync fails silently.
+Rust keeps the dictionaries indexed. `useEngineIndex` (called once, in `App.jsx`) asks for a rebuild after every save of a dictionary and every change of the active list, and the answer carries a version number. A screen holds the version a line was made with, and translates it again when the number goes up. A rebuild that fails shows in `EngineIndexBanner`, in both tabs.
 
-**Parity validation** (replaces the January 2025 runtime check, ADR-058): the runtime post-reload check never ran and is deleted. The WASM dictionary lookup tier it compared against was itself deleted 2026-10-04 (ADR-073), along with the Rust trie; `src/utils/__tests__/DictionaryManager.exactLookup.test.js` keeps the exact-lookup cases for the JS path.
+## Highlighting
 
----
+An entry is named by its line and the UTF-16 range of Chinese it covers in the full reading, in every panel. Every place comes from the engine's spans; nothing is searched for in the output. So a click in one panel lights the same entry in the others, the character-only panel included. A wrong highlight is therefore either a wrong span (`bun run explain` shows them) or a fault in `NativeLines.ts`.
 
-## Semantic Arrays (Clickable Highlighting)
+## Across the IPC line
 
-Positions are recorded during `postProcess()` text assembly and mapped by `SemanticArrayBuilder` (`src/utils/highlighting/`), not searched for afterwards. Translation and original text must stay in exact sync for click highlighting; every translation mode has to preserve the semantic array structure.
-
-Highlighting has two separate code paths (ADR-002):
-
-- **Character-only:** `ClickableTranslationSemantic.tsx` computes segments on demand with `SegmentPrecomputer` (`src/utils/highlighting/`).
-- **Full Translation:** `ClickableTranslationOptimized.tsx` uses the segments `TranslationEngine.js` prebuilds during `translateWithProgressiveBatches()` and hands over with the result (`setFullResult(text, arrays, segs)` in `useTranslationResults.js`), **not** `SegmentPrecomputer`.
-
-Find which mode has the bug first, then log in that mode's segment creation.
-
----
-
-## Token Processing Contracts (WASM-JavaScript Boundaries)
-
-**Rust `Option<String>` serializes to JavaScript `undefined`, not `null`.** Copying it straight over displays the literal text "undefined".
-
-```javascript
-// ❌ WRONG: copies undefined
-tokens[i].translated = processedTokens[i].translated;
-
-// ✅ CORRECT: explicit null for consumed tokens
-if (processed.translationSource?.includes('consumed')) {
-  tokens[i].translated = null;
-} else if (processed.translated !== undefined) {
-  tokens[i].translated = processed.translated;
-}
-```
-
-Every token processor, WASM or JavaScript, must keep the token array's length (no insert or delete), modify tokens in place, and use explicit `null` for optional fields. `postProcess()` relies on it: a consumed token (`translated: null` plus a `translationSource`) is skipped, and one with `translated` set is processed instead.
-
-`src/utils/wasm/WasmBoundaryValidation.ts` exports one check, `isPatternMatchInBounds()`; its test is `WasmBoundaryValidation.test.ts`.
+**Rust `Option` serializes to `null`** over Tauri's IPC. The types in `src/types/NativeEngineTypes.ts` are written by hand from the Rust structs: change both.
 
 ---
 
@@ -69,4 +40,3 @@ Every token processor, WASM or JavaScript, must keep the token array's length (n
 - [Development Guide](./development.md) - Development guidelines, logging, testing
 - [Performance Guide](./performance.md) - Performance monitoring and optimization
 - [Troubleshooting Guide](./troubleshooting.md) - Common issues and solutions
-- `be492346:docs/archive/pattern-optimization/` - WASM optimization history

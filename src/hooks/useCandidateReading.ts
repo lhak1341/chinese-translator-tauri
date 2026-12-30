@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import type { EngineCall, TranslationVersion } from '../utils/reader/ReaderEngine';
 import {
   clipAroundMatch,
   glossParts,
@@ -37,12 +36,12 @@ export interface CandidateReading {
 
 interface UseCandidateReadingOptions {
   fingerprint: string;
-  /** The character-only reading, from the engine the Reader reads with. */
-  glossCandidate: EngineCall<CandidateGloss>;
+  /** The character-only reading. Stable. */
+  glossCandidate: (text: string) => Promise<CandidateGloss>;
   /** The Reader is visible and the engine is up; a gloss not yet cached is refused otherwise. */
   canTranslate: boolean;
   /** A new value means new dictionaries, so cached glosses are stale. */
-  dictionaryVersion: TranslationVersion;
+  dictionaryVersion: number;
   scrollToLine: (line: number) => void;
   /** Called with the jumped-to line, to light it in the three panels. */
   onLit: (line: number) => void;

@@ -78,9 +78,6 @@ vi.mock(import('../../../utils/reader/records/BookRecordsBackend'), async (impor
   ...(await importOriginal()),
   setReadingPosition: () => Promise.resolve(),
 }));
-vi.mock(import('../../EngineContext'), () => ({
-  useEngine: () => ({ enginePhase: 'ready', engineVersion: 1, engineAccess: {} }) as never,
-}));
 vi.mock(import('../../BookBindingContext'), () => ({
   useBookBindingActions: () =>
     ({ openDialog: () => {}, loadQuickAddView: () => Promise.resolve(null) }) as never,
@@ -126,7 +123,6 @@ vi.mock(import('../CandidateFinderPanel'), () => ({
 vi.mock(import('../CommandPalette'), () => ({ default: () => null }));
 vi.mock(import('../OmissionsDialog'), () => ({ default: () => null }));
 vi.mock(import('../LineJumpField'), () => ({ default: () => null }));
-vi.mock(import('../ReaderEngineErrorBanner'), () => ({ default: () => null }));
 vi.mock(import('../ReaderPanel'), () => ({ default: (() => null) as never }));
 
 import BookReader from '../BookReader';
@@ -145,20 +141,10 @@ const props = {
   encoding: { label: 'UTF-8', strictlyClean: true, overridden: false },
   record: { position: null, omissions: [], chapterOutline: null, manualChapterPattern: null },
   isActive: false,
-  engine: {
-    translateChunk: vi.fn(),
-    translateGloss: vi.fn(),
-    translateOutlineBatch: vi.fn(),
-    glossCandidate: vi.fn(),
-    native: { translateWindow: vi.fn(), previewAt: vi.fn() },
-  },
-  isNativeEngineOn: false,
   shelf: { books: [], switchBook: noop, reopenWithEncoding: noop },
   onBack: vi.fn(),
   onOmissionsChange: vi.fn(),
   openBindingDialog: vi.fn(),
-  warmCache: null,
-  rememberViewport: vi.fn(),
 } as unknown as React.ComponentProps<typeof BookReader>;
 
 beforeEach(() => {

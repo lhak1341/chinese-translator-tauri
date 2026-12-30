@@ -17,15 +17,6 @@ const QUICK_ADD_HINTS: readonly [key: string, label: string, target: string][] =
 ];
 
 /**
- * The streaming-state fields the progress pill reads (useStreamingTranslation, ADR-105)
- */
-interface StreamingProgress {
-  isStreaming: boolean;
-  completedChunks: number;
-  totalChunks: number;
-}
-
-/**
  * Props for TranslatorControls component
  */
 interface TranslatorControlsProps {
@@ -34,10 +25,8 @@ interface TranslatorControlsProps {
   handleForceReload: () => Promise<void>;
   isLoading: boolean;
   isReloading: boolean;
-  isTranslating: boolean;
-  throttledStreamingState: StreamingProgress;
   avgTime: number;
-  /** Set while the native engine translates: that run can be stopped, or replaced by Translate. */
+  /** Set while a run is on: it can be stopped, or replaced by Translate. */
   onStop?: () => void;
 }
 
@@ -52,8 +41,6 @@ export default function TranslatorControls({
   handleForceReload,
   isLoading,
   isReloading,
-  isTranslating,
-  throttledStreamingState,
   avgTime,
   onStop,
 }: TranslatorControlsProps): React.ReactElement {
@@ -62,20 +49,14 @@ export default function TranslatorControls({
       {/* Primary Action - Translate */}
       <button
         onClick={handleTranslateFromClipboard}
-        disabled={isLoading || isTranslating}
+        disabled={isLoading}
         title="Translate from Clipboard (Ctrl/Cmd + Shift + V)"
-        aria-label={
-          isLoading
-            ? 'Loading dictionaries'
-            : isTranslating
-              ? 'Translation in progress'
-              : 'Translate text from clipboard'
-        }
-        className={`${styles.button} ${styles.buttonPrimary} ${isLoading || isTranslating ? styles.buttonDisabled : styles.buttonEnabled}`}
-        style={{ opacity: isLoading || isTranslating ? 0.6 : 1 }}
+        aria-label={isLoading ? 'Loading dictionaries' : 'Translate text from clipboard'}
+        className={`${styles.button} ${styles.buttonPrimary} ${isLoading ? styles.buttonDisabled : styles.buttonEnabled}`}
+        style={{ opacity: isLoading ? 0.6 : 1 }}
       >
         <ClipboardPaste size={15} aria-hidden="true" />
-        {isLoading ? 'Loading...' : isTranslating ? 'Translating...' : 'Translate'}
+        {isLoading ? 'Loading...' : 'Translate'}
       </button>
 
       {/* Add Entry */}
@@ -166,14 +147,6 @@ export default function TranslatorControls({
           <StatFigure value={Math.round(avgTime)} suffix="ms" />
         </span>
       </div>
-
-      {/* Batch progress pill — conditionally rendered, fades in on mount */}
-      {throttledStreamingState.isStreaming && throttledStreamingState.totalChunks > 0 && (
-        <div className={styles.progressIndicator} role="status" aria-live="polite">
-          <div className={styles.pulseDot} />
-          {throttledStreamingState.completedChunks}/{throttledStreamingState.totalChunks} chunks
-        </div>
-      )}
     </div>
   );
 }

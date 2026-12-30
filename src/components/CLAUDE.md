@@ -2,7 +2,7 @@
 
 Rules for any component or hook. Read the matching file as well before touching:
 
-- **`Translator.jsx`, `EngineContext.jsx`, an engine, streaming, reload or highlighting hook, or `full-translation/`**: [`translator/CLAUDE.md`](translator/CLAUDE.md).
+- **`Translator.jsx`, its hooks or the dictionary reload**: [`translator/CLAUDE.md`](translator/CLAUDE.md).
 - **A hotkey, or anything that displays one**: [`src/utils/ui/CLAUDE.md`](../utils/ui/CLAUDE.md).
 - **A test of a component or hook, or a new provider, toast or IPC call on a tab's mount path (it breaks other tests)**: [`src/test/CLAUDE.md`](../test/CLAUDE.md).
 
@@ -28,7 +28,7 @@ Rules for any component or hook. Read the matching file as well before touching:
 A second copy (a type, a style, a reach into an owner's state or refs) drifts silently. Use the owner's named operations.
 
 - **Error messages**: `extractErrorMessage(error)` (`src/utils/errorHelpers.ts`). The inline `instanceof Error` ternary misses `string`, `{ message }` and `null`; a `(error as Error).message` fails lint.
-- **Shared types** live in `src/types/` (`UITypes.d.ts`, `DictionaryTypes.ts`): grep there before declaring one.
+- **Shared types** live in `src/types/` (`DictionaryTypes.ts`): grep there before declaring one.
 - **Search and filter toolbar**: `SearchFilterHeader`, `FilterPanel` and `FilterDimensionRow` (`SearchFilterHeader.tsx`). A new table or list view imports them. `RulesManager` and `useDictionaryEntryFilter` share only this markup and `toggled()`: their dimensions and reset rules differ, so don't merge them into one filter hook.
 
 ## Types that `tsc` lets through
@@ -44,7 +44,7 @@ A second copy (a type, a style, a reach into an owner's state or refs) drifts si
 
 **Anything memoized is rebuilt, and its inner state dropped, whenever any dep changes.** Keep a cache in state keyed on its own invalidation value, not in a `useMemo` beside a volatile dep (tab visibility emptied a gloss cache on every switch). A `Set`, the Dictionary Store's `dictionaries` and an array filtered per publish are new references on every write: an effect that writes the DOM keys on the value it writes (the Basket's `cursorTop`), and expensive work over one consistent set reads it once at the start (`snapshotFinderDictionaries`).
 
-**State whose correctness is ordering across async work (a queue, a generation counter, a flag cleared at several exits) lives in a plain module with `subscribe`/`getSnapshot`, and the hook adapts it with `useSyncExternalStore`** (`ReadingAnchor`, `DictionaryStore`, `WindowFiller`, `BookBindingStore`). The adapter makes the module once in `useState`, calls `open()` in a mount effect and `close()` in its cleanup. A remount reuses the instance, so `open()` is idempotent and results after `close()` are dropped (`ChapterOutlineStore`).
+**State whose correctness is ordering across async work (a queue, a generation counter, a flag cleared at several exits) lives in a plain module with `subscribe`/`getSnapshot`, and the hook adapts it with `useSyncExternalStore`** (`ReadingAnchor`, `DictionaryStore`, `NativeWindowFiller`, `BookBindingStore`). The adapter makes the module once in `useState`, calls `open()` in a mount effect and `close()` in its cleanup. A remount reuses the instance, so `open()` is idempotent and results after `close()` are dropped (`ChapterOutlineStore`).
 
 **A store's consumers subscribe to the fields they read, never to its whole snapshot** (ADR-117), since every tab is mounted. For the binding: `useBookBindingSelector(select)` for fields, `useBookBindingActions()` for operations, `useBookBindingUi()` for the provider's own state. A hidden tab showing a binding field passes `{ frozen: !isActive }`, which delays a value and drops nothing. A `useContext` re-renders its caller on every value change, whatever it destructures: a hook needing only a stable function takes it from the store's actions hook (`useDictionaryActions()`, ADR-117 addendum), never `useDictionary()`.
 
@@ -55,7 +55,7 @@ A second copy (a type, a style, a reach into an owner's state or refs) drifts si
 - Share a counter only between requests producing the same output. `ChapterOutlineStore`'s mount fetch and `setOverride` both write `headers`, but only the fetch produces `candidates`: guard only the contended output.
 - A queued operation, or its retry, takes the user's choice at the call (a value, not a flip), saved state at its turn: a copy undoes the write ahead or revives a failed one.
 
-**An effect's deps leave out state it sets (or it re-triggers itself), and `exhaustive-deps` sees only what it can read at the call site.** List a ref returned by a custom hook by hand (`useReaderPanel`'s `scrollRef`). For a callback built by a factory use `useMemo(() => factory(...), deps)`, or `useState(() => factory(...))` when it never needs rebuilding (`useReaderEngine`); `useCallback(factory(...), deps)` warns even with correct deps.
+**An effect's deps leave out state it sets (or it re-triggers itself), and `exhaustive-deps` sees only what it can read at the call site.** List a ref returned by a custom hook by hand (`useReaderPanel`'s `scrollRef`). For a callback built by a factory use `useMemo(() => factory(...), deps)`, or `useState(() => factory(...))` when it never needs rebuilding; `useCallback(factory(...), deps)` warns even with correct deps.
 
 ## React state and context
 
@@ -67,7 +67,7 @@ A second copy (a type, a style, a reach into an owner's state or refs) drifts si
 
 **A provider's `value` is `useMemo`'d and every function in it `useCallback`-stable**, including those returned by a wrapped hook, or every consumer re-renders with the provider.
 
-**There is one engine, above the tabs.** Consume it with `useEngine()`; never call `useTranslatorEngine` from a tab (a second engine silently shares the WASM singletons). Init failures: [translator/CLAUDE.md](translator/CLAUDE.md). Key anything holding translated output on `engineVersion`.
+**There is one engine index, fed above the tabs** (`useEngineIndex`, called once in `App.jsx`). Key anything holding translated output on `useEngineIndexVersion()`.
 
 ## Appearance travels as CSS variables, never as state
 
@@ -87,4 +87,4 @@ Each of these passed in jsdom or Chrome and broke in the app:
 
 Read with `loadAppConfig()`; `window.electronAPI.loadConfiguration()` returns unvalidated data. `transformAppConfig()` (which `saveAppConfig()` wraps) is the only writer: a write that decides from what it read uses `transformAppConfig(current => ({ value, result }))`, never a load then a save. A component renders from `useAppConfig()`, not a mount-time copy. When a save rejects with "Couldn't read config.json; not saving over it", surface it, don't retry.
 
-**A setting reaching `appConfig.ts` is not a setting reaching the engine**: an option the engine never reads is dropped silently. Wire it through a constructor option the receiving module reads, and test that it arrives.
+**A setting reaching `appConfig.ts` is not a setting reaching the engine**: an option Rust never reads is dropped silently. Test that it arrives.

@@ -41,9 +41,6 @@ vi.mock('../../../utils/reader/records/BookRecordsBackend', () => ({
   unbindDictionary: vi.fn().mockResolvedValue(undefined),
 }));
 
-const engine = vi.hoisted(() => ({ reinitializeEngine: vi.fn() }));
-vi.mock('../../EngineContext', () => ({ useEngine: () => engine }));
-
 const holder = vi.hoisted(() => ({ useDictionary: (() => ({})) as () => unknown }));
 vi.mock('../../dictionary/DictionaryContext', () => ({
   useDictionary: () => holder.useDictionary(),
@@ -56,7 +53,6 @@ let h: StoresHarness;
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  engine.reinitializeEngine.mockResolvedValue({ ok: true });
   renameBoundDictionary.mockResolvedValue(undefined);
   // Deliberately stale and wrong for an open book: the previous book's fiction dictionary is
   // still in the saved list. What the reader sees must come from the binding, not from this.
@@ -85,9 +81,9 @@ function OpenBook(): null {
   return null;
 }
 
-/** The apply an announced book triggers has finished: config written, engine rebuilt. */
+/** The apply an announced book triggers has finished: config written. */
 async function applied(): Promise<void> {
-  await waitFor(() => expect(engine.reinitializeEngine).toHaveBeenCalled());
+  await waitFor(() => expect(h.disk.saveConfiguration).toHaveBeenCalled());
 }
 
 /** One dictionary row's label. The header can name a dictionary too (the quick-add default). */

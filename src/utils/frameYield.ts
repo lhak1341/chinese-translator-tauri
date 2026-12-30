@@ -1,11 +1,11 @@
 /**
  * Yielding to the browser between pieces of work, so each lands in a frame of its own: the
- * Reader's open and reopen (`BookOpening.ts`, `ReaderWarmUp.ts`) and every engine rebuild
- * (`useTranslatorEngine`, #128).
+ * Reader's open and reopen (`BookOpening.ts`), and the lines both tabs land (`FramePacing.ts`,
+ * `NativeDocument.ts`).
  */
 
 /** Resolves in a new task: a `MessageChannel` message, which no timer clamp delays. */
-export function nextTask(): Promise<void> {
+function nextTask(): Promise<void> {
   return new Promise((resolve) => {
     const channel = new MessageChannel();
     channel.port1.onmessage = () => {

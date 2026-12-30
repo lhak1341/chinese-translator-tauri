@@ -7,12 +7,6 @@
  * count errors in `scripts/`).
  */
 
-interface EngineCallFields {
-  chars: number;
-  waitMs: number;
-  runMs: number;
-}
-
 /** The fields of every kind `profile:reader` reads, and those logged beside them. */
 export interface EventFields {
   /** A step's text showed, or (`ms: null`) never did. */
@@ -21,12 +15,9 @@ export interface EventFields {
   mounted: { ms: number | null };
   longFrame: { ms: number };
   commit: { id: string; phase: string; ms: number };
-  chunk: EngineCallFields;
-  gloss: EngineCallFields;
-  outline: EngineCallFields;
-  /** The native engine's call for a Reader window, logged when its answer arrives. Its other
-   * calls (titles, previews) are not logged. */
-  window: EngineCallFields;
+  /** The engine's call for a Reader window, logged when its answer arrives. Other calls (titles,
+   * previews) are not logged. */
+  window: { chars: number; runMs: number };
   click: { label: string; book: string };
   /** One walk of a panel's row positions, `rows` long: from row `from` to the last. */
   rebuild: {

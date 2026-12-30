@@ -1,6 +1,6 @@
 # ADR-095: Highlight State Is One Lit Unit
 
-**Status:** Decided
+**Status:** Superseded in part (2026-12-30, ADR-121)
 **Date:** 2026-10-10
 
 ## Context
@@ -22,3 +22,7 @@ State is one lit unit: `{ index, arrays, fromCharacterOnly }` in a `useState`. `
 ## Consequence
 
 Future architecture reviews should not add a stored Character-Only index, an original-only highlight, or a second index prop for the Original panel; a state field that `resolveHighlights` can derive stays derived. The Reader's `useReaderHighlight` is a separate single-toggle state with no Character-Only panel and is not merged with this one.
+
+## Addendum 2026-12-30: a unit is named by its place in the Chinese
+
+One lit unit stays the rule, in both tabs. It is no longer an index into arrays: it is remembered as a line and the stretch of Chinese it covers (`src/utils/reader/ReaderHighlight.ts`), so it lights the same entry in every panel, the character-only one included, and survives an edit. `resolveHighlights` and `useHighlightInteraction` are deleted.

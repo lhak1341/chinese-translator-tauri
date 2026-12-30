@@ -11,8 +11,6 @@ function baseProps() {
     handleForceReload: vi.fn(),
     isLoading: false,
     isReloading: false,
-    isTranslating: false,
-    throttledStreamingState: { isStreaming: false, completedChunks: 0, totalChunks: 0 },
     avgTime: 0,
   };
 }
@@ -48,28 +46,6 @@ describe('TranslatorControls hotkey hints', () => {
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(document.activeElement).toBe(strip);
-  });
-});
-
-describe('TranslatorControls progress pill', () => {
-  test('shows completed/total chunks from the streaming state while streaming', () => {
-    render(
-      <TranslatorControls
-        {...baseProps()}
-        throttledStreamingState={{ isStreaming: true, completedChunks: 4, totalChunks: 12 }}
-      />
-    );
-    expect(screen.getByText('4/12 chunks')).toHaveAttribute('aria-live', 'polite');
-  });
-
-  test('renders no pill when not streaming', () => {
-    render(
-      <TranslatorControls
-        {...baseProps()}
-        throttledStreamingState={{ isStreaming: false, completedChunks: 12, totalChunks: 12 }}
-      />
-    );
-    expect(screen.queryByText(/chunks/)).not.toBeInTheDocument();
   });
 });
 

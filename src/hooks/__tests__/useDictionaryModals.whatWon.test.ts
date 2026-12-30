@@ -23,9 +23,6 @@ vi.mock(import('../../components/dictionary/DictionaryContext'), () => ({
 vi.mock(import('../../components/BookBindingContext'), () => ({
   useBookBindingActions: () => ({ loadQuickAddView: async () => null }) as never,
 }));
-vi.mock(import('../../components/EngineContext'), () => ({
-  useEngine: () => ({ engineAccess: {} }) as never,
-}));
 vi.mock(import('../../components/dictionary/DictionaryEntry'), () => ({ default: () => null }));
 const toast = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn() }));
 vi.mock(import('../../utils/toast'), () => ({ default: toast as never }));
@@ -43,7 +40,7 @@ let finishRebuild: () => void;
 let rebuildFails: boolean;
 let stop: () => void;
 
-function setup(options: { whatWon?: WhatWon } = { whatWon }) {
+function setup() {
   const store = createDictionaryStore({
     listDictionaries: async () => ({ phrases: { label: 'Phrases' } }) as never,
     listBuiltIn: () => ({}),
@@ -73,7 +70,7 @@ function setup(options: { whatWon?: WhatWon } = { whatWon }) {
     getDictionarySnapshot: store.getSnapshot,
     betweenWrites: store.betweenWrites,
   };
-  const view = renderHook(() => useDictionaryModals({ owner: 'reader', ...options }));
+  const view = renderHook(() => useDictionaryModals({ translatePreview: async () => '', whatWon }));
 
   /** The form's save: the commit, then what it tells the dialog. */
   const add = async (place?: SelectedPlace) => {
@@ -88,8 +85,8 @@ function setup(options: { whatWon?: WhatWon } = { whatWon }) {
 }
 
 /** With the first index built. */
-async function ready(options?: { whatWon?: WhatWon }) {
-  const h = setup(options);
+async function ready() {
+  const h = setup();
   await h.store.loadAll();
   h.sync.setActive(['properNouns']);
   await settle();

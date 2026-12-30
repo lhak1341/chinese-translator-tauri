@@ -1,6 +1,6 @@
 # ADR-119: A Name Never Wins Inside a Longer Phrase
 
-**Status:** Decided
+**Status:** Superseded by ADR-121 (2026-12-30); its examples stay as cases
 **Date:** 2026-12-10
 
 ## Context
@@ -34,3 +34,7 @@ The phase order is unchanged, and entries gain no new field.
 A phrase can now win over a name, but only when it is strictly longer and holds the whole name. Of the 64 pairs seen, four are a matter of taste: `大英雄` over `英雄` ("hero"), `小精灵` over `精灵` ("elf"), `小妖精` over `妖精` ("goblin") and `今天子` over `天子`. Where a book needs the name's wording, add the longer text to one of its proper-noun dictionaries: at equal length the name wins. Phase 1 is untouched, so a pattern can still bind a name that sits inside a phrase.
 
 Pinned by `PhraseOverName.test.ts` and the ADR-119 block in `TranslationEngine.pipeline.test.js`; each guard was confirmed to fail a test when broken.
+
+## Addendum 2026-12-30: superseded
+
+The guard is deleted, and the scoring rule decides. A phrase that holds a whole name still wins, by fewer entries. One half is dropped on purpose: a phrase that only overlaps a name may now win (ADR-121, "Consequence").

@@ -12,7 +12,7 @@ export interface NativeDocumentInputs {
   text: string;
   /** The newest index the app knows of. A line made with an older one is translated again. */
   indexVersion: number;
-  /** The tab is shown, on this engine, an index is built, and the text can be translated. */
+  /** The tab is shown, an index is built, and the text can be translated. */
   isEnabled: boolean;
 }
 

@@ -1,6 +1,6 @@
 # ADR-120: A Number Never Wins Inside a Longer Phrase
 
-**Status:** Decided
+**Status:** Superseded by ADR-121 (2026-12-30); its examples stay as cases
 **Date:** 2026-12-22
 
 ## Context
@@ -38,3 +38,7 @@ The phase order is unchanged, and entries gain no new field.
 A phrase can now win over a number, but only when it is strictly longer and holds the whole number. At equal length the number wins, as before. A phrase placed here is claimed before Phase 4, so a longer phrase that overlaps it there loses.
 
 Pinned by `PhraseOverNumber.test.ts` and the ADR-120 block in `TranslationEngine.pipeline.test.js`; each guard in `PhraseOverNumber.ts` was confirmed to fail a test when broken.
+
+## Addendum 2026-12-30: superseded
+
+The guard is deleted, and the scoring rule decides. A phrase that holds a whole number still wins; one that only overlaps it may win too (ADR-121, "Consequence").

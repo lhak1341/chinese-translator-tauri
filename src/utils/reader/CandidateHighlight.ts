@@ -1,7 +1,3 @@
-import {
-  matchWordSegments,
-  type WordSegmentSemanticArrays,
-} from '../highlighting/WordSegmentMatcher';
 import type { NativeReading } from '../../types/NativeEngineTypes';
 
 /** One stretch of a context line: `match` marks the candidate's own occurrences. */
@@ -72,28 +68,14 @@ export interface GlossUnit {
   end: number;
 }
 
-/** A character-only gloss of one string, whichever engine made it. */
+/** A character-only gloss of one string. */
 export interface CandidateGloss {
   text: string;
   /** In source order. */
   units: readonly GlossUnit[];
 }
 
-/** Today's engine's gloss: its units are found by matching its semantic arrays to the text. */
-export function glossOfArrays(
-  translatedText: string,
-  arrays: WordSegmentSemanticArrays | null
-): CandidateGloss {
-  const text = translatedText.normalize('NFC');
-  const units: GlossUnit[] = [];
-  for (const segment of arrays ? matchWordSegments(arrays, text) : []) {
-    if (segment.type !== 'semantic') continue;
-    units.push({ original: segment.originalText, start: segment.start, end: segment.end });
-  }
-  return { text, units };
-}
-
-/** The native engine's gloss of `source`: its spans already say where each piece sits. */
+/** The gloss of `source`: its spans already say where each piece sits. */
 export function glossOfReading(source: string, { text, spans }: NativeReading): CandidateGloss {
   const units: GlossUnit[] = [];
   for (const { source: from, output } of spans) {

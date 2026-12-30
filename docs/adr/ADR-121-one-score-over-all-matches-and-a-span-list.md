@@ -1,6 +1,6 @@
 # ADR-121: One Score Over All Matches, and a Span List as Output
 
-**Status:** Decided (being built; the Reader and the Translator use it by default since 2026-12-24, and a setting for each switches it back)
+**Status:** Decided (built; the only engine since 2026-12-30)
 **Date:** 2026-12-23
 
 ## Context
@@ -11,7 +11,7 @@ A prototype that scores all matches together was judged blind against today's en
 
 ## Decision
 
-A native Rust engine in `src-tauri/src/engine` replaces `TranslationEngine.js` and `wasm-core`. It is built with no screen using it, then takes over the Reader and the Translator one at a time. Until the old engine is deleted, every ADR about it still holds.
+A native Rust engine in `src-tauri/src/engine` replaces `TranslationEngine.js` and `wasm-core`. It was built with no screen using it, then took over the Reader and the Translator one at a time.
 
 ### The scoring rule
 
@@ -42,9 +42,9 @@ One translation is not its entry's: right after a converted plain number (`520`,
 
 Ranges count UTF-16 units, as JavaScript strings do. Spaces the engine adds belong to no span. The text is written in one walk that records each span's place, and nothing edits it afterwards.
 
-### One case list for both engines
+### One case list
 
-`src/test/fixtures/engine-cases.json` says what a translation must be. `src-tauri/tests/engine_cases.rs` runs it on the new engine and `EngineCases.test.js` on today's, with the real WASM binary. Where the two should differ, the case holds today's answer and the reason.
+`src/test/fixtures/engine-cases.json` says what a translation must be, and `src-tauri/tests/engine_cases.rs` runs it. Until the old engine was deleted, a second test ran it there too, and a case where the two should differ held both answers.
 
 ## Alternatives Considered
 
@@ -58,6 +58,15 @@ Ranges count UTF-16 units, as JavaScript strings do. Spaces the engine adds belo
 
 - A phrase that only overlaps a name may now win (`穆家人马`), which drops half of ADR-119. A name cut this way is fixed by adding a longer entry.
 - A phrase that only overlaps a number may win too, where ADR-120 kept the number: with `十分钟` in `phrases` and no `分钟`, `三十分钟` reads as `三` and `十分钟`. Accepted on 2026-12-23 rather than adding a guard against cutting a number.
-- Two engines exist until the trial ends, and today's is not fixed meanwhile.
-- The ADRs this replaces are marked superseded in the deletion step, not here.
-- One walk reproduces today's finished text outside the changes the spec lists: `bun run finishing-check` compares the two on passages from every book (#160). It compares patterns with their variables already filled in, so how the walk fills them is left to the shared cases.
+- One walk reproduces the old engine's finished text outside the changes the spec lists: compared on passages from every book (#160), with a script deleted along with that engine.
+
+## Addendum 2026-12-30: the old engine is deleted
+
+`TranslationEngine.js`, `wasm-core`, the highlighting code of both paths and the setting that switched engines are deleted (#174), after a trial the user ended early as a success (#173). The git tag `last-with-old-engine` is the last commit with both engines.
+
+- **Superseded by this ADR**: 002, 004, 006, 007, 009, 085, 087, 089, 096, 097, 098, 101, 105, 106, 109, 115, 116, 119, 120.
+- **Superseded because what they ruled on went with the old engine**: 084, 086, 091.
+- **Superseded in part**: 003, 010, 041, 066, 095, 111. Each has an addendum saying what stands.
+- **Still holds**: 112, and 065, whose reasons are mostly gone.
+
+Other ADRs about the insides of the old engine or its WASM tiers (015, 016, 019, 021, 029, 034, 036, 037, 040, 047, 070, 080, 082, 083, 094, 100, 108 and the like) record what was done to code that no longer exists. They keep their status and bind nothing. In this ADR, "today's engine" is the old one.

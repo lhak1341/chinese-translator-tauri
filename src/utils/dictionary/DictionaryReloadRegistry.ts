@@ -1,12 +1,9 @@
 /**
  * A one-slot registry for "the app's dictionary reload".
  *
- * Reload is one action with one owner: `Translator.jsx` builds it (`useForceReload`) out
- * of state only it has — the in-flight translation to cancel, the scroll positions to
- * restore, the input to re-translate. The Reader needs to *trigger* that same action, not
- * a second implementation of it: a Reader-specific variant would mean two engine-teardown
- * paths that have to be kept in step, and the whole point of the shortcut extension is
- * that Cmd/Ctrl+R means the same thing on both tabs.
+ * Reload is one action with one owner: `Translator.jsx` builds it (`useForceReload`), and its
+ * button shows that one is running. The Reader needs to *trigger* that same action, not a
+ * second implementation of it: Cmd/Ctrl+R means the same thing on both tabs.
  *
  * A registry rather than a context because nothing re-renders on this: the Reader calls
  * it imperatively from a keydown, and the Translator is always mounted (every tab is), so

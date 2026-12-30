@@ -1,6 +1,6 @@
 # ADR-115: A Letter Variable's Span Comes From the Cache
 
-**Status:** Decided
+**Status:** Superseded by ADR-121 (2026-12-30)
 **Date:** 2026-12-01
 
 ## Context
@@ -28,3 +28,7 @@ The results are identical in all 35,466 calls and all 248 final texts, and no ru
 ## Consequence
 
 Any new caller of the matcher inside the two-phase processor must pass the cache-derived span; passing a constant reintroduces the silent drop. Pinned by `test_letter_variable_binds_the_longest_cache_key`, `test_leading_letter_variable_finds_its_literal_past_six_tokens`, `test_phase_a_variable_binds_the_longest_cache_key`, `test_leading_number_variable_is_found_when_the_cache_holds_only_numbers` (`tests/two_phase_test.rs`), `trailing_bonus_scores_a_following_letter_variable_as_long_as_the_cache_key` (`two_phase.rs`) and the Stage 1 length test in `PatternVariableCache.test.js`; each was confirmed to fail with its guard broken.
+
+## Addendum 2026-12-30: superseded
+
+The matcher and its cache are deleted. An entry of any length can fill a variable.

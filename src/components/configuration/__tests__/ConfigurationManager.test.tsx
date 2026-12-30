@@ -16,7 +16,6 @@ import ConfigurationManager from '../ConfigurationManager';
 import { isDialogOpen } from '../../../utils/ui/OpenDialog';
 import { installRealStores, withPatterns, type StoresHarness } from './realStores';
 
-// The engine module is 300+ KB and only its debug-level enum is needed here.
 vi.mock('../../../utils/reader/records/BookRecordsBackend', () => ({
   setBookDictionarySet: vi.fn().mockResolvedValue(undefined),
   dropFromDictionarySets: vi.fn().mockResolvedValue(undefined),
@@ -24,9 +23,6 @@ vi.mock('../../../utils/reader/records/BookRecordsBackend', () => ({
   setBookBinding: vi.fn().mockResolvedValue(undefined),
   renameBoundDictionary: vi.fn().mockResolvedValue(undefined),
   unbindDictionary: vi.fn().mockResolvedValue(undefined),
-}));
-vi.mock('../../EngineContext', () => ({
-  useEngine: () => ({ reinitializeEngine: vi.fn().mockResolvedValue({ ok: true }) }),
 }));
 
 const holder = vi.hoisted(() => ({ useDictionary: (() => ({})) as () => unknown }));
@@ -58,24 +54,6 @@ async function openModalAndCreate(name: string) {
   fireEvent.change(input, { target: { value: name } });
   fireEvent.click(screen.getByText('Create'));
 }
-
-describe('ConfigurationManager — each tab’s engine', () => {
-  test.each([
-    ['the Reader', /Read books with the new engine/, 'nativeEngine', 'translatorNativeEngine'],
-    ['the Translator', /Translator tab with the new/, 'translatorNativeEngine', 'nativeEngine'],
-  ])('%s: on until unticked, and a click saves it alone', async (_tab, name, field, other) => {
-    await mount(['properNouns']);
-    const box = await screen.findByRole('checkbox', { name });
-    expect(box.getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(box);
-    await waitFor(() => expect(h.disk.disk.raw[field]).toBe(false));
-    expect(box.getAttribute('aria-checked')).toBe('false');
-    // The other tab keeps its own default.
-    expect(h.disk.disk.raw[other]).toBe(true);
-    fireEvent.click(box);
-    await waitFor(() => expect(h.disk.disk.raw[field]).toBe(true));
-  });
-});
 
 describe('ConfigurationManager handleCreateDictionary', () => {
   beforeEach(() => mount(['properNouns']));

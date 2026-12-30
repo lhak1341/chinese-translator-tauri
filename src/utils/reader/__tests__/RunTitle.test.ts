@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { RowRun } from '../ReaderHighlight';
+import type { NativeRun } from '../NativeLines';
 import { segmentTitle } from '../RunTitle';
 
 const run = (originalText: string, translatedText: string) =>
-  ({ text: translatedText, originalText, translatedText, source: 'phrases' }) as unknown as RowRun;
+  ({
+    text: translatedText,
+    originalText,
+    translatedText,
+    source: 'phrases',
+  }) as unknown as NativeRun;
 
 describe('segmentTitle', () => {
   it('names the Chinese, the translation and where it comes from', () => {

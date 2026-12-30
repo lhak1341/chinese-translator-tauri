@@ -1,8 +1,8 @@
 //! The pattern dictionaries, and every place a pattern fits a text.
 //!
 //! A pattern is fixed text with variables in it: X, Y and Z, and # for a number. Which characters
-//! are variables is pinned by `test-fixtures/pattern-variable-parity.json`, which today's engine runs
-//! too.
+//! are variables is pinned by `test-fixtures/pattern-variable-parity.json`, which the
+//! dictionary editor's `PatternTemplateEngine.js` runs too.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -167,8 +167,7 @@ pub struct Patterns {
 impl Patterns {
     /// Reads the root patterns and those paired with an active name dictionary by their name
     /// (`patterns-f_X` with `properNouns-f_X`). For the same key the book's own wins, then general
-    /// ones, then the root; between two of a rank, the later in `active`. Today's engine has the same
-    /// order (`FictionDictionaryFilter.ts`).
+    /// ones, then the root; between two of a rank, the later in `active`.
     pub fn new(dictionaries: &Map<String, Value>, active: &[&str]) -> Self {
         let mut paired: Vec<(u8, String)> =
             active.iter().rev().filter_map(|id| dictionaries::paired_patterns(id)).collect();

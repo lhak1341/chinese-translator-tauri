@@ -9,11 +9,11 @@
  *
  * 2. `new URL(\`…\`, import.meta.url)`. A template literal defeats Vite's static asset-URL
  *    transform: the path resolves in dev and 404s in a production build, so the whole test
- *    suite passes while the shipped app cannot load its WASM binary.
+ *    suite passes while the shipped app cannot load the file.
  *
  * Both were at zero findings when this gate was written, so it is a zero-tolerance ceiling
- * rather than a baseline. See src/utils/wasm/CLAUDE.md (the `new URL` literal) and
- * src/components/dictionary/CLAUDE.md's Dictionary Type Classification entry.
+ * rather than a baseline. See src/components/dictionary/CLAUDE.md's Dictionary Type
+ * Classification entry.
  *
  * This file is deliberately regex-over-source rather than an ESLint rule: eslint.config.js
  * already sets `no-restricted-syntax` at 'warn' for the console ban over the same file glob,
@@ -79,8 +79,8 @@ const DETECTORS = [
     name: 'new URL() with a template literal',
     fix: "pass a hard-coded string literal — Vite's asset URL transform cannot see through a template literal, and the breakage appears only in production builds",
     pattern: /new URL\(\s*`/,
-    violating: 'const url = new URL(`../../wasm/${name}_bg.wasm`, import.meta.url);',
-    clean: "const url = new URL('../../wasm/translation_wasm_core_bg.wasm', import.meta.url);",
+    violating: 'const url = new URL(`../../assets/${name}.svg`, import.meta.url);',
+    clean: "const url = new URL('../../assets/logo.svg', import.meta.url);",
   },
   {
     name: 'colour literal',
@@ -94,11 +94,9 @@ const DETECTORS = [
   },
 ];
 
-// Scans everything but tests, declarations and generated wasm-bindgen glue (gitignored build
-// output): skipping only node_modules keeps helpers under __tests__, test/ and __devtools__ in scope.
+// Scans everything but tests and declarations: skipping only node_modules keeps helpers under __tests__, test/ and __devtools__ in scope.
 const files = productionSources(srcDir, {
   skipDirs: ['node_modules'],
-  skipPaths: ['wasm/', 'wasm-core/'],
 }).map((full) => path.relative(srcDir, full).split(path.sep).join('/'));
 
 describe('source convention scan', () => {
@@ -141,8 +139,6 @@ describe('source convention scan', () => {
 const TESTS_WITHOUT_PRODUCTION_IMPORT = new Set([
   // Scans source files as text; the production code is its input, not its subject.
   'utils/__tests__/SourceConventionScan.test.js',
-  // Scans source files as text for a translate call outside `EngineAccess`.
-  '__tests__/EngineAccess.guard.test.js',
   // Reads `index.css` and `shared.module.css` as text: the stylesheets are its input, there is no module to import.
   'styles/__tests__/ReducedMotion.test.ts',
   // Reads `src-tauri/tauri.conf.json` as text against @lhak/style's hash list: the config is its input.

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChapterHeader } from '../types/ReaderTypes';
-import { EngineTurnDeclinedError } from '../utils/reader/ReaderEngine';
-import type { OutlineBatchCall, TranslationVersion } from '../utils/reader/ReaderEngine';
+import { OutlineBatchDeclinedError } from '../utils/reader/ReaderEngine';
+import type { OutlineBatchCall } from '../utils/reader/ReaderEngine';
 import { logger } from '../utils/logger';
 
 /** Characters aimed at per batch — titles are short, so this still covers a dozen or more of
@@ -11,16 +11,16 @@ import { logger } from '../utils/logger';
 const BATCH_TARGET_CHARS = 200;
 
 /**
- * When title translation may run. The caller composes it (`BookReader`: the engine ready,
+ * When title translation may run. The caller composes it (`BookReader`: an index built,
  * the Reader on screen, the Window Filler settled); this hook does not know the filler exists.
  */
 export interface OutlineGate {
   /** `null` while titles must wait. Otherwise a value that changes each time the gate opens
-   * again, so a batch declined at its turn is asked for again at the next opening even when
+   * again, so a declined batch is asked for again at the next opening even when
    * no render saw the gate shut in between. */
   opening: number | null;
-  /** Read when a batch's turn comes on the engine queue: a batch whose turn comes while
-   * this is false does not run (`OutlineBatchOptions.mayStart`). */
+  /** Read as a batch is sent: while this is false it does not run
+   * (`OutlineBatchOptions.mayStart`). */
   isOpen: () => boolean;
 }
 
@@ -31,15 +31,12 @@ export interface UseOutlineTranslationsOptions {
    * chapter-strip button — doesn't sit behind the rest of a long book's list. */
   priorityLine: number;
   /** One engine call, resolving to Vietnamese for a batch of chapter titles joined by
-   * `\n` — the same shape `useWindowedTranslation` sends for ordinary book text. Must be
-   * referentially stable, and come from `createReaderEngine` (`src/utils/reader/ReaderEngine.ts`)
-   * — this hook makes no serialization guarantee of its own, and relies on the `EngineCall`
-   * brand to make wiring a callback that bypasses the Reader's engine queue a compile error. */
+   * `\n`. Must be referentially stable. */
   translateBatch: OutlineBatchCall;
-  /** Changes with the dictionaries and with the engine the Reader reads with; a change makes every cached title stale,
+  /** Changes with the dictionaries; a change makes every cached title stale,
    * since each was translated against dictionaries that no longer apply. Stale titles keep
    * showing until their replacement lands — see the cache note in the hook body. */
-  dictionaryVersion: TranslationVersion;
+  dictionaryVersion: number;
   /** Only translate while this is open, checked when a pass starts and again at each
    * batch's turn — so the outline never delays the text actually on screen. */
   gate: OutlineGate;
@@ -76,8 +73,7 @@ function packBatches(headers: ChapterHeader[]): ChapterHeader[][] {
 /**
  * Splits one batch's translated text back into a title per header.
  *
- * Mirrors `assembleTranslatedLines`'s surplus rule at title granularity: the engine
- * preserves the newlines it's given, so the common case is one line per header, but a
+ * The engine preserves the newlines it's given, so the common case is one line per header, but a
  * collapsed or inserted newline is folded into the last header rather than misattributing
  * every title after it.
  */
@@ -99,15 +95,11 @@ function assembleBatch(batch: ChapterHeader[], translatedText: string): Map<numb
  * Translates chapter titles for the outline panel (and the chapter-strip button), on
  * demand, batched.
  *
- * Resembles `useWindowedTranslation`'s cache-and-generation shape — titles are cheap
- * enough, and few enough per batch, that a plan/chunk pipeline isn't needed, but the same
- * invalidation rule applies: a dictionary reload must not leave stale titles behind. The
- * resemblance is surface-level, not shared depth: call arity (one engine call here, two in
- * `fillPlan`), cache shape (a plain `Map`, no eviction, vs `TranslationChunkCache`'s LRU),
- * and effect topology all genuinely differ — a shared primitive was deliberately rejected, see
+ * Resembles the Window Filler's cache, with the same invalidation rule: a dictionary change
+ * must not leave stale titles behind. A shared primitive was deliberately rejected, see
  * ADR-043.
  *
- * It does share `fillPlan`'s two staleness signals, for the same reason. **Stale** — any
+ * There are two staleness signals. **Stale** — any
  * re-run of the effect: a new priority, a page of headers, the gate shutting —
  * stops the loop before its *next* batch, but a batch already sent still lands. Only
  * **abandoned** — a different dictionary version since the batch was sent — discards a
@@ -137,10 +129,10 @@ export function useOutlineTranslations({
    * every chapter title, and the chapter-strip button the reader is looking at, back into
    * Chinese until the whole list had been re-translated.
    */
-  const cacheRef = useRef<Map<number, { title: string; version: TranslationVersion }>>(new Map());
+  const cacheRef = useRef<Map<number, { title: string; version: number }>>(new Map());
   /** Line → the dictionary version a sent-but-unanswered batch is translating it against.
    * A re-plan skips these rather than asking the engine for the same titles twice. */
-  const inFlightRef = useRef<Map<number, TranslationVersion>>(new Map());
+  const inFlightRef = useRef<Map<number, number>>(new Map());
   /** Read after an `await`, so it must reflect the latest render, not the latest effect. */
   const latestDictionaryVersionRef = useRef(dictionaryVersion);
   latestDictionaryVersionRef.current = dictionaryVersion;
@@ -153,8 +145,7 @@ export function useOutlineTranslations({
   const [isTranslating, setIsTranslating] = useState(false);
 
   // Stop a running loop when the reader goes away — on Back, and on every book switch,
-  // since each book is its own instance. Without this the old book's remaining batches
-  // keep going onto the shared `EngineAccess` queue, ahead of the new book's text.
+  // since each book is its own instance.
   useEffect(() => {
     return () => {
       generationRef.current += 1;
@@ -209,11 +200,10 @@ export function useOutlineTranslations({
         } catch (cause) {
           // The Window Filler went busy before this batch's turn. Not a failure: stop, and
           // the next opening asks again, nearest first.
-          if (cause instanceof EngineTurnDeclinedError) break;
+          if (cause instanceof OutlineBatchDeclinedError) break;
           // Isolated, not fatal: one bad batch does not block translating the rest of the
           // outline. Its headers stay un-translated and retry the next time this effect
-          // reruns for any reason — no separate give-up-after-N tracking, matching
-          // `fillPlan`'s same choice (see ADR-043).
+          // reruns for any reason — no separate give-up-after-N tracking (see ADR-043).
           logger.error('Failed to translate a batch of chapter titles:', cause);
         } finally {
           batch.forEach((header) => {

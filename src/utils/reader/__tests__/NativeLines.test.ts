@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { NativeSpan } from '../../../types/NativeEngineTypes';
-import { nativeRowAt, readNativeLines, windowText } from '../NativeLines';
+import { readNativeLines, windowText } from '../NativeLines';
 import type { SentLine } from '../NativeLines';
 import type { Panel } from '../PanelRows';
 import { fakeNativeEngine, WORDS } from './fakeNativeEngine';
@@ -100,14 +100,5 @@ describe('readNativeLines', () => {
     expect(() => readNativeLines([{ line: 0, text: '说' }], translate('说\n说'))).toThrow(
       'The engine returned 2 lines for 1'
     );
-  });
-});
-
-describe('nativeRowAt', () => {
-  it('has a row only for a translated line, and no Chinese once its page is gone', () => {
-    const [line] = read({ line: 0, text: '说' });
-    expect(nativeRowAt(undefined, 'translation', '说')).toBeNull();
-    expect(nativeRowAt(line, 'original', undefined)).toBeNull();
-    expect(nativeRowAt(line, 'translation', undefined)).toMatchObject({ text: 'nói', lang: 'vi' });
   });
 });

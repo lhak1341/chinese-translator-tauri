@@ -148,28 +148,6 @@
   flex: 1;
 }
 
-/* Progress Indicator */
-.progressIndicator {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  background: var(--success-subtle);
-  border-radius: var(--radius-md);
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--success-color);
-  animation: global(fadeIn) 0.2s ease;
-}
-
-.pulseDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  animation: global(pulse) 1.5s ease-in-out infinite;
-}
-
 /* Stats Chip */
 .statsChip {
   display: flex;
@@ -188,5 +166,3 @@
   align-items: center;
   gap: 0.25rem;
 }
-
-/* Pulse Animation — references global @keyframes pulse defined in index.css */

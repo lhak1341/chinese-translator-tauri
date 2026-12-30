@@ -1,6 +1,6 @@
 # ADR-004: 5-Phase Processing Order Immutability
 
-**Status**: Accepted (Architectural Constraint)
+**Status**: Superseded by ADR-121 (2026-12-30)
 **Date**: 2026-01-28
 **Decision Makers**: Development Team
 **Affected Components**: Core translation engine, all processor modules
@@ -459,3 +459,7 @@ The order stands, with one more exception, between Phases 3 and 4: a `phrases` e
 - ADR-002: Dual-Path Clickable Highlighting (position mapping depends on phase order)
 - ADR-003: TypeScript Hybrid (explains why phases cannot be extracted)
 - Future: New Phase Addition (guide for adding 6th phase)
+
+## Addendum 2026-12-30: superseded
+
+There are no phases. All matches are scored together, so an earlier kind no longer beats a later one except for the same text (ADR-121, "The scoring rule"). Do not cite the order as a constraint.

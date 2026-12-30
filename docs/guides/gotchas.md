@@ -16,11 +16,11 @@ Deleted symbols live separately, in [deleted-symbols.md](deleted-symbols.md) —
 
 **macOS text tools compare by locale, and in `en_US.UTF-8` different Chinese words count as equal, with no error.** `awk '$1=="出"'` also matches `现在` and `三人`; `uniq` and `sort -u` drop distinct words (2026-12-22). Prefix `LC_ALL=C`, or count and compare Chinese text in `python3`. `grep -F` is safe.
 
-**Rust dependency checks:** `cargo-outdated` and `cargo-audit` aren't installed. `cargo update --dry-run --verbose --manifest-path <crate>/Cargo.toml` lists what would move and the majors it holds back. For advisories: `cargo install cargo-audit --locked --root <scratchpad>` (150 s), then `cargo-audit audit --db <scratchpad>/db --file <crate>/Cargo.lock` per crate; `bun audit` covers npm only.
+**Rust dependency checks:** `cargo-outdated` and `cargo-audit` aren't installed. `cargo update --dry-run --verbose --manifest-path <crate>/Cargo.toml` lists what would move and the majors it holds back. For advisories: `cargo install cargo-audit --locked --root <scratchpad>` (150 s), then `cargo-audit audit --db <scratchpad>/db --file src-tauri/Cargo.lock`; `bun audit` covers npm only.
 
 **Reclaim disk space with `cargo sweep --time <days> <crate-dir>` (a positional path, no `--manifest-path`), not `cargo clean`**, which forces a full rebuild. `bun run deploy` already sweeps at 7 days.
 
-**Repo-wide search: use `git grep`, never `grep -r` from the root** — it descends into `wasm-core/target` and `src-tauri/target` (gigabytes) and ran past the 120 s timeout; `git grep` (and `rg`) also skips what is gitignored, so name those paths explicitly: the `src/wasm/` output, and `.claude/`, whose skills read engine fields and methods (`grep -rnF <symbol> .claude` before calling a caller sweep complete). `prettier --check docs` fails on the unformatted `docs/prototypes/candidate-finder-panel.html`, so check the files you touched by name.
+**Repo-wide search: use `git grep`, never `grep -r` from the root** — it descends into `src-tauri/target` (gigabytes) and ran past the 120 s timeout; `git grep` (and `rg`) also skips what is gitignored, so name those paths explicitly: `.claude/`, whose skills name code (`grep -rnF <symbol> .claude` before calling a caller sweep complete). `prettier --check docs` fails on the unformatted `docs/prototypes/candidate-finder-panel.html`, so check the files you touched by name.
 
 **To find the places that lack a guard, or that restate a rule by hand, search for what it is about, in every spelling, never for the guard or one idiom.** Counting Enter handlers without an input-method check by `229` and `=== 'Enter'` missed `case 'Enter'` and `!== 'Enter'`; a review listed four hand-made `includes('X')` tests and missed the `/[A-Z#]/` that coloured the table. Search the bare literal and read every hit. Then list the callers of the rule's owner before rewriting a copy: one may already be the function you are about to write (the Add form already coloured variables correctly, and fixing the table's copy wrote the same loop twice).
 
@@ -38,25 +38,16 @@ Deleted symbols live separately, in [deleted-symbols.md](deleted-symbols.md) —
 
 **Ad-hoc scripts that import `src/` modules (benchmarks, importer scans): run them with `bun script.mjs`, not `node`** — src imports use `.js` specifiers for `.ts` files (`../logger.js` is `logger.ts`), so node dies with `ERR_MODULE_NOT_FOUND`. Put the script in the scratchpad, not the repo, and import by absolute path. A plain module with injected deps (`createDictionaryStore`, `matchHotkey`) runs there as it is, which is the quickest way to reproduce an ordering or logic claim before it goes into a review card.
 
-**To prove an engine change behaviour-preserving, diff its output before and after.** `bun script.mjs` cannot run the engine's WASM path; a throwaway vitest can, if it undoes the suite's WASM mock the way `TranslationEngine.phase1.test.js` does (`importOriginal` for `translation_wasm_core.js`, and a `WasmSharedModule` that reads the `.wasm` bytes), so it covers phase 1 too. Write one that dumps `[value, translated, translationSource]` per token to the scratchpad, run it, edit, run it again, `diff` the dumps, and delete the test. Production dictionaries read fine in the default sandbox (verified 2026-10-10: `ls`, `python3`, vitest `fs`); reach for `dangerouslyDisableSandbox` only after an EPERM.
-
-**Comparing two WASM builds, or timing a `wasm-core` change:** use the `corpus-ab` skill (`.claude/skills/corpus-ab/`). A bump of `wasm-core/Cargo.lock` or of `wasm-pack` itself is such a change: 0.15.0 and 0.15.1 built different binaries from the same source (output identical over 35,583 calls, 2026-12-10).
-
 **A fresh `git worktree` lacks the gitignored output the checks read, and each fails as if the change were wrong.** Don't reach for `--no-verify`; supply:
 
 - `node_modules` (lint-staged dies with `ENOENT`): `bun install`, or symlink the main checkout's and `rm` the link before `git worktree remove`.
-- `src/wasm/` (`TS2307` on `translation_wasm_core.js`): `cp -R <main checkout>/src/wasm/. <worktree>/src/wasm/`.
-- `src-tauri/target` and `wasm-core/target` (`check-doc-claims` reports this file's paths as missing): `mkdir -p` both.
+- `src-tauri/target` (`check-doc-claims` reports this file's path as missing): `mkdir -p` it.
 
 The reverse hides a failure: a doc naming a gitignored path passes `lint:docs` here and fails on CI. Add the path to `IGNORED_DIRS` in `scripts/check-doc-claims.ts`.
 
-**Expected `bun run deploy` output, none of it an error:** the PostCSS "did not pass the `from` option" warning, "chunks larger than 500 kB" (`build.chunkSizeWarningLimit`), and two `INEFFECTIVE_DYNAMIC_IMPORT` notes (`WasmPatternProcessor.js` is also imported statically). A `configLoader: 'native'` warning means a new `__dirname` crept into a Vite config; use `import.meta.dirname`.
+**Expected `bun run deploy` output, none of it an error:** the PostCSS "did not pass the `from` option" warning and "chunks larger than 500 kB" (`build.chunkSizeWarningLimit`). A `configLoader: 'native'` warning means a new `__dirname` crept into a Vite config; use `import.meta.dirname`.
 
 ## JavaScript / TypeScript
-
-**Synchronous WASM cannot be timed out with `Promise.race()`**: the call blocks the thread and its value settles first, so the timeout never fires. Only a Web Worker could interrupt it. Do not add a timeout wrapper.
-
-**When authoring a pattern, put a literal between two variables.** With adjacent ones the first takes its shortest cached name, whatever the second then needs (`wasm-core/CLAUDE.md`, "Variable-before-variable span").
 
 **JSX in utils:** `src/utils/` files returning JSX must use `.tsx` extension — TypeScript gives misleading parse errors (`')' expected`, not "JSX not supported") otherwise. Do NOT include `.tsx` in import paths; `allowImportingTsExtensions` is off.
 
@@ -77,13 +68,13 @@ Check what a non-ASCII character-class range matches against a real fixture befo
 
 ## Types / Imports
 
-**Import from the file that _declares_ a symbol, not the file you saw using it**, or it fails with `TS2459: declares 'X' locally, but it is not exported`; grep `^export .*<name>` first, and never redeclare one in a component. Often missed: `AppConfiguration` → `src/types/ComponentTypes`; `ThrottledStreamingState` → `UITypes.d.ts`; `DictionaryEntryMetadata`, `MoveEntryData`, `EditingEntryData` → `DictionaryTypes.ts`; `SemanticArrays` → `src/types/SemanticTypes`; `getDictionaryLabel` → `DictionaryLabels`.
+**Import from the file that _declares_ a symbol, not the file you saw using it**, or it fails with `TS2459: declares 'X' locally, but it is not exported`; grep `^export .*<name>` first, and never redeclare one in a component. Often missed: `AppConfiguration` → `src/types/ComponentTypes`; `DictionaryEntryMetadata`, `MoveEntryData`, `EditingEntryData` → `DictionaryTypes.ts`; `getDictionaryLabel` → `DictionaryLabels`.
 
-## Rust / WASM Backend
+## Rust Backend
 
 **Compare text lengths with `.chars().count()`, never `.len()`**: `.len()` is bytes, 3 per Chinese character, and silently mis-ranks mixed-script text.
 
-**`HashMap` iteration order is random**: substituting several variables into a template sorts the keys by length, longest first (`build_result` in `matcher.rs`).
+**`HashMap` iteration order is random**: sort before anything whose order shows.
 
 **Tauri command guards are per-function: a new command starts with none of them.** Copy the set from the sibling of the same shape in `dictionary_commands.rs`, and when adding a guard to one, check the others. `src-tauri/CLAUDE.md` has the details.
 
@@ -92,8 +83,6 @@ Check what a non-ASCII character-class range matches against a real fixture befo
 - Returns dictionary ids, reads included, as `list_proper_nouns_dictionaries` does: `validate_dictionary_id()` on each.
 
 **A benchmark rots silently**: nothing notices when its baseline stops being what production runs. Check its inputs and methods against the real call path before trusting a number.
-
-**To time one thing in a `wasm-core` bench, swap its `main` for a while**: `harness = false` means `cargo test --bench <name>` runs no `#[test]`, only the whole criterion suite. Replace `criterion_group!`/`criterion_main!` with a plain `fn main()` that does the one measurement, run `cargo bench --bench <name>`, then restore the file.
 
 ## Testing Gotchas
 
@@ -108,25 +97,23 @@ Check what a non-ASCII character-class range matches against a real fixture befo
 - **A lone failure in a file you didn't touch is load flake** (a 5000 ms timeout, "Unable to find an element"): rerun that file alone, where a real failure reproduces. `DictionaryScalability` asserts wall-clock ratios, so it is flaky by construction.
 - **A hang is most likely an infinite render loop**: a dep on a whole hook-return object (`useVirtualScrollRange` builds a new one each render) instead of the stable field it reads (`scroll.scrollToTop`).
 
-**A throwaway probe test goes under `src/`** (vitest's `include` is `src/**/*.{test,spec}.*`; elsewhere it finds "No test files"). Name it `Zz*`, run it with `--reporter=verbose` (the default reporter drops a passing test's `console.log`), and delete it. A prototype that has to outlive the session goes in `temp/<name>/` instead, with its own vitest config that imports the root one and sets `test.include` to that folder, run with `vitest --run --config`; `scripts/explain/` is the tracked example. Set `include` on the merged config, not through `mergeConfig`: that joins lists, so the whole suite runs too, and a wrapper that hides vitest's output hides it (`bun run explain` took 61 s instead of 4).
+**A throwaway probe test goes under `src/`** (vitest's `include` is `src/**/*.{test,spec}.*`; elsewhere it finds "No test files"). Name it `Zz*`, run it with `--reporter=verbose` (the default reporter drops a passing test's `console.log`), and delete it. A prototype that has to outlive the session goes in `temp/<name>/` instead, with its own vitest config that imports the root one and sets `test.include` to that folder, run with `vitest --run --config`. Set `include` on the merged config, not through vite's config merge helper: that joins lists, so the whole suite runs too.
 
 **A script's test lives under `src/` too, and cannot import a script that runs on import** (`scripts/profile-reader.mjs` calls `main()`): put the logic in a pure module beside it (`scripts/profile-gate.mjs` and `scripts/profile-summary.mjs`, tested in `src/profiling/__tests__/`).
 
 ### Type and lint checks
 
-**A green `type-check` covers only the TypeScript outside tests.** Tests and JavaScript are checked by `type-check:ratchet`, loosely for JS (a value from an untyped object is `any` and passes), and it drops errors in `scripts/`: after editing a script a test imports, run `bunx tsc --noEmit -p tsconfig.test.json | grep '^scripts/'`.
+**A green `type-check` covers only the TypeScript outside tests.** Tests and JavaScript are checked by `type-check:ratchet`, loosely for JS (a value from an untyped object is `any` and passes), and it drops errors in `scripts/`: after editing a script a test imports, run `bunx tsc --noEmit -p tsconfig.test.json | grep '^scripts/'`. A `.mjs` script no test imports is checked by nothing, `no-undef` included: run it after editing. A renamed helper left `scripts/type-ratchet.mjs` throwing at startup, and neither type-check nor lint reported it (#174).
 
-- **It reads `src/wasm/*.d.ts`, which only a WASM rebuild refreshes.** After changing a `#[wasm_bindgen]` signature it reports `TS2554` on a call that is already right; `bun run test` rebuilds first.
 - **The ratchet keys an error by its full message**, so a change can reword an old one into a "new" one (`and 11 more` to `and 12 more`). With file, code and count unchanged, rename that key in `.type-ratchet-baseline.json`; never regenerate the baseline, which would hide a real increase.
 - **It counts repeats of an error too, so a new test copying its neighbours' style can fail it.** In a file with baselined errors, another `renderHook` around the same untyped `vi.fn()` is one more. Type the double in the new test (`vi.fn(async (_: string) => {})`) and leave the old ones: a count that falls exits 1 as well.
-- After editing the callbacks or batch sizing of `translateWithProgressiveBatches`, translate one long text for real: only its chunk-offset arithmetic is pinned.
 
 **`bun run lint` enforces a warning count; it does not list warnings.** Nearly every rule is `warn`, so `eslint .` exits 0, while `scripts/lint-ratchet.mjs` fails when the count moves either way from `.lint-baseline.json` (lower it with `bun run lint:baseline`). `bun run lint:full` lists them. To find the one you added, run `bunx eslint -f json` on the file and on `git show HEAD:<file>` (`--stdin --stdin-filename <file>`) and diff the (`ruleId`, line text) pairs. One on a line you didn't edit usually means a JSDoc block now sits on another function. The commit hook also fails on a new warning in a test, such as `exhaustive-deps` in a mock: restructure the mock.
 
 ### Where things live
 
-- **Test placement: check the siblings first.** `src/utils/` is mostly flat (`src/utils/__tests__/`, for modules in `pattern/` and `highlighting/` too), but `dictionary/`, `performance/`, `reader/` and `ui/` have their own `__tests__`. `src/components/` nests per subdirectory; only root-level components use `src/components/__tests__/`.
-- **Shared fixtures:** `test-fixtures/` for `wasm-core` with `src` (`include_str!` and a static JSON import), `src/test/fixtures/` for `src-tauri` with `src` (ADR-060).
+- **Test placement: check the siblings first.** `src/utils/` is mostly flat (`src/utils/__tests__/`, for modules in `pattern/` and `highlighting/` too), but `dictionary/`, `reader/` and `ui/` have their own `__tests__`. `src/components/` nests per subdirectory; only root-level components use `src/components/__tests__/`.
+- **Shared fixtures:** `test-fixtures/` and `src/test/fixtures/`, both read by `src-tauri` (`include_str!`) and `src` (a static JSON import; ADR-060).
 - **A guard test that scans source imports `src/test/sourceScan.ts`** (`productionSources`, `stripComments`), never its own walker or comment regex; five copies had disagreed. `stripComments` takes a `//` inside a string for a comment. Each guard still needs its own liveness test, since a scan that finds nothing looks like success.
 - **Never delete `src/test/setup.ts`**: it is vitest's `setupFiles`.
 
@@ -138,7 +125,7 @@ Check what a non-ASCII character-class range matches against a real fixture befo
 - **Something else gives the same answer**, above all when asserting an absence. A "no tick for a fiction target" test never failed because its books earned no tick in any target (2026-12-22); the Dictionary table's switch test passed without the `key` until its two dictionaries shared their sources. An ADR's example does it too once its dictionary entry is gone: ADR-116's `吸血鬼的祭品` read the same with the guard off, so run each example with the rule off first (2026-12-22).
 - **The expected value is built from the list under test.** The backup contents test took its files from the same constant the backup did, so a forgotten file was missing on both sides. Write the expected values out by hand once, or derive them from a list that cannot be incomplete.
 - **The input went missing.** `--gate` judged "no frame over 50 ms" and still passed after the probe's event was renamed. Require evidence that something was recorded (`framesRecorded` in `scripts/profile-gate.mjs`), and assert that an external fixture exists, with an explicit opt-out (`SKIP_READER_CORPUS_TESTS`).
-- **The fixture never reached the case**: `《“你` merges into one chunk, so a test written for two empty chunks ran on none. Assertions inside an `if`, or in arms that assert opposite things, hide the same gap. So does timing: a "waits its turn" test started its reader before the half-done write had landed, and read clean files with the queue or without it. Assert that the bad state is there, then start what must not see it.
+- **The fixture never reached the case**: a test written for two empty chunks ran on none, since the two marks merged into one. Assertions inside an `if`, or in arms that assert opposite things, hide the same gap. So does timing: a "waits its turn" test started its reader before the half-done write had landed, and read clean files with the queue or without it. Assert that the bad state is there, then start what must not see it.
 - **The test ran a path production doesn't.** Pass the options the production caller passes, not `{}` or the defaults, and test an injected dependency's default once. A branch only tests reach is dead code.
 - **The assertion cannot see the property**: React renders siblings that share a key, so "both rows render" pins no key.
 - **The mock swallows the failure.** A rejected promise nobody catches fails the vitest run, but not when a `vi.fn()` returned it: a "survives a failed write" test passed with the production `.catch` deleted. Assert what the handler does (`logger.error` called), not only that nothing threw (2026-12-26).
@@ -148,9 +135,9 @@ Check what a non-ASCII character-class range matches against a real fixture befo
 
 **Before rewriting a refactored module's tests, run the old suite unchanged against the new code**: that pass is the proof that behaviour held, and moving cases first throws it away.
 
-**Prove a refactor of a pure function by diffing it against `HEAD` on generated input:** `git show HEAD:<file> > <dir>/<Name>Old.ts` beside it, then a `bun` script feeding both the same output of the real producer (random strings through `TextChunker.chunkText`, not hand-built chunks) or its recorded output where that exists (the `.ndjson` logs in `temp/profile-reader/`, for `scripts/profile-summary.mjs`), and classify every differing case before calling the change intended — the capitalization merge widened 1,943 of 300k as designed and narrowed 29 unexpectedly (2026-10-24). **Zero differences prove only the branches the input reached, so count the non-empty values in each output field**: 29,201 forced-read rows matched with every `caller` blank, since those runs' source maps were gone, until a stand-in for `mapFrame` filled them (2026-12-22). Delete the `Old` file afterwards.
+**Prove a refactor of a pure function by diffing it against `HEAD` on generated input:** `git show HEAD:<file> > <dir>/<Name>Old.ts` beside it, then a `bun` script feeding both the same output of the real producer (not hand-built shapes) or its recorded output where that exists (the `.ndjson` logs in `temp/profile-reader/`, for `scripts/profile-summary.mjs`), and classify every differing case before calling the change intended — the capitalization merge widened 1,943 of 300k as designed and narrowed 29 unexpectedly (2026-10-24). **Zero differences prove only the branches the input reached, so count the non-empty values in each output field**: 29,201 forced-read rows matched with every `caller` blank, since those runs' source maps were gone, until a stand-in for `mapFrame` filled them (2026-12-22). Delete the `Old` file afterwards.
 
-**Grep for your debug tag before calling a bug hunt finished**: a stray `console.log` is easy to miss in `TranslationEngine.js` or `Translator.jsx`.
+**Grep for your debug tag before calling a bug hunt finished**: a stray `console.log` is easy to miss in `Translator.jsx`.
 
 ### Mocks and test doubles
 
@@ -158,7 +145,7 @@ Check what a non-ASCII character-class range matches against a real fixture befo
 
 - **Missing member:** a `logger` with only the methods a test asserts on throws `logger.X is not a function` as soon as the path reaches another (`logger.table`, `logger.debug`).
 - **Invented member:** a mock gave a class three methods it never had, so the real call threw into a `catch` unseen. Grep that the real class assigns a property before faking it.
-- **Wrong failure:** `reinitializeEngine` was stubbed to reject, while the real one resolves `{ ok: false }`. The reverse of it is a bug report: a store's `catch` on an injected dependency looked like data loss, and the fix passed its tests over a fake that threw, but the production listing swallowed every error and returned a shorter list, so neither the bug nor the fix ever ran (#179). Before confirming or fixing a failure path, open the function production injects, and keep one test that runs it over a fake IPC edge.
+- **Wrong failure:** an operation was stubbed to reject, while the real one resolves `{ ok: false }`. The reverse of it is a bug report: a store's `catch` on an injected dependency looked like data loss, and the fix passed its tests over a fake that threw, but the production listing swallowed every error and returned a shorter list, so neither the bug nor the fix ever ran (#179). Before confirming or fixing a failure path, open the function production injects, and keep one test that runs it over a fake IPC edge.
 - **Copied method:** a "verbatim" copy drifts. Call the real one: `EngineClass.prototype.method.call(stub, …)`.
 
 **Write `vi.mock(import('../X'), factory)`, not `vi.mock('../X', factory)`.** `type-check:ratchet` then fails on a missing module or export and a wrong value, while string-form factories (counted per file, and the count may not grow) keep returning the old shape unchecked: before changing a module's exports, grep `vi.mock.*<module path>` and convert each hit. An export the factory supplies must be whole, so spread `...(await importOriginal())`. A path to the wrong existing module still compiles: assert the mock is hit.
@@ -171,7 +158,6 @@ Check what a non-ASCII character-class range matches against a real fixture befo
 - `vi.clearAllMocks()` keeps queued `mockReturnValueOnce` values, which shift into the next test. Reset first: `vi.mocked(f).mockReset().mockReturnValue(…)`.
 - With `vi.resetModules()` and `vi.hoisted()` state, import every production module through the same dynamic import, or static and re-imported instances share one object.
 - A mock called with `new` needs a class or a plain `function`; an arrow "is not a constructor".
-- For `translation_wasm_core.js`, the path must resolve to `src/wasm/` from the test file: `'../../wasm/translation_wasm_core.js'` in `src/utils/__tests__/`.
 
 **Test a hook whose output is a rendered element through a stub child that records its props, not through extra return fields** — `vi.mock` the child (e.g. `DictionaryEntry`) with a component that stores its props in a `vi.hoisted` object; assert on what the child _received_, and drive its callbacks (`onClose`, `onDictionaryChange`) from there. This tests the wiring too, and keeps a test-only `state` off the hook's interface. `useEffect(() => { mounts++ }, [])` inside the stub counts remounts (how the per-open `key` is pinned). Example: `useDictionaryModals.test.js`.
 
@@ -187,32 +173,16 @@ Check what a non-ASCII character-class range matches against a real fixture befo
 
 - `vi.useFakeTimers()` leaves `performance.now()` real: pass `{ toFake: ['setTimeout','clearTimeout','setInterval','clearInterval','Date','performance'] }` for thresholds built on it.
 - `waitFor` polls with `setTimeout`, so it times out under fake timers: use `await act(async () => { vi.advanceTimersByTime(N); })`.
-- `requestAnimationFrame` under fake timers fires on simulated ~16 ms ticks (`ScrollPositionRecovery.test.ts`). Without them it fires on real frames, so a test that decides when a frame happens spies on it and calls the captured callbacks inside `act` (`useEntryEditAndMove.test.ts`). Code that asks how old the frame is (`holdFrameBudget`) also waits a frame longer on a loaded machine, so such a test passes alone and fails in the full run: mock `rafFramePacing` with `sinceFrameStart: () => 0` (`useWindowedTranslation.test.ts`).
+- `requestAnimationFrame` under fake timers fires on simulated ~16 ms ticks. Without them it fires on real frames, so a test that decides when a frame happens spies on it and calls the captured callbacks inside `act` (`useEntryEditAndMove.test.ts`). Code that asks how old the frame is (`holdFrameBudget`) also waits a frame longer on a loaded machine, so such a test passes alone and fails in the full run: mock `rafFramePacing` with `sinceFrameStart: () => 0` (`useWindowedTranslation.test.ts`).
 - An interval tick lands exactly on its boundary, so test a strict `elapsed > N` one tick past it.
 - To prove `await foo()` comes before `bar()`, make `foo` push to a sequence from a resolved promise's `then`, and compare positions: without the `await` they invert.
 - A class that starts a timer in its constructor needs `afterEach(() => instance.destroy())`.
 
-### Engine and pipeline tests
+### Engine tests
 
-**A green vitest run says almost nothing about Phase 1.** `src/test/setup.ts` mocks the WASM binary to throw, so phases 2–5 (pure JS) run in jsdom and Phase 1 is skipped. `TranslationEngine.phase1.test.js` shows the `vi.mock`s that load the real binary. Verify a matching change with `cargo test --manifest-path wasm-core/Cargo.toml` and a rebuilt binary.
+The engine is tested in Rust, by cases: `src-tauri/src/engine/CLAUDE.md`. A screen's test fakes the call with `fakeNativeEngine` (`src/utils/reader/__tests__/fakeNativeEngine.ts`), which gives spans in the engine's own shape.
 
-Cheapest setup that reaches the code:
-
-- **A method reading a few `this.*` fields:** `TranslationEngine.prototype.method.call(fakeThis, …)`, about 3x faster than initializing. One that reads none belongs in a pure module.
-- **A delegator or guard:** `new TranslationEngine({enableMemoryMonitoring:false, enablePerformanceMonitoring:false})`, with no `.initialize()`.
-- **Phases 2–5:** `.initialize()` (`TranslationEngine.pipeline.test.js`). Stand in for Phase 1 by marking tokens `{ translated: 'X', translationSource: 'hierarchical_pattern' }`.
-- **Orchestration above `translateDirectly`:** a bare engine with that call stubbed (`TranslationEngine.regression.test.js`, "processChunksInParallel chunkOffset wiring").
-
-Fixture shapes that silently test nothing, or the wrong thing:
-
-- `getTranslatableChunks` admits only Chinese content, so Latin text gives zero chunks.
-- A stub for a phase the pass does not `await` (`numberProcessor.processTokens`) must throw synchronously; a rejection never reaches the `catch`.
-- `PatternStore.initializePatterns` entries key on `translation`, not `template`.
-- A `TextChunk[]` fixture capitalizes every chunk whose `startedBy` is a start or sentence-end mark: give later chunks `startedBy: ','`.
-- `PunctuationProcessor.isAlreadyProperlySpaced` matches opening quotes, not `[` or `(`.
-- In Rust, `PatternMatchResult::success()` sets `pattern: None`: read `result.pattern_id`.
-
-Mocks for a WASM wrapper: `src/utils/wasm/CLAUDE.md`. jsdom and React Testing Library: `src/test/CLAUDE.md`.
+jsdom and React Testing Library: `src/test/CLAUDE.md`.
 
 ## `// @ts-check` Coverage
 

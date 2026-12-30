@@ -1,6 +1,6 @@
 # ADR-003: TypeScript Hybrid Architecture
 
-**Status**: Accepted
+**Status**: Accepted; superseded in part (2026-12-30, ADR-121)
 **Date**: 2026-01-28
 **Decision Makers**: Development Team
 **Affected Components**: Core engine, utilities, UI components
@@ -337,3 +337,7 @@ test('translate() must stay synchronous', () => {
 - ADR-001: WASM Batch Loading (TypeScript helps validate boundaries)
 - ADR-004: 5-Phase Processing (why core engine cannot be TypeScript)
 - Future: Performance Optimization (may require JavaScript hot paths)
+
+## Addendum 2026-12-30: the old engine is gone
+
+`TranslationEngine.js`, its processors and the WASM boundary are deleted, and with them the reasons that concern the core engine. What stands: TypeScript for new code, and `Translator.jsx` stays JavaScript. The types at the boundary are now those of Tauri's IPC (`src/types/NativeEngineTypes.ts`), written by hand from the Rust structs.

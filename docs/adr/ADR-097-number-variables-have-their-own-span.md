@@ -1,6 +1,6 @@
 # ADR-097: Number Variables Have Their Own Span
 
-**Status:** Decided; its letter-variable cap of 6 superseded by ADR-115 (2026-12-01)
+**Status:** Superseded by ADR-121 (2026-12-30)
 **Date:** 2026-10-11
 
 ## Context
@@ -32,3 +32,7 @@ The results differ in 3 of 35,760 calls, each adding the heading the old binary 
 ## Consequence
 
 A longer numeral than 8 characters needs `MAX_NUMERAL_SPAN` and the Rust constant raised together; the scan test fails if only one moves. The estimator's use of `span_cap` is pinned by `trailing_bonus_scores_a_following_number_variable_up_to_eight_characters` (the bonus is 8, not 1) and `test_phase_a_scores_a_long_numeral_for_the_candidate_that_composes_with_it` (with the old cap the 4-character `选第一千` beats `候选` and the heading never composes), both added after the first version of this ADR. A change to a variable cap should be timed on the real dictionary with realistic caches, as here, not on a synthetic setup.
+
+## Addendum 2026-12-30: superseded
+
+The matcher is deleted. The limit of 8 for a numeral in a pattern stays, as `LONGEST_IN_PATTERN` in `src-tauri/src/engine/numbers.rs`; `NumberVariableSpan.sourceScan.test.js` holds it to `MAX_NUMERAL_SPAN`, which the Candidate finder reads.

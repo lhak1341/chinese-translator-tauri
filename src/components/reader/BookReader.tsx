@@ -1,4 +1,4 @@
-import React, { Profiler, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Profiler, useCallback, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeft, ChevronLeft, ChevronRight, List, ScanSearch } from 'lucide-react';
 import type { BookRecord, EncodingReport, OpenBook } from '../../types/ReaderTypes';
 import HotkeyHandler from '../HotkeyHandler';
@@ -6,7 +6,6 @@ import { useBookLines } from '../../hooks/useBookLines';
 import { useWindowedTranslation } from '../../hooks/useWindowedTranslation';
 import { useEngineIndexVersion } from '../../hooks/useEngineIndexVersion';
 import { useReaderHighlight } from '../../hooks/useReaderHighlight';
-import { useEngine } from '../EngineContext';
 import { useReadingAnchor } from '../../hooks/useReadingAnchor';
 import { useChapters } from '../../hooks/useChapters';
 import { useCandidateFinder } from '../../hooks/useCandidateFinder';
@@ -30,12 +29,10 @@ import {
   type SlideOver,
   type SlideOverRequest,
 } from '../../utils/reader/SlideOver';
-import type { ReaderEngineCalls } from '../../utils/reader/ReaderEngine';
+import { nativeCalls } from '../../utils/reader/ReaderEngine';
 import type { BookLinesStore } from '../../utils/reader/BookLinesStore';
-import type { TranslationChunkCache } from '../../utils/reader/TranslationChunkCache';
 import { readerTextKey } from '../../utils/reader/panels/RowSizeSeeds';
 import EngineIndexBanner from '../EngineIndexBanner';
-import ReaderEngineErrorBanner from './ReaderEngineErrorBanner';
 import ReaderPanel from './ReaderPanel';
 import styles from '../../styles/Reader.module.css';
 
@@ -51,21 +48,10 @@ interface BookReaderProps {
   record: BookRecord;
   /** Whether the Reader is the visible tab — see `useReadingAnchor`. */
   isActive: boolean;
-  /** Every engine call the Reader makes: today's engine's serialized onto one queue, the native
-   * one's beside it — see `createReaderEngine`. Owned by `ReaderTab` so the queue outlives this component. */
-  engine: ReaderEngineCalls;
-  /** Every engine call goes to the native engine (`config.reader.nativeEngine`). */
-  isNativeEngineOn: boolean;
   /** This open's lines, the first pages already fetched — `ReaderTab` makes one store per
    * open, with the record's Omissions, and waits for page 0 and the saved position's page
    * before mounting this (src/utils/reader/CLAUDE.md). */
   lines: BookLinesStore;
-  /** The opening chunks a reopen translated before this mount, which the Window Filler takes
-   * over as its starting cache; `null` when nothing was warmed. Read once, at mount. */
-  warmCache: TranslationChunkCache | null;
-  /** Reports the measured viewport height in lines, which the next reopen's warm-up plans
-   * with. Stable. */
-  rememberViewport: (viewportLines: number) => void;
   /** The shelf's navigation, for the palette's Books rows — not read here, handed to
    * `useReaderCommands` whole (`ShelfNavigation`). */
   shelf: ShelfNavigation;
@@ -101,11 +87,7 @@ const BookReader: React.FC<BookReaderProps> = ({
   encoding,
   record,
   isActive,
-  engine,
-  isNativeEngineOn,
   lines,
-  warmCache,
-  rememberViewport,
   shelf,
   onBack,
   onOmissionsChange,
@@ -138,11 +120,9 @@ const BookReader: React.FC<BookReaderProps> = ({
     (line: number): void => requestSlideOver({ kind: 'lit', line }),
     [requestSlideOver]
   );
-  const { enginePhase, engineVersion } = useEngine();
-  const { highlight, toggleHighlight } = useReaderHighlight(engineVersion, isNativeEngineOn);
-  const indexVersion = useEngineIndexVersion(isNativeEngineOn);
-  // Each engine counts by itself, so the number alone could match across a change of engine.
-  const translationVersion = isNativeEngineOn ? `native ${indexVersion}` : engineVersion;
+  const { highlight, toggleHighlight } = useReaderHighlight();
+  /** 0 before the first index. What was translated with an older one is stale. */
+  const indexVersion = useEngineIndexVersion();
 
   const { master, relayout, panels, pageBy } = useReaderPanels({
     lineCount: book.lineCount,
@@ -169,26 +149,17 @@ const BookReader: React.FC<BookReaderProps> = ({
     fingerprint: book.fingerprint,
     initialPosition: record.position,
     isActive,
-    translationVersion,
+    translationVersion: indexVersion,
     master,
     relayout,
     lineCount: book.lineCount,
     isRefilling,
   });
 
-  useEffect(() => {
-    rememberViewport(viewportLines);
-  }, [rememberViewport, viewportLines]);
+  // The engine is only asked while the Reader is the visible tab and there is an index.
+  const canTranslate = isActive && indexVersion > 0;
 
-  // The engine is only asked while the Reader is the visible tab and the engine is up.
-  const canTranslate = isActive && (isNativeEngineOn ? indexVersion > 0 : enginePhase === 'ready');
-
-  const { translateChunk, translateGloss, native } = engine;
-  const { translateOutlineBatch, glossCandidate } = isNativeEngineOn ? native : engine;
-  const nativePreview = useMemo(
-    () => (isNativeEngineOn ? native.previewAt(indexVersion) : undefined),
-    [isNativeEngineOn, native, indexVersion]
-  );
+  const translatePreview = useMemo(() => nativeCalls.previewAt(indexVersion), [indexVersion]);
 
   const { getRow, contentVersion, isTranslating, settle, isSettledNow } = useWindowedTranslation({
     lineCount: book.lineCount,
@@ -197,17 +168,9 @@ const BookReader: React.FC<BookReaderProps> = ({
     overscanLines: OVERSCAN_ROWS,
     linesVersion,
     getLine,
-    translateChunk,
-    translateGloss,
-    dictionaryVersion: engineVersion,
+    translateWindow: nativeCalls.translateWindow,
+    indexVersion,
     isEnabled: canTranslate,
-    native: {
-      isOn: isNativeEngineOn,
-      translateWindow: native.translateWindow,
-      indexVersion,
-      isVisible: isActive,
-    },
-    startingCache: warmCache,
   });
   isRefillingRef.current = isTranslating;
 
@@ -227,8 +190,8 @@ const BookReader: React.FC<BookReaderProps> = ({
   // Title translation runs in the background, not just while the panel is open — the
   // chapter-strip button shows the current title too, and waiting for the reader to open
   // the panel before starting would just move the wait rather than remove it.
-  // Titles wait for the Window Filler to settle, and each batch checks again at its turn on
-  // the engine queue, so a long book's title list never delays the text actually on screen.
+  // Titles wait for the Window Filler to settle, and each batch checks again as it is sent, so a
+  // long book's title list never delays the text actually on screen.
   // `!isTranslating` was not enough: it flips false between plans 2–4 times as a book opens,
   // and each false edge let a batch out (#82).
   const titleGate = useMemo(
@@ -240,8 +203,8 @@ const BookReader: React.FC<BookReaderProps> = ({
     cachedOutline: record.chapterOutline,
     cachedManualPattern: record.manualChapterPattern,
     anchor: { anchorLine, readLine, scrollToLine },
-    translateBatch: translateOutlineBatch,
-    dictionaryVersion: translationVersion,
+    translateBatch: nativeCalls.translateOutlineBatch,
+    dictionaryVersion: indexVersion,
     titleGate,
   });
 
@@ -251,9 +214,9 @@ const BookReader: React.FC<BookReaderProps> = ({
 
   const candidateReading = useCandidateReading({
     fingerprint: book.fingerprint,
-    glossCandidate,
+    glossCandidate: nativeCalls.glossCandidate,
     canTranslate,
-    dictionaryVersion: translationVersion,
+    dictionaryVersion: indexVersion,
     scrollToLine,
     onLit: lightLine,
   });
@@ -280,8 +243,8 @@ const BookReader: React.FC<BookReaderProps> = ({
     pageBy,
     openBindingDialog,
     openOmissions: setOmissionsSeed,
-    nativePreview,
-    whatWon: isNativeEngineOn ? native.whatWon : undefined,
+    translatePreview,
+    whatWon: nativeCalls.whatWon,
   });
 
   const syncFollowers = panels.translation.onScroll;
@@ -381,7 +344,7 @@ const BookReader: React.FC<BookReaderProps> = ({
 
       <BindingNotices fileName={book.fileName} />
 
-      {isNativeEngineOn ? <EngineIndexBanner /> : <ReaderEngineErrorBanner />}
+      <EngineIndexBanner />
 
       {error && (
         <div className={styles.error}>

@@ -47,7 +47,7 @@ export interface ProfileConfig {
   /**
    * `--warm <panel[:lang],...>`: before the open and the reopen, style and lay out one
    * off-screen row per listed panel (`original`, `translation`, `characterOnly`), in that
-   * panel's classes, with Chinese (`zh`, as a row is before its chunk lands) or Vietnamese
+   * panel's classes, with Chinese (`zh`, as a row is before its line lands) or Vietnamese
    * (`vi`) text. Tells whether the first text rows' style cost belongs to their content and
    * fonts or to the Reader's own rows. Empty: no warm-up.
    */
@@ -689,11 +689,7 @@ globalThis.ResizeObserver = TimedResizeObserver;
 
 const probe: ReaderProbe = {
   engineCall: (timing: EngineCallTiming) =>
-    log(timing.kind, {
-      chars: timing.chars,
-      waitMs: Math.round(timing.waitMs),
-      runMs: round1(timing.runMs),
-    }),
+    log('window', { chars: timing.chars, runMs: round1(timing.runMs) }),
   commit: (id, phase, actualMs) => {
     checkpoint(`commit ${id} ${phase}`);
     log('commit', { id, phase, ms: round1(actualMs) });
@@ -858,7 +854,7 @@ const WARM_PANEL_CLASS: Record<string, string> = {
 
 /**
  * Styles and lays out one off-screen Reader row per `panel[:lang]` in `specs`, built as
- * `ReaderPanel` builds a row (a row before its chunk lands is `lang="zh"`, pending outside
+ * `ReaderPanel` builds a row (a row before its line lands is `lang="zh"`, pending outside
  * the Original panel), and logs what that cost. Returns the container.
  */
 function warmUp(specs: string[], rowsPerSpec: number): HTMLElement {

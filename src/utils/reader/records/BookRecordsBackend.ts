@@ -163,7 +163,7 @@ export function setManualChapterPattern(
 /**
  * Persist this book's answer to the binding question. Written immediately rather than
  * debounced like `position`: a binding change is rare, deliberate, and is followed by an
- * engine reinitialization the reader can see, so the write must already be on disk if the
+ * index rebuild the reader can see, so the write must already be on disk if the
  * app dies during it.
  *
  * Pass `{ fictionDictionary: null }` for the answer "no fiction dictionary" — never plain

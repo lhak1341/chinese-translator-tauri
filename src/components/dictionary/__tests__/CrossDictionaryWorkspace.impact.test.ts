@@ -61,7 +61,6 @@ let configDisk: ReturnType<typeof installFakeConfigDisk>;
 let store: DictionaryStore;
 let binding: BookBindingStore;
 let workspace: CrossDictionaryWorkspace;
-let reinitializeEngine: Mock;
 let notify: Mock<(message: string) => void>;
 let history: { edit: DictionaryEdit; effects?: HistoryEffects }[];
 
@@ -107,7 +106,6 @@ beforeEach(async () => {
   store = createDictionaryStore(fake.deps);
   await store.loadAll();
 
-  reinitializeEngine = vi.fn().mockResolvedValue({ ok: true });
   binding = createBookBindingStore({
     listDictionaryIds: async () => Object.keys(fake.files),
     readBookAnswers: async (fingerprint) => (await loadBookRecords()).records[fingerprint] ?? null,
@@ -117,8 +115,6 @@ beforeEach(async () => {
     addToDictionarySets,
     createDictionaryFiles: vi.fn(),
     renameDictionary: vi.fn(),
-    reinitializeEngine,
-    getDictionaries: () => store.getSnapshot().dictionaries,
     onRename: store.onRename,
   });
 
@@ -188,10 +184,9 @@ describe('a move out of a root dictionary', () => {
 });
 
 describe('"keep them", applied when the commit lands', () => {
-  test('the open book activates the target (engine rebuilt) and saves its set; closed books get it in their records', async () => {
+  test('the open book activates the target and saves its set; closed books get it in their records', async () => {
     binding.announceOpenBook(OPEN_BOOK, { fictionDictionary: NOVEL_A }, onlyRoot);
     await settle();
-    reinitializeEngine.mockClear();
     workspace.pickTarget(TOPIC);
 
     const outcome = await workspace.consolidate();
@@ -200,7 +195,6 @@ describe('"keep them", applied when the commit lands', () => {
     expect(outcome?.result.status).toBe('ok');
     expect(outcome?.keep).toEqual({ dictionaryId: TOPIC, books: 1, error: null });
     expect(configDisk.disk.raw.activeProperNouns).toEqual([ROOT, TOPIC, NOVEL_A]);
-    expect(reinitializeEngine).toHaveBeenCalledTimes(1);
     expect(setOf('open')).toEqual([ROOT, TOPIC]);
     expect(setOf('closed')).toEqual([ROOT]);
     expect(setOf('fresh')).toBeNull();
@@ -214,7 +208,6 @@ describe('"keep them", applied when the commit lands', () => {
     await settle();
 
     expect(configDisk.saveConfiguration).not.toHaveBeenCalled();
-    expect(reinitializeEngine).not.toHaveBeenCalled();
     expect(setOf('open')).toEqual([ROOT, TOPIC]);
     expect(setOf('fresh')).toBeNull();
   });

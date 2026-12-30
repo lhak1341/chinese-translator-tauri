@@ -1,6 +1,6 @@
 # ADR-101: Delete the JS Pattern Matcher; WASM Is the Only Matcher
 
-**Status:** Decided
+**Status:** Superseded by ADR-121 (2026-12-30)
 **Date:** 2026-10-11
 **Supersedes:** the "JS path takes over" clause of ADR-007 (the rest of ADR-007 stands)
 
@@ -61,3 +61,7 @@ The "turned off after repeated failures" toast showed up on most Reader reloads 
 - `TranslationEngine.destroy()` calls `patternStore.retire()`, which sets `enabled` to `false` with no toast. Once a store is off, `matchTokens` swallows every error from a call already in flight, matcher or not.
 
 Each guard is pinned on its own in `PatternStore.test.js` and `TwoPhasePatternProcessor.test.js`. The pair is pinned end to end against the real binary in `TranslationEngine.destroyMidCall.test.js`, where a direct `destroy()` under a running call reproduced both toasts before the fix.
+
+## Addendum 2026-12-30: superseded
+
+The Rust matcher this ADR kept is deleted too, with `PatternStore` and its failure toasts.

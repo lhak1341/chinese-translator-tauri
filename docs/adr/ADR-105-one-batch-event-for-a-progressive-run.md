@@ -1,6 +1,6 @@
 # ADR-105: One Batch Event for a Progressive Run
 
-**Status:** Decided
+**Status:** Superseded by ADR-121 (2026-12-30)
 **Date:** 2026-10-12
 
 ## Context
@@ -48,3 +48,7 @@ The change deletes:
   - The engine still ignores the `debug` option the Translator passes.
   - `UI_UPDATE_THRESHOLDS.MIN_UI_UPDATE_INTERVAL_MS` is the last member of `PerformanceThresholds.ts`, and nothing reads it.
   - All three are separate changes.
+
+## Addendum 2026-12-30: superseded
+
+Progressive runs are deleted. The Translator asks for a growing number of lines at a time and shows them as they land (`src/utils/NativeDocument.ts`).

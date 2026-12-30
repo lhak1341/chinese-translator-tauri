@@ -7,9 +7,6 @@
  * code under test used, and `fakeConfigDisk`/`fakeDictionaryDisk` only worked for one of them.
  * One path means one fake style: a test assigns `window.electronAPI`. `main.jsx`'s side-effect
  * `import './tauriAPI'` is what installs the global; type-only imports are fine.
- *
- * `TranslationEngine.js` hands `window.electronAPI` to `DictionaryManager` as an option — that
- * is injection of the same object, not a second access path.
  */
 
 import { describe, it, expect } from 'vitest';

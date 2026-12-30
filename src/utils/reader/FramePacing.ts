@@ -1,16 +1,11 @@
 import { yieldFrame } from '../frameYield';
 
 /**
- * The Reader's frame budget: work that can wait asks here whether the frame it would run in
- * still has time for it. Today's engine holds it before a call (`ReaderEngine.ts`), the native
- * engine before its lines land (`NativeWindowFiller.ts`).
+ * The Reader's frame budget: translated lines ask here whether the frame they would land in
+ * still has time for them (`NativeWindowFiller.ts`).
  */
 
-/** Work that comes more than this long after the frame began waits for the next frame (#131:
- * 20 ms kept every open frame at 50 ms or less). */
-export const FRAME_BUDGET_MS = 20;
-
-/** The same for the native engine's lines landing, which costs more than starting a call: the frame
+/** Lines that are ready more than this long after the frame began wait for the next one: the frame
  * that draws them still has rows to measure. Lines that landed 10-13 ms into one made frames of
  * 52-65 ms in 3 of 96 opens (#180). */
 export const LANDING_BUDGET_MS = 8;
@@ -33,7 +28,7 @@ export interface FramePacing {
  */
 export async function holdFrameBudget(
   pacing: FramePacing,
-  budgetMs: number = FRAME_BUDGET_MS
+  budgetMs: number = LANDING_BUDGET_MS
 ): Promise<void> {
   for (
     let yields = 0;
@@ -48,12 +43,12 @@ let frameStartedAt = 0;
 let frameClockStarted = false;
 
 /**
- * The app's frame clock: a `requestAnimationFrame` loop for the app's whole life, started by
- * its first caller (`createReaderEngine`), as in the #131 probe that timed it. A loop that ran
- * only while paced work was queued could give the same reading, but was never timed (inferred).
- * Without `requestAnimationFrame` the clock reads 0, so nothing is ever held.
+ * Starts the app's frame clock: a `requestAnimationFrame` loop for the app's whole life, as in the
+ * #131 probe that timed it. `ReaderTab` starts it as it mounts, before any book: started by the
+ * first book's filler, it would count from the middle of the mount frame. Without
+ * `requestAnimationFrame` the clock reads 0, so nothing is ever held. Idempotent.
  */
-export function rafFramePacing(): FramePacing {
+export function startFrameClock(): void {
   if (!frameClockStarted && typeof requestAnimationFrame === 'function') {
     frameClockStarted = true;
     frameStartedAt = performance.now();
@@ -63,6 +58,10 @@ export function rafFramePacing(): FramePacing {
     };
     requestAnimationFrame(tick);
   }
+}
+
+export function rafFramePacing(): FramePacing {
+  startFrameClock();
   return {
     sinceFrameStart: () => (frameClockStarted ? performance.now() - frameStartedAt : 0),
     yieldFrame,

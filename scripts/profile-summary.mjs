@@ -60,9 +60,7 @@ export function summarize(events) {
         .map((event) => event.ms);
     const commits = commitsOf('reader');
     const chapterRenders = commitsOf('chapterPanel');
-    const chunks = ofKind(inStep, 'chunk');
     const windows = ofKind(inStep, 'window');
-    const outlines = ofKind(inStep, 'outline');
     const sum = (/** @type {number[]} */ values) =>
       Math.round(values.reduce((total, value) => total + value, 0));
     return {
@@ -80,13 +78,8 @@ export function summarize(events) {
       maxCommitMs: Math.max(0, ...commits),
       chapterRenders: chapterRenders.length,
       chapterRenderMs: sum(chapterRenders),
-      chunks: chunks.length,
-      chunkRunMs: sum(chunks.map((event) => event.runMs)),
-      glossRunMs: sum(ofKind(inStep, 'gloss').map((event) => event.runMs)),
       windows: windows.length,
       windowRunMs: sum(windows.map((event) => event.runMs)),
-      outlineCalls: outlines.length,
-      outlineRunMs: sum(outlines.map((event) => event.runMs)),
     };
   });
 }

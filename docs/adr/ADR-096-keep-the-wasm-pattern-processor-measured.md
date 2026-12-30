@@ -1,6 +1,6 @@
 # ADR-096: Keep the WASM Pattern Processor; Measured
 
-**Status:** Decided
+**Status:** Superseded by ADR-121 (2026-12-30)
 **Date:** 2026-10-11
 
 ## Context
@@ -50,3 +50,7 @@ A review that proposes deleting the WASM pattern processor should first decide w
 ## Addendum — 2026-10-11
 
 ADR-101 deletes the JS fallback this ADR measured against. The measurement stands as the reason the WASM tier is kept; "the JS fallback is a safety net" is replaced by "when WASM cannot run, Phase 1 is skipped and the user is told".
+
+## Addendum 2026-12-30: superseded
+
+The WASM pattern processor is deleted with the old engine. The measurement stands as history: it compared it with the JavaScript matcher, not with the engine that replaced both.

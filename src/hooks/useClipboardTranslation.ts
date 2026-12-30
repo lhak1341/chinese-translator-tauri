@@ -1,35 +1,24 @@
-import { useRef, useCallback, RefObject } from 'react';
+import { useRef, useCallback } from 'react';
+import type { RefObject } from 'react';
 import toast from '../utils/toast';
 import { logger } from '../utils/logger';
 
 interface UseClipboardTranslationOptions {
   setInputText: (t: string) => void;
   isDictionaryReloading: boolean;
-  clearHighlighting: () => void;
-  originalTextRef: RefObject<HTMLTextAreaElement | null>;
+  originalTextRef: RefObject<HTMLElement | null>;
 }
 
 export interface UseClipboardTranslationResult {
-  isClipboardTranslationRef: RefObject<boolean>;
-  resetClipboardFlag: () => void;
   handleTranslateFromClipboard: () => Promise<void>;
 }
 
 export function useClipboardTranslation({
   setInputText,
   isDictionaryReloading,
-  clearHighlighting,
   originalTextRef,
 }: UseClipboardTranslationOptions): UseClipboardTranslationResult {
   const isClipboardBusy = useRef(false);
-
-  // Ref (not state) — never drives JSX rendering; ref mutation avoids a wasted re-render on reset.
-  const isClipboardTranslationRef = useRef(false);
-
-  // Stable ref-fn — same pattern as consumeReloadTransition in useDictionaryReloadGuard.
-  const resetClipboardFlag = useRef(() => {
-    isClipboardTranslationRef.current = false;
-  }).current;
 
   const handleTranslateFromClipboard = useCallback(async () => {
     if (isClipboardBusy.current) {
@@ -49,11 +38,7 @@ export function useClipboardTranslation({
       // Collapse 2+ consecutive line breaks into single line break
       const text = rawText.replace(/\n{2,}/g, '\n');
 
-      // Set ref synchronously before setInputText — loadAndTranslate effect reads .current
-      // after inputText change triggers it; no React 18 batching dependency needed.
-      isClipboardTranslationRef.current = true;
       setInputText(text);
-      clearHighlighting();
 
       setTimeout(() => {
         if (originalTextRef.current) {
@@ -68,7 +53,7 @@ export function useClipboardTranslation({
         isClipboardBusy.current = false;
       }, 500);
     }
-  }, [isDictionaryReloading, setInputText, clearHighlighting, originalTextRef]);
+  }, [isDictionaryReloading, setInputText, originalTextRef]);
 
-  return { isClipboardTranslationRef, resetClipboardFlag, handleTranslateFromClipboard };
+  return { handleTranslateFromClipboard };
 }

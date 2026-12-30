@@ -6,16 +6,16 @@
  * the code changes and the doc does not: a rule about a deleted function reads as current
  * for months. This checks every claim in the live docs against the tree:
  *
- *   identifier  `copyWasmTokens`, `Foo.bar()`, `MAX_SIZE`: exists if the name (the last
+ *   identifier  `loadAppConfig`, `Foo.bar()`, `MAX_SIZE`: exists if the name (the last
  *               `.member`) appears in tracked code outside comments. A name that survives
  *               only in a comment is gone.
- *   path        `src/utils/TokenClaim.ts`, `TokenClaim.ts`, `../logger.js`: exists if it
+ *   path        `src/utils/appConfig.ts`, `appConfig.ts`, `../logger.js`: exists if it
  *               matches a tracked file or directory by suffix (an extensionless import
- *               specifier tries the source extensions), or is in GENERATED_DIRS or
- *               IGNORED_DIRS. Being on disk is not enough: CI's fresh checkout lacks it.
+ *               specifier tries the source extensions), or is in IGNORED_DIRS. Being on disk
+ *               is not enough: CI's fresh checkout lacks it.
  *
  *   fenced      inside a code fence, only a path rooted at a tracked top-level directory
- *               (`// src/utils/wasm/WasmSharedModule.js`, `grep x src-tauri/src/lib.rs:12`).
+ *               (`// src/utils/appConfig.ts`, `grep x src-tauri/src/lib.rs:12`).
  *
  * Not claims: lowercase single words (`ok`, `none`; write a function as `destroy()`), literals,
  * flags, anything with a space, ratios (`23/30`), `Foo.A/B` alternatives, URLs, globs, and
@@ -35,7 +35,7 @@
  * A name that is real but outside this repo goes in EXTERNAL below, under its category.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { stripComments } from '../src/test/sourceScan';
 
@@ -138,20 +138,15 @@ const EXTERNAL_PATHS = new Set([
   'src/styles/ComponentName.module.css',
 ]);
 
-/** Gitignored directories whose generated files docs may name (resolved on disk). */
-const GENERATED_DIRS = ['src/wasm'];
-
 /**
  * Gitignored directories a doc may name by themselves. They exist on a dev machine but not in a
  * fresh CI checkout, so each is listed here and never looked up on disk.
  */
 const IGNORED_DIRS = new Set([
-  ...GENERATED_DIRS,
   'temp',
   'temp/profile-reader',
   'src-tauri/target',
   'src-tauri/target/release',
-  'wasm-core/target',
 ]);
 
 const git = (args: string[]): string[] =>
@@ -191,12 +186,7 @@ for (const file of tracked) {
   }
 }
 
-const generated = GENERATED_DIRS.flatMap((dir) =>
-  existsSync(path.join(root, dir))
-    ? readdirSync(path.join(root, dir)).map((f) => `${dir}/${f}`)
-    : []
-);
-const allPaths = new Set([...tracked, ...generated]);
+const allPaths = new Set(tracked);
 for (const f of tracked) {
   const parts = f.split('/');
   for (let i = 1; i < parts.length; i++) allPaths.add(parts.slice(0, i).join('/'));
@@ -215,7 +205,7 @@ const IDENT = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*(\(\))?$/;
 const SOURCE_EXT = ['.ts', '.tsx', '.js', '.jsx', '.d.ts', '.mjs', '.rs'];
 const HAS_EXT = /\.[A-Za-z]{1,5}$/;
 const FILE_NAME = /^[\w.@-]+\.(md|ts|tsx|js|jsx|mjs|cjs|rs|json|toml|css|ya?ml|sh|html)$/;
-// A path in a fenced block, rooted at a tracked top-level directory (`src/…`, `wasm-core/…`).
+// A path in a fenced block, rooted at a tracked top-level directory (`src/…`, `src-tauri/…`).
 const topDirs = [...new Set(tracked.filter((f) => f.includes('/')).map((f) => f.split('/')[0]))];
 const FENCED_PATH = new RegExp(
   `(?<![\\w/.~-])(?:${topDirs.map((d) => d.replace(/[.]/g, '\\.')).join('|')})/[\\w./@-]+`,

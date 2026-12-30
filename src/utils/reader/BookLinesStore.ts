@@ -44,7 +44,7 @@ export interface BookLinesSnapshot {
    *
    * `getLine` is referentially stable and reads the live pages, so nothing downstream can
    * tell from its identity that new lines exist. Anything that plans work over line text —
-   * the translation window, whose chunk plan stops at the first unfetched line — depends on
+   * the translation window, whose plan leaves out lines not yet fetched — depends on
    * this instead. Eviction does not bump it: it only runs inside `requestRange`, whose
    * caller is reading lines near the same viewport.
    */

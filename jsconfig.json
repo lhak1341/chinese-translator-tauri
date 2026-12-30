@@ -32,22 +32,13 @@
 
     // Better error messages
     "noEmit": true,
-    "forceConsistentCasingInFileNames": true,
+    "forceConsistentCasingInFileNames": true
 
     // Enable all strict options gradually (commented out for now)
     // "strictNullChecks": true,
     // "noImplicitAny": true,
     // "strictPropertyInitialization": true
   },
-  "include": [
-    "src/**/*",
-    "*.js"
-  ],
-  "exclude": [
-    "node_modules",
-    "dist",
-    "build",
-    "wasm-core/target",
-    "scripts"
-  ]
+  "include": ["src/**/*", "*.js"],
+  "exclude": ["node_modules", "dist", "build", "scripts"]
 }

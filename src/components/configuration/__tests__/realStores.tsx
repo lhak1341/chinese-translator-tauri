@@ -23,8 +23,8 @@ import {
  * have done their parts, not by what a mocked context returned.
  *
  * The test file mocks `DictionaryContext` to `useDictionary` of this harness (the real
- * provider needs history, toasts and a selection this tab never touches), and `EngineContext`,
- * the book records and the engine module as `BookBindingContext.test.tsx` does.
+ * provider needs history, toasts and a selection this tab never touches), and the book records
+ * as `BookBindingContext.test.tsx` does.
  */
 
 /** `ids` with each paired dictionary's patterns half added — what a migrated install has. */

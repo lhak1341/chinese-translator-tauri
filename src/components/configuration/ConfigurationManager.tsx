@@ -30,7 +30,6 @@ import {
 } from '@lhak/style/react';
 import { configurationDictionaryName } from '../../utils/dictionary/DictionaryLabels';
 import styles from '../../styles/ConfigurationManager.module.css';
-import EngineSettings from './EngineSettings';
 import { useDictionaryConfigManagement } from './useDictionaryConfigManagement';
 import { isSubmitEnter } from '../../utils/ui/SubmitEnter';
 
@@ -164,7 +163,6 @@ const NameDialog: React.FC<NameDialogProps> = ({
  * ConfigurationManager Component
  *
  * Manages application configuration including:
- * - WebAssembly acceleration settings
  * - Active proper nouns dictionaries
  * - Creating new custom dictionaries
  *
@@ -478,8 +476,6 @@ const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => 
           </div>
         </div>
       </div>
-
-      <EngineSettings />
 
       <NameDialog
         open={presetDialog !== null}

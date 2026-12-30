@@ -1,6 +1,6 @@
 # ADR-084: Skip Merging the Reload Context Assembler Into useForceReload
 
-**Status:** Decided
+**Status:** Superseded (2026-12-30, the old engine deleted: ADR-121)
 **Date:** 2026-10-07
 
 ## Context
@@ -32,3 +32,7 @@ Round 36 deleted `isTranslatingRef` (no reader). `useForceReloadContext` now tak
 ## Addendum — 2026-11-19: the shape guard is deleted
 
 `type-check:ratchet` (`tsconfig.test.json`, `checkJs: true`) now type-checks `Translator.jsx`, so the "only typed contract at a JS call site" reasoning no longer holds: a field dropped from, misspelled in, or given the wrong kind at either context object fails the ratchet there (probed at both call sites). `createShapeGuard` and its two uses are deleted; `Translator.jsx` itself stays JavaScript. The merge stays declined on the other three grounds.
+
+## Addendum 2026-12-30: superseded
+
+`ForceReloadContext` and its assembler are deleted. What is left of the reload is in ADR-065's addendum of this date.

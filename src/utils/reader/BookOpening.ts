@@ -5,9 +5,6 @@ import { yieldFrame } from '../frameYield';
 import { readSettledRecords, recordBookOpened } from './records/BookRecordsBackend';
 import { emptyBookRecord } from './records/BookRecord';
 import { BookLinesStore, openingPages } from './BookLinesStore';
-import { warmOpeningChunks } from './ReaderWarmUp';
-import type { TranslationChunkCache } from './TranslationChunkCache';
-import type { FillEngineCalls } from './WindowedTranslationFill';
 import type {
   BookBinding,
   BookDictionarySet,
@@ -27,10 +24,6 @@ export interface ReadingSession {
   record: BookRecord;
   /** This opening's lines, the first pages already fetched. */
   lines: BookLinesStore;
-  /** The opening chunks a reopen translated before the mount, for the Reader's Window Filler
-   * to take over (`warmOpeningChunks`); `null` for a full open or an Omissions reload, which
-   * do not warm. */
-  warmCache: TranslationChunkCache | null;
 }
 
 export type OpeningOutcome =
@@ -51,12 +44,6 @@ export interface BookOpeningDeps {
   announceClosedBook: () => void;
   /** The library folder setting; `null` is the default folder. */
   getLibraryPath: () => string | null;
-  /** The engine version now, which the warm-up's cache is stamped with. */
-  getEngineVersion: () => number;
-  /** What the warm-up plans with: the last mount's viewport height in lines (0 until a Reader
-   * has measured one) and the overscan. */
-  getViewport: () => { viewportLines: number; overscanLines: number };
-  engine: FillEngineCalls;
 }
 
 export interface BookOpening {
@@ -214,7 +201,7 @@ export function createBookOpening(deps: BookOpeningDeps): BookOpening {
     // Announcing again puts this book's dictionaries back after Back; the apply is a no-op when
     // they are still active. Without a readable record too, with the last opening's answers: the
     // book goes on screen either way, and unannounced it would read as no book open. The reopen
-    // does not wait for the apply: its warm-up heats the CPU.
+    // does not wait for the apply.
     void announce(book, record);
     const lines = await fetchOpeningLines(book, record);
     const stillWanted = (): boolean => {
@@ -223,25 +210,12 @@ export function createBookOpening(deps: BookOpeningDeps): BookOpening {
       return false;
     };
     if (!stillWanted()) return SUPERSEDED;
-    // Yield, warm, yield, then mount (#118, src/utils/reader/CLAUDE.md). The second yield is
-    // what keeps the warm-up's last chunks out of the mount frame.
+    // Two frames, then mount: the reopen was timed with both (src/utils/reader/CLAUDE.md).
     await yieldFrame();
-    if (!stillWanted()) return SUPERSEDED;
-    // An engine that is not ready refuses the first call, which ends the warm-up.
-    const warmCache = await warmOpeningChunks({
-      geometry: {
-        lineCount: book.lineCount,
-        anchorLine: record.position?.line ?? 0,
-        ...deps.getViewport(),
-      },
-      getLine: (index) => lines.getLine(index),
-      dictionaryVersion: deps.getEngineVersion(),
-      engine: deps.engine,
-    });
     if (!stillWanted()) return SUPERSEDED;
     await yieldFrame();
     if (!stillWanted()) return SUPERSEDED;
-    const session: ReadingSession = { ...last.session, record, lines, warmCache };
+    const session: ReadingSession = { ...last.session, record, lines };
     shown = { ...last, session };
     rememberReading({ lastBook: book.fingerprint, resumeOnLaunch: true });
     return { kind: 'opened', session };
@@ -288,9 +262,8 @@ export function createBookOpening(deps: BookOpeningDeps): BookOpening {
       // the *previous* book authoritative instead would keep its `properNouns-f_*` active over
       // this novel — the silent wrong-dictionary failure the binding exists to prevent.
       // Announced before the first pages' fetch, so the binding's apply overlaps the wait. The
-      // mount waits for both, the apply's engine rebuild included, whatever its outcome (it
-      // never rejects), then yields a frame: the rebuild then never shares a frame with the
-      // mount (#128, src/utils/reader/CLAUDE.md).
+      // mount waits for both, whatever the apply's outcome (it never rejects), then yields a
+      // frame (src/utils/reader/CLAUDE.md).
       const applied = announce(book, record);
       const [lines] = await Promise.all([fetchOpeningLines(book, record), applied]);
       if (isCurrent()) await yieldFrame();
@@ -298,7 +271,7 @@ export function createBookOpening(deps: BookOpeningDeps): BookOpening {
         lines.close();
         return SUPERSEDED;
       }
-      const session: ReadingSession = { book, encoding, record, lines, warmCache: null };
+      const session: ReadingSession = { book, encoding, record, lines };
       shown = { libraryBook, requestedEncoding, session };
       rustHoldsShown = true;
       rememberReading({ lastBook: book.fingerprint, resumeOnLaunch: true });
@@ -343,7 +316,7 @@ export function createBookOpening(deps: BookOpeningDeps): BookOpening {
       lines.close();
       return SUPERSEDED;
     }
-    const session: ReadingSession = { ...last.session, record, lines, warmCache: null };
+    const session: ReadingSession = { ...last.session, record, lines };
     shown = { ...last, session };
     return { kind: 'opened', session };
   }

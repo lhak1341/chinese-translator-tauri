@@ -27,11 +27,9 @@ global.window.electronAPI = rust as unknown as typeof window.electronAPI;
 
 const steps = vi.hoisted(() => ({
   yieldFrame: vi.fn(),
-  warmOpeningChunks: vi.fn(),
   saveAppConfig: vi.fn(),
 }));
-vi.mock(import('../../frameYield'), () => ({ yieldFrame: steps.yieldFrame, nextTask: vi.fn() }));
-vi.mock(import('../ReaderWarmUp'), () => ({ warmOpeningChunks: steps.warmOpeningChunks }) as never);
+vi.mock(import('../../frameYield'), () => ({ yieldFrame: steps.yieldFrame }));
 vi.mock(import('../../appConfig'), () => ({ saveAppConfig: steps.saveAppConfig }) as never);
 
 const backend = vi.hoisted(() => ({ recordBookOpened: vi.fn(), readSettledRecords: vi.fn() }));
@@ -83,16 +81,12 @@ function setup() {
   const announceClosedBook = vi.fn(() => {
     events.push('closed');
   });
-  const engine = { translateChunk: vi.fn(), translateGloss: vi.fn() };
   const opening = createBookOpening({
     announceOpenBook,
     announceClosedBook,
     getLibraryPath: () => '/lib',
-    getEngineVersion: () => 5,
-    getViewport: () => ({ viewportLines: 30, overscanLines: 24 }),
-    engine,
   });
-  return { opening, announceOpenBook, announceClosedBook, engine };
+  return { opening, announceOpenBook, announceClosedBook };
 }
 
 function sessionOf(outcome: OpeningOutcome): ReadingSession {
@@ -139,10 +133,6 @@ beforeEach(() => {
   steps.yieldFrame.mockImplementation(async () => {
     events.push('yield');
   });
-  steps.warmOpeningChunks.mockImplementation(async () => {
-    events.push('warm');
-    return { warmed: true };
-  });
   steps.saveAppConfig.mockResolvedValue(undefined);
   backend.recordBookOpened.mockImplementation(
     async (fingerprint: string, observed: Partial<BookRecord>) => {
@@ -177,8 +167,6 @@ describe('a full open', () => {
     // Page 0 and the saved position's page are in before the mount.
     expect(session.lines.getLine(0)).toBe('fp-a/UTF-8');
     expect(session.lines.getLine(SAVED.line)).toBe('fp-a/UTF-8');
-    // Only a reopen warms (#104).
-    expect(session.warmCache).toBeNull();
     expect(steps.saveAppConfig).toHaveBeenLastCalledWith({
       reader: { lastBook: 'fp-a', resumeOnLaunch: true },
     });
@@ -262,27 +250,14 @@ describe('a reopen', () => {
     return { ...context, first };
   }
 
-  it('skips the decode: fetch into a new store, yield, warm, yield', async () => {
-    const { opening, first, engine } = await openedThenLeft();
+  it('skips the decode: fetch into a new store, then yield twice', async () => {
+    const { opening, first } = await openedThenLeft();
 
     const session = sessionOf(await opening.open(A));
 
     expect(rust.openBook).toHaveBeenCalledTimes(1);
-    expect(events).toEqual(['announce:fp-a', 'fetch', 'fetch', 'yield', 'warm', 'yield']);
+    expect(events).toEqual(['announce:fp-a', 'fetch', 'fetch', 'yield', 'yield']);
     expect(session.lines).not.toBe(first.lines);
-    expect(session.warmCache).toEqual({ warmed: true });
-    expect(steps.warmOpeningChunks).toHaveBeenCalledWith(
-      expect.objectContaining({
-        geometry: {
-          lineCount: LINE_COUNT,
-          anchorLine: 6_600,
-          viewportLines: 30,
-          overscanLines: 24,
-        },
-        dictionaryVersion: 5,
-        engine,
-      })
-    );
   });
 
   it('restores the position written since, read behind the writes already queued', async () => {
@@ -408,7 +383,7 @@ describe("the reader's latest action wins", () => {
     }
   );
 
-  it.each(['the record read', 'the fetch', 'the first yield', 'the warm-up', 'the second yield'])(
+  it.each(['the record read', 'the fetch', 'the first yield', 'the second yield'])(
     'a reopen is dropped when left during %s',
     async (step) => {
       const { opening } = setup();
@@ -430,8 +405,6 @@ describe("the reader's latest action wins", () => {
           await hold();
           return { start, lines: [], lineCount: LINE_COUNT };
         });
-      } else if (step === 'the warm-up') {
-        steps.warmOpeningChunks.mockImplementationOnce(hold);
       } else {
         if (step === 'the second yield') steps.yieldFrame.mockImplementationOnce(async () => {});
         steps.yieldFrame.mockImplementationOnce(hold);
@@ -587,8 +560,7 @@ describe('what Rust holds', () => {
     records['fp-a'] = { ...records['fp-a']!, omissions: ['@x'] };
     const reloaded = sessionOf(await plain.opening.reload(['@x']));
     expect(reloaded.record.omissions).toEqual(['@x']);
-    expect(reloaded.warmCache).toBeNull();
-    // Nothing decoded, announced or warmed.
+    // Nothing decoded or announced.
     expect(events).toEqual(['fetch', 'fetch']);
     expect(rust.openBook).toHaveBeenCalledTimes(1);
 

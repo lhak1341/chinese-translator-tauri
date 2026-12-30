@@ -1,6 +1,6 @@
 # ADR-085: EngineAccess — one queue for both tabs, ownership follows the visible tab
 
-**Status:** Decided
+**Status:** Superseded by ADR-121 (2026-12-30)
 **Date:** 2026-10-07
 
 ## Context
@@ -56,3 +56,7 @@ The 2026-10-26 addendum left `destroyEngine()` outside the queue because its cal
 - ADR-101's addendum of the same date adds two guards behind this one: `destroy()` retires the Pattern Store, and only a matcher failure counts.
 
 Pinned by `useTranslatorEngine.test.js` ("destroyEngine destroys the engine only after a running call finishes on it").
+
+## Addendum 2026-12-30: superseded
+
+The queue is deleted. It existed because one engine held state between calls. The engine now holds none and runs off the page's thread, so either tab calls it at any time (`nativeCalls`).

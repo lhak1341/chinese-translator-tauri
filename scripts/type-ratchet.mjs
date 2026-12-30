@@ -14,8 +14,8 @@
  *                 form `vi.mock(import('path'), …)` makes tsc check the path and type the
  *                 factory's return as Partial<the real module>, so a stale export fails.
  *
- * Counted files: tests, test helpers, and hand-written JavaScript in src/ (not src/wasm, which
- * wasm-pack generates). The engine stays JavaScript (ADR-003); this checks it without converting it.
+ * Counted files: tests, test helpers, and JavaScript in src/ (`Translator.jsx` stays JavaScript,
+ * ADR-003; this checks it without converting it).
  *
  * Against .type-ratchet-baseline.json:
  *   - any count above its baseline (absent counts as 0) -> fail, printing the new errors
@@ -37,9 +37,8 @@ const isTestFile = (file) =>
   /\.(test|spec)\.[jt]sx?$/.test(file) ||
   /(^|\/)__tests__\//.test(file) ||
   file.startsWith('src/test/');
-const isHandWrittenJs = (file) =>
-  file.startsWith('src/') && /\.jsx?$/.test(file) && !file.startsWith('src/wasm/');
-const isCounted = (file) => isTestFile(file) || isHandWrittenJs(file);
+const isJavaScript = (file) => file.startsWith('src/') && /\.jsx?$/.test(file);
+const isCounted = (file) => isTestFile(file) || isJavaScript(file);
 
 let out;
 try {
@@ -92,7 +91,7 @@ const countedFiles = execFileSync(
 )
   .split('\0')
   .filter((f) => f && isCounted(f) && /\.[jt]sx?$/.test(f) && existsSync(path.join(root, f)));
-if (!countedFiles.some(isTestFile) || !countedFiles.some(isHandWrittenJs)) {
+if (!countedFiles.some(isTestFile) || !countedFiles.some(isJavaScript)) {
   console.error('type-ratchet: found no test files or no JavaScript files; refusing to pass.');
   process.exit(1);
 }

@@ -1,6 +1,6 @@
 # ADR-116: A Pattern Never Splits a Longer Name
 
-**Status:** Decided
+**Status:** Superseded by ADR-121 (2026-12-30); its examples stay as cases
 **Date:** 2026-12-01
 
 ## Context
@@ -28,3 +28,7 @@ The equal-length rule left a name whose whole text a pattern with variables also
 Phase 1 now also drops a result when an active proper noun covers exactly its tokens (same start, same end) and the pattern bound at least one variable (`variables` non-empty). The name is the user's entry for that very text; the pattern is a general composition. A literal pattern over the same span keeps its claim, since the user wrote both for that text and the pattern runs first, so the literal patterns that duplicate a proper-noun key still act. An equal-length name at a different start still loses to the pattern, as before. The earlier ADR-004 test "a pattern beats a proper noun over the same span" (`这些X` over `这些朋友`) now asserts the opposite; no recorded reason for the old behaviour was found beyond the phase order itself (inferred).
 
 **Measured on the real library** (2026-12-05, a frozen copy of app data, the `src/wasm` binary, 57 books each with its own dictionary set and fiction dictionary, 6 windows of 1,500 characters each, 342 windows, old guard against new in one process): the new rule dropped 11 results, all from `properNouns-f_TuChanLieuThienQuan` names (圣级魔兽, 第二元婴, 五品灵皇), and changed 1 window's text: 五品灵皇 now reads the entry's "Linh Hoàng năm phẩm" instead of the pattern's "linh hoàng năm phẩm". The other two names translate the same either way. Pinned by `NameSplitGuard.test.ts` and the two same-span tests in `TranslationEngine.phase1.test.js`.
+
+## Addendum 2026-12-30: superseded
+
+The guard is deleted. The scoring rule compares whole splits, so a longer name wins where it makes fewer entries, and a name still beats a pattern with variables over the same text. The titles here are cases in `src/test/fixtures/engine-cases.json`.

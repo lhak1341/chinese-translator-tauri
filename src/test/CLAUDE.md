@@ -24,7 +24,7 @@ For tests under any `__tests__` folder that render a component or hook. General 
 
 - Missing: `navigator.clipboard`, `window.getSelection`, `Element.isContentEditable` (which every hotkey reads through `isEditableTarget`) and `ResizeObserver`. `setup.ts` does not mock the last: pass `react-resizable-panels`' components through as fragments, and `vi.stubGlobal` a no-op class for `useVirtualScrollRange` (its `containerHeight` stays `600`, so a small list renders fully).
 - Every size and `getBoundingClientRect()` is `0`: stub the getters (`vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')`) and the rects (`DictionaryEntry.test.tsx`). `scrollTop` is settable but fires no scroll event, so a scroll test dispatches the echo itself (`usePanelSync.test.ts`).
-- **A custom element's own methods, so a kit component built on one can mount and then crash on its first new value.** `StatFigure` throws `willUpdate is not a function` from React's commit, which names no component of ours: stub it where a test changes the number (`Translator.nativeEngine.test.tsx`).
+- **A custom element's own methods, so a kit component built on one can mount and then crash on its first new value.** `StatFigure` throws `willUpdate is not a function` from React's commit, which names no component of ours: stub it where a test changes the number (`Translator.test.tsx`).
 - **Open the kit Select (Base UI) from the keyboard: focus the trigger, then ArrowDown or Space.** Once one Select in a file has opened by keyboard, a click stops opening a later one (cause not traced; `DictionaryManager.composition.test.tsx`).
 - Inline styles read back normalized: hex as `rgb(…)`, `'0'` as `'0px'`, `border: 'none'` split into its parts (assert `borderStyle`). CSS Modules give real hashed names, so `getElementsByClassName(styles.x)` can assert that two elements share a class.
 - Read-only sizes (`scrollHeight`) need `Object.defineProperty(node, 'scrollHeight', { get: () => 8000 })`.
@@ -43,4 +43,4 @@ For tests under any `__tests__` folder that render a component or hook. General 
 
 **Test a store module directly, and keep a few provider tests for wiring.** An operation with no promise to await (`announceClosedBook`) needs one macrotask flush: `await new Promise((r) => setTimeout(r, 0))`.
 
-**Count re-renders with `<Profiler onRender>` around the real component** under the real provider, with no mock (`BookBindingContext.renders.test.tsx`). A spy double needs `vi.mock` of the child, which poisons any sibling test asserting the real child's output: give it its own file (`SegmentedParagraphs.memoization.test.tsx`).
+**Count re-renders with `<Profiler onRender>` around the real component** under the real provider, with no mock (`BookBindingContext.renders.test.tsx`). A spy double needs `vi.mock` of the child, which poisons any sibling test asserting the real child's output: give it its own file.

@@ -1,6 +1,6 @@
 # ADR-065: Keep Dictionary Reload Owned by the Translator, Behind the Registry
 
-**Status:** Decided
+**Status:** Decided; its reasons are gone with the old engine (2026-12-30, ADR-121)
 **Date:** 2026-10-02
 
 ## Context
@@ -28,3 +28,7 @@ Keep reload as one action owned by the Translator, reached from the Reader throu
 A future review that sees the registry or the `retranslateInput` flag should not re-propose engine-owned reload from that alone. Revisit if a third tab needs to trigger a reload, or if the Reader needs a reload step the Translator's cannot run.
 
 **Addendum 2026-10-02:** `destroyEngine` moved from `useReloadExecutionContexts` into `useTranslatorEngine`, beside the init lock it must respect (a destroy that lands mid-init disposes a half-built engine). This is the engine primitive only. The reload protocol (cancel, destroy, load, reinit, scroll, retranslate) and the `DictionaryReloadRegistry` stay with the Translator, so the decision above stands.
+
+## Addendum 2026-12-30: a smaller reload, still the Translator’s
+
+The decision stands: one reload, owned by the Translator, reached from the Reader through `DictionaryReloadRegistry`. What it does has shrunk. No engine is torn down, so nothing is cancelled, restored or retranslated: `useForceReload` reads the dictionaries and `config.json` again, and the engine's index follows. `ForceReloadContext`, the `retranslateInput` flag and the invariants above are deleted, and with them the reasons against moving it. Its button is the only thing that ties it to the Translator now.

@@ -1,5 +1,4 @@
-//! What every result of the native engine must hold, for its tests and for the finishing check
-//! (examples/finishing_check.rs).
+//! What every result of the engine must hold.
 
 use chinese_translator_tauri_lib::engine::{Kind, Reading};
 use icu_normalizer::ComposingNormalizerBorrowed;

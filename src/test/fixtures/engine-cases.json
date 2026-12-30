@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared case list for the two translation engines (ADR-121). The native engine runs it in src-tauri/tests/engine_cases.rs, today's engine in src/utils/__tests__/EngineCases.test.js. A case is a text, the dictionaries it needs, the active name dictionaries (`active`, `properNouns` alone when left out), the word counts (`counts`, in the shape of the word counts file; none when left out; today's engine has none) and the expected full and character-only readings: the finished text and the spans as [source text, kind, text in the output, or null when it has none]; a pattern's span has a fourth part, its variables as [letter, source text, text in the output or null]. Where today's engine should answer differently, `today` holds its answer for that reading and `why` says the reason; everything outside `today` is the new engine's contract. The rules that finish the text (spacing, capitals, marks) are the cases that start with `finishing`; in the others an entry that starts a sentence is written with its capital. A rule change edits this file first.",
+  "_comment": "The engine's contract (ADR-121), run by src-tauri/tests/engine_cases.rs. A case is a text, the dictionaries it needs, the active name dictionaries (`active`, `properNouns` alone when left out), the word counts (`counts`, in the shape of the word counts file; none when left out) and the expected full and character-only readings: the finished text and the spans as [source text, kind, text in the output, or null when it has none]; a pattern's span has a fourth part, its variables as [letter, source text, text in the output or null]. The rules that finish the text (spacing, capitals, marks) are the cases that start with `finishing`; in the others an entry that starts a sentence is written with its capital. A rule change edits this file first.",
   "cases": [
     {
       "name": "a phrase among single characters",
@@ -68,17 +68,6 @@
           ["戊", "character", "mậu"],
           ["己", "character", "kỷ"]
         ]
-      },
-      "today": {
-        "why": "Today's phrase phase takes the longest phrase first (乙丙丁戊) and leaves a character on each side; the new rule counts entries, two against three.",
-        "full": {
-          "text": "Giáp dài kỷ",
-          "spans": [
-            ["甲", "character", "Giáp"],
-            ["乙丙丁戊", "phrase", "dài"],
-            ["己", "character", "kỷ"]
-          ]
-        }
       }
     },
     {
@@ -211,22 +200,6 @@
           ["”", "punctuation", "”"],
           ["！", "punctuation", "!"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading puts a stray space between a closing quote and the mark after it. The new engine joins both readings by one rule.",
-        "characterOnly": {
-          "text": "Nhĩ hảo, “thế giới” !",
-          "spans": [
-            ["你", "character", "Nhĩ"],
-            ["好", "character", "hảo"],
-            ["，", "punctuation", ","],
-            ["“", "punctuation", "“"],
-            ["世", "character", "thế"],
-            ["界", "character", "giới"],
-            ["”", "punctuation", "”"],
-            ["！", "punctuation", "!"]
-          ]
-        }
       }
     },
     {
@@ -257,17 +230,6 @@
           ["——", "punctuation", "—"],
           ["我", "character", "ngã"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading puts no space after a dash, full translation does. The new engine joins both readings by one rule.",
-        "characterOnly": {
-          "text": "Nhĩ—ngã",
-          "spans": [
-            ["你", "character", "Nhĩ"],
-            ["——", "punctuation", "—"],
-            ["我", "character", "ngã"]
-          ]
-        }
       }
     },
     {
@@ -305,20 +267,6 @@
           ["界", "character", "giới"],
           ["\n", "plain", "\n"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading trims the whole text, which drops a final line break. The new engine keeps every line break in both readings.",
-        "characterOnly": {
-          "text": "Nhĩ hảo\nThế giới",
-          "spans": [
-            ["你", "character", "Nhĩ"],
-            ["好", "character", "hảo"],
-            ["\n", "plain", "\n"],
-            ["世", "character", "Thế"],
-            ["界", "character", "giới"],
-            ["\n", "plain", "\n"]
-          ]
-        }
       }
     },
     {
@@ -444,17 +392,6 @@
           ["α", "plain", "α"],
           ["乙", "character", "ất"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading types such a letter as punctuation and puts no space after it, full translation does. The new engine joins both readings by one rule.",
-        "characterOnly": {
-          "text": "Giáp αất",
-          "spans": [
-            ["甲", "character", "Giáp"],
-            ["α", "plain", "α"],
-            ["乙", "character", "ất"]
-          ]
-        }
       }
     },
     {
@@ -510,29 +447,6 @@
           ["1", "plain", "1"],
           ["cm", "plain", "cm"]
         ]
-      },
-      "today": {
-        "why": "Today's full translation spaces the decimal point, because a mark ends one chunk and starts the next, and its character-only reading spaces a digit from the letter after it. The new engine leaves a run of Latin text, digits and ASCII marks as the book has it.",
-        "full": {
-          "text": "Trường 3. 1cm",
-          "spans": [
-            ["长", "character", "Trường"],
-            ["3", "plain", "3"],
-            [".", "punctuation", "."],
-            ["1", "plain", "1"],
-            ["cm", "plain", "cm"]
-          ]
-        },
-        "characterOnly": {
-          "text": "Trường 3.1 cm",
-          "spans": [
-            ["长", "character", "Trường"],
-            ["3", "plain", "3"],
-            [".", "punctuation", "."],
-            ["1", "plain", "1"],
-            ["cm", "plain", "cm"]
-          ]
-        }
       }
     },
     {
@@ -560,18 +474,6 @@
           ["😀", "punctuation", "😀"],
           ["好", "character", "Hảo"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading puts no space between a symbol and the word after it, full translation does. The new engine joins both readings by one rule.",
-        "characterOnly": {
-          "text": "Hảo 𠮷😀Hảo",
-          "spans": [
-            ["好", "character", "Hảo"],
-            ["𠮷", "untranslated", "𠮷"],
-            ["😀", "punctuation", "😀"],
-            ["好", "character", "Hảo"]
-          ]
-        }
       }
     },
     {
@@ -1201,17 +1103,6 @@
           ["人", "character", "nhân"],
           ["马", "character", "mã"]
         ]
-      },
-      "today": {
-        "why": "Today's engine places names before phrases and keeps a name that a phrase only overlaps (ADR-119). The new rule counts entries, two against three. Where the name should win, a longer entry fixes it (ADR-121).",
-        "full": {
-          "text": "Mục Gia nhân mã",
-          "spans": [
-            ["穆家", "name", "Mục Gia"],
-            ["人", "character", "nhân"],
-            ["马", "character", "mã"]
-          ]
-        }
       }
     },
     {
@@ -1335,17 +1226,6 @@
           ["五", "character", "ngũ"],
           ["六", "character", "lục"]
         ]
-      },
-      "today": {
-        "why": "Today's number rule accepts 三千二百五六 and 百分之一百五六 whole and drops their last two digits, reading 3,200 and 100%. The new engine converts the longest part it can read and leaves the rest.",
-        "full": {
-          "text": "3,200 hòa 100%",
-          "spans": [
-            ["三千二百五六", "number", "3,200"],
-            ["和", "character", "hòa"],
-            ["百分之一百五六", "number", "100%"]
-          ]
-        }
       }
     },
     {
@@ -1375,25 +1255,6 @@
           ["α", "plain", "α"],
           ["乙", "character", "ất"]
         ]
-      },
-      "today": {
-        "why": "Today's engine types such a letter as punctuation, which never starts a name, and its character-only reading puts no space after it. The new engine reads it as a letter.",
-        "full": {
-          "text": "Giáp α ất",
-          "spans": [
-            ["甲", "character", "Giáp"],
-            ["α", "plain", "α"],
-            ["乙", "character", "ất"]
-          ]
-        },
-        "characterOnly": {
-          "text": "Giáp αất",
-          "spans": [
-            ["甲", "character", "Giáp"],
-            ["α", "plain", "α"],
-            ["乙", "character", "ất"]
-          ]
-        }
       }
     },
     {
@@ -1425,17 +1286,6 @@
           ["分", "character", "phân"],
           ["钟", "character", "chung"]
         ]
-      },
-      "today": {
-        "why": "Today's engine keeps a number that a phrase only overlaps (ADR-120). The new rule counts entries, two against three, for numbers as for names. An entry for the rest of the text (分钟) makes it a tie, which the number wins as the longer first entry (ADR-121).",
-        "full": {
-          "text": "30 phân chung",
-          "spans": [
-            ["三十", "number", "30"],
-            ["分", "character", "phân"],
-            ["钟", "character", "chung"]
-          ]
-        }
       }
     },
     {
@@ -1466,16 +1316,6 @@
           ["十", "character", "thập"],
           ["两", "character", "lưỡng"]
         ]
-      },
-      "today": {
-        "why": "Today's units are listed before 两 is read as the tael, so they hold the entry's own word; the text has lượng.",
-        "full": {
-          "text": "520 lượng",
-          "spans": [
-            ["五百二十", "number", "520"],
-            ["两", "character", "lưỡng"]
-          ]
-        }
       }
     },
     {
@@ -1505,16 +1345,6 @@
           ["百", "character", "bách"],
           ["两", "character", "lưỡng"]
         ]
-      },
-      "today": {
-        "why": "Today's units are listed before 两 is read as the tael, so they hold the entry's own word; the text has lượng.",
-        "full": {
-          "text": "2,700 lượng",
-          "spans": [
-            ["两千七百", "number", "2,700"],
-            ["两", "character", "lưỡng"]
-          ]
-        }
       }
     },
     {
@@ -1722,17 +1552,6 @@
           ["两", "character", "lưỡng"],
           ["两", "character", "lưỡng"]
         ]
-      },
-      "today": {
-        "why": "Today's units are listed before 两 is read as the tael, so they hold the entry's own word; the text has lượng.",
-        "full": {
-          "text": "520 lượng lưỡng",
-          "spans": [
-            ["五百二十", "number", "520"],
-            ["两", "character", "lưỡng"],
-            ["两", "character", "lưỡng"]
-          ]
-        }
       }
     },
     {
@@ -1828,16 +1647,6 @@
           ["十", "character", "thập"],
           ["两", "character", "lưỡng"]
         ]
-      },
-      "today": {
-        "why": "Today's rule asks what 两 is translated as, not which dictionary has it. Its units are listed before the rule, so they hold the entry's own word.",
-        "full": {
-          "text": "520 lượng",
-          "spans": [
-            ["五百二十", "number", "520"],
-            ["两", "phrase", "lưỡng"]
-          ]
-        }
       }
     },
     {
@@ -1892,13 +1701,6 @@
           ["十", "character", "Thập"],
           ["两", "character", "lưỡng"]
         ]
-      },
-      "today": {
-        "why": "Today's number rule lets 两 be the digit after a bare 十, so 十两 is 12. In the new engine 两 ends no whole number, and 十 alone is not one, so each is read by itself.",
-        "full": {
-          "text": "12",
-          "spans": [["十两", "number", "12"]]
-        }
       }
     },
     {
@@ -1923,13 +1725,6 @@
           ["十", "character", "Thập"],
           ["两", "character", "lưỡng"]
         ]
-      },
-      "today": {
-        "why": "Today's number rule reads 十两 as 12, and a number wins over a phrase of the same text.",
-        "full": {
-          "text": "12",
-          "spans": [["十两", "number", "12"]]
-        }
       }
     },
     {
@@ -1959,13 +1754,6 @@
           ["零", "character", "linh"],
           ["两", "character", "lưỡng"]
         ]
-      },
-      "today": {
-        "why": "Today's number rule lets 两 be the last digit after 百零, so 三百零两 is 302. The new engine converts the longest part it can read and leaves the rest.",
-        "full": {
-          "text": "302",
-          "spans": [["三百零两", "number", "302"]]
-        }
       }
     },
     {
@@ -2021,23 +1809,6 @@
           ["百", "character", "bách"],
           ["两", "character", "lưỡng"]
         ]
-      },
-      "today": {
-        "why": "Today's units are listed before 两 is read as the tael, so they hold the entry's own word; the text has lượng.",
-        "full": {
-          "text": "12, 20 lượng, 206, 2,500 lượng",
-          "spans": [
-            ["十二", "number", "12"],
-            ["，", "punctuation", ","],
-            ["二十", "number", "20"],
-            ["两", "character", "lưỡng"],
-            ["，", "punctuation", ","],
-            ["两百零六", "number", "206"],
-            ["，", "punctuation", ","],
-            ["两千五百", "number", "2,500"],
-            ["两", "character", "lưỡng"]
-          ]
-        }
       }
     },
     {
@@ -2388,21 +2159,6 @@
           ["等", "character", "đẳng"],
           ["人", "character", "nhân"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading puts no space after a hyphen, full translation does. The new engine joins both readings by one rule.",
-        "characterOnly": {
-          "text": "Nam hi-lệ nặc đẳng nhân",
-          "spans": [
-            ["南", "character", "Nam"],
-            ["希", "character", "hi"],
-            ["-", "punctuation", "-"],
-            ["丽", "character", "lệ"],
-            ["诺", "character", "nặc"],
-            ["等", "character", "đẳng"],
-            ["人", "character", "nhân"]
-          ]
-        }
       }
     },
     {
@@ -2443,13 +2199,6 @@
           ["秘", "character", "bí"],
           ["密", "character", "mật"]
         ]
-      },
-      "today": {
-        "why": "Today's variable lookup keeps the last active dictionary that holds the name, whatever its rank. The new engine reads one priority order everywhere, so a general dictionary never overwrites the book's own.",
-        "full": {
-          "text": "Bí mật của Root Name",
-          "spans": [["王五的秘密", "pattern", "Bí mật của Root Name", [["X", "王五", "Root Name"]]]]
-        }
       }
     },
     {
@@ -2885,18 +2634,6 @@
           ["消", "character", "tiêu"],
           ["耗", "character", "hao"]
         ]
-      },
-      "today": {
-        "why": "Today's first pass takes the pattern that starts first (这种战马), which leaves three characters. The new rule counts entries, three against four.",
-        "full": {
-          "text": "Loại ngựa chiến này đích tiêu hao",
-          "spans": [
-            ["这种战马", "pattern", "Loại ngựa chiến này", [["X", "战马", "ngựa chiến"]]],
-            ["的", "character", "đích"],
-            ["消", "character", "tiêu"],
-            ["耗", "character", "hao"]
-          ]
-        }
       }
     },
     {
@@ -3372,22 +3109,6 @@
           ["|", "punctuation", "|"],
           ["上", "character", "thượng"]
         ]
-      },
-      "today": {
-        "why": "Today's text is cut at punctuation only, and the pattern matcher skips the tokens of a symbol, so the symbol inside the pattern is lost. The new engine cuts at a symbol too, as names and phrases without one already do. Character-only today puts no space after a symbol that follows a word; the new engine has the full translation's rule in both readings.",
-        "full": {
-          "text": "Trên giường",
-          "spans": [["在床|上", "pattern", "Trên giường", [["X", "床", "giường"]]]]
-        },
-        "characterOnly": {
-          "text": "Tại sàng|thượng",
-          "spans": [
-            ["在", "character", "Tại"],
-            ["床", "character", "sàng"],
-            ["|", "punctuation", "|"],
-            ["上", "character", "thượng"]
-          ]
-        }
       }
     },
     {
@@ -3431,20 +3152,6 @@
           ["秘", "character", "bí"],
           ["密", "character", "mật"]
         ]
-      },
-      "today": {
-        "why": "Today's matcher refuses every variable that follows a space, the first one of a pattern too. The rule is for a gap inside the pattern (『X』), so the new engine lets a pattern start there.",
-        "full": {
-          "text": "Hắn sách đích bí mật",
-          "spans": [
-            ["他", "character", "Hắn"],
-            [" ", "plain", " "],
-            ["书籍", "phrase", "sách"],
-            ["的", "character", "đích"],
-            ["秘", "character", "bí"],
-            ["密", "character", "mật"]
-          ]
-        }
       }
     },
     {
@@ -3645,23 +3352,6 @@
           ["弟", "character", "đệ"],
           ["子", "untranslated", "子"]
         ]
-      },
-      "today": {
-        "why": "Today's matcher fills the two places with different texts and writes the last one in both, which drops 王五. No pattern in the dictionaries uses a letter twice.",
-        "full": {
-          "text": "Đệ Tử đến Đệ Tử",
-          "spans": [
-            [
-              "王五来弟子",
-              "pattern",
-              "Đệ Tử đến Đệ Tử",
-              [
-                ["X", "王五", null],
-                ["X", "弟子", "Đệ Tử"]
-              ]
-            ]
-          ]
-        }
       }
     },
     {
@@ -3884,20 +3574,6 @@
           ["消", "character", "tiêu"],
           ["耗", "character", "hao"]
         ]
-      },
-      "today": {
-        "why": "Today's engine lets what its first pass matched replace a name of the same text inside a variable. The new engine has one order for the same text everywhere: a name comes before a pattern with variables.",
-        "full": {
-          "text": "Tiêu hao của loại ngựa chiến này",
-          "spans": [
-            [
-              "这种战马的消耗",
-              "pattern",
-              "Tiêu hao của loại ngựa chiến này",
-              [["X", "这种战马", "loại ngựa chiến này"]]
-            ]
-          ]
-        }
       }
     },
     {
@@ -4225,20 +3901,6 @@
           ["先", "character", "tiên"],
           ["生", "character", "sinh"]
         ]
-      },
-      "today": {
-        "why": "Today's engine has no rule for titles: it puts the pattern that starts with a variable outside, so the title ends up away from its name.",
-        "full": {
-          "text": "Chiến sĩ đáng kính tiên sinh",
-          "spans": [
-            [
-              "尊敬的战士先生",
-              "pattern",
-              "Chiến sĩ đáng kính tiên sinh",
-              [["X", "尊敬的战士", "Chiến sĩ đáng kính"]]
-            ]
-          ]
-        }
       }
     },
     {
@@ -4295,15 +3957,6 @@
           ["先", "character", "tiên"],
           ["生", "character", "sinh"]
         ]
-      },
-      "today": {
-        "why": "With one variable each, today's engine puts the pattern that starts with fixed text first (`calculate_priority`). The new rule prefers the one that starts with a variable.",
-        "full": {
-          "text": "Sai ông chiến sĩ",
-          "spans": [
-            ["牙医战士先生", "pattern", "Sai ông chiến sĩ", [["X", "战士先生", "ông chiến sĩ"]]]
-          ]
-        }
       }
     },
     {
@@ -4706,20 +4359,6 @@
           ["子", "character", "tử"],
           ["们", "character", "môn"]
         ]
-      },
-      "today": {
-        "why": "Between two patterns that tie on length, today's engine puts the one with fewer variables outside. The new rule puts the one with more outside.",
-        "full": {
-          "text": "Nhóm đệ tử của nha sĩ đó",
-          "spans": [
-            [
-              "牙医的弟子们",
-              "pattern",
-              "Nhóm đệ tử của nha sĩ đó",
-              [["X", "牙医的弟子", "đệ tử của nha sĩ"]]
-            ]
-          ]
-        }
       }
     },
     {
@@ -4912,21 +4551,7 @@
           ["耗", "character", "hao"]
         ]
       },
-      "active": ["properNouns-f_A"],
-      "today": {
-        "why": "With one variable each, today's engine puts the pattern that starts with fixed text first (`calculate_priority`), inside a variable too. The new rule prefers the one that starts with a variable.",
-        "full": {
-          "text": "Tiêu hao của ngựa chiến này",
-          "spans": [
-            [
-              "这战马的消耗",
-              "pattern",
-              "Tiêu hao của ngựa chiến này",
-              [["X", "这战马", "ngựa chiến này"]]
-            ]
-          ]
-        }
-      }
+      "active": ["properNouns-f_A"]
     },
     {
       "name": "a pattern that loses does not change how a tie ends",
@@ -5086,16 +4711,6 @@
           ["生", "character", "sinh"],
           ["命", "character", "mệnh"]
         ]
-      },
-      "today": {
-        "why": "Today's phrase phase takes the longest phrase first (研究生), however rare.",
-        "full": {
-          "text": "Nghiên cứu sinh mệnh",
-          "spans": [
-            ["研究生", "phrase", "Nghiên cứu sinh"],
-            ["命", "character", "mệnh"]
-          ]
-        }
       }
     },
     {
@@ -5265,16 +4880,6 @@
           ["生", "character", "sinh"],
           ["命", "character", "mệnh"]
         ]
-      },
-      "today": {
-        "why": "Today's phrase phase takes the longest phrase first (研究生), however rare.",
-        "full": {
-          "text": "Nghiên cứu sinh mệnh",
-          "spans": [
-            ["研究生", "phrase", "Nghiên cứu sinh"],
-            ["命", "character", "mệnh"]
-          ]
-        }
       }
     },
     {
@@ -5365,16 +4970,6 @@
           ["肉", "character", "nhục"],
           ["汤", "character", "thang"]
         ]
-      },
-      "today": {
-        "why": "Today's pattern phase runs before the phrases, so 大X takes 大牛肉 without comparing it with what the phrases make.",
-        "full": {
-          "text": "Thịt bò lớn thang",
-          "spans": [
-            ["大牛肉", "pattern", "Thịt bò lớn", [["X", "牛肉", "Thịt bò"]]],
-            ["汤", "character", "thang"]
-          ]
-        }
       }
     },
     {
@@ -5478,16 +5073,6 @@
           ["肉", "character", "nhục"],
           ["汤", "character", "thang"]
         ]
-      },
-      "today": {
-        "why": "Today's pattern phase runs before the phrases, so 特大X takes 特大牛肉 without comparing it with what the phrases make.",
-        "full": {
-          "text": "Thịt bò cỡ lớn thang",
-          "spans": [
-            ["特大牛肉", "pattern", "Thịt bò cỡ lớn", [["X", "牛肉", "Thịt bò"]]],
-            ["汤", "character", "thang"]
-          ]
-        }
       }
     },
     {
@@ -5611,16 +5196,6 @@
           ["分", "character", "phân"],
           ["钟", "character", "chung"]
         ]
-      },
-      "today": {
-        "why": "Today a phrase takes a number's place only when it holds the whole number (ADR-120), and 十分钟 holds part of 三十.",
-        "full": {
-          "text": "30 phút",
-          "spans": [
-            ["三十", "number", "30"],
-            ["分钟", "phrase", "phút"]
-          ]
-        }
       }
     },
     {
@@ -5909,20 +5484,6 @@
           ["说", "character", "nói"]
         ],
         "text": "Nam hi· lệ nặc nói"
-      },
-      "today": {
-        "why": "Today's character-only reading puts no space after a middle dot, full translation does. The new engine joins both readings by one rule.",
-        "characterOnly": {
-          "text": "Nam hi·lệ nặc nói",
-          "spans": [
-            ["南", "character", "Nam"],
-            ["希", "character", "hi"],
-            ["·", "punctuation", "·"],
-            ["丽", "character", "lệ"],
-            ["诺", "character", "nặc"],
-            ["说", "character", "nói"]
-          ]
-        }
       }
     },
     {
@@ -5962,21 +5523,6 @@
           ["XY", "plain", "XY"]
         ],
         "text": "Giáp+ ất nói chiến cảnh XY"
-      },
-      "today": {
-        "why": "Today's character-only reading puts no space after a symbol, full translation does. The new engine joins both readings by one rule.",
-        "characterOnly": {
-          "text": "Giáp+ất nói chiến cảnh XY",
-          "spans": [
-            ["甲", "character", "Giáp"],
-            ["+", "punctuation", "+"],
-            ["乙", "character", "ất"],
-            ["说", "character", "nói"],
-            ["战", "character", "chiến"],
-            ["警", "character", "cảnh"],
-            ["XY", "plain", "XY"]
-          ]
-        }
       }
     },
     {
@@ -6041,27 +5587,6 @@
           ["说", "character", "nói"]
         ],
         "text": "Hắn 𠮷 dã nói"
-      },
-      "today": {
-        "why": "Today only Han characters of the basic plane are Han: 𠮷 is typed as punctuation, which never starts a name, and the character-only reading puts no space after it. The new engine reads it as Han.",
-        "full": {
-          "text": "Hắn 𠮷 dã nói",
-          "spans": [
-            ["他", "character", "Hắn"],
-            ["𠮷", "punctuation", "𠮷"],
-            ["野", "character", "dã"],
-            ["说", "character", "nói"]
-          ]
-        },
-        "characterOnly": {
-          "text": "Hắn 𠮷dã nói",
-          "spans": [
-            ["他", "character", "Hắn"],
-            ["𠮷", "untranslated", "𠮷"],
-            ["野", "character", "dã"],
-            ["说", "character", "nói"]
-          ]
-        }
       }
     },
     {
@@ -6187,18 +5712,6 @@
           ["名", "character", "danh"]
         ],
         "text": "空 hảo sơn hà đại danh"
-      },
-      "today": {
-        "why": "Today's full translation takes the phrase or the name and writes nothing, and writes the empty text of a character too, so the text is lost. Its character-only reading takes such an entry for a miss. No dictionary has one (2026-12-24).",
-        "full": {
-          "text": "Hảo",
-          "spans": [
-            ["空", "untranslated", null],
-            ["好", "character", "Hảo"],
-            ["山河", "phrase", ""],
-            ["大名", "name", ""]
-          ]
-        }
       }
     },
     {
@@ -6242,22 +5755,6 @@
           ["好", "character", "Hảo"]
         ],
         "text": "Nhĩ， hảo!? Hảo!!! Hảo"
-      },
-      "today": {
-        "why": "Today's character-only reading spaces each of two marks side by side. Full translation does not.",
-        "characterOnly": {
-          "text": "Nhĩ， hảo! ? Hảo! ! ! Hảo",
-          "spans": [
-            ["你", "character", "Nhĩ"],
-            ["，", "punctuation", "，"],
-            ["好", "character", "hảo"],
-            ["！", "punctuation", "!"],
-            ["？", "punctuation", "?"],
-            ["好", "character", "Hảo"],
-            ["！！", "punctuation", "!!!"],
-            ["好", "character", "Hảo"]
-          ]
-        }
       }
     },
     {
@@ -6288,19 +5785,6 @@
           ["好", "character", "hảo"]
         ],
         "text": "Hảo khâu hảo 々 hảo"
-      },
-      "today": {
-        "why": "Today's character-only reading types 々 as punctuation and puts no space after it, full translation does. The new engine joins both readings by one rule.",
-        "characterOnly": {
-          "text": "Hảo khâu hảo 々hảo",
-          "spans": [
-            ["好", "character", "Hảo"],
-            ["㐀", "character", "khâu"],
-            ["好", "character", "hảo"],
-            ["々", "plain", "々"],
-            ["好", "character", "hảo"]
-          ]
-        }
       }
     },
     {
@@ -6380,13 +5864,6 @@
           ["名", "character", "danh"]
         ],
         "text": "Đệ 3 danh"
-      },
-      "today": {
-        "why": "Today a letter is spaced from a digit inside any translation that is no name, so the text has a space that the unit does not. The new engine writes a translation as the dictionary has it.",
-        "full": {
-          "text": "Hạng 3",
-          "spans": [["第3名", "pattern", "Hạng3", [["#", "3", "3"]]]]
-        }
       }
     },
     {
@@ -7380,20 +6857,6 @@
           ["』", "punctuation", "’"]
         ],
         "text": "Na bính ‘thiên nha’"
-      },
-      "today": {
-        "why": "Today's character-only reading asks the source mark whether it opens, and 『 is not in its list, so it puts no space before it. Full translation asks the translated mark and spaces it. The new engine joins both readings by one rule.",
-        "characterOnly": {
-          "text": "Na bính‘thiên nha’",
-          "spans": [
-            ["那", "character", "Na"],
-            ["柄", "character", "bính"],
-            ["『", "punctuation", "‘"],
-            ["天", "character", "thiên"],
-            ["琊", "character", "nha"],
-            ["』", "punctuation", "’"]
-          ]
-        }
       }
     },
     {
@@ -7673,17 +7136,6 @@
           ["你", "character", "Nhĩ"],
           ["好", "character", "hảo"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading puts no space after a symbol, full translation does.",
-        "characterOnly": {
-          "text": "*Nhĩ hảo",
-          "spans": [
-            ["★", "punctuation", "*"],
-            ["你", "character", "Nhĩ"],
-            ["好", "character", "hảo"]
-          ]
-        }
       }
     },
     {
@@ -7854,32 +7306,6 @@
           ["好", "character", "hảo"],
           ["》", "punctuation", "»"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading puts no space after a closing bracket and one between a closing quote and the mark after it, where full translation does neither.",
-        "characterOnly": {
-          "text": "Nhĩ (hảo)ngã [hắn] “ngã” “hắn” , «hảo»",
-          "spans": [
-            ["你", "character", "Nhĩ"],
-            ["（", "punctuation", "("],
-            ["好", "character", "hảo"],
-            ["）", "punctuation", ")"],
-            ["我", "character", "ngã"],
-            ["【", "punctuation", "["],
-            ["他", "character", "hắn"],
-            ["】", "punctuation", "]"],
-            ["“", "punctuation", "“"],
-            ["我", "character", "ngã"],
-            ["”", "punctuation", "”"],
-            ["“", "punctuation", "“"],
-            ["他", "character", "hắn"],
-            ["”", "punctuation", "”"],
-            ["，", "punctuation", ","],
-            ["《", "punctuation", "«"],
-            ["好", "character", "hảo"],
-            ["》", "punctuation", "»"]
-          ]
-        }
       }
     },
     {
@@ -7931,26 +7357,6 @@
           [" ", "plain", null],
           ["。", "punctuation", "."]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading keeps the book's spaces next to marks, where full translation drops them.",
-        "characterOnly": {
-          "text": "“ Nhĩ hảo ” ,\u3000ngã .",
-          "spans": [
-            ["“", "punctuation", "“"],
-            [" ", "plain", null],
-            ["你", "character", "Nhĩ"],
-            ["好", "character", "hảo"],
-            [" ", "plain", null],
-            ["”", "punctuation", "”"],
-            [" ", "plain", null],
-            ["，", "punctuation", ","],
-            ["\u3000", "plain", " "],
-            ["我", "character", "ngã"],
-            [" ", "plain", null],
-            ["。", "punctuation", "."]
-          ]
-        }
       }
     },
     {
@@ -8034,24 +7440,6 @@
           ["2", "plain", "2"],
           ["好", "character", "hảo"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading puts no space after a comma between two digits, full-width or not; full translation asks for the ASCII comma.",
-        "characterOnly": {
-          "text": "Nhĩ 2,700! Ngã 1,2 hảo",
-          "spans": [
-            ["你", "character", "Nhĩ"],
-            ["2", "plain", "2"],
-            [",", "punctuation", ","],
-            ["700", "plain", "700"],
-            ["！", "punctuation", "!"],
-            ["我", "character", "Ngã"],
-            ["1", "plain", "1"],
-            ["，", "punctuation", ","],
-            ["2", "plain", "2"],
-            ["好", "character", "hảo"]
-          ]
-        }
       }
     },
     {
@@ -8142,20 +7530,6 @@
           ["好", "character", "hảo"],
           ["”", "punctuation", "”"]
         ]
-      },
-      "today": {
-        "why": "Today's full translation spaces a whole run of marks from the word before it when the run holds an opening quote, the dash included. The character-only reading does not.",
-        "full": {
-          "text": "Nhĩ —— “hảo”",
-          "spans": [
-            ["你", "character", "Nhĩ"],
-            ["—", "punctuation", "—"],
-            ["—", "punctuation", "—"],
-            ["“", "punctuation", "“"],
-            ["好", "character", "hảo"],
-            ["”", "punctuation", "”"]
-          ]
-        }
       }
     },
     {
@@ -8195,21 +7569,6 @@
           ["我", "character", "ngã"],
           ["）", "punctuation", ")"]
         ]
-      },
-      "today": {
-        "why": "Today's full translation puts no space between two marks when the first closes and the second is an opening bracket. The character-only reading does.",
-        "full": {
-          "text": "Nhĩ (hảo)(ngã)",
-          "spans": [
-            ["你", "character", "Nhĩ"],
-            ["（", "punctuation", "("],
-            ["好", "character", "hảo"],
-            ["）", "punctuation", ")"],
-            ["（", "punctuation", "("],
-            ["我", "character", "ngã"],
-            ["）", "punctuation", ")"]
-          ]
-        }
       }
     },
     {
@@ -8238,24 +7597,6 @@
           ["好", "character", "hảo"],
           ["好", "character", "hảo"]
         ]
-      },
-      "today": {
-        "why": "The finished text is the same, but today's engine reports such a word as the dictionary has it: not in NFC, and without its capital.",
-        "full": {
-          "text": "Màu sắc hảo",
-          "spans": [
-            ["你好", "phrase", "ma\u0300u sa\u0306\u0301c"],
-            ["好", "character", "hảo"]
-          ]
-        },
-        "characterOnly": {
-          "text": "Màu hảo hảo",
-          "spans": [
-            ["你", "character", "ma\u0300u"],
-            ["好", "character", "hảo"],
-            ["好", "character", "hảo"]
-          ]
-        }
       }
     },
     {
@@ -8285,24 +7626,6 @@
           ["\uF90A", "character", "kim"],
           ["好", "character", "hảo"]
         ]
-      },
-      "today": {
-        "why": "The finished text is the same, but today's engine reports the characters it matched in NFC, not as sent.",
-        "full": {
-          "text": "Ngã vàng tốt",
-          "spans": [
-            ["我", "character", "Ngã"],
-            ["金好", "phrase", "vàng tốt"]
-          ]
-        },
-        "characterOnly": {
-          "text": "Ngã kim hảo",
-          "spans": [
-            ["我", "character", "Ngã"],
-            ["金", "character", "kim"],
-            ["好", "character", "hảo"]
-          ]
-        }
       }
     },
     {
@@ -8343,21 +7666,6 @@
           ["！", "punctuation", "!"],
           ["！", "punctuation", "!"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading spaces a closing quote from the mark after it, and each of two marks side by side. Full translation does not.",
-        "characterOnly": {
-          "text": "«Nhĩ» , hắn! !",
-          "spans": [
-            ["《", "punctuation", "«"],
-            ["你", "character", "Nhĩ"],
-            ["》", "punctuation", "»"],
-            ["，", "punctuation", ","],
-            ["他", "character", "hắn"],
-            ["！", "punctuation", "!"],
-            ["！", "punctuation", "!"]
-          ]
-        }
       }
     },
     {
@@ -8386,18 +7694,6 @@
           ["…", "punctuation", "…"],
           ["他", "character", "Hắn"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading has neither a space nor a capital after an ellipsis.",
-        "characterOnly": {
-          "text": "Nhĩ……hắn",
-          "spans": [
-            ["你", "character", "Nhĩ"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["他", "character", "hắn"]
-          ]
-        }
       }
     },
     {
@@ -8451,27 +7747,6 @@
           ["\n", "plain", "\n"],
           ["\n", "plain", "\n"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading keeps an indent and trims the end of the whole text, which drops the final line breaks. Full translation does neither.",
-        "characterOnly": {
-          "text": "Nhĩ hảo. \n\u3000\u3000\n\u3000\u3000Thế giới",
-          "spans": [
-            ["\u3000\u3000", "plain", null],
-            ["你", "character", "Nhĩ"],
-            ["好", "character", "hảo"],
-            ["。", "punctuation", "."],
-            [" ", "plain", null],
-            ["\n", "plain", "\n"],
-            ["\u3000\u3000", "plain", null],
-            ["\n", "plain", "\n"],
-            ["\u3000\u3000", "plain", null],
-            ["世", "character", "Thế"],
-            ["界", "character", "giới"],
-            ["\n", "plain", "\n"],
-            ["\n", "plain", "\n"]
-          ]
-        }
       }
     },
     {
@@ -8519,25 +7794,6 @@
           ["…", "punctuation", "…"],
           ["我", "character", "Ngã"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading has neither a space nor a capital after an ellipsis.",
-        "characterOnly": {
-          "text": "“Nhĩ hảo……” hắn thuyết……ngã",
-          "spans": [
-            ["“", "punctuation", "“"],
-            ["你", "character", "Nhĩ"],
-            ["好", "character", "hảo"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["”", "punctuation", "”"],
-            ["他", "character", "hắn"],
-            ["说", "character", "thuyết"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["我", "character", "ngã"]
-          ]
-        }
       }
     },
     {
@@ -8591,27 +7847,6 @@
           ["；", "punctuation", ";"],
           ["好", "character", "hảo"]
         ]
-      },
-      "today": {
-        "why": "Today's full translation starts a sentence after an ellipsis whatever follows it.",
-        "full": {
-          "text": "Nhĩ……, Ngã……, Hắn……; Hảo",
-          "spans": [
-            ["你", "character", "Nhĩ"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["，", "punctuation", ","],
-            ["我", "character", "Ngã"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["、", "punctuation", ","],
-            ["他", "character", "Hắn"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["；", "punctuation", ";"],
-            ["好", "character", "Hảo"]
-          ]
-        }
       }
     },
     {
@@ -8649,21 +7884,6 @@
           ["…", "punctuation", "…"],
           ["我", "character", "Ngã"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading has neither a space nor a capital after an ellipsis.",
-        "characterOnly": {
-          "text": "Nhĩ……, ……ngã",
-          "spans": [
-            ["你", "character", "Nhĩ"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["，", "punctuation", ","],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["我", "character", "ngã"]
-          ]
-        }
       }
     },
     {
@@ -8722,48 +7942,6 @@
           ["…", "punctuation", "…"],
           ["好", "character", "Hảo"]
         ]
-      },
-      "today": {
-        "why": "Today's full translation starts a sentence after an ellipsis whatever follows it. Today's character-only reading has neither a space nor a capital after an ellipsis.",
-        "full": {
-          "text": "Ngã…… Chúng ta, hắn thuyết…… Hắn thuyết…… Hảo",
-          "spans": [
-            ["我", "character", "Ngã"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["我们", "phrase", "Chúng ta"],
-            ["，", "punctuation", ","],
-            ["他", "character", "hắn"],
-            ["说", "character", "thuyết"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["他", "character", "Hắn"],
-            ["说", "character", "thuyết"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["好", "character", "Hảo"]
-          ]
-        },
-        "characterOnly": {
-          "text": "Ngã……ngã môn, hắn thuyết……hắn thuyết……hảo",
-          "spans": [
-            ["我", "character", "Ngã"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["我", "character", "ngã"],
-            ["们", "character", "môn"],
-            ["，", "punctuation", ","],
-            ["他", "character", "hắn"],
-            ["说", "character", "thuyết"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["他", "character", "hắn"],
-            ["说", "character", "thuyết"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["好", "character", "hảo"]
-          ]
-        }
       }
     },
     {
@@ -8801,22 +7979,6 @@
           ["”", "punctuation", "”"],
           ["我", "character", "Ngã"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading starts no sentence after an ellipsis.",
-        "characterOnly": {
-          "text": "Hắn thuyết “ngã……” ngã",
-          "spans": [
-            ["他", "character", "Hắn"],
-            ["说", "character", "thuyết"],
-            ["“", "punctuation", "“"],
-            ["我", "character", "ngã"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["”", "punctuation", "”"],
-            ["我", "character", "ngã"]
-          ]
-        }
       }
     },
     {
@@ -8853,19 +8015,6 @@
           [" ", "plain", " "],
           ["们", "character", "môn"]
         ]
-      },
-      "today": {
-        "why": "Today's full translation starts a sentence after an ellipsis whatever follows it.",
-        "full": {
-          "text": "Chúng ta…… Chúng ta",
-          "spans": [
-            ["我们", "phrase", "Chúng ta"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            [" ", "plain", " "],
-            ["我 们", "phrase", "Chúng ta"]
-          ]
-        }
       }
     },
     {
@@ -8942,21 +8091,6 @@
           ["世", "character", "Thế"],
           ["界", "character", "giới"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading has no space after an ellipsis.",
-        "characterOnly": {
-          "text": "Nhĩ hảo\n……Thế giới",
-          "spans": [
-            ["你", "character", "Nhĩ"],
-            ["好", "character", "hảo"],
-            ["\n", "plain", "\n"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["世", "character", "Thế"],
-            ["界", "character", "giới"]
-          ]
-        }
       }
     },
     {
@@ -8998,23 +8132,6 @@
           ["…", "punctuation", "…"],
           ["你", "character", "Nhĩ"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading puts the space of a full stop or a colon before the ellipsis, not after it.",
-        "characterOnly": {
-          "text": "Nhĩ. ……Nhĩ: ……Nhĩ",
-          "spans": [
-            ["你", "character", "Nhĩ"],
-            ["。", "punctuation", "."],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["你", "character", "Nhĩ"],
-            ["：", "punctuation", ":"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["你", "character", "Nhĩ"]
-          ]
-        }
       }
     },
     {
@@ -9055,35 +8172,6 @@
           [".", "punctuation", "."],
           ["好", "character", "Hảo"]
         ]
-      },
-      "today": {
-        "why": "Today both readings take each dot for a full stop, so the word after the last has a capital, and character-only spaces each dot.",
-        "full": {
-          "text": "Thế giới... Thế giới. Hảo",
-          "spans": [
-            ["世界", "phrase", "Thế giới"],
-            [".", "punctuation", "."],
-            [".", "punctuation", "."],
-            [".", "punctuation", "."],
-            ["世界", "phrase", "Thế giới"],
-            [".", "punctuation", "."],
-            ["好", "character", "Hảo"]
-          ]
-        },
-        "characterOnly": {
-          "text": "Thế giới. . . Thế giới. Hảo",
-          "spans": [
-            ["世", "character", "Thế"],
-            ["界", "character", "giới"],
-            [".", "punctuation", "."],
-            [".", "punctuation", "."],
-            [".", "punctuation", "."],
-            ["世", "character", "Thế"],
-            ["界", "character", "giới"],
-            [".", "punctuation", "."],
-            ["好", "character", "Hảo"]
-          ]
-        }
       }
     },
     {
@@ -9149,51 +8237,6 @@
           ["…", "punctuation", "…"],
           ["”", "punctuation", "”"]
         ]
-      },
-      "today": {
-        "why": "Today no quote after a comma starts with a capital, speech or not.",
-        "full": {
-          "text": "Hắn thuyết, “xin chào.” Ngã thuyết, “thế giới……”",
-          "spans": [
-            ["他", "character", "Hắn"],
-            ["说", "character", "thuyết"],
-            ["，", "punctuation", ","],
-            ["“", "punctuation", "“"],
-            ["你好", "phrase", "xin chào"],
-            ["。", "punctuation", "."],
-            ["”", "punctuation", "”"],
-            ["我", "character", "Ngã"],
-            ["说", "character", "thuyết"],
-            ["，", "punctuation", ","],
-            ["“", "punctuation", "“"],
-            ["世界", "phrase", "thế giới"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["”", "punctuation", "”"]
-          ]
-        },
-        "characterOnly": {
-          "text": "Hắn thuyết, “nhĩ hảo.” Ngã thuyết, “thế giới……”",
-          "spans": [
-            ["他", "character", "Hắn"],
-            ["说", "character", "thuyết"],
-            ["，", "punctuation", ","],
-            ["“", "punctuation", "“"],
-            ["你", "character", "nhĩ"],
-            ["好", "character", "hảo"],
-            ["。", "punctuation", "."],
-            ["”", "punctuation", "”"],
-            ["我", "character", "Ngã"],
-            ["说", "character", "thuyết"],
-            ["，", "punctuation", ","],
-            ["“", "punctuation", "“"],
-            ["世", "character", "thế"],
-            ["界", "character", "giới"],
-            ["…", "punctuation", "…"],
-            ["…", "punctuation", "…"],
-            ["”", "punctuation", "”"]
-          ]
-        }
       }
     },
     {
@@ -9247,42 +8290,6 @@
           ["’", "punctuation", "’"],
           ["”", "punctuation", "”"]
         ]
-      },
-      "today": {
-        "why": "Today no quote after a comma starts with a capital, speech or not. The character-only reading also spaces the two closing quotes.",
-        "full": {
-          "text": "Hắn thuyết, “ngã thuyết ‘xin chào!’”",
-          "spans": [
-            ["他", "character", "Hắn"],
-            ["说", "character", "thuyết"],
-            ["，", "punctuation", ","],
-            ["“", "punctuation", "“"],
-            ["我", "character", "ngã"],
-            ["说", "character", "thuyết"],
-            ["‘", "punctuation", "‘"],
-            ["你好", "phrase", "xin chào"],
-            ["！", "punctuation", "!"],
-            ["’", "punctuation", "’"],
-            ["”", "punctuation", "”"]
-          ]
-        },
-        "characterOnly": {
-          "text": "Hắn thuyết, “ngã thuyết ‘nhĩ hảo!’ ”",
-          "spans": [
-            ["他", "character", "Hắn"],
-            ["说", "character", "thuyết"],
-            ["，", "punctuation", ","],
-            ["“", "punctuation", "“"],
-            ["我", "character", "ngã"],
-            ["说", "character", "thuyết"],
-            ["‘", "punctuation", "‘"],
-            ["你", "character", "nhĩ"],
-            ["好", "character", "hảo"],
-            ["！", "punctuation", "!"],
-            ["’", "punctuation", "’"],
-            ["”", "punctuation", "”"]
-          ]
-        }
       }
     },
     {
@@ -9335,25 +8342,6 @@
           ["？", "punctuation", "?"],
           ["》", "punctuation", "»"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading puts a space between a closing quote and the mark after it.",
-        "characterOnly": {
-          "text": "Hắn, “thế giới” , «hảo?»",
-          "spans": [
-            ["他", "character", "Hắn"],
-            ["，", "punctuation", ","],
-            ["“", "punctuation", "“"],
-            ["世", "character", "thế"],
-            ["界", "character", "giới"],
-            ["”", "punctuation", "”"],
-            ["，", "punctuation", ","],
-            ["《", "punctuation", "«"],
-            ["好", "character", "hảo"],
-            ["？", "punctuation", "?"],
-            ["》", "punctuation", "»"]
-          ]
-        }
       }
     },
     {
@@ -9483,17 +8471,6 @@
           ["特", "character", "Đặc"],
           ["警", "character", "cảnh"]
         ]
-      },
-      "today": {
-        "why": "Today only a name is protected from the cleanup, which spaces a letter from a digit and a mark from the word after it inside any other translation.",
-        "full": {
-          "text": "3 D. A. b, c",
-          "spans": [
-            ["三维", "phrase", "3D"],
-            ["。", "punctuation", "."],
-            ["特警", "phrase", "a.b,c"]
-          ]
-        }
       }
     },
     {
@@ -9526,31 +8503,6 @@
           ["cm", "plain", "cm"],
           ["好", "character", "hảo"]
         ]
-      },
-      "today": {
-        "why": "Today a digit is spaced from the letter after it, and in full translation a mark ends one chunk and starts the next, so the decimal point is spaced too.",
-        "full": {
-          "text": "Ngã 3. 1 cm hảo",
-          "spans": [
-            ["我", "character", "Ngã"],
-            ["3", "plain", "3"],
-            [".", "punctuation", "."],
-            ["1", "plain", "1"],
-            ["cm", "plain", "cm"],
-            ["好", "character", "hảo"]
-          ]
-        },
-        "characterOnly": {
-          "text": "Ngã 3.1 cm hảo",
-          "spans": [
-            ["我", "character", "Ngã"],
-            ["3", "plain", "3"],
-            [".", "punctuation", "."],
-            ["1", "plain", "1"],
-            ["cm", "plain", "cm"],
-            ["好", "character", "hảo"]
-          ]
-        }
       }
     },
     {
@@ -9601,49 +8553,6 @@
           ["1", "plain", "1"],
           ["好", "character", "hảo"]
         ]
-      },
-      "today": {
-        "why": "Today each mark in a link is spaced from what follows, and the word after a question mark or a full stop has a capital.",
-        "full": {
-          "text": "Nhĩ https:// a. com/x? Y=1 hảo",
-          "spans": [
-            ["你", "character", "Nhĩ"],
-            ["https", "plain", "https"],
-            [":", "punctuation", ":"],
-            ["/", "punctuation", "/"],
-            ["/", "punctuation", "/"],
-            ["a", "plain", "a"],
-            [".", "punctuation", "."],
-            ["com", "plain", "com"],
-            ["/", "punctuation", "/"],
-            ["x", "plain", "x"],
-            ["?", "punctuation", "?"],
-            ["y", "plain", "y"],
-            ["=", "punctuation", "="],
-            ["1", "plain", "1"],
-            ["好", "character", "hảo"]
-          ]
-        },
-        "characterOnly": {
-          "text": "Nhĩ https: //A. Com/x? Y=1 hảo",
-          "spans": [
-            ["你", "character", "Nhĩ"],
-            ["https", "plain", "https"],
-            [":", "punctuation", ":"],
-            ["/", "punctuation", "/"],
-            ["/", "punctuation", "/"],
-            ["a", "plain", "a"],
-            [".", "punctuation", "."],
-            ["com", "plain", "com"],
-            ["/", "punctuation", "/"],
-            ["x", "plain", "x"],
-            ["?", "punctuation", "?"],
-            ["y", "plain", "y"],
-            ["=", "punctuation", "="],
-            ["1", "plain", "1"],
-            ["好", "character", "hảo"]
-          ]
-        }
       }
     },
     {
@@ -9692,45 +8601,6 @@
           ["t", "plain", "t"],
           ["好", "character", "hảo"]
         ]
-      },
-      "today": {
-        "why": "Today Latin text is finished as translated words are: spaced after each mark, an apostrophe included, and with a capital where a sentence starts.",
-        "full": {
-          "text": "abc- x. y. don’ t hảo",
-          "spans": [
-            ["abc", "plain", "abc"],
-            [" ", "plain", " "],
-            ["-", "punctuation", "-"],
-            [" ", "plain", " "],
-            ["x", "plain", "x"],
-            [".", "punctuation", "."],
-            [" ", "plain", " "],
-            ["y", "plain", "y"],
-            ["。", "punctuation", "."],
-            ["don", "plain", "don"],
-            ["’", "punctuation", "’"],
-            ["t", "plain", "t"],
-            ["好", "character", "hảo"]
-          ]
-        },
-        "characterOnly": {
-          "text": "Abc - x. Y. Don’ t hảo",
-          "spans": [
-            ["abc", "plain", "abc"],
-            [" ", "plain", " "],
-            ["-", "punctuation", "-"],
-            [" ", "plain", " "],
-            ["x", "plain", "x"],
-            [".", "punctuation", "."],
-            [" ", "plain", " "],
-            ["y", "plain", "y"],
-            ["。", "punctuation", "."],
-            ["don", "plain", "don"],
-            ["’", "punctuation", "’"],
-            ["t", "plain", "t"],
-            ["好", "character", "hảo"]
-          ]
-        }
       }
     },
     {
@@ -9767,33 +8637,6 @@
           ["-", "punctuation", "–"],
           ["好", "character", "hảo"]
         ]
-      },
-      "today": {
-        "why": "Today the punctuation dictionary applies to every mark, inside Latin text too, and full translation then spaces it.",
-        "full": {
-          "text": "Hảo a– b hảo– hảo",
-          "spans": [
-            ["好", "character", "Hảo"],
-            ["a", "plain", "a"],
-            ["-", "punctuation", "-"],
-            ["b", "plain", "b"],
-            ["好", "character", "hảo"],
-            ["-", "punctuation", "–"],
-            ["好", "character", "hảo"]
-          ]
-        },
-        "characterOnly": {
-          "text": "Hảo a–b hảo–hảo",
-          "spans": [
-            ["好", "character", "Hảo"],
-            ["a", "plain", "a"],
-            ["-", "punctuation", "-"],
-            ["b", "plain", "b"],
-            ["好", "character", "hảo"],
-            ["-", "punctuation", "–"],
-            ["好", "character", "hảo"]
-          ]
-        }
       }
     },
     {
@@ -9838,23 +8681,6 @@
           ["😀", "punctuation", "😀"],
           ["😀", "punctuation", "😀"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading puts no space between a symbol and the word after it, full translation does.",
-        "characterOnly": {
-          "text": "Nhĩ*ngã, *hắn! 😀😀",
-          "spans": [
-            ["你", "character", "Nhĩ"],
-            ["★", "punctuation", "*"],
-            ["我", "character", "ngã"],
-            ["，", "punctuation", ","],
-            ["★", "punctuation", "*"],
-            ["他", "character", "hắn"],
-            ["！", "punctuation", "!"],
-            ["😀", "punctuation", "😀"],
-            ["😀", "punctuation", "😀"]
-          ]
-        }
       }
     },
     {
@@ -9889,20 +8715,6 @@
           ["#", "punctuation", "#"],
           ["1", "plain", "1"]
         ]
-      },
-      "today": {
-        "why": "Today's full translation takes # for the end of a chunk, so the space goes after it, not before.",
-        "full": {
-          "text": "Hảo$5,# 1",
-          "spans": [
-            ["好", "character", "Hảo"],
-            ["$", "punctuation", "$"],
-            ["5", "plain", "5"],
-            ["，", "punctuation", ","],
-            ["#", "punctuation", "#"],
-            ["1", "plain", "1"]
-          ]
-        }
       }
     },
     {
@@ -9934,20 +8746,6 @@
           [";", "punctuation", ";"],
           ["好", "character", "hảo"]
         ]
-      },
-      "today": {
-        "why": "Today's full translation takes the marks for the end of a chunk, so a space goes after them.",
-        "full": {
-          "text": "Hảo&# 8226; hảo",
-          "spans": [
-            ["好", "character", "Hảo"],
-            ["&", "punctuation", "&"],
-            ["#", "punctuation", "#"],
-            ["8226", "plain", "8226"],
-            [";", "punctuation", ";"],
-            ["好", "character", "hảo"]
-          ]
-        }
       }
     },
     {
@@ -9978,18 +8776,6 @@
           ["％", "punctuation", "%"],
           ["好", "character", "hảo"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading puts no space between a symbol and the word after it, full translation does.",
-        "characterOnly": {
-          "text": "Hảo＃%hảo",
-          "spans": [
-            ["好", "character", "Hảo"],
-            ["＃", "punctuation", "＃"],
-            ["％", "punctuation", "%"],
-            ["好", "character", "hảo"]
-          ]
-        }
       }
     },
     {
@@ -10024,31 +8810,6 @@
           ["０", "plain", "０"],
           ["好", "character", "hảo"]
         ]
-      },
-      "today": {
-        "why": "Today only ASCII digits are digits: a full-width one is a mark, so it stays on the word before it and the word after it takes the capital of the colon.",
-        "full": {
-          "text": "Hảo４: ２０ Hảo",
-          "spans": [
-            ["好", "character", "Hảo"],
-            ["４", "plain", "４"],
-            ["：", "punctuation", ":"],
-            ["２", "plain", "２"],
-            ["０", "plain", "０"],
-            ["好", "character", "Hảo"]
-          ]
-        },
-        "characterOnly": {
-          "text": "Hảo４: ２０Hảo",
-          "spans": [
-            ["好", "character", "Hảo"],
-            ["４", "plain", "４"],
-            ["：", "punctuation", ":"],
-            ["２", "plain", "２"],
-            ["０", "plain", "０"],
-            ["好", "character", "Hảo"]
-          ]
-        }
       }
     },
     {
@@ -10081,29 +8842,6 @@
           ["＠", "punctuation", "＠"],
           ["好", "character", "Hảo"]
         ]
-      },
-      "today": {
-        "why": "Today's full translation leaves this space out only where a colon comes before the quote (“＠好 has it). The character-only reading never has it.",
-        "full": {
-          "text": "Hảo: “＠Hảo",
-          "spans": [
-            ["好", "character", "Hảo"],
-            ["：", "punctuation", ":"],
-            ["“", "punctuation", "“"],
-            ["＠", "punctuation", "＠"],
-            ["好", "character", "Hảo"]
-          ]
-        },
-        "characterOnly": {
-          "text": "Hảo: “＠Hảo",
-          "spans": [
-            ["好", "character", "Hảo"],
-            ["：", "punctuation", ":"],
-            ["“", "punctuation", "“"],
-            ["＠", "punctuation", "＠"],
-            ["好", "character", "Hảo"]
-          ]
-        }
       }
     },
     {
@@ -10135,31 +8873,6 @@
           [")", "punctuation", ")"],
           ["好", "character", "hảo"]
         ]
-      },
-      "today": {
-        "why": "Today both readings leave out this space, which full translation has after a bracket that holds a word.",
-        "full": {
-          "text": "Hảo (**)hảo",
-          "spans": [
-            ["好", "character", "Hảo"],
-            ["(", "punctuation", "("],
-            ["*", "punctuation", "*"],
-            ["*", "punctuation", "*"],
-            [")", "punctuation", ")"],
-            ["好", "character", "hảo"]
-          ]
-        },
-        "characterOnly": {
-          "text": "Hảo (**)hảo",
-          "spans": [
-            ["好", "character", "Hảo"],
-            ["(", "punctuation", "("],
-            ["*", "punctuation", "*"],
-            ["*", "punctuation", "*"],
-            [")", "punctuation", ")"],
-            ["好", "character", "hảo"]
-          ]
-        }
       }
     },
     {
@@ -10193,33 +8906,6 @@
           ["1", "plain", "1"],
           ["好", "character", "hảo"]
         ]
-      },
-      "today": {
-        "why": "Today a straight quote counts as opening at both ends, so the one that closes is spaced from what it holds and not from the sign after it.",
-        "full": {
-          "text": "Hảo \"hảo \"# 1 hảo",
-          "spans": [
-            ["好", "character", "Hảo"],
-            ["\"", "punctuation", "\""],
-            ["好", "character", "hảo"],
-            ["\"", "punctuation", "\""],
-            ["#", "punctuation", "#"],
-            ["1", "plain", "1"],
-            ["好", "character", "hảo"]
-          ]
-        },
-        "characterOnly": {
-          "text": "Hảo \"hảo \"#1 hảo",
-          "spans": [
-            ["好", "character", "Hảo"],
-            ["\"", "punctuation", "\""],
-            ["好", "character", "hảo"],
-            ["\"", "punctuation", "\""],
-            ["#", "punctuation", "#"],
-            ["1", "plain", "1"],
-            ["好", "character", "hảo"]
-          ]
-        }
       }
     },
     {
@@ -10271,24 +8957,6 @@
           ["9", "plain", "9"],
           ["好", "character", "hảo"]
         ]
-      },
-      "today": {
-        "why": "Today such an entry is spaced as the digit it starts with, which stays on Latin text; any other entry is spaced from it. The character-only reading spaces a letter from a digit (change 6).",
-        "characterOnly": {
-          "text": "F 9 hảo",
-          "spans": [
-            ["F", "plain", "F"],
-            ["9", "plain", "9"],
-            ["好", "character", "hảo"]
-          ]
-        },
-        "full": {
-          "text": "Fhảo chín",
-          "spans": [
-            ["F", "plain", "F"],
-            ["9好", "name", "hảo chín"]
-          ]
-        }
       }
     },
     {
@@ -10326,20 +8994,6 @@
           ["，", "punctuation", ","],
           ["～", "punctuation", "~"]
         ]
-      },
-      "today": {
-        "why": "Today's character-only reading puts no space between a symbol and the word after it, full translation does.",
-        "characterOnly": {
-          "text": "Nhĩ *hảo, ~",
-          "spans": [
-            ["你", "character", "Nhĩ"],
-            [" ", "plain", " "],
-            ["★", "punctuation", "*"],
-            ["好", "character", "hảo"],
-            ["，", "punctuation", ","],
-            ["～", "punctuation", "~"]
-          ]
-        }
       }
     },
     {
@@ -10357,17 +9011,6 @@
       "characterOnly": {
         "text": "ßa",
         "spans": [["好", "character", "ßa"]]
-      },
-      "today": {
-        "why": "Today such a letter becomes two capitals (SS), and the word's place, found by searching for it, no longer has its own text. The new engine records places as it writes and leaves the letter.",
-        "full": {
-          "text": "SSa",
-          "spans": [["好", "character", "ßa"]]
-        },
-        "characterOnly": {
-          "text": "SSa",
-          "spans": [["好", "character", "ßa"]]
-        }
       }
     },
     {
@@ -10403,20 +9046,6 @@
           ["10", "plain", "10"],
           ["％", "punctuation", "%"]
         ]
-      },
-      "today": {
-        "why": "Today's full translation takes the percent sign for the end of a chunk and spaces it from the range mark. The character-only reading does not.",
-        "full": {
-          "text": "Hảo 5% ~10%",
-          "spans": [
-            ["好", "character", "Hảo"],
-            ["5", "plain", "5"],
-            ["％", "punctuation", "%"],
-            ["～", "punctuation", "~"],
-            ["10", "plain", "10"],
-            ["％", "punctuation", "%"]
-          ]
-        }
       }
     },
     {
@@ -10451,27 +9080,6 @@
           ["世", "character", "thế"],
           ["界", "character", "giới"]
         ]
-      },
-      "today": {
-        "why": "Today's full translation takes each dot for a full stop, so the word after the last has a capital, and character-only has no space after an ellipsis.",
-        "full": {
-          "text": "Thế giới… Thế giới",
-          "spans": [
-            ["世界", "phrase", "Thế giới"],
-            ["...", "punctuation", "…"],
-            ["世界", "phrase", "Thế giới"]
-          ]
-        },
-        "characterOnly": {
-          "text": "Thế giới…thế giới",
-          "spans": [
-            ["世", "character", "Thế"],
-            ["界", "character", "giới"],
-            ["...", "punctuation", "…"],
-            ["世", "character", "thế"],
-            ["界", "character", "giới"]
-          ]
-        }
       }
     },
     {
@@ -10529,43 +9137,6 @@
           ["\"", "punctuation", "\""],
           ["。", "punctuation", "."]
         ]
-      },
-      "today": {
-        "why": "Today a straight quote counts as opening at both ends, so the one that closes is spaced from what it holds and not from the word after it.",
-        "full": {
-          "text": "Thuyết: \"Xin chào \"hắn, \"thế giới \".",
-          "spans": [
-            ["说", "character", "Thuyết"],
-            ["：", "punctuation", ":"],
-            ["\"", "punctuation", "\""],
-            ["你好", "phrase", "Xin chào"],
-            ["\"", "punctuation", "\""],
-            ["他", "character", "hắn"],
-            ["，", "punctuation", ","],
-            ["\"", "punctuation", "\""],
-            ["世界", "phrase", "thế giới"],
-            ["\"", "punctuation", "\""],
-            ["。", "punctuation", "."]
-          ]
-        },
-        "characterOnly": {
-          "text": "Thuyết: \"Nhĩ hảo \"hắn, \"thế giới \".",
-          "spans": [
-            ["说", "character", "Thuyết"],
-            ["：", "punctuation", ":"],
-            ["\"", "punctuation", "\""],
-            ["你", "character", "Nhĩ"],
-            ["好", "character", "hảo"],
-            ["\"", "punctuation", "\""],
-            ["他", "character", "hắn"],
-            ["，", "punctuation", ","],
-            ["\"", "punctuation", "\""],
-            ["世", "character", "thế"],
-            ["界", "character", "giới"],
-            ["\"", "punctuation", "\""],
-            ["。", "punctuation", "."]
-          ]
-        }
       }
     },
     {
@@ -10619,41 +9190,6 @@
           ["他", "character", "Hắn"],
           ["说", "character", "thuyết"]
         ]
-      },
-      "today": {
-        "why": "Today a straight quote counts as opening at both ends, so the one that closes is spaced from what it holds and not from the word after it.",
-        "full": {
-          "text": "\"Xin chào.\n\"Thế giới. \"Hắn thuyết",
-          "spans": [
-            ["\"", "punctuation", "\""],
-            ["你好", "phrase", "Xin chào"],
-            ["。", "punctuation", "."],
-            ["\n", "plain", "\n"],
-            ["\"", "punctuation", "\""],
-            ["世界", "phrase", "Thế giới"],
-            ["。", "punctuation", "."],
-            ["\"", "punctuation", "\""],
-            ["他", "character", "Hắn"],
-            ["说", "character", "thuyết"]
-          ]
-        },
-        "characterOnly": {
-          "text": "\"Nhĩ hảo.\n\"Thế giới. \"Hắn thuyết",
-          "spans": [
-            ["\"", "punctuation", "\""],
-            ["你", "character", "Nhĩ"],
-            ["好", "character", "hảo"],
-            ["。", "punctuation", "."],
-            ["\n", "plain", "\n"],
-            ["\"", "punctuation", "\""],
-            ["世", "character", "Thế"],
-            ["界", "character", "giới"],
-            ["。", "punctuation", "."],
-            ["\"", "punctuation", "\""],
-            ["他", "character", "Hắn"],
-            ["说", "character", "thuyết"]
-          ]
-        }
       }
     },
     {
@@ -10686,28 +9222,6 @@
           ["\"", "punctuation", "\""],
           ["OK", "plain", "OK"]
         ]
-      },
-      "today": {
-        "why": "Today a straight quote counts as opening at both ends, so the one that closes is spaced from what it holds and not from the word after it.",
-        "full": {
-          "text": "\"Xin chào \"OK",
-          "spans": [
-            ["\"", "punctuation", "\""],
-            ["你好", "phrase", "Xin chào"],
-            ["\"", "punctuation", "\""],
-            ["OK", "plain", "OK"]
-          ]
-        },
-        "characterOnly": {
-          "text": "\"Nhĩ hảo \"OK",
-          "spans": [
-            ["\"", "punctuation", "\""],
-            ["你", "character", "Nhĩ"],
-            ["好", "character", "hảo"],
-            ["\"", "punctuation", "\""],
-            ["OK", "plain", "OK"]
-          ]
-        }
       }
     },
     {
@@ -10764,43 +9278,6 @@
           ["。", "punctuation", "."],
           ["\"", "punctuation", "\""]
         ]
-      },
-      "today": {
-        "why": "Today a straight quote counts as opening at both ends, so the one that closes is spaced from what it holds and not from the word after it.",
-        "full": {
-          "text": "\"Xin chào, \"hắn thuyết. \"Thế giới. \"",
-          "spans": [
-            ["\"", "punctuation", "\""],
-            ["你好", "phrase", "Xin chào"],
-            ["，", "punctuation", ","],
-            ["\"", "punctuation", "\""],
-            ["他", "character", "hắn"],
-            ["说", "character", "thuyết"],
-            ["。", "punctuation", "."],
-            ["\"", "punctuation", "\""],
-            ["世界", "phrase", "Thế giới"],
-            ["。", "punctuation", "."],
-            ["\"", "punctuation", "\""]
-          ]
-        },
-        "characterOnly": {
-          "text": "\"Nhĩ hảo, \"hắn thuyết. \"Thế giới. \"",
-          "spans": [
-            ["\"", "punctuation", "\""],
-            ["你", "character", "Nhĩ"],
-            ["好", "character", "hảo"],
-            ["，", "punctuation", ","],
-            ["\"", "punctuation", "\""],
-            ["他", "character", "hắn"],
-            ["说", "character", "thuyết"],
-            ["。", "punctuation", "."],
-            ["\"", "punctuation", "\""],
-            ["世", "character", "Thế"],
-            ["界", "character", "giới"],
-            ["。", "punctuation", "."],
-            ["\"", "punctuation", "\""]
-          ]
-        }
       }
     },
     {
@@ -10845,34 +9322,6 @@
           ["。", "punctuation", "."],
           ["\"", "punctuation", "\""]
         ]
-      },
-      "today": {
-        "why": "Today a straight quote counts as opening at both ends, so the one that closes is spaced from what it holds and not from the word after it. No quote after a comma starts with a capital, speech or not.",
-        "full": {
-          "text": "Hắn thuyết, \"xin chào. \"",
-          "spans": [
-            ["他", "character", "Hắn"],
-            ["说", "character", "thuyết"],
-            ["，", "punctuation", ","],
-            ["\"", "punctuation", "\""],
-            ["你好", "phrase", "xin chào"],
-            ["。", "punctuation", "."],
-            ["\"", "punctuation", "\""]
-          ]
-        },
-        "characterOnly": {
-          "text": "Hắn thuyết, \"nhĩ hảo. \"",
-          "spans": [
-            ["他", "character", "Hắn"],
-            ["说", "character", "thuyết"],
-            ["，", "punctuation", ","],
-            ["\"", "punctuation", "\""],
-            ["你", "character", "nhĩ"],
-            ["好", "character", "hảo"],
-            ["。", "punctuation", "."],
-            ["\"", "punctuation", "\""]
-          ]
-        }
       }
     },
     {
@@ -11049,26 +9498,6 @@
           ["单", "character", "đơn"]
         ],
         "text": "Nói ‘biệt.’ Đơn nói ‘biệt,’ đơn"
-      },
-      "today": {
-        "why": "Today's character-only reading asks the source mark whether it opens, and 『 is not in its list, so it puts no space before it. Full translation asks the translated mark and spaces it. The new engine joins both readings by one rule.",
-        "characterOnly": {
-          "text": "Nói‘biệt.’ Đơn nói‘biệt,’ đơn",
-          "spans": [
-            ["说", "character", "Nói"],
-            ["『", "punctuation", "‘"],
-            ["别", "character", "biệt"],
-            ["。", "punctuation", "."],
-            ["』", "punctuation", "’"],
-            ["单", "character", "Đơn"],
-            ["说", "character", "nói"],
-            ["『", "punctuation", "‘"],
-            ["别", "character", "biệt"],
-            ["，", "punctuation", ","],
-            ["』", "punctuation", "’"],
-            ["单", "character", "đơn"]
-          ]
-        }
       }
     },
     {
@@ -11129,53 +9558,6 @@
           ["好", "character", "hảo"]
         ],
         "text": "《“Nhĩ hảo. 《“Nhĩ hảo, 《“nhĩ hảo"
-      },
-      "today": {
-        "why": "Today's full translation trims the book's space away and puts one of its own before the second opening mark, and none after the full stop before 《; character-only keeps the book's space as it is.",
-        "full": {
-          "text": "《 “Nhĩ hảo.《 “Nhĩ hảo, 《 “nhĩ hảo",
-          "spans": [
-            ["《", "punctuation", "《"],
-            ["　", "plain", null],
-            ["“", "punctuation", "“"],
-            ["你", "character", "Nhĩ"],
-            ["好", "character", "hảo"],
-            ["。", "punctuation", "."],
-            ["《", "punctuation", "《"],
-            ["　", "plain", null],
-            ["“", "punctuation", "“"],
-            ["你", "character", "Nhĩ"],
-            ["好", "character", "hảo"],
-            ["，", "punctuation", ","],
-            ["《", "punctuation", "《"],
-            ["　", "plain", null],
-            ["“", "punctuation", "“"],
-            ["你", "character", "nhĩ"],
-            ["好", "character", "hảo"]
-          ]
-        },
-        "characterOnly": {
-          "text": "《　“Nhĩ hảo. 《　“Nhĩ hảo, 《　“nhĩ hảo",
-          "spans": [
-            ["《", "punctuation", "《"],
-            ["　", "plain", null],
-            ["“", "punctuation", "“"],
-            ["你", "character", "Nhĩ"],
-            ["好", "character", "hảo"],
-            ["。", "punctuation", "."],
-            ["《", "punctuation", "《"],
-            ["　", "plain", null],
-            ["“", "punctuation", "“"],
-            ["你", "character", "Nhĩ"],
-            ["好", "character", "hảo"],
-            ["，", "punctuation", ","],
-            ["《", "punctuation", "《"],
-            ["　", "plain", null],
-            ["“", "punctuation", "“"],
-            ["你", "character", "nhĩ"],
-            ["好", "character", "hảo"]
-          ]
-        }
       }
     },
     {
@@ -11214,21 +9596,6 @@
           ["好", "character", "Hảo"]
         ],
         "text": "Nói:\n“Nói． Hảo"
-      },
-      "today": {
-        "why": "Today's character-only reading does not know ．, so the word after it has neither a space nor a capital. Full translation gives it both.",
-        "characterOnly": {
-          "text": "Nói:\n“Nói．hảo",
-          "spans": [
-            ["说", "character", "Nói"],
-            ["：", "punctuation", ":"],
-            ["\n", "plain", "\n"],
-            ["「", "punctuation", "“"],
-            ["说", "character", "Nói"],
-            ["．", "punctuation", "．"],
-            ["好", "character", "hảo"]
-          ]
-        }
       }
     },
     {
@@ -11279,43 +9646,6 @@
           ["》", "punctuation", "》"]
         ],
         "text": "《Nhĩ》 《hảo》 “nhĩ” 《hảo》"
-      },
-      "today": {
-        "why": "Today's full translation puts no space between a closing mark and an opening bracket, and its character-only reading does not take 「 for an opening mark.",
-        "full": {
-          "text": "《Nhĩ》《hảo》 “nhĩ”《hảo》",
-          "spans": [
-            ["《", "punctuation", "《"],
-            ["你", "character", "Nhĩ"],
-            ["》", "punctuation", "》"],
-            ["《", "punctuation", "《"],
-            ["好", "character", "hảo"],
-            ["》", "punctuation", "》"],
-            ["「", "punctuation", "“"],
-            ["你", "character", "nhĩ"],
-            ["」", "punctuation", "”"],
-            ["《", "punctuation", "《"],
-            ["好", "character", "hảo"],
-            ["》", "punctuation", "》"]
-          ]
-        },
-        "characterOnly": {
-          "text": "《Nhĩ》 《hảo》“nhĩ” 《hảo》",
-          "spans": [
-            ["《", "punctuation", "《"],
-            ["你", "character", "Nhĩ"],
-            ["》", "punctuation", "》"],
-            ["《", "punctuation", "《"],
-            ["好", "character", "hảo"],
-            ["》", "punctuation", "》"],
-            ["「", "punctuation", "“"],
-            ["你", "character", "nhĩ"],
-            ["」", "punctuation", "”"],
-            ["《", "punctuation", "《"],
-            ["好", "character", "hảo"],
-            ["》", "punctuation", "》"]
-          ]
-        }
       }
     },
     {
@@ -11362,24 +9692,6 @@
           ["你", "character", "nhĩ"]
         ],
         "text": "Hảo. (Nhĩ), [nhĩ] nhĩ"
-      },
-      "today": {
-        "why": "Today's character-only reading puts no space after a closing bracket, full translation does.",
-        "characterOnly": {
-          "text": "Hảo. (Nhĩ), [nhĩ]nhĩ",
-          "spans": [
-            ["好", "character", "Hảo"],
-            ["。", "punctuation", "."],
-            ["（", "punctuation", "("],
-            ["你", "character", "Nhĩ"],
-            ["）", "punctuation", ")"],
-            ["，", "punctuation", ","],
-            ["[", "punctuation", "["],
-            ["你", "character", "nhĩ"],
-            ["]", "punctuation", "]"],
-            ["你", "character", "nhĩ"]
-          ]
-        }
       }
     },
     {
@@ -11421,41 +9733,6 @@
           ["于", "character", "vu"]
         ],
         "text": "Vu Ж vu 𝒜 vu é vu Ⅳ vu ʰ vu"
-      },
-      "today": {
-        "why": "Today such a letter is typed as punctuation: character-only puts no space after it, and neither reading puts one before Ⅳ, which Unicode has as a number.",
-        "full": {
-          "text": "Vu Ж vu 𝒜 vu é vuⅣ vu ʰ vu",
-          "spans": [
-            ["于", "character", "Vu"],
-            ["Ж", "plain", "Ж"],
-            ["于", "character", "vu"],
-            ["𝒜", "plain", "𝒜"],
-            ["于", "character", "vu"],
-            ["é", "plain", "é"],
-            ["于", "character", "vu"],
-            ["Ⅳ", "plain", "Ⅳ"],
-            ["于", "character", "vu"],
-            ["ʰ", "plain", "ʰ"],
-            ["于", "character", "vu"]
-          ]
-        },
-        "characterOnly": {
-          "text": "Vu Жvu 𝒜vu évuⅣvu ʰvu",
-          "spans": [
-            ["于", "character", "Vu"],
-            ["Ж", "plain", "Ж"],
-            ["于", "character", "vu"],
-            ["𝒜", "plain", "𝒜"],
-            ["于", "character", "vu"],
-            ["é", "plain", "é"],
-            ["于", "character", "vu"],
-            ["Ⅳ", "plain", "Ⅳ"],
-            ["于", "character", "vu"],
-            ["ʰ", "plain", "ʰ"],
-            ["于", "character", "vu"]
-          ]
-        }
       }
     },
     {
@@ -11487,19 +9764,6 @@
           ["你", "character", "nhĩ"]
         ],
         "text": "Hắn_ hảo- nhĩ"
-      },
-      "today": {
-        "why": "Today's character-only reading puts no space after either, full translation does. The new engine joins both readings by one rule.",
-        "characterOnly": {
-          "text": "Hắn_hảo-nhĩ",
-          "spans": [
-            ["他", "character", "Hắn"],
-            ["_", "punctuation", "_"],
-            ["好", "character", "hảo"],
-            ["-", "punctuation", "-"],
-            ["你", "character", "nhĩ"]
-          ]
-        }
       }
     },
     {
@@ -11575,29 +9839,6 @@
           ["说", "character", "Nói"],
           ["」", "punctuation", "”"]
         ]
-      },
-      "today": {
-        "why": "Today's full translation spaces a whole run of marks from the word before it when the run holds an opening quote, the ellipsis included. Its character-only reading has neither a space nor a capital after an ellipsis.",
-        "full": {
-          "text": "Hảo … “Nói”",
-          "spans": [
-            ["好", "character", "Hảo"],
-            ["……", "punctuation", "…"],
-            ["「", "punctuation", "“"],
-            ["说", "character", "Nói"],
-            ["」", "punctuation", "”"]
-          ]
-        },
-        "characterOnly": {
-          "text": "Hảo…“nói”",
-          "spans": [
-            ["好", "character", "Hảo"],
-            ["……", "punctuation", "…"],
-            ["「", "punctuation", "“"],
-            ["说", "character", "nói"],
-            ["」", "punctuation", "”"]
-          ]
-        }
       }
     },
     {
@@ -11646,17 +9887,6 @@
       "characterOnly": {
         "spans": [["   ", "plain", null]],
         "text": ""
-      },
-      "today": {
-        "why": "Today such a text is returned as it is, before any reading.",
-        "full": {
-          "text": "   ",
-          "spans": [["   ", "plain", null]]
-        },
-        "characterOnly": {
-          "text": "   ",
-          "spans": [["   ", "plain", null]]
-        }
       }
     },
     {
@@ -11687,19 +9917,6 @@
           ["好", "character", "hảo"]
         ],
         "text": "Hắn it's hảo"
-      },
-      "today": {
-        "why": "Today's full translation takes the apostrophe for the end of a chunk and puts a space after it.",
-        "full": {
-          "text": "Hắn it' s hảo",
-          "spans": [
-            ["他", "character", "Hắn"],
-            ["it", "plain", "it"],
-            ["'", "punctuation", "'"],
-            ["s", "plain", "s"],
-            ["好", "character", "hảo"]
-          ]
-        }
       }
     }
   ]

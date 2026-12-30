@@ -72,10 +72,6 @@ export interface DictionaryTypesCollection {
 export interface AppConfiguration {
   /** List of active proper noun dictionary IDs */
   activeProperNouns: string[];
-  /** Whether WASM acceleration is enabled */
-  wasmEnabled: boolean;
-  /** WASM memory limit in MB */
-  wasmMemoryLimit: number;
   /** Default dictionary for Cmd-5 quick add */
   defaultQuickAddDictionary?: string | null;
   /** Last selected dictionary ID */
@@ -84,12 +80,6 @@ export interface AppConfiguration {
   autoSaveEnabled?: boolean;
   /** Enable debug mode logging */
   debugMode?: boolean;
-  /** Enable streaming translation */
-  enableStreaming?: boolean;
-  /** Chunk size for batch processing */
-  chunkSize?: number;
-  /** Maximum concurrent operations */
-  maxConcurrency?: number;
 }
 
 // =============================================================================

@@ -8,7 +8,7 @@
 //! `book_index.rs`.
 //!
 //! Before counting, the **coverage mask** takes out the spans the book's active
-//! proper-noun dictionaries match, by Phase 2's rule (see `mask_spans`).
+//! proper-noun dictionaries match (see `mask_spans`).
 //!
 //! 1. Frequent strings (count >= `MIN_COUNT`), grown Apriori-style over runs of Han
 //!    characters; any other character is a boundary.
@@ -330,9 +330,8 @@ fn longest_key_at(run: &str, at: usize, keys: &KeySet) -> usize {
     longest
 }
 
-/// The `(start, length)` char spans of the Han run `run` that `keys` cover, by Phase 2's rule
-/// (`TranslationEngine.applyProperNouns`): left to right, the longest key at a position wins,
-/// unless a position inside its span starts a strictly longer key, which defers it; the
+/// The `(start, length)` char spans of the Han run `run` that `keys` cover: left to right, the
+/// longest key at a position wins, unless a position inside its span starts a strictly longer key, which defers it; the
 /// deferred position then moves on one char. Shared fixture:
 /// `src/test/fixtures/coverage-mask-parity.json`.
 fn mask_spans(run: &str, keys: &KeySet) -> Vec<(usize, usize)> {

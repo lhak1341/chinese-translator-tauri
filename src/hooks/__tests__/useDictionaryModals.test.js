@@ -43,20 +43,6 @@ vi.mock('../../components/dictionary/DictionaryContext', () => ({
 vi.mock('../../components/BookBindingContext', () => ({
   useBookBindingActions: () => ({ loadQuickAddView: providers.loadView }),
 }));
-// One access for the session, as `useTranslatorEngine` builds it; `run` records the owner.
-const engine = vi.hoisted(() => ({
-  access: {
-    run: async (_owner, call) =>
-      call({ translateWithSegments: async (text) => ({ translatedText: `full:${text}` }) }),
-  },
-}));
-vi.mock(import('../../components/EngineContext'), () => ({
-  useEngine: () =>
-    /** @type {ReturnType<typeof import('../../components/EngineContext').useEngine>} */ (
-      /** @type {unknown} */ ({ engineAccess: engine.access })
-    ),
-}));
-
 vi.mock('../../utils/appConfig', () => ({
   loadAppConfig: vi.fn(),
 }));
@@ -88,21 +74,18 @@ beforeEach(() => {
  * @param {any} dictionaries
  * @param {any} loadView
  * @param {any} [shortlistMemory]
- * @param {import('../../utils/EngineAccess').EngineOwner} [owner]
- * @param {import('../useFullTranslationPreview').TranslatePreview} [nativePreview]
+ * @param {import('../useFullTranslationPreview').TranslatePreview} [translatePreview]
  */
-function renderModals(
-  dictionaries,
-  loadView,
-  shortlistMemory,
-  owner = 'translator',
-  nativePreview
-) {
+function renderModals(dictionaries, loadView, shortlistMemory, translatePreview = async () => '') {
   const result = { current: null };
   providers.loadView = loadView;
   function Surface({ dictionaries: dicts }) {
     providers.dictionaries = dicts;
-    const modals = useDictionaryModals({ shortlistMemory, owner, nativePreview });
+    const modals = useDictionaryModals({
+      shortlistMemory,
+      translatePreview,
+      whatWon: async () => null,
+    });
     result.current = modals;
     form.props = null; // set again by the stub only if the dialog renders it
     return modals.dialog;
@@ -161,35 +144,17 @@ describe('useDictionaryModals — fixed-dictionary openers', () => {
     expect(form.props.selectedDictionary).toBe('characters');
   });
 
-  test("the form's Full Translation preview asks the engine as the given owner", async () => {
-    const run = vi.spyOn(engine.access, 'run');
-    const { result } = renderModals({}, loadQuickAddConfig, undefined, 'reader');
+  test("the form gets the surface's own Full Translation preview", async () => {
+    const translatePreview = async () => 'full';
+    const { result } = renderModals({}, loadQuickAddConfig, undefined, translatePreview);
     const modals = /** @type {import('../useDictionaryModals').DictionaryModals} */ (
       /** @type {unknown} */ (result.current)
     );
     await act(() => modals.handlers.quickAddPhrase('一'));
-    const props = /** @type {{ translatePreview: (text: string) => Promise<string> }} */ (
+    const props = /** @type {{ translatePreview?: unknown }} */ (
       /** @type {unknown} */ (form.props)
     );
-    await expect(props.translatePreview('一')).resolves.toBe('full:一');
-    expect(run).toHaveBeenCalledWith('reader', expect.any(Function));
-    run.mockRestore();
-  });
-
-  test("a surface on the native engine gives its own preview, and today's engine is not asked", async () => {
-    const run = vi.spyOn(engine.access, 'run');
-    const nativePreview = vi.fn(async () => 'native');
-    const { result } = renderModals({}, loadQuickAddConfig, undefined, 'reader', nativePreview);
-    const modals = /** @type {import('../useDictionaryModals').DictionaryModals} */ (
-      /** @type {unknown} */ (result.current)
-    );
-    await act(() => modals.handlers.quickAddPhrase('一'));
-    const props = /** @type {{ translatePreview: (text: string) => Promise<string> }} */ (
-      /** @type {unknown} */ (form.props)
-    );
-    await expect(props.translatePreview('一')).resolves.toBe('native');
-    expect(run).not.toHaveBeenCalled();
-    run.mockRestore();
+    expect(props.translatePreview).toBe(translatePreview);
   });
 
   // A new function per render would re-ask the engine on every render of the surface

@@ -1,6 +1,6 @@
 # ADR-009: WasmProcessorLifecycle — Shared Init Contract for All WASM Processors
 
-**Status**: Accepted (single-holder stack, kept generic on purpose: ADR-083) — `WasmDictionaryManager.js` was deleted 2026-10-04 (ADR-073) and `WasmStringProcessor.js` 2026-10-05 (ADR-078), so five wrappers hold a lifecycle, not seven
+**Status**: Superseded by ADR-121 (2026-12-30)
 **Date**: 2026-05-17
 **Decision Makers**: Development Team
 **Affected Components**: `WasmProcessorLifecycle.js`, `WasmSharedModule.js`, and the one wrapper that holds a lifecycle: `WasmPatternProcessor.js` (`WasmConflictResolution.js` went with ADR-083, `WasmDictionaryManager.js` went with ADR-073, `WasmStringProcessor.js` with ADR-078, `WasmTextChunker.js`, `WasmTextAssembler.js` and `WasmTextTokenizer.js` with ADR-079)
@@ -173,3 +173,7 @@ verification or instance method validation. (It now calls `loadSharedWasmModule(
 - GLOSSARY.md: `WasmProcessorLifecycle` entry
 - ADR-007: No JS fallback, no `WasmPatternBridge` (still applies to runtime call sites)
 - ADR-008: Dictionary cache invalidation stays in `handleForceReload` (unchanged)
+
+## Addendum 2026-12-30: superseded
+
+The app has no WASM module, and so no lifecycle.

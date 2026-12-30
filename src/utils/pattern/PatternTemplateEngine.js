@@ -46,9 +46,9 @@ export class PatternTemplateEngine {
    * Whether the character at index i is a variable placeholder: `#` (the
    * number variable), or X/Y/Z not immediately flanked by a lowercase letter.
    *
-   * The one JS definition: the validator (PatternEntryRules), this class's own
-   * parsers and PatternStore's missing-variable check all call it. Rust's twin is `is_variable_at` (wasm-core pattern_processor/
-   * variable.rs); test-fixtures/pattern-variable-parity.json pins both.
+   * The one JS definition: the validator (PatternEntryRules) and this class's own
+   * parsers call it. Rust's twin is `is_variable` (src-tauri/src/engine/patterns.rs);
+   * test-fixtures/pattern-variable-parity.json pins both.
    *
    * @param {string} str
    * @param {number} i

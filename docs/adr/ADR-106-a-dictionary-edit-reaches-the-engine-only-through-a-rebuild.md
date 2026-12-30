@@ -1,6 +1,6 @@
 # ADR-106: A Dictionary Edit Reaches the Engine Only Through a Rebuild
 
-**Status:** Decided
+**Status:** Superseded by ADR-121 (2026-12-30)
 **Date:** 2026-10-20
 
 ## Context
@@ -46,3 +46,7 @@ The change deletes:
 ## Addendum (2026-10-24, architecture review round 36, candidate #5)
 
 "`TranslationCache` stays as a plain LRU memo" is superseded: the memo is deleted. It was measured, not argued. On a replay of the 273,742 `DictionaryManager.translate` calls the engine made while translating 54 real-book windows (Full and Character-only), the memo cost 0.201-0.213 µs per call against 0.206-0.213 µs for the bare walk and 0.215-0.221 µs with the memo disabled: inside the run-to-run spread, nowhere near the 20% gate. End to end (four alternating repeats over the same windows), memo on averaged 9.99 s against 9.88 s off: no gain, with a 0.5-0.6 s spread within each arm. Every call searched `punctuation` or the proper-noun list, each a short trie walk. `translate()` is now the search-order walk itself. The premise this ADR pinned (tries fixed at load, a rebuild brings fresh state) is unchanged, and now has no memo to hold it.
+
+## Addendum 2026-12-30: superseded
+
+The opposite now holds, the alternative this ADR left open: every saved edit rebuilds the engine's index by itself (about 25 ms), and the text on screen follows. What still holds is that nothing invalidates per dictionary.

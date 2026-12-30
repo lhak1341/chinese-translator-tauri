@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import TabbedInterface from './components/TabbedInterface';
 import { DictionaryProvider } from './components/dictionary/DictionaryContext';
-import { EngineProvider } from './components/EngineContext';
+import ErrorBoundary from './components/ErrorBoundary';
 import { BookBindingProvider } from './components/BookBindingContext';
 import { useBackupSchedule } from './hooks/useBackupSchedule';
 import { useEngineIndex } from './hooks/useEngineIndex';
@@ -10,12 +10,10 @@ import { ToastProvider, useToast, setGlobalToast } from './components/ToastConte
 import { logger } from './utils/logger';
 import { applyAppearanceToCssVars } from './utils/ui/AppearanceReducer';
 import { loadAppearanceConfig } from './utils/appearanceConfig';
-// NOTE: WASM singleton cleanup intentionally NOT called from App unmount.
-// Module-level WASM singletons (WasmNumberProcessor, WasmPatternProcessor)
-// live for the app lifetime. Calling their cleanup() on App unmount races
-// with module-load IIFE auto-init under React 18 StrictMode dev double-mount,
-// and provides no benefit (App is the root component and never unmounts in
-// production). Use the `reinitializeWasm*` paths for legitimate reset flows.
+
+const TAB_FAILURE_DESCRIPTION =
+  'A tab failed to display. Every tab shares this one error screen, so the whole ' +
+  'application is down until it reloads.';
 
 function App() {
   // Mounted-ref guards async work (loadAppearanceSettings) from applying
@@ -71,17 +69,15 @@ function AppContent() {
 
   return (
     <div style={{ height: '100vh', width: '100vw' }}>
-      {/* Above EngineProvider: the engine's access queue follows the visible tab. */}
       <VisibleTabProvider>
-        <EngineProvider>
-          {/* Inside EngineProvider: applying a binding reinitializes the engine, and the
-              binding is the authority on the fiction slice of activeProperNouns for every
-              tab, not just the Reader — so it lives above the tab container too. */}
+        <ErrorBoundary description={TAB_FAILURE_DESCRIPTION}>
+          {/* The binding is the authority on the fiction slice of activeProperNouns for every
+              tab, not just the Reader — so it lives above the tab container. */}
           <BookBindingProvider>
             <EngineIndex />
             <TabbedInterface />
           </BookBindingProvider>
-        </EngineProvider>
+        </ErrorBoundary>
       </VisibleTabProvider>
     </div>
   );
