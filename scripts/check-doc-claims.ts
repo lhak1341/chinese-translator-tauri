@@ -176,9 +176,12 @@ const docs = tracked
 
 const STRIPPED = /\.(js|jsx|ts|tsx|mjs|cjs|rs)$/;
 const RAW = /\.(json|toml|ya?ml|css|html|sh)$/;
+// Names test files, and still lists a deleted one until the commit hook lowers it, which is after
+// this check: a claim about a deleted test passed here and failed on CI (#174).
+const TYPE_BASELINE = '.type-ratchet-baseline.json';
 const codeWords = new Set<string>();
 for (const file of tracked) {
-  if (!STRIPPED.test(file) && !RAW.test(file)) continue;
+  if (file === TYPE_BASELINE || (!STRIPPED.test(file) && !RAW.test(file))) continue;
   const text = readFileSync(path.join(root, file), 'utf8');
   for (const w of (STRIPPED.test(file) ? stripComments(text) : text).match(/[A-Za-z_$][\w$]*/g) ??
     []) {
