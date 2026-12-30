@@ -12,6 +12,7 @@
 //   light accent darkened from hsl(31 23% 50%) to 44% (white text 3.67 -> 4.58:1);
 //   dark text-on-accent is base-00 (white on the gold was 2.09:1);
 //   dark `warning` is orange (the gold accent sat 0.023 OKLab from yellow).
+// - `text-on-danger`: white, a user decision with no theme source (kit issue 09).
 // - Shadows, highlight, hover: ref-app.css / theme.css `.theme-light` / `.theme-dark`.
 // - Dot: ticket 014. Motion: ticket 012. Spacing and radius: ticket 006.
 // - Overlay layer (kit issue 11): scrim is ref-app.css `--background-modifier-cover`
@@ -154,6 +155,9 @@ function sharedRoles(mode, p) {
         'text-faint': v('base-50'),
         'text-disabled': `color-mix(in oklch, ${v('text-faint')}, ${v('surface')} 45%)`,
         'text-on-accent': 'white',
+        // White in every flavor x mode: Primary dark's text-on-accent is dark for its
+        // gold, and read APCA 30 on danger (user decision, prototypes/danger-button/).
+        'text-on-danger': 'white',
         border: v('base-30'),
         'border-strong': v('base-35'),
         'focus-ring': v('base-40'),

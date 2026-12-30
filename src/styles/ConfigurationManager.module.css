@@ -189,7 +189,7 @@
   cursor: pointer;
   display: flex;
   align-items: center;
-  color: var(--lk-text-on-accent);
+  color: var(--lk-text-on-danger);
 }
 
 /* Normal Mode */

@@ -23,6 +23,7 @@ export const ROLES = [
     'text-faint',
     'text-disabled',
     'text-on-accent',
+    'text-on-danger',
     'border',
     'border-strong',
     'focus-ring',

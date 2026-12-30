@@ -87,7 +87,7 @@
 .lk-button--danger {
   border-color: var(--lk-danger);
   background: var(--lk-danger);
-  color: var(--lk-text-on-accent);
+  color: var(--lk-text-on-danger);
 }
 
 .lk-button--danger:hover:not(:disabled, [data-disabled]),

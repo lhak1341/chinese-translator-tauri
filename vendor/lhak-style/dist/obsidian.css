@@ -11,6 +11,7 @@
   --lk-text-faint: var(--text-faint);
   --lk-text-disabled: color-mix(in oklch, var(--text-faint), var(--background-primary) 45%);
   --lk-text-on-accent: var(--text-on-accent);
+  --lk-text-on-danger: white;
   --lk-border: var(--background-modifier-border);
   --lk-border-strong: var(--background-modifier-border-hover);
   --lk-focus-ring: var(--background-modifier-border-focus);

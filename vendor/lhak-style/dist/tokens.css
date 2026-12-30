@@ -94,6 +94,7 @@
   --lk-text-faint: var(--lk-base-50);
   --lk-text-disabled: color-mix(in oklch, var(--lk-text-faint), var(--lk-surface) 45%);
   --lk-text-on-accent: white;
+  --lk-text-on-danger: white;
   --lk-border: var(--lk-base-30);
   --lk-border-strong: var(--lk-base-35);
   --lk-focus-ring: var(--lk-base-40);
@@ -168,6 +169,7 @@
   --lk-text-faint: var(--lk-base-50);
   --lk-text-disabled: color-mix(in oklch, var(--lk-text-faint), var(--lk-surface) 45%);
   --lk-text-on-accent: white;
+  --lk-text-on-danger: white;
   --lk-border: var(--lk-base-30);
   --lk-border-strong: var(--lk-base-35);
   --lk-focus-ring: var(--lk-base-40);
@@ -243,6 +245,7 @@
     --lk-text-faint: var(--lk-base-50);
     --lk-text-disabled: color-mix(in oklch, var(--lk-text-faint), var(--lk-surface) 45%);
     --lk-text-on-accent: white;
+    --lk-text-on-danger: white;
     --lk-border: var(--lk-base-30);
     --lk-border-strong: var(--lk-base-35);
     --lk-focus-ring: var(--lk-base-40);
@@ -320,6 +323,7 @@
   --lk-text-faint: var(--lk-base-50);
   --lk-text-disabled: color-mix(in oklch, var(--lk-text-faint), var(--lk-surface) 45%);
   --lk-text-on-accent: white;
+  --lk-text-on-danger: white;
   --lk-border: var(--lk-base-30);
   --lk-border-strong: var(--lk-base-35);
   --lk-focus-ring: var(--lk-base-40);
@@ -394,6 +398,7 @@
   --lk-text-faint: var(--lk-base-50);
   --lk-text-disabled: color-mix(in oklch, var(--lk-text-faint), var(--lk-surface) 45%);
   --lk-text-on-accent: var(--lk-base-00);
+  --lk-text-on-danger: white;
   --lk-border: var(--lk-base-25);
   --lk-border-strong: var(--lk-base-35);
   --lk-focus-ring: var(--lk-base-40);
@@ -469,6 +474,7 @@
     --lk-text-faint: var(--lk-base-50);
     --lk-text-disabled: color-mix(in oklch, var(--lk-text-faint), var(--lk-surface) 45%);
     --lk-text-on-accent: var(--lk-base-00);
+    --lk-text-on-danger: white;
     --lk-border: var(--lk-base-25);
     --lk-border-strong: var(--lk-base-35);
     --lk-focus-ring: var(--lk-base-40);
