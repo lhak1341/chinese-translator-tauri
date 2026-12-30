@@ -30,7 +30,7 @@ pub fn is_variable(text: &[char], at: usize) -> bool {
     let is_lowercase = |c: &char| c.is_lowercase();
     match text[at] {
         NUMBER => true,
-        'X' | 'Y' | 'Z' => {
+        'X'..='Z' => {
             !(at > 0 && is_lowercase(&text[at - 1])) && !text.get(at + 1).is_some_and(is_lowercase)
         }
         _ => false,
