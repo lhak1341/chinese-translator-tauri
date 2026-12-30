@@ -7,7 +7,7 @@ import { logger } from '../../utils/logger';
 import { extractErrorMessage } from '../../utils/errorHelpers';
 import { isSubmitEnter } from '../../utils/ui/SubmitEnter';
 import { buildEntryMetadata, entryFields } from '../../utils/dictionary';
-import { overwrittenByMove, planMove } from '../../utils/dictionary/DictionaryEdit';
+import { planMove, replacedBy } from '../../utils/dictionary/DictionaryEdit';
 import { useMoveTargetDictionaries } from '../../hooks/useMoveTargetDictionaries';
 import { getMoveFamily } from '../../utils/dictionary/DictionaryIdClassifier';
 import { rememberMoveTarget } from '../../utils/dictionary/RecentMoveTargets';
@@ -110,7 +110,7 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
   const warning = useMemo<string | null>(() => {
     if (!dictionaries || !selectedDictionary) return null;
 
-    const existing = overwrittenByMove(
+    const existing = replacedBy(
       planMove(dictionaries, currentDictionary, selectedDictionary, entries)
     );
     if (existing.length === 0) return null;

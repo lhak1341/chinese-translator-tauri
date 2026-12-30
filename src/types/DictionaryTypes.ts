@@ -106,13 +106,14 @@ export interface DictionaryContextInterface {
    * translations with no user feedback.
    */
   loadError: string | null;
-  /** Add a new entry to dictionary */
+  /** Add a new entry to dictionary. Resolves `false` when it was stored just so already, and
+   * nothing was written. */
   addEntry: (
     dictionaryId: string,
     source: string,
     translation: string,
     metadata?: DictionaryEntryMetadata
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   /**
    * Add many entries, each to its own dictionary, as one Dictionary Edit (one undo, all or
    * nothing on disk). Toasts its own outcome; rejects, already toasted, on failure.

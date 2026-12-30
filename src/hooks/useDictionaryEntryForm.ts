@@ -28,12 +28,13 @@ export interface DictionaryEntryFormDeps {
     translation: string,
     metadata?: DictionaryEntryMetadata
   ) => Promise<void>;
+  /** Resolves whether anything was written. */
   addEntry: (
     dictionaryId: string,
     source: string,
     translation: string,
     metadata?: DictionaryEntryMetadata
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   dictionaries: { [key: string]: DictionaryData };
   /** Every dictionary's label, unfiltered (the Dictionary Store's list): the existing-entry
    * notice names whichever dictionary holds the match, and the dropdown filters these by the
@@ -49,6 +50,10 @@ export interface DictionaryEntryFormDeps {
    * quick-add surfaces (Translator, Reader); absent means no such line. */
   translatePreview?: TranslatePreview;
 }
+
+/** `false` when nothing was saved, for the reason `message` gives. `unchanged`: an Add of an entry
+ * that was stored just so already. */
+export type SubmitResult = 'saved' | 'unchanged' | false;
 
 export interface DictionaryEntryFormState {
   source: string;
@@ -82,8 +87,7 @@ export interface DictionaryEntryFormState {
   handleTranslationFocus: () => void;
   handleDismissNotification: () => void;
   handleUseExistingTranslation: () => void;
-  /** Returns true when the entry was saved successfully. */
-  handleSubmit: (e: React.FormEvent<HTMLFormElement>) => Promise<boolean>;
+  handleSubmit: (e: React.FormEvent<HTMLFormElement>) => Promise<SubmitResult>;
   setTranslation: React.Dispatch<React.SetStateAction<string>>;
   setAllowAsPatternVariable: React.Dispatch<React.SetStateAction<boolean>>;
   setSemanticType: React.Dispatch<React.SetStateAction<SemanticType | PatternSemanticTypeRef | ''>>;
@@ -96,7 +100,7 @@ export interface DictionaryEntryFormState {
  *
  * Callers inject `{ updateEntry, addEntry, dictionaries }` from useDictionary() so
  * this hook is testable via renderHook without mounting DictionaryContext.
- * handleSubmit returns true on success; component calls onClose() when true.
+ * The component calls onClose() unless handleSubmit returns false.
  */
 export function useDictionaryEntryForm(
   entry: EditingEntryData | undefined,
@@ -282,7 +286,7 @@ export function useDictionaryEntryForm(
     if (existingEntry) setTranslation(existingEntry.translation);
   };
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>): Promise<boolean> => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>): Promise<SubmitResult> => {
     e.preventDefault();
 
     if (!isFormValid) {
@@ -316,6 +320,7 @@ export function useDictionaryEntryForm(
         finalMetadata: metadata,
       });
 
+      let written = true;
       if (entry) {
         await updateEntry(
           activeDictionary,
@@ -325,10 +330,10 @@ export function useDictionaryEntryForm(
           metadata
         );
       } else {
-        await addEntry(activeDictionary, source.trim(), translation.trim(), metadata);
+        written = await addEntry(activeDictionary, source.trim(), translation.trim(), metadata);
       }
       logger.log('Save operation completed successfully');
-      return true;
+      return written ? 'saved' : 'unchanged';
     } catch (err) {
       logger.error('Error details:', err);
       setError(`Failed to save changes: ${extractErrorMessage(err) || 'Unknown error'}`);

@@ -25,8 +25,9 @@ interface DictionaryEntryProps {
   entry?: EditingEntryData;
   /** Callback when dialog is closed */
   onClose: () => void;
-  /** Called with what was saved, before `onClose`. */
-  onSaved?: (saved: SavedEntry) => void;
+  /** Called with what was saved, before `onClose`. `written` is `false` when it was stored just so
+   * already: no save, and no new engine index, follows. */
+  onSaved?: (saved: SavedEntry, written: boolean) => void;
   /** Currently selected dictionary ID */
   selectedDictionary: string;
   /** The quick-add view the opening surface decided its target over. Pass it (even `null`)
@@ -148,12 +149,15 @@ const DictionaryEntry: React.FC<DictionaryEntryProps> = ({
   };
 
   const handleFormSubmit = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
-    const ok = await form.handleSubmit(e);
-    if (!ok) return;
-    onSaved?.({
-      dictionaryId: form.activeDictionary,
-      source: sanitizeDictionaryEntry(form.source, '').source,
-    });
+    const result = await form.handleSubmit(e);
+    if (!result) return;
+    onSaved?.(
+      {
+        dictionaryId: form.activeDictionary,
+        source: sanitizeDictionaryEntry(form.source, '').source,
+      },
+      result === 'saved'
+    );
     onClose();
   };
 

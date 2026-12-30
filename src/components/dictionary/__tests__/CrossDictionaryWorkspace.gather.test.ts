@@ -111,7 +111,7 @@ describe('collisions', () => {
           after: entry('Lạc Dương', { semanticType: 'location' }),
         },
       ],
-      outcome: { kind: 'updated' },
+      outcome: { kind: 'updated', replaced: [] },
     }));
     search('洛阳');
     workspace.addCurrentGroup();
@@ -142,7 +142,7 @@ describe('collisions', () => {
     const legacy = entry('Trương Ba ', { semanticType: 'character' });
     await store.commit((d) => ({
       changes: [{ dictionaryId: THEME, key: '张三', before: d[THEME].张三, after: legacy }],
-      outcome: { kind: 'updated' },
+      outcome: { kind: 'updated', replaced: [] },
     }));
     search('张三');
     workspace.addCurrentGroup();
@@ -176,7 +176,7 @@ describe('collisions', () => {
       changes: [
         { dictionaryId: TOPIC, key: '洛阳', before: undefined, after: entry('Lạc Dương thành') },
       ],
-      outcome: { kind: 'added' },
+      outcome: { kind: 'added', replaced: [] },
     }));
     workspace.pickBasketTarget(TOPIC);
     expect(gatherView().conflicts.map((c) => [c.source, c.status])).toEqual([
@@ -284,7 +284,7 @@ describe('the commit', () => {
     // An edit queued ahead of the Gather lands first.
     const edited = store.commit((d) => ({
       changes: [{ dictionaryId: ROOT, key: '李四', before: d[ROOT].李四, after: entry('Lí Tứ') }],
-      outcome: { kind: 'updated' },
+      outcome: { kind: 'updated', replaced: [] },
     }));
     const outcome = await workspace.gather();
     await edited;

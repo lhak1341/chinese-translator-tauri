@@ -182,6 +182,32 @@ describe('MoveDialog', () => {
       expect(screen.queryByText(/already exists in target dictionary/)).not.toBeInTheDocument();
     });
 
+    test('does not warn when the target holds the same entry already', async () => {
+      const same = { translation: 'Trương Tam', allowAsPatternVariable: false };
+      mockUseDictionary.mockReturnValue({
+        dictionaries: {
+          ...mockDictionaries,
+          properNouns: { 张三: same },
+          'properNouns-NovelName': { 张三: { ...same } },
+        },
+        dictionaryTypes: mockDictionaryTypes,
+        moveEntries: mockMoveEntries,
+        loadDictionary: mockLoadDictionary,
+      });
+      render(
+        <MoveDialog
+          entries={['张三']}
+          currentDictionary="properNouns-NovelName"
+          onClose={mockOnClose}
+          onSuccess={mockOnSuccess}
+        />
+      );
+      await openTargets();
+      await chooseTarget('properNouns');
+
+      expect(screen.queryByText(/already exists in target dictionary/)).not.toBeInTheDocument();
+    });
+
     test('shows named overwrite detail with the old translation', async () => {
       render(
         <MoveDialog

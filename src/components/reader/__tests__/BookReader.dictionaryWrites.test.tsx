@@ -28,7 +28,8 @@ const fixture = vi.hoisted(() => {
     bodyRenders: 0,
     panelRenders: 0,
     probeRenders: 0,
-    addEntry: null as null | ((id: string, source: string, translation: string) => Promise<void>),
+    addEntry: null as
+      null | ((id: string, source: string, translation: string) => Promise<boolean>),
     readerPanels: {
       master: { scrollRef: { current: null }, virtualizer },
       relayout: noop,

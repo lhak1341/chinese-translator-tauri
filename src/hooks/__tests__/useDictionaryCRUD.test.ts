@@ -25,7 +25,7 @@ import toast from '../../utils/toast';
 import type { DictionaryData, DictionaryEntryValue } from '../../types/DictionaryTypes';
 
 vi.mock('../../utils/toast', () => ({
-  default: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+  default: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), default: vi.fn() },
 }));
 vi.mock('../../utils/logger', () => ({
   logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -103,12 +103,23 @@ describe('addEntry', () => {
     expect(toast.success).toHaveBeenCalledWith('Entry added successfully');
   });
 
-  it('warns when it overwrote an existing entry', async () => {
+  it('warns when it replaced an existing entry, naming what was lost', async () => {
     const result = makeHook({ [DICT_ID]: { [SOURCE]: phraseEntry } });
     await act(async () => {
-      await result.current.addEntry(DICT_ID, SOURCE, 'mới');
+      expect(await result.current.addEntry(DICT_ID, SOURCE, 'mới')).toBe(true);
     });
-    expect(toast.warning).toHaveBeenCalledWith('Existing entry overwritten');
+    expect(toast.warning).toHaveBeenCalledWith('Added 你好, replacing "xin chào"');
+  });
+
+  it('an entry stored just so already: no save, no undo step, and it says so', async () => {
+    const result = makeHook({ [DICT_ID]: { [SOURCE]: phraseEntry } });
+    await act(async () => {
+      expect(await result.current.addEntry(DICT_ID, SOURCE, TRANSLATION)).toBe(false);
+    });
+    expect(save).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+    expect(toast.default).toHaveBeenCalledExactlyOnceWith('No changes to save');
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it('uses a string value for a lookup table and an object for phrases', async () => {
@@ -203,6 +214,33 @@ describe('updateEntry', () => {
     });
     expect(toastCount()).toBe(1);
     expect(record).not.toHaveBeenCalled();
+  });
+});
+
+describe('an edit that lands on another entry, or changes nothing', () => {
+  type Hook = ReturnType<typeof makeHook>;
+  const other = { translation: 'tạm biệt', allowAsPatternVariable: false };
+
+  it.each<[string, (hook: Hook) => Promise<void>]>([
+    ['updateEntry', (hook) => hook.current.updateEntry(DICT_ID, SOURCE, SOURCE_B, TRANSLATION)],
+    ['renameEntry', (hook) => hook.current.renameEntry(DICT_ID, SOURCE, SOURCE_B)],
+  ])('%s onto an existing source warns, naming what was lost', async (_name, run) => {
+    const hook = makeHook({ [DICT_ID]: { [SOURCE]: phraseEntry, [SOURCE_B]: other } });
+    await act(() => run(hook));
+    expect(memory[DICT_ID]).toEqual({ [SOURCE_B]: phraseEntry });
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Renamed to 再见, replacing "tạm biệt"');
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, (hook: Hook) => Promise<void>]>([
+    ['updateEntry', (hook) => hook.current.updateEntry(DICT_ID, SOURCE, SOURCE, TRANSLATION)],
+    ['patchEntry', (hook) => hook.current.patchEntry(DICT_ID, SOURCE, { semanticType: '' })],
+  ])('%s that changes nothing saves and records nothing', async (_name, run) => {
+    const hook = makeHook({ [DICT_ID]: { [SOURCE]: phraseEntry } });
+    await act(() => run(hook));
+    expect(save).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+    expect(toast.default).toHaveBeenCalledExactlyOnceWith('No changes to save');
   });
 });
 

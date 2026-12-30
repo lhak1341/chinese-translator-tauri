@@ -9,6 +9,7 @@ Vocabulary is in GLOSSARY.md (terms in quotes below are its headings). Each modu
 - No `setState` beside the store, no second loader, no re-read from disk on selection. A command that changes dictionary files runs inside a store turn, the file change as well as the reload (`restoreFiles`, `rename`): ahead of it, a waiting edit saves the old file back. Only create is exempt (ADR-055).
 - One user action is one commit. A plan may span dictionaries, so never loop commits per dictionary: that splits undo and can leave part of the action on disk (ADR-052 addendum).
 - Loads go through `loadAllDictionaries()`. `window.electronAPI.loadDictionariesParallel` has no retry (ADR-014). `loadError` and its toast are rendered from the snapshot's `lastLoad`, never set by a caller.
+- An `ok` commit may have changed nothing, and then no save, `onSaved` or rebuild follows: test `changes.length` before waiting for one.
 - The engine's index follows every save by `onSaved`. Anything else that reads the dictionary files goes through `betweenWrites`, or it can read half of an edit that then rolls back.
 
 **Read entries at the moment they are used.**
@@ -21,7 +22,7 @@ Vocabulary is in GLOSSARY.md (terms in quotes below are its headings). Each modu
 
 **State that holds a dictionary id follows `onRename`** ("Dictionary id holder"; `subscribeRenames` outside the provider), mapped with `renamedId`, or it silently shows nothing. An effect is too late for what runs in that turn (`onSaved`): React brings the new id afterwards, and Rust reads the old id's missing file as `{}`. A saved file naming one goes in `DictionaryIdCarry.ts`. So an effect keyed on an id is no way to see what the user chose, since a rename, a restore and a fallback change the id too: the choosing handler acts (the selector and the Cmd digits each call `workspace.leave()`).
 
-**Every error is toasted once, worded by `CommitFeedback.ts`.**
+**Every error is toasted once, worded by `CommitFeedback.ts`**, as is a landed Add or edit (`describeWrite`, from `outcome.replaced`).
 
 - Plans never toast: they return `{invalid}`, which becomes an untoasted `ValidationError`. A `SaveError` is toasted where it is thrown.
 - Every CRUD catch is `fail(error, verb, logMessage)`, which skips a `SaveError` and shows a `ValidationError` at its own severity. A check before the `try` throws `ValidationError`, never a bare `Error`.

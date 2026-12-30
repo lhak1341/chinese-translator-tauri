@@ -160,9 +160,9 @@ export function createCandidateAdder({
       initialEntryGuess(rules, dictionaries, text, dictionaryId).translation,
     typeNote: (text, dictionaryId) => typeProvenance(rules, text, dictionaryId),
     rank,
-    add: (text, dictionaryId, translation, semanticType) => {
+    add: async (text, dictionaryId, translation, semanticType) => {
       const entry = candidateEntry({ text, dictionaryId, translation, semanticType });
-      return writers.addEntry(entry.dictionaryId, entry.source, entry.translation, entry.metadata);
+      await writers.addEntry(entry.dictionaryId, entry.source, entry.translation, entry.metadata);
     },
     addAll: (rows) => writers.addEntries(rows.map(candidateEntry)),
   };

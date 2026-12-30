@@ -20,8 +20,10 @@ import type {
 } from '../utils/dictionary/DictionaryEdit';
 import type { EditCommitter } from '../components/dictionary/EditCommitter';
 import {
+  countEntries,
   describeFreshFailure,
   describeOperationError,
+  describeWrite,
 } from '../components/dictionary/CommitFeedback';
 import type { DictionaryEntryMetadata, DictionaryContextInterface } from '../types/DictionaryTypes';
 
@@ -61,8 +63,11 @@ async function commitOrThrow(
   throw new SaveError(errorMessage);
 }
 
-/** "1 entry", "3 entries". */
-const entries = (n: number) => `${n} ${n === 1 ? 'entry' : 'entries'}`;
+/** Tells the user what a landed Add or edit did. */
+function tellWritten(edit: DictionaryEdit): void {
+  const { level, message } = describeWrite(edit);
+  toast[level](message);
+}
 
 /** An operation threw: log it, tell the user once, and rethrow for the caller. */
 function fail(error: unknown, verb: string, logMessage: string): never {
@@ -88,7 +93,7 @@ export function useDictionaryCRUD(committer: EditCommitter, record: RecordEdit):
       source: string,
       translation: string,
       metadata: DictionaryEntryMetadata = {}
-    ): Promise<void> => {
+    ): Promise<boolean> => {
       try {
         const edit = await commitOrThrow(
           committer,
@@ -96,11 +101,8 @@ export function useDictionaryCRUD(committer: EditCommitter, record: RecordEdit):
           (d) => planAdd(d, dictionaryId, source, translation, metadata),
           'Failed to save dictionary changes'
         );
-        if (edit.outcome.kind === 'overwritten') {
-          toast.warning('Existing entry overwritten');
-        } else {
-          toast.success('Entry added successfully');
-        }
+        tellWritten(edit);
+        return edit.changes.length > 0;
       } catch (error) {
         fail(error, 'add entry', 'Error adding dictionary entry:');
       }
@@ -120,13 +122,7 @@ export function useDictionaryCRUD(committer: EditCommitter, record: RecordEdit):
           (d) => planAddAll(d, rows),
           'Failed to save dictionary changes'
         );
-        const { count, overwritten } =
-          edit.outcome.kind === 'addedAll' ? edit.outcome : { count: 0, overwritten: 0 };
-        if (overwritten > 0) {
-          toast.warning(
-            `Added ${entries(count)}; ${overwritten} overwrote an existing ${overwritten === 1 ? 'entry' : 'entries'}`
-          );
-        } else toast.success(`Added ${entries(count)}`);
+        tellWritten(edit);
       } catch (error) {
         fail(error, 'add entries', 'Error adding dictionary entries:');
       }
@@ -143,13 +139,13 @@ export function useDictionaryCRUD(committer: EditCommitter, record: RecordEdit):
       metadata: DictionaryEntryMetadata = {}
     ): Promise<void> => {
       try {
-        await commitOrThrow(
+        const edit = await commitOrThrow(
           committer,
           record,
           (d) => planUpdate(d, dictionaryId, oldSource, newSource, translation, metadata),
           'Failed to save dictionary changes'
         );
-        toast.success('Entry updated successfully');
+        tellWritten(edit);
       } catch (error) {
         fail(error, 'update entry', 'Error updating dictionary entry:');
       }
@@ -166,7 +162,7 @@ export function useDictionaryCRUD(committer: EditCommitter, record: RecordEdit):
       patch: EntryPatch | ((current: EntryFields) => EntryPatch)
     ): Promise<void> => {
       try {
-        await commitOrThrow(
+        const edit = await commitOrThrow(
           committer,
           record,
           (d) => {
@@ -190,7 +186,7 @@ export function useDictionaryCRUD(committer: EditCommitter, record: RecordEdit):
           },
           'Failed to save dictionary changes'
         );
-        toast.success('Entry updated successfully');
+        tellWritten(edit);
       } catch (error) {
         fail(error, 'update entry', 'Error updating dictionary entry:');
       }
@@ -204,7 +200,7 @@ export function useDictionaryCRUD(committer: EditCommitter, record: RecordEdit):
   const renameEntry = useCallback(
     async (dictionaryId: string, oldSource: string, newSource: string): Promise<void> => {
       try {
-        await commitOrThrow(
+        const edit = await commitOrThrow(
           committer,
           record,
           (d) => {
@@ -224,7 +220,7 @@ export function useDictionaryCRUD(committer: EditCommitter, record: RecordEdit):
           },
           'Failed to save dictionary changes'
         );
-        toast.success('Entry updated successfully');
+        tellWritten(edit);
       } catch (error) {
         fail(error, 'rename entry', 'Error renaming dictionary entry:');
       }
@@ -253,8 +249,8 @@ export function useDictionaryCRUD(committer: EditCommitter, record: RecordEdit):
             total === 1 ? 'The entry was not found' : `None of the ${total} entries were found`
           );
         } else if (missing.length > 0) {
-          toast.warning(`Deleted ${count} of ${entries(total)}; ${missing.length} not found`);
-        } else toast.success(`Deleted ${entries(count)}`);
+          toast.warning(`Deleted ${count} of ${countEntries(total)}; ${missing.length} not found`);
+        } else toast.success(`Deleted ${countEntries(count)}`);
         return { count, missing };
       } catch (error) {
         fail(error, 'bulk delete entries', 'Error bulk deleting entries:');
@@ -296,9 +292,9 @@ export function useDictionaryCRUD(committer: EditCommitter, record: RecordEdit):
         edit.outcome.kind === 'moved' ? edit.outcome : { count: 0, missing: [] };
       if (missing.length > 0) {
         toast.warning(
-          `Moved ${count} of ${entries(count + missing.length)} to ${targetDictLabel}; ${missing.length} not found`
+          `Moved ${count} of ${countEntries(count + missing.length)} to ${targetDictLabel}; ${missing.length} not found`
         );
-      } else toast.success(`Moved ${entries(count)} to ${targetDictLabel}`);
+      } else toast.success(`Moved ${countEntries(count)} to ${targetDictLabel}`);
     },
     [committer, record]
   );

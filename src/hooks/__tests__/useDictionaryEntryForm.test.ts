@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useDictionaryEntryForm } from '../useDictionaryEntryForm';
-import type { DictionaryEntryFormDeps } from '../useDictionaryEntryForm';
+import type { DictionaryEntryFormDeps, SubmitResult } from '../useDictionaryEntryForm';
 import type { DictionaryData } from '../../types/DictionaryTypes';
 import React from 'react';
 import { loadAppConfig } from '../../utils/appConfig';
@@ -44,7 +44,7 @@ const ALL_DICTIONARY_TYPES = {
 function makeDeps(overrides: Partial<DictionaryEntryFormDeps> = {}): DictionaryEntryFormDeps {
   return {
     updateEntry: vi.fn().mockResolvedValue(undefined),
-    addEntry: vi.fn().mockResolvedValue(undefined),
+    addEntry: vi.fn().mockResolvedValue(true),
     dictionaries: { characters: CHARACTERS_DICT },
     dictionaryTypes: ALL_DICTIONARY_TYPES,
     ...overrides,
@@ -715,8 +715,8 @@ describe('handleSubmit', () => {
   beforeEach(stubEmptyClipboard);
   afterEach(() => vi.unstubAllGlobals());
 
-  it('calls addEntry and returns true for new valid entry', async () => {
-    const addEntry = vi.fn().mockResolvedValue(undefined);
+  it("calls addEntry and returns 'saved' for new valid entry", async () => {
+    const addEntry = vi.fn().mockResolvedValue(true);
     const { result } = renderHook(() =>
       useDictionaryEntryForm(undefined, 'phrases', makeDeps({ addEntry }))
     );
@@ -729,16 +729,16 @@ describe('handleSubmit', () => {
       result.current.setTranslation('hello');
     });
 
-    let submitResult: boolean | undefined;
+    let submitResult: SubmitResult | undefined;
     await act(async () => {
       submitResult = await result.current.handleSubmit(makeSubmitEvent());
     });
 
-    expect(submitResult).toBe(true);
+    expect(submitResult).toBe('saved');
     expect(addEntry).toHaveBeenCalledWith('phrases', '你好', 'hello', expect.any(Object));
   });
 
-  it('calls updateEntry and returns true for existing entry', async () => {
+  it("calls updateEntry and returns 'saved' for existing entry", async () => {
     const updateEntry = vi.fn().mockResolvedValue(undefined);
     const entry = { source: '你好', translation: 'old' };
     const { result } = renderHook(() =>
@@ -750,12 +750,12 @@ describe('handleSubmit', () => {
       result.current.setTranslation('new translation');
     });
 
-    let submitResult: boolean | undefined;
+    let submitResult: SubmitResult | undefined;
     await act(async () => {
       submitResult = await result.current.handleSubmit(makeSubmitEvent());
     });
 
-    expect(submitResult).toBe(true);
+    expect(submitResult).toBe('saved');
     expect(updateEntry).toHaveBeenCalledWith(
       'phrases',
       '你好',
@@ -772,7 +772,7 @@ describe('handleSubmit', () => {
     );
     await act(async () => {});
 
-    let submitResult: boolean | undefined;
+    let submitResult: SubmitResult | undefined;
     await act(async () => {
       submitResult = await result.current.handleSubmit(makeSubmitEvent());
     });
@@ -796,7 +796,7 @@ describe('handleSubmit', () => {
       result.current.setTranslation('hello');
     });
 
-    let submitResult: boolean | undefined;
+    let submitResult: SubmitResult | undefined;
     await act(async () => {
       submitResult = await result.current.handleSubmit(makeSubmitEvent());
     });
@@ -836,8 +836,29 @@ describe('handleSubmit', () => {
     expect(result.current.message).toMatch(/disk full/);
   });
 
+  it("returns 'unchanged' for an add that wrote nothing", async () => {
+    const addEntry = vi.fn().mockResolvedValue(false);
+    const { result } = renderHook(() =>
+      useDictionaryEntryForm(undefined, 'phrases', makeDeps({ addEntry }))
+    );
+    await act(async () => {});
+    act(() => {
+      result.current.handleSourceChange({
+        target: { value: '你好' },
+      } as React.ChangeEvent<HTMLInputElement>);
+      result.current.setTranslation('hello');
+    });
+
+    let submitResult: SubmitResult | undefined;
+    await act(async () => {
+      submitResult = await result.current.handleSubmit(makeSubmitEvent());
+    });
+
+    expect(submitResult).toBe('unchanged');
+  });
+
   it('isSaving resets to false after save', async () => {
-    const addEntry = vi.fn().mockResolvedValue(undefined);
+    const addEntry = vi.fn().mockResolvedValue(true);
     const { result } = renderHook(() =>
       useDictionaryEntryForm(undefined, 'phrases', makeDeps({ addEntry }))
     );
@@ -858,7 +879,7 @@ describe('handleSubmit', () => {
   });
 
   it('includes metadata for phrases dict with allowAsPatternVariable', async () => {
-    const addEntry = vi.fn().mockResolvedValue(undefined);
+    const addEntry = vi.fn().mockResolvedValue(true);
     const { result } = renderHook(() =>
       useDictionaryEntryForm(undefined, 'phrases', makeDeps({ addEntry }))
     );

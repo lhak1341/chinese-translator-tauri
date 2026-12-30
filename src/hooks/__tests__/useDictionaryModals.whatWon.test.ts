@@ -73,12 +73,14 @@ function setup() {
   const view = renderHook(() => useDictionaryModals({ translatePreview: async () => '', whatWon }));
 
   /** The form's save: the commit, then what it tells the dialog. */
-  const add = async (place?: SelectedPlace) => {
+  const add = async (place?: SelectedPlace, translation = 'xuất hiện') => {
     await act(() => view.result.current.handlers.quickAddPhrase('出现', place));
     const form = (view.result.current.dialog as ReactElement<{ children: ReactElement }>).props
-      .children as ReactElement<{ onSaved?: (saved: typeof SAVED) => void }>;
-    await store.commit((d) => planAdd(d, SAVED.dictionaryId, SAVED.source, 'xuất hiện'));
-    form.props.onSaved?.(SAVED);
+      .children as ReactElement<{ onSaved?: (saved: typeof SAVED, written: boolean) => void }>;
+    const result = await store.commit((d) =>
+      planAdd(d, SAVED.dictionaryId, SAVED.source, translation)
+    );
+    form.props.onSaved?.(SAVED, result.status === 'ok' && result.edit.changes.length > 0);
     await settle();
   };
   return { ...view, store, sync, add };
@@ -119,6 +121,19 @@ test('asks once the index holds the entry, and shows what won', async () => {
   expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Saved, but “出现在” won');
 });
 
+test('asks for an entry that was stored just so already, though no rebuild follows', async () => {
+  const { add } = await ready();
+  await add();
+  finishRebuild();
+  await settle();
+  const before = getEngineIndexVersion();
+
+  await add(PLACE);
+  expect(getEngineIndexVersion()).toBe(before);
+  expect(whatWon).toHaveBeenCalledExactlyOnceWith(SAVED, PLACE);
+  expect(toast.warning).toHaveBeenCalledTimes(1);
+});
+
 test('shows nothing for an entry that is used', async () => {
   const { add } = await ready();
   whatWon.mockResolvedValue(null);
@@ -137,7 +152,7 @@ test('asks nothing for text that was not selected in the book, or when the rebui
   expect(whatWon).not.toHaveBeenCalled();
 
   rebuildFails = true;
-  await add({ ...PLACE });
+  await add({ ...PLACE }, 'hiện ra');
   finishRebuild();
   await settle();
   expect(whatWon).not.toHaveBeenCalled();

@@ -30,7 +30,7 @@ The modules and their roles: GLOSSARY.md "Window Filler".
 - **A line reads the same whatever is sent with it.** A rule in `finish.rs` or `split.rs` that looks across a line break ends that: compare again on real books.
 - **A row's runs concatenate to exactly its text**, and every place comes from the engine's spans: search for nothing.
 - **A highlight is kept over an edit** and matched by overlap (`isSameHighlight`), so it grows to the entry that now holds its characters (#167). The anchor follows `translationVersion`, which an index rebuild changes.
-- **What won over an added entry is asked in a `betweenWrites` turn**, which comes after the rebuild from that save (`useDictionaryModals`). Asked sooner, the old index answers that the entry is not used.
+- **What won over an added entry is asked in a `betweenWrites` turn**, which comes after the rebuild from that save (`useDictionaryModals`). Asked sooner, the old index answers that the entry is not used. An unchanged Add starts no rebuild, so an index version that stayed the same means a failed one only when something was `written`.
 
 ## The steps before the Reader mounts are timed
 

@@ -4,7 +4,10 @@ import {
   describeOperationError,
   describeReplayFailure,
   describeMove,
+  describeWrite,
 } from '../CommitFeedback';
+import { planAdd, planAddAll, planUpdate } from '../../../utils/dictionary/DictionaryEdit';
+import type { Dictionaries, PlanResult } from '../../../utils/dictionary/DictionaryEdit';
 import type { MoveOutcome } from '../CommitPoint';
 import type { CommitResult } from '../EditCommitter';
 import { SaveError, ValidationError } from '../../../utils/errors';
@@ -12,6 +15,71 @@ import { SaveError, ValidationError } from '../../../utils/errors';
 const REFUSED = { status: 'refused', changedKeys: ['a', 'b'] } as const;
 const CLEAN_SAVE_FAILURE = { status: 'saveFailed', rolledBack: true } as const;
 const HALF_SAVE_FAILURE = { status: 'saveFailed', rolledBack: false } as const;
+
+describe('describeWrite', () => {
+  const entry = (translation: string) => ({ translation, allowAsPatternVariable: false });
+  const dicts: Dictionaries = { phrases: { 甲: entry('giáp'), 乙: entry('ất') } };
+  const row = (source: string, translation: string) => ({
+    dictionaryId: 'phrases',
+    source,
+    translation,
+  });
+
+  it.each<[string, PlanResult, string, string]>([
+    ['an add', planAdd(dicts, 'phrases', '丙', 'bính'), 'success', 'Entry added successfully'],
+    [
+      'an add over an entry',
+      planAdd(dicts, 'phrases', '甲', 'mới'),
+      'warning',
+      'Added 甲, replacing "giáp"',
+    ],
+    [
+      'an add that changes only the type',
+      planAdd(dicts, 'phrases', '甲', 'giáp', { semanticType: 'concept' }),
+      'warning',
+      'Added 甲, replacing its details',
+    ],
+    [
+      'an edit in place',
+      planUpdate(dicts, 'phrases', '甲', '甲', 'mới'),
+      'success',
+      'Entry updated successfully',
+    ],
+    [
+      'a rename onto an entry',
+      planUpdate(dicts, 'phrases', '甲', '乙', 'giáp'),
+      'warning',
+      'Renamed to 乙, replacing "ất"',
+    ],
+    [
+      'an edit that changes nothing',
+      planUpdate(dicts, 'phrases', '甲', '甲', 'giáp'),
+      'default',
+      'No changes to save',
+    ],
+    [
+      'a batch with one entry there already',
+      planAddAll(dicts, [row('甲', 'giáp'), row('丙', 'bính')]),
+      'success',
+      'Added 1 entry; 1 was already there',
+    ],
+    [
+      'a batch that replaces one too',
+      planAddAll(dicts, [row('甲', 'giáp'), row('乙', 'mới'), row('丙', 'bính')]),
+      'warning',
+      'Added 2 entries; 1 overwrote an existing entry; 1 was already there',
+    ],
+    [
+      'a batch that is all there already',
+      planAddAll(dicts, [row('甲', 'giáp'), row('乙', 'ất')]),
+      'default',
+      'No changes to save',
+    ],
+  ])('%s', (_name, plan, level, message) => {
+    if ('invalid' in plan) throw new Error(plan.invalid);
+    expect(describeWrite(plan)).toEqual({ level, message });
+  });
+});
 
 describe('describeFreshFailure', () => {
   it('shows a refused plan as the plain failure, and keeps the keys for the thrown error', () => {

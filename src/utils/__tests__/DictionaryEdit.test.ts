@@ -6,7 +6,7 @@ import {
   planDelete,
   planMove,
   planGather,
-  overwrittenByMove,
+  replacedBy,
   invert,
   applyEdit,
   changedKeys,
@@ -105,6 +105,16 @@ describe('DictionaryEdit — undo restores the dictionaries exactly', () => {
     expect(applyEdit(applyEdit(after, invert(e)), e)).toEqual(after);
   });
 
+  test('a move onto an identical entry leaves the target its copy, before and after undo', () => {
+    const before = dicts();
+    before[B].李四 = entry('Lý Tứ');
+    const e = edit(planMove(before, A, B, ['李四']));
+    const after = applyEdit(before, e);
+    expect(after[A].李四).toBeUndefined();
+    expect(after[B]).toEqual(before[B]);
+    expect(applyEdit(after, invert(e))).toEqual(before);
+  });
+
   test('applyEdit leaves its input untouched', () => {
     const before = dicts();
     const snapshot = structuredClone(before);
@@ -114,11 +124,46 @@ describe('DictionaryEdit — undo restores the dictionaries exactly', () => {
 });
 
 describe('DictionaryEdit — plans', () => {
-  test('add reports added vs overwritten', () => {
-    expect(edit(planAdd(dicts(), A, '赵六', 'x')).outcome).toEqual({ kind: 'added' });
+  const lost = { dictionaryId: A, key: '张三', before: entry('Trương Tam') };
+
+  test('an add says which entry it replaced', () => {
+    expect(edit(planAdd(dicts(), A, '赵六', 'x')).outcome).toEqual({ kind: 'added', replaced: [] });
     expect(edit(planAdd(dicts(), A, '张三', 'x')).outcome).toEqual({
-      kind: 'overwritten',
+      kind: 'added',
+      replaced: [lost],
     });
+  });
+
+  test('a rename onto another entry says it replaced it; an edit in place replaces nothing', () => {
+    expect(edit(planUpdate(dicts(), A, '李四', '张三', 'Lý Tứ')).outcome).toEqual({
+      kind: 'updated',
+      replaced: [lost],
+    });
+    expect(replacedBy(planUpdate(dicts(), A, '李四', '赵六', 'Lý Tứ'))).toEqual([]);
+    expect(replacedBy(planUpdate(dicts(), A, '张三', '张三', 'x'))).toEqual([]);
+  });
+
+  test('an entry stored as it is already makes no change', () => {
+    expect(edit(planAdd(dicts(), A, '张三', 'Trương Tam')).changes).toEqual([]);
+    expect(edit(planUpdate(dicts(), A, '张三', '张三', 'Trương Tam')).changes).toEqual([]);
+  });
+
+  test('a plain-text entry is still written back as an object', () => {
+    const d = { [A]: { 张三: 'Trương Tam' } };
+    expect(edit(planUpdate(d, A, '张三', '张三', 'Trương Tam')).changes).toHaveLength(1);
+  });
+
+  test('a rename or a move onto an identical entry replaces nothing, and its source goes', () => {
+    const d = dicts();
+    d[A].张三 = entry('Lý Tứ');
+    d[B].李四 = entry('Lý Tứ');
+    for (const plan of [planUpdate(d, A, '李四', '张三', 'Lý Tứ'), planMove(d, A, B, ['李四'])]) {
+      expect(replacedBy(plan)).toEqual([]);
+      expect(edit(plan).changes).toEqual([
+        { dictionaryId: A, key: '李四', before: entry('Lý Tứ'), after: undefined },
+      ]);
+    }
+    expect(edit(planMove(d, A, B, ['李四'])).outcome).toMatchObject({ kind: 'moved', count: 1 });
   });
 
   test('delete and move report counts and missing keys', () => {
@@ -131,24 +176,18 @@ describe('DictionaryEdit — plans', () => {
       kind: 'moved',
       count: 2,
       missing: ['无'],
+      replaced: [{ dictionaryId: B, key: '张三', before: entry('Trương Tam (B)') }],
     });
   });
 
-  test('overwrittenByMove lists the target values a move replaces', () => {
-    // 张三 exists in both A and B; 李四 only in A.
-    expect(overwrittenByMove(planMove(dicts(), A, B, ['张三', '李四']))).toEqual([
-      { key: '张三', before: entry('Trương Tam (B)') },
-    ]);
-  });
-
-  test('overwrittenByMove ignores a key the source lacks, even if the target has it', () => {
+  test('a move replaces nothing for a key the source lacks, even if the target has it', () => {
     // 王五 exists only in B, so there is nothing to move and nothing is replaced.
-    expect(overwrittenByMove(planMove(dicts(), A, B, ['王五']))).toEqual([]);
+    expect(replacedBy(planMove(dicts(), A, B, ['王五']))).toEqual([]);
   });
 
-  test('overwrittenByMove is empty when the target holds none of the keys, or the plan is invalid', () => {
-    expect(overwrittenByMove(planMove(dicts(), A, B, ['李四']))).toEqual([]);
-    expect(overwrittenByMove(planMove(dicts(), A, 'properNouns-X', ['张三']))).toEqual([]);
+  test('nothing is replaced when the target holds none of the keys, or the plan is invalid', () => {
+    expect(replacedBy(planMove(dicts(), A, B, ['李四']))).toEqual([]);
+    expect(replacedBy(planMove(dicts(), A, 'properNouns-X', ['张三']))).toEqual([]);
   });
 
   test('a delete across dictionaries is one edit; a pair repeated counts once', () => {
@@ -248,7 +287,7 @@ describe('DictionaryEdit — planAddAll', () => {
         row(B, '孙七', 'Tôn Thất'),
       ])
     );
-    expect(e.outcome).toEqual({ kind: 'addedAll', count: 2, overwritten: 0 });
+    expect(e.outcome).toEqual({ kind: 'addedAll', count: 2, unchanged: 0, replaced: [] });
     expect(e.changes).toEqual([
       {
         dictionaryId: A,
@@ -269,23 +308,34 @@ describe('DictionaryEdit — planAddAll', () => {
     ]);
   });
 
-  test('counts the entries it overwrites', () => {
+  test('counts an entry already stored as it is apart, and writes the rest', () => {
+    const e = edit(planAddAll(dicts(), [row(A, '张三', 'Trương Tam'), row(A, '赵六')]));
+    expect(e.outcome).toEqual({ kind: 'addedAll', count: 1, unchanged: 1, replaced: [] });
+    expect(e.changes.map((c) => c.key)).toEqual(['赵六']);
+  });
+
+  test('lists the entries it replaces', () => {
     const e = edit(planAddAll(dicts(), [row(A, '张三'), row(A, '赵六')]));
-    expect(e.outcome).toEqual({ kind: 'addedAll', count: 2, overwritten: 1 });
+    expect(e.outcome).toEqual({
+      kind: 'addedAll',
+      count: 2,
+      unchanged: 0,
+      replaced: [{ dictionaryId: A, key: '张三', before: entry('Trương Tam') }],
+    });
     expect(e.changes[0].before).toEqual(entry('Trương Tam'));
   });
 
   test('a repeated dictionary and key is written once, the first wins', () => {
     const e = edit(planAddAll(dicts(), [row(A, '赵六', 'một'), row(A, '赵六', 'hai')]));
     expect(e.changes).toHaveLength(1);
-    expect(e.outcome).toEqual({ kind: 'addedAll', count: 1, overwritten: 0 });
+    expect(e.outcome).toEqual({ kind: 'addedAll', count: 1, unchanged: 0, replaced: [] });
     expect((e.changes[0].after as { translation: string }).translation).toBe('một');
   });
 
   test('an empty list is an empty edit', () => {
     const e = edit(planAddAll(dicts(), []));
     expect(e.changes).toEqual([]);
-    expect(e.outcome).toEqual({ kind: 'addedAll', count: 0, overwritten: 0 });
+    expect(e.outcome).toEqual({ kind: 'addedAll', count: 0, unchanged: 0, replaced: [] });
   });
 
   test('one entry the dictionary rules refuse refuses the whole batch, naming it', () => {

@@ -3,9 +3,11 @@ import { extractErrorMessage } from '../../utils/errorHelpers';
 import type { CommitResult } from './EditCommitter';
 import { getDictionaryLabel } from '../../utils/dictionary/DictionaryLabels';
 import type { KeepOutcome, MoveOutcome } from './CommitPoint';
+import { replacedBy, type DictionaryEdit } from '../../utils/dictionary/DictionaryEdit';
+import { entryFields } from '../../utils/dictionary/EntryValue';
 
 /**
- * What the user is told when a Dictionary Edit does not land — the one place the wording
+ * What the user is told when a Dictionary Edit lands or does not — the one place the wording
  * lives. Pure: each function turns an outcome or a thrown error into a `Feedback` (or `null`
  * for "say nothing"), and the caller toasts it, so every message is testable on plain values.
  *
@@ -86,6 +88,51 @@ export function describeOperationError(error: unknown, verb: string): Feedback |
   if (isValidationError(error)) return { level: error.severity, message: error.message };
   if (isSaveError(error)) return null;
   return { level: 'error', message: `Could not ${verb}: ${extractErrorMessage(error)}` };
+}
+
+/** "1 entry", "3 entries". */
+export const countEntries = (n: number): string => `${n} ${n === 1 ? 'entry' : 'entries'}`;
+
+/**
+ * An Add, a batch add or an edit that landed. One that replaced another entry warns and names what
+ * was lost; one that changed nothing wrote nothing, and says so.
+ */
+export function describeWrite(edit: DictionaryEdit): {
+  level: 'success' | 'warning' | 'default';
+  message: string;
+} {
+  const { changes, outcome } = edit;
+  if (changes.length === 0) return { level: 'default', message: 'No changes to save' };
+  const replaced = replacedBy(edit);
+
+  if (outcome.kind === 'addedAll') {
+    const parts = [`Added ${countEntries(outcome.count)}`];
+    if (replaced.length > 0) {
+      parts.push(
+        `${replaced.length} overwrote an existing ${replaced.length === 1 ? 'entry' : 'entries'}`
+      );
+    }
+    if (outcome.unchanged > 0) {
+      parts.push(`${outcome.unchanged} ${outcome.unchanged === 1 ? 'was' : 'were'} already there`);
+    }
+    return { level: replaced.length > 0 ? 'warning' : 'success', message: parts.join('; ') };
+  }
+
+  const isAdd = outcome.kind === 'added';
+  if (replaced.length === 0) {
+    return {
+      level: 'success',
+      message: isAdd ? 'Entry added successfully' : 'Entry updated successfully',
+    };
+  }
+  const [{ key, before }] = replaced;
+  const written = changes.find((change) => change.key === key)?.after;
+  const lost = entryFields(before).translation;
+  const isSameTranslation = written !== undefined && entryFields(written).translation === lost;
+  return {
+    level: 'warning',
+    message: `${isAdd ? 'Added' : 'Renamed to'} ${key}, replacing ${isSameTranslation ? 'its details' : `"${lost}"`}`,
+  };
 }
 
 const copies = (n: number): string => `${n} ${n === 1 ? 'copy' : 'copies'}`;

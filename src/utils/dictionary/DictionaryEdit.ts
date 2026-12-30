@@ -52,14 +52,20 @@ export function entryRefKey(ref: EntryRef): string {
   return `${ref.dictionaryId}:${ref.key}`;
 }
 
+/** An entry a plan overwrote with a different one: an Add over it, a rename or a move onto it.
+ * An edit in place replaces nothing, which the changes alone cannot tell apart, so plans say it. */
+export interface ReplacedEntry extends EntryRef {
+  before: StoredValue;
+}
+
 /** What the edit did, for the caller's message. Plans set it; `invert` keeps it. */
 export type EditOutcome =
-  | { kind: 'added' }
-  | { kind: 'overwritten' }
-  | { kind: 'addedAll'; count: number; overwritten: number }
-  | { kind: 'updated' }
+  | { kind: 'added'; replaced: ReplacedEntry[] }
+  /** `count` entries were written; `unchanged` ones were already stored as they are. */
+  | { kind: 'addedAll'; count: number; unchanged: number; replaced: ReplacedEntry[] }
+  | { kind: 'updated'; replaced: ReplacedEntry[] }
   | { kind: 'deleted'; count: number; missing: EntryRef[] }
-  | { kind: 'moved'; count: number; missing: string[] }
+  | { kind: 'moved'; count: number; missing: string[]; replaced: ReplacedEntry[] }
   /** A gather or a consolidation: `count` copies now live as one entry each in `targetId`. */
   | { kind: 'gathered'; count: number; targetId: string };
 
@@ -115,6 +121,28 @@ function prepareEntry(
   return { key: clean.source, value };
 }
 
+/** Collects a plan's changes. An entry that would be stored as it already is makes no change, so
+ * an edit that changes nothing saves nothing and leaves undo alone (`commitEdit`). */
+function planChanges(dicts: Dictionaries) {
+  const changes: EntryChange[] = [];
+  const replaced: ReplacedEntry[] = [];
+  /** Returns whether the entry changes. */
+  const change = (dictionaryId: string, key: string, after: StoredValue | undefined): boolean => {
+    const before = dicts[dictionaryId][key];
+    if (sameEntryValue(before, after)) return false;
+    changes.push({ dictionaryId, key, before, after });
+    return true;
+  };
+  /** `change` for an entry landing on a key that is not its own: what was there is replaced. */
+  const land = (dictionaryId: string, key: string, after: StoredValue): boolean => {
+    const before = dicts[dictionaryId][key];
+    if (!change(dictionaryId, key, after)) return false;
+    if (before !== undefined) replaced.push({ dictionaryId, key, before });
+    return true;
+  };
+  return { changes, replaced, change, land };
+}
+
 /** Writes the entry at its sanitized `source`, over whatever is there. */
 export function planAdd(
   dicts: Dictionaries,
@@ -125,14 +153,10 @@ export function planAdd(
 ): PlanResult {
   const entry = prepareEntry(dictionaryId, source, translation, metadata);
   if ('invalid' in entry) return entry;
-  const dict = dicts[dictionaryId];
-  if (!dict) return missingDictionary(dictionaryId);
-  const { key, value } = entry;
-  const before = dict[key];
-  return {
-    changes: [{ dictionaryId, key, before, after: value }],
-    outcome: { kind: before === undefined ? 'added' : 'overwritten' },
-  };
+  if (!dicts[dictionaryId]) return missingDictionary(dictionaryId);
+  const { changes, replaced, land } = planChanges(dicts);
+  land(dictionaryId, entry.key, entry.value);
+  return { changes, outcome: { kind: 'added', replaced } };
 }
 
 /** One entry of a batch add: where it goes and what it is. */
@@ -145,29 +169,25 @@ export interface NewEntry {
 
 /** Writes each entry into its own dictionary as one edit. All or nothing: an entry the
  * dictionary's rules refuse (the message names its source) or a dictionary not in memory makes
- * the whole plan invalid. A repeated dictionary and key is written once, the first winning;
- * `outcome.overwritten` counts the keys that already held a value. */
+ * the whole plan invalid. A repeated dictionary and key is written once, the first winning. */
 export function planAddAll(dicts: Dictionaries, entries: NewEntry[]): PlanResult {
-  const changes: EntryChange[] = [];
+  const { changes, replaced, land } = planChanges(dicts);
   const seen = new Set<string>();
-  let overwritten = 0;
+  let unchanged = 0;
   for (const { dictionaryId, source, translation, metadata = {} } of entries) {
     const entry = prepareEntry(dictionaryId, source, translation, metadata);
     if ('invalid' in entry) return { invalid: `'${source}': ${entry.invalid}` };
-    const dict = dicts[dictionaryId];
-    if (!dict) return missingDictionary(dictionaryId);
+    if (!dicts[dictionaryId]) return missingDictionary(dictionaryId);
     const id = JSON.stringify([dictionaryId, entry.key]);
     if (seen.has(id)) continue;
     seen.add(id);
-    const before = dict[entry.key];
-    if (before !== undefined) overwritten++;
-    changes.push({ dictionaryId, key: entry.key, before, after: entry.value });
+    if (!land(dictionaryId, entry.key, entry.value)) unchanged++;
   }
-  return { changes, outcome: { kind: 'addedAll', count: changes.length, overwritten } };
+  return { changes, outcome: { kind: 'addedAll', count: changes.length, unchanged, replaced } };
 }
 
 /** Replaces the entry at `oldKey` with the entry at the sanitized `newSource`. A rename onto
- * an existing key overwrites it, and the edit records the overwritten value. */
+ * an existing key overwrites it, which `outcome.replaced` says. */
 export function planUpdate(
   dicts: Dictionaries,
   dictionaryId: string,
@@ -178,15 +198,16 @@ export function planUpdate(
 ): PlanResult {
   const entry = prepareEntry(dictionaryId, newSource, translation, metadata);
   if ('invalid' in entry) return entry;
-  const dict = dicts[dictionaryId];
-  if (!dict) return missingDictionary(dictionaryId);
+  if (!dicts[dictionaryId]) return missingDictionary(dictionaryId);
   const { key: newKey, value } = entry;
-  const changes: EntryChange[] = [];
-  if (oldKey !== newKey && dict[oldKey] !== undefined) {
-    changes.push({ dictionaryId, key: oldKey, before: dict[oldKey], after: undefined });
+  const { changes, replaced, change, land } = planChanges(dicts);
+  if (oldKey === newKey) {
+    change(dictionaryId, newKey, value);
+  } else {
+    change(dictionaryId, oldKey, undefined);
+    land(dictionaryId, newKey, value);
   }
-  changes.push({ dictionaryId, key: newKey, before: dict[newKey], after: value });
-  return { changes, outcome: { kind: 'updated' } };
+  return { changes, outcome: { kind: 'updated', replaced } };
 }
 
 /** Removes each present entry, in any number of dictionaries, as one edit; absent ones are
@@ -222,7 +243,8 @@ export function movedValue(fromId: string, toId: string, value: StoredValue): St
 }
 
 /** Moves each present key from `fromId` to `toId`, overwriting the target's value if it has
- * one; absent keys are reported in `outcome.missing`. The value written is `movedValue`'s. */
+ * one (`outcome.replaced`); absent keys are reported in `outcome.missing`. The value written is
+ * `movedValue`'s. */
 export function planMove(
   dicts: Dictionaries,
   fromId: string,
@@ -242,7 +264,7 @@ export function planMove(
       invalid: `Cannot move entries from '${fromId}' to '${toId}' — incompatible dictionary types`,
     };
   }
-  const changes: EntryChange[] = [];
+  const { changes, replaced, change, land } = planChanges(dicts);
   const missing: string[] = [];
   let count = 0;
   for (const key of new Set(keys)) {
@@ -251,16 +273,11 @@ export function planMove(
       missing.push(key);
       continue;
     }
-    changes.push({ dictionaryId: fromId, key, before: value, after: undefined });
-    changes.push({
-      dictionaryId: toId,
-      key,
-      before: to[key],
-      after: movedValue(fromId, toId, value),
-    });
+    change(fromId, key, undefined);
+    land(toId, key, movedValue(fromId, toId, value));
     count++;
   }
-  return { changes, outcome: { kind: 'moved', count, missing } };
+  return { changes, outcome: { kind: 'moved', count, missing, replaced } };
 }
 
 /** How one source of a gather lands in its target (GLOSSARY.md "Gather", "Consolidation"). */
@@ -314,11 +331,7 @@ export function planGather(
     else bySource.set(ref.key, [ref]);
   }
 
-  const changes: EntryChange[] = [];
-  const change = (dictionaryId: string, key: string, after: StoredValue | undefined): void => {
-    const before = dicts[dictionaryId][key];
-    if (!sameEntryValue(before, after)) changes.push({ dictionaryId, key, before, after });
-  };
+  const { changes, change } = planChanges(dicts);
 
   for (const [key, refs] of bySource) {
     const incoming = refs.filter((ref) => ref.dictionaryId !== targetId);
@@ -346,16 +359,10 @@ export function planGather(
   return { changes, outcome: { kind: 'gathered', count: seen.size, targetId } };
 }
 
-/** The entries a move plan replaces in its target: the keys the target already held, with
- * the value each had. Read from the plan itself, so a preview and the commit cannot disagree
- * about what a move overwrites. Empty for an invalid plan, and for a key the source lacks
- * (the plan skips it). */
-export function overwrittenByMove(plan: PlanResult): Array<{ key: string; before: StoredValue }> {
-  if (isInvalidPlan(plan)) return [];
-  // Only the target's side of a move has an `after`; the source's side removes the key.
-  return plan.changes.flatMap((c) =>
-    c.before !== undefined && c.after !== undefined ? [{ key: c.key, before: c.before }] : []
-  );
+/** What a plan replaces (`outcome.replaced`), so a preview and the commit cannot disagree. Empty
+ * for an invalid plan, and for a gather, whose conflicts are settled on screen first. */
+export function replacedBy(plan: PlanResult): ReplacedEntry[] {
+  return !isInvalidPlan(plan) && 'replaced' in plan.outcome ? plan.outcome.replaced : [];
 }
 
 /** The edit that undoes `edit`. */

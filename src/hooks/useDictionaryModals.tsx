@@ -226,13 +226,18 @@ export function useDictionaryModals({
   }, []);
 
   /** Says what won when the entry just saved is not used where its text was selected. */
-  const reportUnused = async (saved: SavedEntry, place: SelectedPlace): Promise<void> => {
+  const reportUnused = async (
+    saved: SavedEntry,
+    place: SelectedPlace,
+    written: boolean
+  ): Promise<void> => {
     const before = getEngineIndexVersion();
     try {
       // A turn of the store's queue comes once the index was rebuilt from this save.
       await betweenWrites(async () => {});
-      // The rebuild failed, or nothing was saved: the engine cannot use what it does not hold.
-      if (getEngineIndexVersion() === before) return;
+      // The rebuild failed: the engine cannot use what it does not hold. An entry that was stored
+      // already starts no rebuild: the index has it, unless an earlier rebuild failed.
+      if (written && getEngineIndexVersion() === before) return;
       const message = await whatWon(saved, place);
       if (message !== null && isMountedRef.current) toast.warning(message);
     } catch (error) {
@@ -245,7 +250,7 @@ export function useDictionaryModals({
     <ModalErrorBoundary key={modalState.openId} onClose={close} title="❌ Failed to load Add">
       <DictionaryEntry
         onClose={close}
-        onSaved={place && ((saved) => void reportUnused(saved, place))}
+        onSaved={place && ((saved, written) => void reportUnused(saved, place, written))}
         selectedDictionary={modalState.dictionaryId}
         quickAddView={modalState.view}
         shortlist={modalState.shortlist}

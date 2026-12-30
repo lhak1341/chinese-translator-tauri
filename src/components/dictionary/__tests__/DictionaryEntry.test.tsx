@@ -61,7 +61,7 @@ function makeFormState(overrides: Record<string, any> = {}) {
     handleTranslationFocus: vi.fn(),
     handleDismissNotification: vi.fn(),
     handleUseExistingTranslation: vi.fn(),
-    handleSubmit: vi.fn().mockResolvedValue(true),
+    handleSubmit: vi.fn().mockResolvedValue('saved'),
     setTranslation: vi.fn(),
     setAllowAsPatternVariable: vi.fn(),
     setSemanticType: vi.fn(),
@@ -188,9 +188,9 @@ describe('DictionaryEntry — save button state', () => {
 });
 
 describe('DictionaryEntry — submit / cancel / escape', () => {
-  test('calls onClose when handleSubmit resolves true', async () => {
+  test('calls onClose when handleSubmit saved', async () => {
     const onClose = vi.fn();
-    formStateRef.current = makeFormState({ handleSubmit: vi.fn().mockResolvedValue(true) });
+    formStateRef.current = makeFormState({ handleSubmit: vi.fn().mockResolvedValue('saved') });
     render(<DictionaryEntry onClose={onClose} selectedDictionary="properNouns" />);
 
     fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
@@ -201,13 +201,17 @@ describe('DictionaryEntry — submit / cancel / escape', () => {
     const calls: unknown[] = [];
     const props = {
       onClose: () => calls.push('closed'),
-      onSaved: (saved: unknown) => calls.push(saved),
+      onSaved: (saved: unknown, written: boolean) => calls.push([saved, written]),
       selectedDictionary: 'phrases',
     };
     formStateRef.current = makeFormState({
       source: ' 出现在 ',
       activeDictionary: 'properNouns',
-      handleSubmit: vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true),
+      handleSubmit: vi
+        .fn()
+        .mockResolvedValueOnce(false)
+        .mockResolvedValueOnce('saved')
+        .mockResolvedValue('unchanged'),
     });
     const { container } = render(<DictionaryEntry {...props} />);
     fireEvent.submit(container.querySelector('form')!);
@@ -215,7 +219,12 @@ describe('DictionaryEntry — submit / cancel / escape', () => {
     expect(calls).toEqual([]);
     fireEvent.submit(container.querySelector('form')!);
     await vi.waitFor(() => expect(calls).toHaveLength(2));
-    expect(calls).toEqual([{ dictionaryId: 'properNouns', source: '出现在' }, 'closed']);
+    const saved = { dictionaryId: 'properNouns', source: '出现在' };
+    expect(calls).toEqual([[saved, true], 'closed']);
+    // An entry stored just so already is told too, as not written.
+    fireEvent.submit(container.querySelector('form')!);
+    await vi.waitFor(() => expect(calls).toHaveLength(4));
+    expect(calls.slice(2)).toEqual([[saved, false], 'closed']);
   });
 
   test('does not call onClose when handleSubmit resolves false', async () => {
