@@ -15,19 +15,22 @@ import {
 } from './BookRecordsBackend';
 import { refreshBookRecord } from './BookRecord';
 
-/** A scanned file plus its identity. Progress is deliberately not copied here: the shelf
- * reads it off the live record cache (`useBookRecords`), so it cannot go stale. */
+/**
+ * Progress is deliberately not copied here: the shelf reads it off the live record cache
+ * (`useBookRecords`), so it cannot go stale.
+ */
 export interface ShelfBook extends LibraryBook {
   fingerprint: string;
 }
 
-/** The shelf's order: locale-aware A-Z by title — see `planReconciliation`. */
+/** Locale-aware, so the shelf reads A-Z as a reader expects; `scan_library` returns no order. */
 export function byShelfTitle(a: LibraryBook, b: LibraryBook): number {
   return a.title.localeCompare(b.title);
 }
 
-/** A previously-known book whose file this scan could not find, anywhere under the
- * library root, by path or by fingerprint. Its record is kept, not deleted. */
+/**
+ * A known book whose file this scan did not find, by path or by fingerprint. Its record is kept.
+ */
 export interface UnavailableBook {
   fingerprint: string;
   title: string;
@@ -47,32 +50,24 @@ export type FingerprintFn = (
 const defaultFingerprintFn: FingerprintFn = (fileName, libraryPath) =>
   window.electronAPI.fingerprintBook(fileName, libraryPath);
 
-/** What one scan will do, decided once from the records as first read. */
 export interface ReconciliationPlan {
-  /** The scanned files whose identity must be fetched: every file without an `available`
-   * record at that exact path, or whose size/modified-time no longer matches it. Everything
-   * else is trusted unchanged — this is what makes rescanning an unchanged library recompute
-   * no fingerprints. */
+  /**
+   * Every file without an `available` record at that exact path, or whose size or modified time no
+   * longer matches it. The rest are trusted, so a rescan does not fingerprint them again.
+   */
   needFingerprint: LibraryBook[];
   /**
-   * The next records map plus the shelf/unavailable views over it, given the records as
-   * re-read under the write lock and fresh fingerprints for (some of) `needFingerprint`.
-   * Trusted files are found in `freshRecords` by the fingerprint the plan remembered — never
-   * re-decided — so a write between the two reads (a position flush from the open book) is
-   * kept.
+   * `freshRecords` is re-read under the write lock. Trusted files are found in it by the
+   * fingerprint the plan remembered, never re-decided, so a write between the two reads (a position
+   * flush from the open book) is kept.
    *
-   * A file whose fingerprint matches an existing record — at the same path or a different
-   * one — relinks to it: a rename/move overwrites only what the scan observed about the
-   * file, keeping the reader's answers and the content observations (line count, encoding,
-   * outline) that a scan cannot make — see `refreshBookRecord`. A fingerprint matching no
-   * record creates a new one with `position: null` ("never opened"). A previously-available
-   * record that matches no file in this scan, by path or by fingerprint, is marked
-   * unavailable and kept.
+   * A fingerprint that matches an existing record relinks it, which is how a renamed file keeps the
+   * reader's answers. An available record that matches no file is marked unavailable and kept.
    *
-   * A file whose fingerprint failed, or a trusted file whose record vanished between the
-   * reads, is left off the shelf this pass rather than given a fabricated record; the next
-   * scan retries it. The record at its path stays as it was — still available, not listed as
-   * missing: the book is on disk, only its identity went unread.
+   * A file whose fingerprint failed, or a trusted file whose record vanished between the reads, is
+   * left off the shelf this pass rather than given a fabricated record; the next scan retries it.
+   * The record at its path stays available and is not listed as missing: the book is on disk, only
+   * its identity went unread.
    */
   resolve(
     freshRecords: BookRecords,
@@ -91,8 +86,10 @@ export function planReconciliation(
 
   /** Scanned path → the fingerprint of its unchanged record. */
   const trusted = new Map<string, string>();
-  /** Scanned path → the fingerprint of the available record there, for a changed file:
-   * the record a failed fingerprint must leave alone. */
+  /**
+   * Scanned path → the fingerprint of the available record there, for a changed file: the record a
+   * failed fingerprint must leave alone.
+   */
   const heldAtPath = new Map<string, string>();
   const needFingerprint: LibraryBook[] = [];
   for (const file of scanBooks) {
@@ -138,10 +135,8 @@ export function planReconciliation(
           available: true,
         });
       }
-      // Two scanned files can fingerprint identically (byte-for-byte duplicate content,
-      // e.g. the same book copied under two names) — the first one seen this pass owns the
-      // record; later duplicates still get a shelf entry (sharing its position/lineCount)
-      // but must not overwrite `lastKnownPath`/etc back and forth between them.
+      // Copies of one book under two names share a fingerprint. The first seen owns the record, so
+      // the copies do not overwrite `lastKnownPath` back and forth; each still gets a shelf entry.
       if (!matched.has(record.fingerprint)) {
         next[record.fingerprint] = record;
         matched.add(record.fingerprint);
@@ -150,8 +145,6 @@ export function planReconciliation(
       shelfBooks.push({ ...file, fingerprint: owning.fingerprint });
     }
 
-    // Locale-aware, so both shelf lists sort the same true A-Z a reader expects. This is the
-    // only sort: `scan_library_impl` (`book_commands.rs`) returns books in `read_dir` order.
     shelfBooks.sort(byShelfTitle);
 
     const unavailableBooks: UnavailableBook[] = [];
@@ -176,13 +169,9 @@ export function planReconciliation(
 }
 
 /**
- * Reconcile a fresh `scan_library` result against the persisted book records, fetching
- * fingerprints only for the files that need one, and persist the result.
- *
- * Fingerprinting runs outside the write lock (it's pure IPC, no shared state); resolving
- * the plan and saving runs inside it, against records re-read at that point so a concurrent
- * write (e.g. a position flush from the book that's open right now) is never lost. Which
- * files are unchanged is decided once, by the plan, from the first read.
+ * Fingerprinting runs outside the write lock, since it shares no state. Saving runs inside it,
+ * against records re-read there, so a concurrent write (a position flush from the open book) is not
+ * lost.
  */
 export async function reconcileLibraryScan(
   scanBooks: LibraryBook[],
@@ -213,13 +202,12 @@ export async function reconcileLibraryScan(
 }
 
 /**
- * What one scan of the library came to — the **shelf outcome** (GLOSSARY.md "Bookshelf").
+ * What one scan of the library came to: the **shelf outcome** (GLOSSARY.md "Bookshelf").
  *
- * - `loaded`: every scanned file matched to its record.
- * - `recordsUnknown`: the scan worked but could not be reconciled (the records failed to
- *   load or save), so no book's identity is known. The books still show, in the shelf's own
- *   order, with no progress rather than "Not started"; no record was read, so none can be
- *   called missing either.
+ * - `loaded`: the scan was reconciled. A file whose identity could not be read is left off.
+ * - `recordsUnknown`: the scan worked but the records failed to load or save, so no book's identity
+ *   is known. The books still show, with no progress rather than "Not started"; none can be called
+ *   missing either.
  * - `scanFailed`: the folder itself could not be scanned.
  */
 export type ShelfOutcome =
@@ -235,7 +223,6 @@ export type ShelfOutcome =
 export interface ScanShelfDeps {
   scanLibrary: (libraryPath: string | null) => Promise<LibraryScan>;
   reconcile: (books: LibraryBook[], libraryPath: string | null) => Promise<ReconcileResult>;
-  /** Deletes the Candidate finder's index sidecars that no book record owns. */
   pruneBookIndex: () => Promise<unknown>;
 }
 
@@ -250,10 +237,9 @@ export async function pruneBookIndex(): Promise<unknown> {
 }
 
 /**
- * The shelf's Forget: delete an unavailable book's record (`forgetBookRecord`), then its
- * index sidecar, which no record owns any more. The prune is best-effort — an orphaned
- * sidecar is a cache, and the next scan's prune removes it. Forgetting the last record leaves
- * its sidecar until a record exists again (an empty list prunes nothing, by design).
+ * The shelf's Forget: the record, then its index sidecar. The prune is best-effort: an orphaned
+ * sidecar is a cache, and the next scan's prune removes it. Forgetting the last record leaves its
+ * sidecar until a record exists again, since an empty list prunes nothing.
  */
 export async function forgetUnavailableBook(fingerprint: string): Promise<boolean> {
   const forgotten = await forgetBookRecord(fingerprint);
@@ -274,9 +260,8 @@ const defaultScanShelfDeps: ScanShelfDeps = {
 };
 
 /**
- * Scan the library folder and reconcile it against the book records. Reconciliation runs
- * after every scan, not just the first — a rescan is the only refresh path the Reader has,
- * so it must be the one that catches a book that moved or came back since the last scan.
+ * Reconciles after every scan, not just the first: a rescan is the Reader's only refresh, so it
+ * must catch a book that moved or came back.
  */
 export async function scanShelf(
   libraryPath: string | null,
@@ -291,8 +276,7 @@ export async function scanShelf(
   }
   try {
     const { shelfBooks, unavailableBooks } = await deps.reconcile(scan.books, libraryPath);
-    // Only after the records were read and saved: a scan that knows no records must not call
-    // every sidecar an orphan. The sidecars are a cache, so a failure here costs nothing.
+    // The sidecars are a cache, so a failure here costs nothing.
     try {
       await deps.pruneBookIndex();
     } catch (cause) {

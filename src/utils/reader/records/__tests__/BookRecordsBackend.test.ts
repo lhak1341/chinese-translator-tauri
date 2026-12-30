@@ -60,8 +60,7 @@ describe('loadBookRecords', () => {
   });
 });
 
-/** Replace every record with `records` — the plainest transform, standing in for a save. */
-function replaceWith(records: BookRecords) {
+function replaceAllRecords(records: BookRecords) {
   return transformRecords(() => ({ records, result: undefined }));
 }
 
@@ -71,7 +70,7 @@ describe('transformRecords', () => {
     window.electronAPI.saveBookRecords = saveFn;
 
     const records = { fp1: makeBookRecord() };
-    await replaceWith(records);
+    await replaceAllRecords(records);
 
     expect(saveFn).toHaveBeenCalledWith(records);
     expect(await loadBookRecords()).toEqual({ records, droppedCount: 0 });
@@ -104,7 +103,7 @@ describe('transformRecords', () => {
     window.electronAPI.saveBookRecords = vi
       .fn()
       .mockResolvedValue({ success: false, error: 'disk full' });
-    await expect(replaceWith({})).rejects.toThrow('disk full');
+    await expect(replaceAllRecords({})).rejects.toThrow('disk full');
   });
 });
 
@@ -118,7 +117,7 @@ describe('readSettledRecords', () => {
         })
     );
     const written = { fp1: makeBookRecord({ position: { line: 7, fraction: 0 } }) };
-    const write = replaceWith(written);
+    const write = replaceAllRecords(written);
     const read = readSettledRecords();
 
     await new Promise((r) => setTimeout(r, 0));

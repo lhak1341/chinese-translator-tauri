@@ -41,7 +41,7 @@ describe("a book's dictionary set", () => {
     ).toMatchObject({
       activeProperNouns: ['properNouns', 'properNouns-_TuTien'],
       defaultQuickAddDictionary: 'properNouns-_TuTien',
-      activeChanged: true,
+      changed: true,
     });
     expect(
       bindingConfigChange(current, {
@@ -274,7 +274,6 @@ describe('bindingConfigChange', () => {
     expect(bindingConfigChange(current, { binding: { bound: 'properNouns-f_TapDo' } })).toEqual({
       activeProperNouns: ['properNouns', 'properNouns-f_TapDo'],
       defaultQuickAddDictionary: 'properNouns-f_TapDo',
-      activeChanged: true,
       changed: true,
     });
   });
@@ -287,12 +286,11 @@ describe('bindingConfigChange', () => {
     expect(
       bindingConfigChange(applied, { binding: { bound: 'properNouns-f_TapDo' } })
     ).toMatchObject({
-      activeChanged: false,
       changed: false,
     });
   });
 
-  test('a quick-add default that moved alone is a change with no engine consequence', () => {
+  test('a quick-add default that moved alone is a change', () => {
     const change = bindingConfigChange(
       {
         activeProperNouns: ['properNouns', 'properNouns-f_TapDo'],
@@ -300,7 +298,11 @@ describe('bindingConfigChange', () => {
       },
       { binding: { bound: 'properNouns-f_TapDo' } }
     );
-    expect(change).toMatchObject({ activeChanged: false, changed: true });
+    expect(change).toEqual({
+      activeProperNouns: ['properNouns', 'properNouns-f_TapDo'],
+      defaultQuickAddDictionary: 'properNouns-f_TapDo',
+      changed: true,
+    });
   });
 
   test('"none" drops the fiction slice and clears only a fiction default', () => {
@@ -321,10 +323,9 @@ describe('bindingConfigChange', () => {
   test('activate adds a missing dictionary, and is measured against the list before it', () => {
     expect(bindingConfigChange(current, { activate: 'properNouns-_TapDo' })).toMatchObject({
       activeProperNouns: ['properNouns', 'properNouns-f_TruTien', 'properNouns-_TapDo'],
-      activeChanged: true,
+      changed: true,
     });
     expect(bindingConfigChange(current, { activate: 'properNouns' })).toMatchObject({
-      activeChanged: false,
       changed: false,
     });
   });
@@ -337,7 +338,7 @@ describe('bindingConfigChange', () => {
       })
     ).toMatchObject({
       activeProperNouns: ['properNouns', 'properNouns-_TapDo'],
-      activeChanged: true,
+      changed: true,
     });
   });
 

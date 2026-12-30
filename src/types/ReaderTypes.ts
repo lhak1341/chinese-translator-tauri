@@ -204,13 +204,13 @@ export interface BookRecord {
   encodingLabel: string;
   sizeBytes: number;
   modifiedMs: number;
-  /** `false` when the last scan could not find this book anywhere under the library
-   * root, by path or by fingerprint. The record is kept, not deleted, so a later rescan
-   * can re-link it. */
+  /** `false` when the last scan did not find this book in the library folder, by path or by
+   * fingerprint; subfolders are not scanned. The record is kept, so a later rescan can re-link
+   * it. */
   available: boolean;
-  /** `null` before the book has ever been opened, or when election found no structure to
-   * elect — see `ChapterOutlineSummary`. Recomputed only when the fingerprint changes,
-   * since a fingerprint match already means the file (and so its structure) is unchanged. */
+  /** `null` when election has not run on the text as now decoded: the book was never opened, or
+   * was reopened with another encoding (`refreshBookRecord`). An election that found no structure
+   * is an outline whose `pattern` is `null`. */
   chapterOutline: ChapterOutlineSummary | null;
 }
 

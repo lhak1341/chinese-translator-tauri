@@ -87,7 +87,7 @@ describe('validateBookBinding', () => {
     expect(validateBookBinding({ fictionDictionary: null })).toEqual({ fictionDictionary: null });
   });
 
-  test('falls an absent binding back to "never answered", which re-offers the dialog', () => {
+  test('falls an absent binding back to "never answered", which offers the binding again', () => {
     expect(validateBookBinding(undefined)).toBeNull();
     expect(validateBookBinding(null)).toBeNull();
   });

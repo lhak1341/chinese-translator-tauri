@@ -92,7 +92,7 @@ The mistake runs the other way as well: a documented method with an `@example` c
 
 **After: what did it leave behind?** A green type-check and suite prove little, because orphans compile.
 
-- **What only it used**: grep each helper, constant, toast id, type, field it wrote, dev-dependency and guard-test list entry.
+- **What only it used or read**: grep each helper, constant, toast id, type, field it wrote, dev-dependency and guard-test list entry, and each field that others fill in for it. A flag that told the store when to rebuild the old engine outlived it, kept looking alive by its tests (#174).
 - **JavaScript callers of a method deleted from a TypeScript class**: grep the name in `*.js`, `*.jsx` and `.d.ts` option types. A `typeof x.m === 'function'` guard hides a dead call for good, and a call on a failure-only branch throws only there, so drive that branch in a test.
 - **What its tests also pinned**: a deleted test file can hold the only tests of a module that stays. Read its test titles, not its name, and move those that test live code. The frame budget and frame clock (`FramePacing.ts`) were pinned only in the old Reader engine's tests, so nothing failed when both went (#174).
 - **Names that fail no check**: grep the class and its methods in `*.d.ts` (`ElectronTypes.d.ts` included), `@import` lines, comments, file headers, `docs/`, `GLOSSARY.md` and `.claude/skills/`.
@@ -101,7 +101,7 @@ The mistake runs the other way as well: a documented method with an `@example` c
 - **What you write about the deletion**: `git grep` each symbol an ADR addendum or `deleted-symbols.md` calls deleted. `lint:docs` skips both, and one addendum called the live `DictionaryReloadRegistry` deleted (#174).
 - **A removed glossary entry**: read to the next `##` first, or a trailing paragraph is left orphaned.
 
-The inverse: **changing who calls a function, what it returns or a text on screen falsifies every sentence that states it**, and `lint:docs` passes, since it checks only that names exist. Grep the function's name and the old on-screen text in `GLOSSARY.md`, comments and tests, and run the full suite. When writing such a sentence, say what kind of code calls it, not a closed list ("the sole caller", "called from A, B and C").
+The inverse: **changing who calls a function, what it returns or a text on screen falsifies every sentence that states it**, and `lint:docs` passes, since it checks only that names exist. Grep the function's name and the old on-screen text in `GLOSSARY.md`, comments and tests, and run the full suite. When writing such a sentence, say what kind of code calls it, not a closed list ("the sole caller", "called from A, B and C"). For a list the code holds, name the constant, not its members: the glossary still gave three of the six `READER_ANSWER_FIELDS`.
 
 **Replacing a mechanism orphans whatever it was the reason for, and nothing fails**: limits tuned to it, guards against it, comments and ADR index rows that explain by it. Grep the old mechanism's words (queue, frame, chunk), not only its deleted symbols, and measure each limit again. The chapter titles' batch size stayed at the JavaScript engine's 200 characters after the native engine made 2,000 cheap.
 

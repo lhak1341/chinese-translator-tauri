@@ -7,31 +7,25 @@ import type { QuickAddView } from '../../dictionary/QuickAddTarget';
 import type { BookBinding, BookDictionarySet, BookRecord } from '../../../types/ReaderTypes';
 
 /**
- * Turning a book's binding into the config the engine initializes from.
- *
- * The open book is **authoritative for the fiction slice** of `activeProperNouns` through its
- * binding. The rest of the list (root, custom, generic and theme entries) is the book's
- * **dictionary set**: applied on open like the binding, but changed in the Configuration tab,
- * and saved back into the book as it changes (GLOSSARY.md "Book dictionary set"). Everything
- * here is the arithmetic, kept out of React so the rules are testable without an engine, a
- * config file, or a mounted tab.
+ * A book's answers as the config that names its dictionaries. The open book is **authoritative for
+ * the fiction slice** of `activeProperNouns` through its binding; the rest of the list is its
+ * **dictionary set**, applied on open and saved back into the book as it changes (GLOSSARY.md "Book
+ * dictionary set"). Kept out of React so the rules are testable without an engine, a config file or
+ * a mounted tab.
  */
 
-/** What a book's record says it reads with (GLOSSARY.md "Dictionary Binding", "Book dictionary
- * set"); `null` for one the reader never gave. */
+/** What a book's record says it reads with; `null` for an answer the reader never gave. */
 export type BookAnswers = Pick<BookRecord, 'binding' | 'dictionarySet'>;
 
-/** What a book with no dictionary set saved reads with: `properNouns` only, no default. */
+/** What a book with no dictionary set saved reads with. */
 export const DEFAULT_DICTIONARY_SET: BookDictionarySet = Object.freeze({
   activeProperNouns: Object.freeze(['properNouns']),
   defaultQuickAddDictionary: null,
 });
 
 /**
- * The dictionary set config holds now, for the open book: the non-fiction entries of the
- * active list in order, and the default when it is non-fiction. A fiction default is the
- * binding's (Cmd-5 follows a bound book), not a choice the set records, so `previous`'s
- * default stands then.
+ * The dictionary set config holds now, for the open book. A fiction default is the binding's (Cmd-5
+ * follows a bound book), not a choice the set records, so `previous`'s default stands then.
  */
 export function dictionarySetFromConfig(
   current: BindingConfigFields,
@@ -48,13 +42,12 @@ export function dictionarySetFromConfig(
 }
 
 /**
- * A book's answers after `renames`, for its record and for the open book in memory alike. A rename
- * keeps each answer under the new id. A book binds only to fiction and a set never names it, so a
+ * A book's answers after `renames`. A book binds only to fiction and a set never names it, so a
  * promotion answers the binding "none" and moves the dictionary into the set, and a demotion takes
  * it out of the set.
  *
  * `answers` itself when no rename names a dictionary in them, and each answer the same object when
- * it did not change: both callers read that as "nothing to save or publish".
+ * it did not change: the callers read that as "nothing to save or publish".
  */
 export function answersAfterRename(
   answers: BookAnswers,
@@ -104,7 +97,6 @@ function afterOneRename(answers: BookAnswers, [oldId, newId]: DictionaryRename):
   }
 }
 
-/** Whether two dictionary sets hold the same list, in the same order, and the same default. */
 export function sameDictionarySet(a: BookDictionarySet, b: BookDictionarySet): boolean {
   return (
     a.defaultQuickAddDictionary === b.defaultQuickAddDictionary &&
@@ -113,8 +105,10 @@ export function sameDictionarySet(a: BookDictionarySet, b: BookDictionarySet): b
   );
 }
 
-/** `set` without the dictionaries `exists` says are gone — what a book applies on open
- * (GLOSSARY.md "Book dictionary set": a missing one is skipped, the record left alone). */
+/**
+ * On open a missing dictionary is skipped and the record left alone (GLOSSARY.md "Book dictionary
+ * set").
+ */
 export function existingDictionarySet(
   set: BookDictionarySet,
   exists: (dictionaryId: string) => boolean
@@ -127,22 +121,15 @@ export function existingDictionarySet(
 }
 
 /**
- * The `activeProperNouns` list a book's binding implies: every non-fiction entry kept in
- * place, and the fiction slice replaced by exactly the bound dictionary — or by nothing,
- * which is what the remembered answer "no fiction dictionary" means.
- *
- * Replacing rather than adding is the point. A list left over from the previous book (or
- * from years of Configuration checkbox toggles) can carry several fiction dictionaries;
- * leaving those active would translate this book's proper nouns against another novel's
- * names, which is exactly the silent wrong-dictionary failure the binding exists to stop.
+ * Replaces the fiction slice rather than adding to it: a list left over from the previous book, or
+ * from Configuration, would translate this book's proper nouns against another novel's names. With
+ * the book's `dictionarySet` the non-fiction part is replaced too, for the same reason.
  */
 export function activeProperNounsForBinding(
   current: readonly string[],
   bound: string | null,
   dictionarySet?: BookDictionarySet
 ): string[] {
-  // With the book's dictionary set the non-fiction part is replaced too, for the same reason:
-  // the list left over is the previous book's.
   const kept = dictionarySet
     ? dictionarySet.activeProperNouns.filter((id) => !isFictionProperNounsId(id))
     : current.filter((id) => !isFictionProperNounsId(id));
@@ -150,8 +137,7 @@ export function activeProperNounsForBinding(
 }
 
 /**
- * The name dictionaries a book is read with, in order, from its answers alone: its dictionary
- * set (the default one when none is saved), then its bound fiction dictionary.
+ * The name dictionaries a book is read with, in order, from its answers alone.
  *
  * `answers` is a repaired record's (`validateBookRecord`). Rust reads `books.json` itself and
  * has its own copy (`active_names` in src-tauri/src/word_counts.rs); both are held to
@@ -169,15 +155,10 @@ export function activeProperNounsOfBook(answers: BookAnswers): string[] {
 }
 
 /**
- * The `activeProperNouns` list after the Configuration tab toggles `dictionaryId` on or off.
- *
- * With a book open the toggle starts from the list that book's binding implies, not the
- * saved one: a saved list can still carry the previous book's fiction dictionary, and
- * toggling a generic entry on top of it would write that dictionary back into config. With no
- * book open (`openBook` null) the saved list is the starting point as it stands.
- *
- * Only the list changes. A toggle never touches the quick-add default, which is why this is
- * not a `bindingConfigChange` edit — that one moves both fields together.
+ * The active list after the Configuration tab toggles `dictionaryId`. With a book open the toggle
+ * starts from the list its binding implies: the saved one can still carry the previous book's
+ * fiction dictionary, and the toggle would write that back into config. `openBook` is `null` when
+ * no book is open.
  */
 export function activeProperNounsAfterToggle(
   current: readonly string[],
@@ -191,13 +172,8 @@ export function activeProperNounsAfterToggle(
 }
 
 /**
- * The default quick-add dictionary a binding implies.
- *
- * Binding a fiction dictionary points quick-add at it — that is the setting the reader
- * would otherwise have to remember to change per book. Binding *nothing* only clears a
- * default that pointed at some fiction dictionary (it would now be inactive, and
- * `quickAddTarget` would fall through to its tier order instead); a
- * generic or theme default is left alone (on an answer, the book's set supplies it).
+ * Binding a fiction dictionary points quick-add at it, so the reader need not change the default
+ * per book. Binding none clears only a fiction default, which would now be inactive.
  */
 export function quickAddTargetForBinding(
   bound: string | null,
@@ -208,9 +184,9 @@ export function quickAddTargetForBinding(
 }
 
 /**
- * The fiction dictionary in use for the open book: the recorded answer, unless its dictionary
- * no longer exists on disk (`missing`), in which case the book reads with none. What
- * anything filing or reading "this book's names" decides from — never `binding` itself.
+ * The fiction dictionary in use for the open book: the recorded answer, or none when its dictionary
+ * no longer exists on disk (`missing`). Whatever files or reads "this book's names" decides from
+ * this, never from `binding` itself.
  */
 export function dictionaryInUse(
   binding: BookBinding | null,
@@ -219,16 +195,12 @@ export function dictionaryInUse(
   return missing ? null : (binding?.fictionDictionary ?? null);
 }
 
-/**
- * A book's answer as a config edit: `bound` for the fiction slice, and — on open and on an
- * answer, never on a tier move — `dictionarySet` for the rest of the list and the default.
- */
+/** Without `dictionarySet` the non-fiction part of the list stays as it is. */
 export interface BindingEdit {
   bound: string | null;
   dictionarySet?: BookDictionarySet;
 }
 
-/** The two config fields a binding writes. */
 export interface BindingConfigFields {
   activeProperNouns: readonly string[];
   defaultQuickAddDictionary: string | null;
@@ -237,25 +209,16 @@ export interface BindingConfigFields {
 export interface BindingConfigChange {
   activeProperNouns: string[];
   defaultQuickAddDictionary: string | null;
-  /** The active list differs from `current`'s: the engine's dictionary set changed. */
-  activeChanged: boolean;
-  /** Either field differs from `current`'s. A quick-add default that moved on its own is a
-   * config write with no engine consequence — the engine never reads that key. */
+  /** Either field differs from `current`'s. */
   changed: boolean;
 }
 
 /**
- * The active list after `edit`, and whether it differs from `current` — the one place the
- * list's diff lives. Changes are measured against `current`, not against the list after
- * `activate`.
+ * `activate` adds a dictionary when it is not there; `binding` then applies a book's answer. Leave
+ * `binding` out when no book is open: only an open book is authoritative for the fiction slice.
  *
- * `activate` adds a dictionary when it is not there (promoting a fiction dictionary
- * activates the generic it becomes, so its books keep its names; creating one activates it).
- * `binding` then applies a book's answer to the fiction slice; leave it out when no book is
- * open, since only an open book is authoritative for that slice.
- *
- * Only the list: an operation that must leave the quick-add default alone (creating a
- * dictionary) calls this rather than `bindingConfigChange`, which moves both.
+ * `changed` is measured against `current`, not against the list after `activate`. The quick-add
+ * default is left alone; `bindingConfigChange` moves both.
  */
 export function activeListChange(
   current: readonly string[],
@@ -279,16 +242,13 @@ export function activeListChange(
 }
 
 /**
- * The config a binding implies, from `current`, and what that changed — the "diff the active
- * list and the quick-add default" step, for an answer (`binding`) and for a tier move
- * (`activate`, then the binding if a book is open). The list half is `activeListChange`; this
- * adds the quick-add default, which a binding points at the bound dictionary.
+ * `activeListChange`, plus the quick-add default, which a binding points at the bound dictionary.
  */
 export function bindingConfigChange(
   current: BindingConfigFields,
   edit: { activate?: string; binding?: BindingEdit }
 ): BindingConfigChange {
-  const { activeProperNouns, changed: activeChanged } = activeListChange(
+  const { activeProperNouns, changed: listChanged } = activeListChange(
     current.activeProperNouns,
     edit
   );
@@ -303,41 +263,29 @@ export function bindingConfigChange(
   return {
     activeProperNouns,
     defaultQuickAddDictionary,
-    activeChanged,
-    changed: activeChanged || defaultQuickAddDictionary !== current.defaultQuickAddDictionary,
+    changed: listChanged || defaultQuickAddDictionary !== current.defaultQuickAddDictionary,
   };
 }
 
-/** Whether `bound` names a fiction dictionary. A binding can only ever name one, but the
- * record is read off disk and repaired rather than trusted, so check rather than assume. */
+/** A binding only ever names a fiction dictionary, but it comes from a file, so check. */
 function isBoundToFiction(bound: string | null): bound is string {
   return bound !== null && isFictionProperNounsId(bound);
 }
 
 /**
- * The quick-add view while a book is open: config as the open book's binding implies it —
- * the same arithmetic `BookBindingContext` writes into config on bind. Every Add in the app
- * decides over it while a book is open (the provider's `loadQuickAddView`); feed it to
- * `quickAddTarget` (utils/dictionary/QuickAddTarget.ts).
+ * Config as the open book's binding implies it: the view every Add decides over (`quickAddTarget`).
  *
- * The fiction slice and a fiction default come only from the binding, never from config.
- * The fiction slice of config is a value the binding itself wrote on open, and when that
- * write fails (`BookBindingContext` logs it and carries on, because a book that will not
- * bind must still be readable) config still names the *previous* book's dictionary. Asking
- * it would file this novel's names under the last novel — the silent wrong-dictionary
- * failure the binding exists to stop. What config does still own is everything
- * non-fiction: the active root, custom and generic dictionaries (the Add dropdown offers
- * them) and a non-fiction default (`properNouns`, or a theme like
- * `properNouns-_Cultivation`) — a standing Configuration choice right for any book.
+ * The fiction slice and a fiction default come only from the binding, never from config. Config's
+ * own are what the binding wrote on open, and when that write fails (`BookBindingStore` carries on,
+ * because a book that will not bind must still be readable) they still name the *previous* book's
+ * dictionary: asking config would file this novel's names under the last novel. Everything
+ * non-fiction is still config's.
  *
- * `openBook` is the open book's dictionary in use (`null` when no book is open). With no book
- * open config is the view as it is, so this is the one place that decides whether the
- * binding applies: the provider's loader, the Configuration screen and the Dictionary tab's
- * selector all read it.
+ * `openBook` holds the dictionary in use, and is `null` when no book is open: config is then the
+ * view as it is.
  *
- * `config` may be `null` (it failed to load): with a book open the view is then built from
- * the binding alone, which loses the non-fiction dictionaries — so callers read config for a
- * bound book too. With no book open it stays `null`.
+ * `config` is `null` when it failed to load. With a book open the view is then built from the
+ * binding alone, which loses the non-fiction dictionaries.
  */
 export function quickAddViewForBinding(
   config: QuickAddView,
@@ -362,29 +310,23 @@ export function quickAddViewForBinding(
   };
 }
 
+export interface ConfigurationBindingView extends QuickAddView {
+  isDefaultLocked: boolean;
+  /**
+   * For the checkbox's disabled state and the toggle's refusal alike, so the two cannot disagree.
+   */
+  isRowLocked: (dictionaryId: string) => boolean;
+}
+
 /**
- * What the Configuration screen shows and locks, given the saved config and whether a book
- * is open (`openBook`, in the shape `activeProperNounsAfterToggle` takes; `null` when none).
- *
- * With no book open the saved config is the view and nothing is locked. With one open the
- * binding is the authority for the fiction slice, and `bound` is read as `quickAddViewForBinding`
- * reads it: a value that does not name a fiction dictionary means none. Two locks follow, and
- * they differ on purpose:
+ * What the Configuration screen shows and locks. The two locks differ on purpose:
  *
  * - **A fiction row is locked while any book is open**, bound or not. An unbound book's answer
  *   is "no fiction dictionary", so its rows are not the place to add one.
  * - **The default is locked only for a book bound to fiction**, because Cmd-5 then follows the
  *   book, so a default written here would change nothing and be overwritten by the next bind.
  *   An unbound book leaves a generic default in force, which stays editable.
- *
- * `isRowLocked` is for the checkbox's disabled state and the toggle's refusal alike, so the
- * two cannot disagree.
  */
-export interface ConfigurationBindingView extends QuickAddView {
-  isDefaultLocked: boolean;
-  isRowLocked: (dictionaryId: string) => boolean;
-}
-
 export function configurationBindingView(
   config: QuickAddView,
   openBook: { bound: string | null } | null

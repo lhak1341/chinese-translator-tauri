@@ -2,9 +2,8 @@ import type { BookRecord } from '../../../../types/ReaderTypes';
 import { emptyBookRecord } from '../BookRecord';
 
 /**
- * A realistic, opened-and-scanned book record for tests. Built on `emptyBookRecord`, so a
- * field added to `BookRecord` reaches every fixture at once — test files are excluded
- * from `tsc`, and three hand-written fixtures had already drifted from the type.
+ * An opened and scanned book's record. Built on `emptyBookRecord`, so a field added to `BookRecord`
+ * reaches every fixture at once.
  */
 export function makeBookRecord(overrides: Partial<BookRecord> = {}): BookRecord {
   return {

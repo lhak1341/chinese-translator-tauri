@@ -10,8 +10,7 @@ import {
 vi.mock('../../../appConfig', () => ({ loadAppConfig: vi.fn() }));
 
 /** What every Add does while a book is open: the binding's view, the shared rule, the
- * shared wording. The cases below predate the shared rule and are kept verbatim as its
- * regression net. */
+ * shared wording. */
 function boundQuickAddTarget(
   kind: QuickAddKind,
   bound: string | null,
