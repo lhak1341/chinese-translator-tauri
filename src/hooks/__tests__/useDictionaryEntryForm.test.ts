@@ -6,8 +6,6 @@ import type { DictionaryData } from '../../types/DictionaryTypes';
 import React from 'react';
 import { loadAppConfig } from '../../utils/appConfig';
 
-// ─── Module mocks ─────────────────────────────────────────────────────────────
-
 vi.mock('../../utils/appConfig', () => ({
   loadAppConfig: vi.fn().mockResolvedValue({
     engine: { activeProperNouns: ['properNouns-Novel'] },
@@ -28,8 +26,6 @@ vi.mock('../../utils/logger', () => ({
 
 const { loadTransformRules } = vi.hoisted(() => ({ loadTransformRules: vi.fn() }));
 import { wireTransformRulesIpc } from '../../test/wireTransformRulesIpc';
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const CHARACTERS_DICT: DictionaryData = { 你: 'you', 好: 'good' };
 
@@ -66,15 +62,12 @@ beforeEach(() => {
   wireTransformRulesIpc({ load: loadTransformRules });
 });
 
-// ─── Initial state ────────────────────────────────────────────────────────────
-
 describe('initial state', () => {
   beforeEach(stubEmptyClipboard);
   afterEach(() => vi.unstubAllGlobals());
 
   it('new entry — empty fields, activeDictionary from prop', async () => {
     const { result } = renderHook(() => useDictionaryEntryForm(undefined, 'phrases', makeDeps()));
-    // Flush async mount effects
     await act(async () => {});
     expect(result.current.source).toBe('');
     expect(result.current.translation).toBe('');
@@ -111,9 +104,6 @@ describe('initial state', () => {
   });
 });
 
-// ─── Auto-populate from initialSource ────────────────────────────────────────
-// No fake timers — handleAutoSetup is async, waitFor polls with real timers.
-
 describe('auto-populate from initialSource', () => {
   beforeEach(() => {
     vi.stubGlobal('navigator', {
@@ -127,7 +117,6 @@ describe('auto-populate from initialSource', () => {
       useDictionaryEntryForm(undefined, 'phrases', makeDeps({ initialSource: '你好' }))
     );
     await waitFor(() => expect(result.current.source).toBe('你好'));
-    // rough translation: 'you' + ' ' + 'good' → lowercase for non-properNoun
     expect(result.current.translation).toBe('you good');
   });
 
@@ -145,7 +134,6 @@ describe('auto-populate from initialSource', () => {
       useDictionaryEntryForm(entry, 'phrases', makeDeps({ initialSource: '新词' }))
     );
     await act(async () => {});
-    // Entry editing: auto-setup focuses source field but does not overwrite
     expect(result.current.source).toBe('你好');
     expect(result.current.translation).toBe('hello');
   });
@@ -184,7 +172,6 @@ describe('auto-populate from initialSource', () => {
     await waitFor(() => expect(result.current.translation).toBe('you good'));
     act(() => result.current.setTranslation('xin chào'));
 
-    // A failed save's rollback hands back a new `dictionaries` object with the same content.
     rerender({ deps: makeDeps({ initialSource: '你好', dictionaries: { ...dictionaries } }) });
     await act(async () => {});
 
@@ -200,10 +187,6 @@ describe('auto-populate from initialSource', () => {
   });
 });
 
-// ─── No clipboard read ────────────────────────────────────────────────────────
-// What an Add starts from is resolved by the route that opened it
-// (`resolveQuickAddSource`); a form opened with no initialSource opens empty.
-
 describe('no initialSource', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -215,8 +198,6 @@ describe('no initialSource', () => {
     expect(readText).not.toHaveBeenCalled();
   });
 });
-
-// ─── Auto-populate — Transform Rule application ───────────────────────────────
 
 describe('auto-populate — Transform Rule application', () => {
   beforeEach(() => {
@@ -242,11 +223,9 @@ describe('auto-populate — Transform Rule application', () => {
     const { result } = renderHook(() =>
       useDictionaryEntryForm(undefined, 'properNouns-Novel', makeDeps({ initialSource: '你好' }))
     );
-    // gloss "you good" -> capitalizeExceptLastN(_,1) "You good" -> moveLastNWordsToBeginning(_,1) "good You"
-    // Rules load asynchronously, after mount — the form seeds once they have arrived.
+    // gloss "you good" -> titleCaseExceptLastN(_,1) "You good" -> moveLastNWordsToBeginning(_,1) "good You"
     await waitFor(() => expect(result.current.translation).toBe('good You'));
     expect(result.current.semanticType).toBe('location');
-    // The naive gloss stays available as the reference field, unaffected by the rule.
     expect(result.current.roughGlossReference).toBe('You Good');
   });
 
@@ -265,7 +244,6 @@ describe('auto-populate — Transform Rule application', () => {
       useDictionaryEntryForm(undefined, 'patterns', makeDeps({ initialSource: '你好' }))
     );
     await waitFor(() => expect(result.current.source).toBe('你好'));
-    // Falls back to the plain lowercase gloss — the rule never applies to a patterns target.
     expect(result.current.translation).toBe('you good');
   });
 
@@ -292,8 +270,6 @@ describe('auto-populate — Transform Rule application', () => {
   });
 });
 
-// ─── handleDictionaryChange ───────────────────────────────────────────────────
-
 describe('handleDictionaryChange', () => {
   beforeEach(stubEmptyClipboard);
   afterEach(() => vi.unstubAllGlobals());
@@ -316,7 +292,6 @@ describe('handleDictionaryChange', () => {
     expect(result.current.activeDictionary).toBe('patterns');
     expect(result.current.source).toBe('');
     expect(result.current.translation).toBe('');
-    // Character validation explicitly cleared by handleDictionaryChange
     expect(result.current.message).toBeNull();
   });
 
@@ -373,8 +348,6 @@ describe('handleDictionaryChange', () => {
   });
 });
 
-// ─── selectDictionary (the quick-add shortlist switch) ────────────────────────
-
 describe('selectDictionary', () => {
   beforeEach(stubEmptyClipboard);
   afterEach(() => vi.unstubAllGlobals());
@@ -419,11 +392,7 @@ describe('selectDictionary', () => {
   });
 });
 
-// ─── Live validation ──────────────────────────────────────────────────────────
-// The flags are derived from what is typed, so they are right on the render after a change.
-// Fake timers stay: until 2026-10-13 a 300ms debounce re-checked the source against the
-// translation it closed over, and the stale-translation test needs a timer to advance.
-
+// Fake timers, so the stale-translation test catches a check that runs after a delay.
 describe('live validation flags', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -484,8 +453,6 @@ describe('live validation flags', () => {
   });
 });
 
-// ─── isFormValid ──────────────────────────────────────────────────────────────
-
 describe('isFormValid', () => {
   beforeEach(stubEmptyClipboard);
   afterEach(() => vi.unstubAllGlobals());
@@ -525,8 +492,6 @@ describe('isFormValid', () => {
   });
 });
 
-// ─── Existing entry detection ─────────────────────────────────────────────────
-
 describe('existing entry detection', () => {
   const dictsWithEntry: { [key: string]: DictionaryData } = {
     characters: CHARACTERS_DICT,
@@ -538,7 +503,6 @@ describe('existing entry detection', () => {
 
   it('shows notification when source found in another dict', async () => {
     const { result } = renderHook(() =>
-      // Use 'characters' so handleTranslationFocus runs (not suppressed)
       useDictionaryEntryForm(undefined, 'characters', makeDeps({ dictionaries: dictsWithEntry }))
     );
     await act(async () => {});
@@ -708,8 +672,6 @@ describe('existing entry detection', () => {
     expect(result.current.showExistingEntryNotification).toBe(false);
   });
 });
-
-// ─── handleSubmit ─────────────────────────────────────────────────────────────
 
 describe('handleSubmit', () => {
   beforeEach(stubEmptyClipboard);
@@ -905,8 +867,6 @@ describe('handleSubmit', () => {
     );
   });
 });
-
-// ─── availableDictionaries ────────────────────────────────────────────────────
 
 describe('availableDictionaries', () => {
   beforeEach(stubEmptyClipboard);

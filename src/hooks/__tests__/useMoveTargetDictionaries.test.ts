@@ -4,7 +4,6 @@ import { useMoveTargetDictionaries } from '../useMoveTargetDictionaries';
 
 let dictionaryTypes: Record<string, object>;
 
-// The list comes from the Dictionary Store, through the provider.
 vi.mock('../../components/dictionary/DictionaryContext', () => ({
   useDictionary: () => ({ dictionaryTypes }),
 }));

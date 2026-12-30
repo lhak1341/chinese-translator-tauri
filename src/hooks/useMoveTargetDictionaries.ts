@@ -9,8 +9,6 @@ export interface MoveTargetDictionary {
   label: string;
 }
 
-/** The dictionaries an entry in `currentDictionaryId` can move to, from the Dictionary Store's
- * list (GLOSSARY.md "Dictionary Store"). */
 export function useMoveTargetDictionaries(currentDictionaryId: string): {
   availableDictionaries: MoveTargetDictionary[];
   sourceLabel: string;

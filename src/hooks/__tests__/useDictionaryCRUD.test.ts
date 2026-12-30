@@ -5,14 +5,12 @@
  * is tested once, in DictionaryEdit.test.ts and EditCommitter.test.ts; the queue in front of
  * it, in DictionaryStore.test.ts.
  *
- * Invariants kept from the pre-commit-queue hook:
- *
  *   I1 (history-on-success): `record` fires only after every save succeeded.
  *   I3 (error-propagates-clean): on a failed save the method throws, nothing is recorded, and
  *      memory is back as it was.
- *   I4 (single-toast-on-error): add/update/patch/delete toast at most once per
- *      failure. moveEntries toasts never on failure — MoveDialog.tsx owns their
- *      error display (dictionary/CLAUDE.md, "CRUD and the Dictionary Store").
+ *   I4 (single-toast-on-error): a failure toasts once, except in moveEntries, which never
+ *      toasts one: MoveDialog.tsx owns its error display (dictionary/CLAUDE.md, "CRUD and the
+ *      Dictionary Store").
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
@@ -42,8 +40,6 @@ vi.mock('../../utils/dictionary', async () => ({
   sortDictionaryEntries: vi.fn().mockImplementation((dict: DictionaryData) => ({ ...dict })),
 }));
 
-// ─── Fixtures ────────────────────────────────────────────────────────────────
-
 const DICT_ID = 'phrases';
 const CHARS_ID = 'characters';
 const PN_A = 'properNouns-A';
@@ -72,7 +68,8 @@ function makeHook(initial: Record<string, DictionaryData>) {
     },
     save,
   };
-  // No queue: each test awaits one call at a time.
+  // No queue: `commitEdit` plans and writes memory before its first await, so of two
+  // calls issued together the second plans from the first's result.
   const committer: EditCommitter = {
     commit: (plan, onCommitted) => commitEdit(deps, plan, onCommitted),
   };
@@ -88,8 +85,6 @@ const toastCount = () =>
 beforeEach(() => {
   vi.clearAllMocks();
 });
-
-// ─── addEntry ─────────────────────────────────────────────────────────────────
 
 describe('addEntry', () => {
   it('commits, saves and records on success (I1)', async () => {
@@ -183,8 +178,6 @@ describe('addEntry', () => {
   });
 });
 
-// ─── updateEntry ─────────────────────────────────────────────────────────────
-
 describe('updateEntry', () => {
   it('renames the key and records the edit (I1)', async () => {
     const result = makeHook({ [DICT_ID]: { [SOURCE]: phraseEntry } });
@@ -243,8 +236,6 @@ describe('an edit that lands on another entry, or changes nothing', () => {
     expect(toast.default).toHaveBeenCalledExactlyOnceWith('No changes to save');
   });
 });
-
-// ─── patchEntry ──────────────────────────────────────────────────────────────
 
 describe('patchEntry', () => {
   const PROPER_ID = 'properNouns';
@@ -352,10 +343,6 @@ describe('patchEntry', () => {
     expect(save).not.toHaveBeenCalled();
   });
 });
-
-// ─── bulkDeleteEntries (one entry or many) ─────────────────────────────────────────
-
-// ─── renameEntry ─────────────────────────────────────────────────────────────
 
 describe('renameEntry', () => {
   it('re-keys the entry, keeping every field as stored', async () => {
@@ -608,8 +595,6 @@ describe('bulkDeleteEntries', () => {
     expect(record).not.toHaveBeenCalled();
   });
 });
-
-// ─── moveEntries (one entry or many) ─────────────────────────────────────────
 
 describe('moveEntries', () => {
   const both = { [SOURCE]: phraseEntry, [SOURCE_B]: phraseEntry };

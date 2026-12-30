@@ -36,18 +36,16 @@ export interface DictionaryEntryFormDeps {
     metadata?: DictionaryEntryMetadata
   ) => Promise<boolean>;
   dictionaries: { [key: string]: DictionaryData };
-  /** Every dictionary's label, unfiltered (the Dictionary Store's list): the existing-entry
-   * notice names whichever dictionary holds the match, and the dropdown filters these by the
-   * quick-add view. Defaults to the built-in set. */
+  /** Unfiltered (the Dictionary Store's list): the existing-entry notice names whichever
+   * dictionary holds the match. */
   dictionaryTypes?: DictionaryTypesCollection;
   initialSource?: string;
   onDictionaryChange?: (dict: string) => void;
-  /** The quick-add view the opening surface decided its target over. Present — even `null`,
-   * a config that failed to load — means the form offers a dictionary dropdown, filled with
-   * `quickAddChoices` over this same view; absent means no dropdown. */
+  /** The quick-add view the opening surface decided its target over. `null` (config failed to
+   * load) still offers a dictionary dropdown; absent means none. */
   quickAddView?: QuickAddView | null;
-  /** Full Translation on the running engine, for the line under the gloss. Given by the
-   * quick-add surfaces (Translator, Reader); absent means no such line. */
+  /** Only the quick-add surfaces (Translator, Reader) give one; absent means no "Full" line
+   * under the gloss. */
   translatePreview?: TranslatePreview;
 }
 
@@ -70,10 +68,10 @@ export interface DictionaryEntryFormState {
   isFormValid: boolean;
   existingEntry: ExistingEntryData | null;
   showExistingEntryNotification: boolean;
-  /** Plain, unmodified per-character gloss — a reference to compare a Transform Rule's guess against. */
+  /** The per-character gloss with no Transform Rule applied, to compare a rule's guess against. */
   roughGlossReference: string;
-  /** The seeded source's Full Translation on the running engine, or null (not asked, not back
-   * yet, or failed). Asked once per seeded source, like the gloss. */
+  /** The seeded source's Full Translation, or `null` (not asked, not back yet, or failed). Asked
+   * again when `translatePreview` changes, which it does with each new engine index. */
   fullTranslationPreview: string | null;
   isSaving: boolean;
   sourceInputRef: RefObject<HTMLInputElement | null>;
@@ -94,14 +92,8 @@ export interface DictionaryEntryFormState {
   setAllowedVariableTypes: React.Dispatch<React.SetStateAction<Record<string, string[]>>>;
 }
 
-/**
- * Owns all form logic for creating/editing a dictionary entry:
- * field state, initialSource auto-populate, validation, existing-entry detection, submit.
- *
- * Callers inject `{ updateEntry, addEntry, dictionaries }` from useDictionary() so
- * this hook is testable via renderHook without mounting DictionaryContext.
- * The component calls onClose() unless handleSubmit returns false.
- */
+/** The dictionaries and their operations come in through `deps`, so a test needs no
+ * DictionaryContext. */
 export function useDictionaryEntryForm(
   entry: EditingEntryData | undefined,
   selectedDictionary: string,
@@ -120,7 +112,6 @@ export function useDictionaryEntryForm(
 
   const [activeDictionary, setActiveDictionary] = useState<string>(selectedDictionary);
   const [source, setSource] = useState<string>(entry?.source ?? '');
-  // The edited entry's fields, read once for the initial state below.
   const [initial] = useState(() => (entry ? entryFields(entry.translation) : null));
   const [translation, setTranslation] = useState<string>(initial?.translation ?? '');
   const [allowAsPatternVariable, setAllowAsPatternVariable] = useState<boolean>(
@@ -136,13 +127,14 @@ export function useDictionaryEntryForm(
   );
   const [error, setError] = useState<string>('');
   const [isSaving, setIsSaving] = useState<boolean>(false);
-  // The dictionary the form opened on, fixed at mount — always a quick-add choice.
+  // Fixed at mount, since the prop follows each switch (`onDictionaryChange`): the dictionary the
+  // form opened on is always a quick-add choice.
   const [openedDictionary] = useState<string>(selectedDictionary);
   const sourceInputRef = useRef<HTMLInputElement>(null);
   const translationInputRef = useRef<HTMLInputElement>(null);
   const focusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   // The source the existing-entry notice was asked about (on translation focus); `null` once
-  // dismissed or the source is edited. The match itself is derived below, never stored.
+  // dismissed or the source is edited.
   const [askedSource, setAskedSource] = useState<string | null>(null);
   const { rules: transformRules, isLoading: rulesLoading } = useTransformRules();
   const [roughGlossReference, setRoughGlossReference] = useState<string>('');
@@ -170,9 +162,8 @@ export function useDictionaryEntryForm(
     [offersDropdown, quickAddView, allDictionaryTypes, openedDictionary]
   );
 
-  // Every entry rule, run on what is typed now. The live message and Save's enabled state are
-  // read off it, so neither can lag the inputs; Save is disabled exactly when submit would refuse.
-  // The character and pattern messages show while the translation is still empty.
+  // The live message and Save's enabled state both come from this one check, so Save is disabled
+  // exactly when submit would refuse.
   const check = useMemo(
     () => checkEntry(activeDictionary, source, translation),
     [activeDictionary, source, translation]
@@ -180,16 +171,14 @@ export function useDictionaryEntryForm(
   const message = check.character ?? check.pattern ?? (error || null);
   const isFormValid = firstEntryError(check) === null;
 
-  // What an Add starts from, trimmed — null when there is nothing to seed from. The form never
-  // reads the clipboard: the Add routes resolve the source (`resolveQuickAddSource`), and a
-  // form opened any other way (the Dictionary tab's Add button, an edit) seeds nothing.
+  // The form never reads the clipboard: the Add routes resolve the source
+  // (`resolveQuickAddSource`), and a form opened any other way (the Dictionary tab's Add button,
+  // an edit) seeds nothing.
   const seedSource = !entry?.source && initialSource?.trim() ? initialSource.trim() : null;
   const fullTranslationPreview = useFullTranslationPreview(translatePreview, seedSource);
 
-  // Seeding writes the form's first guess. It is a transition, not a reaction to state: once
-  // per mount when the Transform Rules have loaded, and again only from the dropdown switch.
-  // A new `dictionaries` object (a failed save's rollback) must never re-seed — it would
-  // overwrite what the user typed.
+  // Runs once per mount, and again only from the dropdown switch. A new `dictionaries` object (a
+  // failed save's rollback) must never re-seed — it would overwrite what the user typed.
   const seed = useCallback(
     (target: string): void => {
       if (seedSource === null) {
@@ -214,8 +203,8 @@ export function useDictionaryEntryForm(
     [seedSource, dictionaries, transformRules]
   );
 
-  // Seed once per mount: with nothing to seed from, at once (focus only); otherwise when the
-  // rules have loaded — a failed load leaves `rules` empty and seeds the rough gloss.
+  // Seed once per mount: at once with nothing to seed from (focus only), otherwise when the rules
+  // have loaded — a failed load leaves `rules` empty and seeds the rough gloss.
   const seededRef = useRef(false);
   useEffect(() => {
     if (seededRef.current || (seedSource !== null && rulesLoading)) return;
@@ -229,8 +218,7 @@ export function useDictionaryEntryForm(
     };
   }, []);
 
-  // The notice follows the live dictionaries and the target: a shortlist or dropdown switch,
-  // or an edit elsewhere, re-derives it (GLOSSARY.md "Existing entry").
+  // Derived, never stored: GLOSSARY.md "Existing entry".
   const existingEntry = useMemo((): ExistingEntryData | null => {
     if (askedSource === null || !dictionaries) return null;
     const match = findExistingEntry(dictionaries, askedSource, activeDictionary, entry?.source);
@@ -249,8 +237,7 @@ export function useDictionaryEntryForm(
     const newDictionary = e.target.value;
     setActiveDictionary(newDictionary);
     onDictionaryChange?.(newDictionary);
-    // The guess depends on the target's kind, so an Add re-seeds for the new one; a form
-    // with nothing to seed from clears instead.
+    // The guess depends on the target's kind, so an Add re-seeds for the new one.
     if (seedSource !== null) {
       seed(newDictionary);
       // The re-seed puts the seeded source back; a notice asked about other text goes.

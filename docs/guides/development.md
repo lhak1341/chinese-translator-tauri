@@ -101,7 +101,7 @@ The mistake runs the other way as well: a documented method with an `@example` c
 - **What you write about the deletion**: `git grep` each symbol an ADR addendum or `deleted-symbols.md` calls deleted. `lint:docs` skips both, and one addendum called the live `DictionaryReloadRegistry` deleted (#174).
 - **A removed glossary entry**: read to the next `##` first, or a trailing paragraph is left orphaned.
 
-The inverse: **a second caller falsifies every "sole caller" and "the only phase that" claim.** Grep those phrases in `GLOSSARY.md`, comments and tests, and run the full suite.
+The inverse: **changing who calls a function, what it returns or a text on screen falsifies every sentence that states it**, and `lint:docs` passes, since it checks only that names exist. Grep the function's name and the old on-screen text in `GLOSSARY.md`, comments and tests, and run the full suite. When writing such a sentence, say what kind of code calls it, not a closed list ("the sole caller", "called from A, B and C").
 
 **Verify each batch:**
 

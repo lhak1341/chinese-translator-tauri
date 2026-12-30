@@ -141,7 +141,6 @@ describe('useTransformRuleEditor', () => {
       result.current.updateRule('r1', (r) => ({ ...r, label: 'changed' }))
     ).rejects.toThrow('disk full');
 
-    // Rolled back to the pre-save snapshot, not left showing the failed change.
     expect(result.current.rules[0].label).toBe('original');
     expect(toastError).toHaveBeenCalledWith(expect.stringContaining('reverted'));
   });
@@ -191,7 +190,7 @@ describe('useTransformRuleEditor', () => {
         enabled: true,
       })
     ).rejects.toThrow();
-    expect(result.current.rules).toHaveLength(1); // unchanged, nothing persisted
+    expect(result.current.rules).toHaveLength(1);
     expect(saveTransformRules).not.toHaveBeenCalled();
     expect(toastError).toHaveBeenCalledWith(expect.stringContaining('already exists'));
   });
@@ -207,7 +206,7 @@ describe('useTransformRuleEditor', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     await expect(result.current.updateRule('r2', (r) => ({ ...r, key: '城' }))).rejects.toThrow();
-    expect(result.current.rules.find((r) => r.id === 'r2')?.key).toBe('市'); // unchanged
+    expect(result.current.rules.find((r) => r.id === 'r2')?.key).toBe('市');
     expect(toastError).toHaveBeenCalledWith(expect.stringContaining('already exists'));
   });
 

@@ -41,10 +41,9 @@ export type DictionaryCRUDAPI = Pick<
 >;
 
 /**
- * Commits a plan, recording it in history on success. Turns every other outcome into a typed
- * throw: an invalid plan is a `ValidationError` (never toasted here — the caller's `fail`
- * shows it), a failed save a `SaveError` (toasted here unless `quiet`, since `fail` skips it).
- * Move ops pass `quiet` — `MoveDialog` owns their error display.
+ * Turns every outcome but success into a typed throw: an invalid plan is a `ValidationError`
+ * (never toasted here — the caller's `fail` shows it), a failed save a `SaveError` (toasted
+ * here unless `quiet`, since `fail` skips it).
  */
 async function commitOrThrow(
   committer: EditCommitter,
@@ -56,20 +55,16 @@ async function commitOrThrow(
   const result = await committer.commit(plan, record);
   if (result.status === 'ok') return result.edit;
   if (result.status === 'invalid') throw new ValidationError(result.reason);
-  // A `refused` outcome of a fresh plan is unreachable short of a bug (it reads the values it
-  // replaces from the same dictionaries it is checked against); fail loudly, not silently.
   const { toast: feedback, errorMessage } = describeFreshFailure(result, failMessage);
   if (!quiet) toast.error(feedback.message);
   throw new SaveError(errorMessage);
 }
 
-/** Tells the user what a landed Add or edit did. */
 function tellWritten(edit: DictionaryEdit): void {
   const { level, message } = describeWrite(edit);
   toast[level](message);
 }
 
-/** An operation threw: log it, tell the user once, and rethrow for the caller. */
 function fail(error: unknown, verb: string, logMessage: string): never {
   logger.error(logMessage, error);
   const feedback = describeOperationError(error, verb);
@@ -78,13 +73,9 @@ function fail(error: unknown, verb: string, logMessage: string): never {
 }
 
 /**
- * Owns all dictionary CRUD operations: add, update, patch, rename, delete and move
- * (the last two over a list of one or many entries). Each one plans a Dictionary Edit and commits it through the provider's
- * `EditCommitter` (GLOSSARY.md "Dictionary Edit"); this hook adds error typing
- * and the user-facing message. All returned callbacks are stable.
- *
- * @param committer - The provider's EditCommitter (stable)
- * @param record - Records a committed edit for undo (stable, from useDictionaryHistory)
+ * Each operation plans a Dictionary Edit (GLOSSARY.md "Dictionary Edit") and commits it through
+ * the provider's `EditCommitter`; this hook adds error typing and the user-facing message. The
+ * returned callbacks are stable while `committer` and `record` are.
  */
 export function useDictionaryCRUD(committer: EditCommitter, record: RecordEdit): DictionaryCRUDAPI {
   const addEntry = useCallback(
@@ -110,8 +101,6 @@ export function useDictionaryCRUD(committer: EditCommitter, record: RecordEdit):
     [committer, record]
   );
 
-  // One Dictionary Edit for the whole batch, however many dictionaries it spans: one undo, and a
-  // refused row or a failed save leaves every dictionary as it was. Owns its messages.
   const addEntries = useCallback(
     async (rows: NewEntry[]): Promise<void> => {
       if (rows.length === 0) return;
@@ -153,8 +142,8 @@ export function useDictionaryCRUD(committer: EditCommitter, record: RecordEdit):
     [committer, record]
   );
 
-  // The value every field edit starts from is read inside the commit's turn, from the
-  // dictionaries as they are then — not from the caller's props, which may lag the store.
+  // The current value is read inside the commit's turn, not from the caller's props, which may
+  // lag the store.
   const patchEntry = useCallback(
     async (
       dictionaryId: string,
@@ -194,9 +183,6 @@ export function useDictionaryCRUD(committer: EditCommitter, record: RecordEdit):
     [committer, record]
   );
 
-  // A source rename keeps every other field as it is stored when the commit runs — like
-  // patchEntry, and unlike updateEntry, whose caller supplies the value. A row that built the
-  // value from its props could write back a field a patch queued just before had changed.
   const renameEntry = useCallback(
     async (dictionaryId: string, oldSource: string, newSource: string): Promise<void> => {
       try {
@@ -228,9 +214,6 @@ export function useDictionaryCRUD(committer: EditCommitter, record: RecordEdit):
     [committer, record]
   );
 
-  // One Dictionary Edit for the whole selection, however many dictionaries it spans, so one
-  // undo restores it and a failed save rolls all of it back. Owns every message: the caller
-  // toasts nothing.
   const bulkDeleteEntries = useCallback(
     async (targets: EntryRef[]): Promise<{ count: number; missing: EntryRef[] }> => {
       if (targets.length === 0) return { count: 0, missing: [] };
@@ -259,9 +242,7 @@ export function useDictionaryCRUD(committer: EditCommitter, record: RecordEdit):
     [committer, record]
   );
 
-  // One Dictionary Edit for one entry or many, so one undo restores it. Nothing found is an
-  // invalid plan, which `MoveDialog`'s banner shows; some missing is a success with a warning
-  // toast. A failure toasts nothing here (I4): the dialog owns that display.
+  // No `fail`, and `quiet`: `MoveDialog`'s banner shows every failure, nothing found included.
   const moveEntries = useCallback(
     async (
       sourceDictId: string,

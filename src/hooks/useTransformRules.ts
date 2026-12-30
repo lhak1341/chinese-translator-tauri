@@ -25,7 +25,6 @@ function conflictError(
   );
 }
 
-/** Throws if another rule in `current` already has `rule`'s (matchKind, key). */
 function assertNoConflict(current: TransformRule[], rule: TransformRule): void {
   const conflict = findConflict(current, rule);
   if (conflict) throw conflictError(rule, conflict);
@@ -53,9 +52,8 @@ function withPending(rules: TransformRule[], pending: PendingChange[]): Transfor
 const NO_RULES: TransformRule[] = [];
 
 /**
- * The saved Transform Rules, read-only — what the Add form seeds from (GLOSSARY.md "Transform
- * Rule"), through `useAppFile`, so it follows every save the moment it lands. Says nothing
- * about a failed load — the Rules tab's editor does.
+ * The saved Transform Rules, read-only (GLOSSARY.md "Transform Rule"). Says nothing about a
+ * failed load — the Rules tab's editor does.
  */
 export function useTransformRules(): { rules: TransformRule[]; isLoading: boolean } {
   const { status, value } = useAppFile(transformRulesFile);
@@ -63,12 +61,9 @@ export function useTransformRules(): { rules: TransformRule[]; isLoading: boolea
 }
 
 /**
- * The Rules tab's changes to the Transform Rules — the only writer.
- *
- * Each change is committed through the backend (`commitRuleChange`), which saves one at a time
- * against the rules that last saved. `rules` shows the saved rules with every pending change
- * applied, so an edit appears at once. A change is checked for conflicts when it is made, for
- * the immediate error, and again at its turn.
+ * The only writer of the Transform Rules, for the Rules tab. `rules` shows the saved rules with
+ * every pending change applied, so an edit appears at once. A change is checked for conflicts
+ * when it is made, for the immediate error, and again at its turn (`commitRuleChange`).
  */
 export function useTransformRuleEditor() {
   const { rules: saved, isLoading } = useTransformRules();
@@ -106,8 +101,8 @@ export function useTransformRuleEditor() {
 
   const rules = useMemo(() => withPending(saved, pending), [saved, pending]);
 
-  /** Commit `change`. Rejects at once on a conflict with what the UI shows; otherwise
-   * resolves or rejects when its turn has saved or failed. */
+  /** Rejects at once on a conflict with what the UI shows; otherwise resolves or rejects when
+   * its turn has saved or failed. */
   const submit = useCallback(
     async (change: RuleChange): Promise<void> => {
       try {

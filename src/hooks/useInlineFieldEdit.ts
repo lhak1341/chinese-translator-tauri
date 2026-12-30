@@ -13,15 +13,11 @@ export interface InlineFieldEdit {
 }
 
 /**
- * State machine for a single inline-editable text field.
+ * `currentValue` must be the live prop, since the field shows it again after a save.
  *
- * currentValue must be the live prop value so the sync effect (`!editing →
- * reset tempValue`) always has the post-save canonical value.
- *
- * onCommit is called with the trimmed value, only when it differs from currentValue and is
- * non-empty — or, with `allowEmpty`, empty too: for an optional field, where clearing is an
- * edit (e.g. a Transform Rule's length limit or label). If onCommit throws, the field resets
- * to currentValue and closes.
+ * `onCommit` gets the trimmed value, only when it differs from `currentValue` and is non-empty —
+ * or, with `allowEmpty`, empty too: for an optional field, where clearing is an edit (e.g. a
+ * Transform Rule's length limit or label). If it throws, the field resets and closes.
  */
 export function useInlineFieldEdit(
   currentValue: string,

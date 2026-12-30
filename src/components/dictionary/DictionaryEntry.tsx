@@ -208,7 +208,7 @@ const DictionaryEntry: React.FC<DictionaryEntryProps> = ({
                   onChange={form.handleDictionaryChange}
                   className={styles.headSelect}
                   disabled={form.isSaving}
-                  title="Every dictionary"
+                  title="Every active dictionary"
                 >
                   {form.availableDictionaries.map(([id, { label }]) => (
                     <option key={id} value={id}>

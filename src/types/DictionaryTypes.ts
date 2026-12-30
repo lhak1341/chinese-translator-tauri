@@ -128,8 +128,8 @@ export interface DictionaryContextInterface {
    * value itself, so callers pass only what changes — never a snapshot of the other fields.
    * The patch may be a function of the current fields (toggling one allowed variable type).
    * An empty `semanticType`/`allowedVariableTypes` removes the key; a string value is written
-   * back as an object; a lookup table keeps only `translation`. Goes through `updateEntry`,
-   * so history and toasts are the same. See `utils/dictionary/EntryValue.ts`.
+   * back as an object; a lookup table keeps only `translation`. Undo and toasts are
+   * the same as `updateEntry`'s. See `utils/dictionary/EntryValue.ts`.
    */
   patchEntry: (
     dictionaryId: string,
