@@ -6,7 +6,7 @@ import { logger } from '../utils/logger';
 import { scanShelf, type ShelfOutcome } from '../utils/reader/records/ReconcileLibrary';
 
 export interface Library {
-  /** The last scan's outcome, or `null` before the first one finishes. */
+  /** `null` before the first scan finishes. */
   outcome: ShelfOutcome | null;
   /** The folder the last successful scan read — what "default" resolved to, when it is. */
   libraryPath: string;
@@ -23,25 +23,22 @@ export interface Library {
 }
 
 /**
- * The Reader's library: the folder setting, and the shelf its last scan produced
- * (`scanShelf`). The setting is rendered from config (`useAppConfig`), never copied, so the
- * shelf, a book open and the Candidate finder's background all read the one saved folder.
- * A scan starts when the setting is first known and whenever it changes; the folder buttons
- * only save it, so a save that fails starts nothing. The library folder changes a few times a
- * year, so there is no watcher and no polling — Rescan is the refresh path.
+ * The folder setting is rendered from config, never copied, so the shelf, a book open and the
+ * Candidate finder's background all read the one saved folder. The folder buttons only save it,
+ * and a changed setting starts the scan, so a save that fails starts nothing. The library folder
+ * changes a few times a year, so there is no watcher and no polling — Rescan is the refresh path.
  */
 export function useLibrary(): Library {
   const { config, isLoading: configLoading } = useAppConfig();
-  // An unreadable config.json runs on the defaults, so this is `null`: the default folder.
   const configuredPath = config.reader.libraryPath;
   const [libraryPath, setLibraryPath] = useState('');
   const [outcome, setOutcome] = useState<ShelfOutcome | null>(null);
   const [isScanning, setIsScanning] = useState(true);
   const [folderError, setFolderError] = useState<string | null>(null);
 
-  /** Counts scans as they start. Rescan, Choose folder and Use default stay enabled while a
-   * scan runs, so two can overlap; whichever *started* last is what the shelf shows, however
-   * the two resolve, or an old folder's slow scan would replace the one just chosen. */
+  /** Counts scans as they start. The shelf's buttons stay enabled while a scan runs, so two can
+   * overlap; only the one *started* last may land, or an old folder's slow scan would replace the
+   * one just chosen. */
   const latestScanRef = useRef(0);
 
   const scan = useCallback(async (path: string | null): Promise<void> => {

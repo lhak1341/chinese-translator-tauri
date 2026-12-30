@@ -5,10 +5,9 @@ const identity = <S>(state: S): S => state;
 
 /**
  * An App File's load state, for a component that renders from it (GLOSSARY.md "App file").
- * Follows every change the moment it lands, whoever made it, and starts a load whenever
- * nothing is cached — at mount and after an invalidate (every tab stays mounted, so a read
- * taken once at mount goes stale). An unreadable file is not retried; an invalidate is what
- * clears it.
+ * Starts a load whenever nothing is cached — at mount and after an invalidate (every tab stays
+ * mounted, so a read taken once at mount goes stale). It does not retry an unreadable file: an
+ * invalidate, or a read made elsewhere that succeeds, clears it.
  *
  * `select` narrows what re-renders the caller: it must return the same value (`Object.is`)
  * while the part it reads is unchanged, as `useSyncExternalStore` requires. A file that

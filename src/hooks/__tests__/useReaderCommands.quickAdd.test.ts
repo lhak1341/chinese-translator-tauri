@@ -1,12 +1,10 @@
 /**
  * The Reader's Adds through the real `useDictionaryModals` — its own file because
- * `useReaderCommands.test.ts` mocks that hook to spy on which opener each action runs.
+ * `useReaderCommands.test.ts` mocks that hook.
  *
- * Config here is what a failed binding apply leaves: still naming the previous novel. The
- * Reader's quick-add view comes from the binding provider, which with a book open builds it
- * from the book's binding (`quickAddViewForBinding`, stubbed here as the provider composes
- * it), so neither the target nor the dropdown (`quickAddChoices` over the stored view) may
- * ever reach the previous novel.
+ * Config here is what a failed binding apply leaves: still naming the previous novel. With a book
+ * open the quick-add view comes from its binding (`quickAddViewForBinding`), so neither the target
+ * nor the dropdown may ever reach the previous novel.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
@@ -46,7 +44,6 @@ const appConfig = vi.hoisted(() => ({
 }));
 vi.mock('../../utils/appConfig', () => appConfig);
 
-// The open book's dictionary in use, as the provider would hold it.
 const openBook = vi.hoisted(() => ({ bound: null as string | null }));
 vi.mock('../../components/BookBindingContext', async () => {
   const { loadQuickAddConfig } = await vi.importActual<
@@ -62,8 +59,6 @@ vi.mock('../../components/BookBindingContext', async () => {
 const toast = vi.hoisted(() => ({ error: vi.fn() }));
 vi.mock('../../utils/toast', () => ({ default: toast }));
 
-// A stub form stands in for DictionaryEntry inside the Reader's quick-add dialog and records
-// what the dialog hands it: what the open Add was opened on.
 const form = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }));
 vi.mock('../../components/dictionary/DictionaryEntry', () => ({
   default: (props: Record<string, unknown>) => {
@@ -103,7 +98,6 @@ function setup(fictionDictionary: string | null) {
   return { result };
 }
 
-/** What the open Add was opened on, as its form received it. */
 function openAdd() {
   if (!form.props) throw new Error('no Add is open');
   return {
@@ -113,7 +107,6 @@ function openAdd() {
   };
 }
 
-/** The dropdown the open Add would show, over every dictionary that exists. */
 function dropdownOf(quickAdd: { view: Parameters<typeof quickAddChoices>[0]; dictionary: string }) {
   return quickAddChoices(quickAdd.view, Object.keys(dictionaries), quickAdd.dictionary);
 }
@@ -187,7 +180,6 @@ describe("useReaderCommands — Adds decide over the book's binding", () => {
   });
 
   it('a palette Add over a Translation-panel selection starts from its Chinese, like the key', async () => {
-    // The Reader's Translation panel holds Vietnamese; its mapper gives the Chinese back.
     const text = document.createTextNode('Tiêu Viêm');
     const range = document.createRange();
     range.setStart(text, 0);

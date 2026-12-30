@@ -20,20 +20,16 @@ import { isTextProperty, parseAppearanceValue } from '../utils/appearancePropert
 import { useAppFile } from './useAppFile';
 
 export type { AppearanceSection, FontProperty } from '../utils/ui/AppearanceReducer';
-export { DEFAULT_APPEARANCE } from '../utils/appearanceConfig';
 
-/** What the tab shows right now: the draft, else the saved file, else the defaults. Read from
- * the App File itself, not the last render, so a handler firing before React re-renders sees
- * the change made just before it. */
+/** Read from the App File itself, not the last render, so a handler firing before React
+ * re-renders sees the change made just before it. */
 function shownNow(draft: AppearanceSettings | null): AppearanceSettings {
   return draft ?? appearanceFile.state().value ?? DEFAULT_APPEARANCE;
 }
 
 /**
- * The Appearance tab's settings. The saved value comes from `appearance.json` through
- * `useAppFile` (load state and unreadable reason included); this hook holds only what is not
- * saved yet: the `draft` an edit made (typing applies to the CSS variables at once and saves
- * on blur) and `rejectedText`. Every save goes through `commit`.
+ * GLOSSARY.md "AppearanceSettings (hook)". Typing applies to the CSS variables at once and saves
+ * on blur; the controls with no field to blur save at once.
  */
 export function useAppearanceSettings() {
   const { status, value: saved, reason } = useAppFile(appearanceFile);
@@ -44,8 +40,7 @@ export function useAppearanceSettings() {
   // variables and the file) keep the last value it accepted. A blur or reset drops it.
   const [rejectedText, setRejectedText] = useState<Record<string, string>>({});
 
-  // Mirrors `draft` in the same breath as state: a handler running before the next render
-  // must see the edit made just before it, and a landed save must see a newer edit.
+  // Mirrors `draft` in the same breath as state, so a landed save sees an edit made since.
   const draftRef = useRef<AppearanceSettings | null>(null);
   const setDraft = useCallback((next: AppearanceSettings | null) => {
     draftRef.current = next;
@@ -54,7 +49,7 @@ export function useAppearanceSettings() {
 
   const appearance = draft ?? saved ?? DEFAULT_APPEARANCE;
 
-  // Nothing to show before the load lands; App.jsx's startup apply covers that window.
+  // Before the load lands `appearance` is the defaults, which are not the user's settings.
   useEffect(() => {
     if (status !== 'unloaded') applyAppearanceToCssVars(appearance);
   }, [status, appearance]);
@@ -107,14 +102,11 @@ export function useAppearanceSettings() {
     [commit]
   );
 
-  /** A UI size choice saves at once, like the follow switch: there is no field to blur. */
   const handleUiScaleChange = useCallback(
     (scale: number): Promise<void> => commit(applyUiScale(shownNow(draftRef.current), scale)),
     [commit]
   );
 
-  /** A face choice saves at once, like the UI size: there is no field to blur. While
-   * character-only follows, a full-translation face reaches it too (applyFontChange). */
   const handleFaceChange = useCallback(
     (section: AppearanceSection, face: ReadingFace): Promise<void> =>
       commit(applyFontChange(shownNow(draftRef.current), section, 'face', face)),
@@ -129,7 +121,6 @@ export function useAppearanceSettings() {
     [commit]
   );
 
-  // Delegated event handlers: parse data-section / data-property from DOM events.
   const handleInputChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>): void => {
       const section = e.target.dataset.section as AppearanceSection;
@@ -152,7 +143,6 @@ export function useAppearanceSettings() {
     appearance,
     rejectedText,
     isLoading: status === 'unloaded',
-    // A failed save says why; an unreadable file says so before any edit.
     error: saveError ?? reason,
     handleInputChange,
     handleAutoSave,

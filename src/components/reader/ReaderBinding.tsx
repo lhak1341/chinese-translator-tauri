@@ -2,7 +2,7 @@
  * The reading view's book-binding UI (GLOSSARY.md "Book binding"), as three pieces that each
  * read the binding provider and the offer themselves: the header button, the notices (the
  * offer banner and a failed apply), and the dialog. `BookReader` places them and passes only
- * facts about the book — it no longer relays nine provider fields to four places.
+ * facts about the book.
  *
  * `BindingBanner` and `BindingDialog` stay presentational; this file is their one connection
  * to `BookBindingContext`.
@@ -88,7 +88,8 @@ export const BookBindingDialog: React.FC<BookBindingDialogProps> = ({
   chapterOverride,
 }) => {
   const binding = useBookBindingSelector((snapshot) => snapshot.binding);
-  // The one consumer of `isApplying`: a busy flag going on or off re-renders nothing else.
+  // Selected here, not in `BookReader`, so a busy flag going on or off does not re-render the
+  // reading view.
   const isApplying = useBookBindingSelector((snapshot) => snapshot.isApplying);
   const error = useBookBindingSelector((snapshot) => snapshot.error);
   const { fictionDictionaries, isDialogOpen } = useBookBindingUi();

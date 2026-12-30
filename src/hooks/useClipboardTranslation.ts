@@ -35,7 +35,6 @@ export function useClipboardTranslation({
     isClipboardBusy.current = true;
     try {
       const rawText = await window.electronAPI.readClipboard();
-      // Collapse 2+ consecutive line breaks into single line break
       const text = rawText.replace(/\n{2,}/g, '\n');
 
       setInputText(text);

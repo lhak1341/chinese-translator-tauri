@@ -25,8 +25,7 @@ vi.mock('../useTransformRules', () => ({ useTransformRules: () => ({ rules }) })
 import { useCandidateAdder } from '../useCandidateFinder';
 
 describe('useCandidateAdder rank', () => {
-  // An Add hands the hook a new dictionaries object; a new `rank` would make the panel re-rank
-  // every survivor (the pattern coverage pass cost about 3 s there before it moved to the run).
+  // A new `rank` would make the panel re-rank every survivor.
   it('keeps its identity when the dictionaries change, as after an Add', () => {
     const { result, rerender } = renderHook(() => useCandidateAdder(null));
     const before = result.current.rank;

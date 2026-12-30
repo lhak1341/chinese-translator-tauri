@@ -12,7 +12,6 @@ interface CachePoisoningPayload {
 
 export interface PoisoningEvent {
   count: number;
-  recommendation: string;
 }
 
 export interface CachePoisoningGuard {
@@ -40,7 +39,7 @@ export function useCachePoisoningGuard(listenFn: ListenFn = listen): CachePoison
 
             const { event_count, message, recommendation } = event.payload;
 
-            setPoisoning({ count: event_count || 0, recommendation: recommendation || '' });
+            setPoisoning({ count: event_count || 0 });
 
             toast.error(`${message}\n\n${recommendation}`, {
               duration: TOAST_DURATIONS.ERROR,
@@ -67,7 +66,7 @@ export function useCachePoisoningGuard(listenFn: ListenFn = listen): CachePoison
         unsubscribe();
       }
     };
-    // listenFn captured at mount — stable by contract (module default or test mock)
+    // `listenFn` is the module default or a test's mock, so it never changes.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { poisoning, dismiss: () => setPoisoning(null) };

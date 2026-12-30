@@ -249,9 +249,9 @@ describe('undo / redo', () => {
   });
 });
 
-// ─── Cmd+1-5: tab-sensitive dispatch ─────────────────────────────────────────
+// ─── Cmd+digit: tab-sensitive dispatch ────────────────────────────────────────
 
-describe('Cmd+1-5 on dictionary tab → dictionaryTabHotkey', () => {
+describe('Cmd+digit on dictionary tab → dictionaryTabHotkey', () => {
   const dictCtx = ctx({ visibleTab: 'dictionary' });
 
   it('Cmd+1 → dictionaryTabHotkey:1', () => {
@@ -269,7 +269,7 @@ describe('Cmd+1-5 on dictionary tab → dictionaryTabHotkey', () => {
   });
 });
 
-describe('Cmd+1-5 on translator tab → quickAdd variants', () => {
+describe('Cmd+digit on translator tab → quickAdd variants', () => {
   const transCtx = ctx({ visibleTab: 'translator' });
 
   it('Cmd+1 → quickAddCharacter', () => {
@@ -575,7 +575,7 @@ describe('openChapterOutline', () => {
   });
 });
 
-// ─── `[` / `]` (chapter stepping — the one unmodified pair) ───────────────────
+// ─── `[` / `]` (chapter stepping) ───────────────────
 
 describe('chapter stepping', () => {
   it('[ on reader tab → previousChapter', () => {

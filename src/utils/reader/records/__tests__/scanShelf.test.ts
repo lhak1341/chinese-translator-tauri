@@ -1,8 +1,4 @@
-/**
- * `scanShelf`'s three outcomes, with the scan and the reconcile faked. Moved here from the
- * tab-level `ReaderTab.library.test.tsx` (architecture review 2026-09-29, candidate #5
- * grilling), which could only reach them by rendering the whole Reader tab.
- */
+/** `scanShelf`'s three outcomes, with the scan and the reconcile faked. */
 import { describe, expect, test, vi, beforeEach } from 'vitest';
 import {
   pruneBookIndex,

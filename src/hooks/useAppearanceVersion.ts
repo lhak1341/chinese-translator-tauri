@@ -1,15 +1,10 @@
 import { useEffect, useState } from 'react';
 
 /**
- * A counter that increments whenever the Appearance settings are applied.
- *
- * Appearance reaches the rest of the app as CSS custom properties written to
- * `document.documentElement` by `applyAppearanceToCssVars` — there is no shared React
- * state, and deliberately so (ADR-024). CSS alone is enough for anything the browser
- * re-renders on its own; it is not enough for measurements taken in JavaScript, which is
- * what the Reader's virtualized panels are built from. Watching the style attribute is
- * how those measurements learn that the font under them changed, without giving the
- * Appearance hook a second consumer or lifting it into a context.
+ * A counter that increments whenever the Appearance settings are applied, for measurements taken
+ * in JavaScript. The settings reach the app only as CSS variables on `document.documentElement`,
+ * with no shared React state (ADR-024), so nothing else tells a measurement that the font under
+ * it changed.
  *
  * One bump per applied settings object, not per property: `MutationObserver` delivers a
  * whole synchronous batch of attribute writes to one callback.

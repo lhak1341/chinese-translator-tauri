@@ -1,15 +1,12 @@
 import { useEffect, useState } from 'react';
 import { logger } from '../utils/logger';
 
-/** Full Translation of one string (`NativeCalls.previewAt`). */
 export type TranslatePreview = (text: string) => Promise<string>;
 
 /**
- * The Full Translation of `source`, for the Add form's "Full" line under the gloss: `null`
- * while it is asked, when there is nothing to ask (`translate` or `source` absent), and when
- * the call fails (there is no index yet; logged, never
- * toasted — the line is a reference, not something the user asked for). Asked again when
- * `source` or `translate` changes; an answer for an earlier `source` never lands.
+ * The Add form's "Full" line: `null` until the first answer, and after a call that failed, which
+ * is logged and not toasted: the line is a reference, not something the user asked for. Asked
+ * again when `source` or `translate` changes, with the last answer kept until the next one.
  */
 export function useFullTranslationPreview(
   translate: TranslatePreview | undefined,

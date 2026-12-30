@@ -6,8 +6,7 @@ import { foldForSearch } from '../text/foldForSearch';
  * The command palette's rows, as data.
  *
  * Every row that has a direct shortcut carries it as a `hint`, because the palette is
- * also where those shortcuts are discovered — the chapter-stepping keys have no other
- * surface that names them. The hints are written the way `docs/HOTKEYS.md` writes them
+ * also where those shortcuts are discovered. The hints are written the way `docs/HOTKEYS.md` writes them
  * ("Cmd/Ctrl+B"), not resolved per platform: this app runs on both, and one spelling
  * that reads correctly everywhere beats a platform sniff that can be wrong.
  */
@@ -19,16 +18,15 @@ export type PaletteGroup = 'Navigate' | 'Dictionaries' | 'Add entry' | 'Books';
 export interface PaletteCommand {
   id: string;
   label: string;
-  /** The direct shortcut for this action, if it has one. Rows without a binding — the
-   * book rows — leave it unset rather than showing an empty hint. */
+  /** The direct shortcut for this action, if it has one. The Books group has none. */
   hint?: string;
   group: PaletteGroup;
   /** Extra words this row matches on: what a reader might type when the label is not the
    * word they have in mind ("toc" for the chapter outline). */
   keywords?: readonly string[];
-  /** The action this row runs — the same one its hotkey runs. Unset on the book rows
-   * (switching books, reopening with another encoding), which are the palette's own: an
-   * action id is a hotkey action type, and these have no key. */
+  /** The action this row runs — the same one its hotkey runs. Unset on the
+   * Books group, whose rows are the palette's own: an action id is a hotkey action type, and
+   * these have no key. */
   action?: ReaderActionId;
   run: () => void;
 }

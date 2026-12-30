@@ -1,9 +1,6 @@
 /**
- * The library folder setting, moved here from the tab-level `ReaderTab.library.test.tsx`
- * (architecture review 2026-09-29, candidate #5 grilling). What a scan comes to is
- * `scanShelf`'s, tested in `scanShelf.test.ts`; this is the hook around it. The setting is
- * read from a fake config.json behind the real `appConfig`, because the hook renders it
- * through the config subscription.
+ * What a scan comes to is `scanShelf`'s, tested in `scanShelf.test.ts`; this is the hook around
+ * it, over the real `appConfig`, because the hook renders the folder through its subscription.
  */
 import { describe, expect, test, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
@@ -131,8 +128,6 @@ describe('useLibrary', () => {
 });
 
 describe('overlapping scans', () => {
-  // Rescan, Choose folder and Use default stay enabled while a scan runs, so a second scan
-  // can start before the first resolves. Whichever *started* last is what the shelf shows.
   const loaded = (libraryPath: string) => ({
     kind: 'loaded',
     libraryPath,

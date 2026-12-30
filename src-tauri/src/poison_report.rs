@@ -47,11 +47,10 @@ impl PoisonGate {
         Some(PoisonPayload {
             event_count: self.events,
             message: format!(
-                "Cache corruption detected ({} events). Application restart recommended.",
+                "An operation on the open book failed partway ({} events).",
                 self.events
             ),
-            recommendation: "Save your work and restart the application to ensure data integrity."
-                .to_string(),
+            recommendation: "If the Reader stops responding, reload the app.".to_string(),
         })
     }
 }
@@ -86,9 +85,8 @@ pub fn record_mutex_poisoning() {
             let _ = app.emit(EVENT_NAME, payload);
         }
         None => eprintln!(
-            "CRITICAL: cache corruption detected (mutex poisoning, {} events). \
-             AppHandle not yet initialized - unable to emit frontend notification. \
-             Restart the application to ensure data integrity.",
+            "WARNING: a cache lock was poisoned ({} events). \
+             AppHandle not yet initialized - unable to emit frontend notification.",
             payload.event_count
         ),
     }

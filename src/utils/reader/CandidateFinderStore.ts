@@ -41,7 +41,7 @@ export interface CandidateFinderInputs {
   /** The open book's quick-add view (`BookBindingContext`), which says which proper-noun
    * dictionaries are active; `null` when the configuration couldn't be read. */
   loadQuickAddView: () => Promise<QuickAddView | null>;
-  /** The Dictionary Store's snapshot now (`useDictionary().getDictionarySnapshot`). */
+  /** The Dictionary Store's snapshot now (`useDictionaryActions().getDictionarySnapshot`). */
   readDictionaries: () => FinderDictionaryRead;
 }
 

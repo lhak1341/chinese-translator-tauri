@@ -1,14 +1,3 @@
-/**
- * Invariant tests for useClipboardTranslation.
- *
- *   I2 (busy debounce): a second concurrent call while the first is in flight is dropped.
- *      readClipboard must be called exactly once.
- *
- *   I3 (reload guard): when isDictionaryReloading is true, a warning toast fires and
- *      readClipboard is not called.
- *
- *   I4 (error path): when readClipboard rejects, setInputText is not called.
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useClipboardTranslation } from '../useClipboardTranslation';
@@ -39,8 +28,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// ─── Factory ──────────────────────────────────────────────────────────────────
-
 function makeHook(
   overrides: {
     isDictionaryReloading?: boolean;
@@ -58,9 +45,7 @@ function makeHook(
   return { result, setInputText };
 }
 
-// ─── I2: Busy debounce ────────────────────────────────────────────────────────
-
-describe('I2 — busy debounce: concurrent call dropped', () => {
+describe('a call while one is running', () => {
   it('readClipboard called once when two calls fire without awaiting between', async () => {
     const { result } = makeHook();
 
@@ -86,9 +71,7 @@ describe('I2 — busy debounce: concurrent call dropped', () => {
   });
 });
 
-// ─── I3: Reload guard ─────────────────────────────────────────────────────────
-
-describe('I3 — reload guard: isDictionaryReloading blocks clipboard read', () => {
+describe('while the dictionaries reload', () => {
   it('skips readClipboard and toasts warning', async () => {
     const { result } = makeHook({ isDictionaryReloading: true });
 
@@ -104,9 +87,7 @@ describe('I3 — reload guard: isDictionaryReloading blocks clipboard read', () 
   });
 });
 
-// ─── I4: Error path ───────────────────────────────────────────────────────────
-
-describe('I4 — error path: readClipboard failure leaves state clean', () => {
+describe('when the clipboard cannot be read', () => {
   it('setInputText not called on readClipboard rejection', async () => {
     mockReadClipboard.mockRejectedValue(new Error('clipboard denied'));
     const { result, setInputText } = makeHook();

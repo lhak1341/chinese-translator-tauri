@@ -2,11 +2,7 @@ import { useState, useCallback } from 'react';
 import { globalPerformanceMonitor } from '../utils/performance/PerformanceMonitor';
 
 /**
- * Average translation time for the stats chip.
- *
- * Records each completed translation into globalPerformanceMonitor and reads its running mean
- * back. There is no regression detector behind this (ADR-069): the status dot it used to drive
- * could only fire through a baseline taken from a flat cumulative mean.
+ * The mean since launch, with no regression detector behind it (ADR-069).
  *
  * @returns {{
  *   avgTime: number,

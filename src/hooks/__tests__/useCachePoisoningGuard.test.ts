@@ -52,7 +52,7 @@ describe('useCachePoisoningGuard', () => {
       trigger.fire(basePayload);
     });
 
-    expect(result.current.poisoning).toEqual({ count: 3, recommendation: 'Save and restart.' });
+    expect(result.current.poisoning).toEqual({ count: 3 });
   });
 
   it('fires toast with message + recommendation', async () => {
@@ -87,10 +87,7 @@ describe('useCachePoisoningGuard', () => {
       });
     });
 
-    expect(result.current.poisoning).toEqual({
-      count: 101,
-      recommendation: 'Save and restart.',
-    });
+    expect(result.current.poisoning).toEqual({ count: 101 });
   });
 
   it('dismiss resets poisoning to null', async () => {

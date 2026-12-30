@@ -94,6 +94,20 @@ describe('buildPaletteCommands', () => {
     expect(onSwitchBook).toHaveBeenCalledWith('third.txt');
   });
 
+  it.each(
+    build()
+      .filter((command) => command.action)
+      .map((command) => command.id)
+  )('%s runs its own action and no other', (id) => {
+    const spies = actions();
+    const row = build({ actions: spies }).find((command) => command.id === id);
+    row?.run();
+    const called = Object.entries(spies)
+      .filter(([, spy]) => vi.mocked(spy).mock.calls.length > 0)
+      .map(([name]) => name);
+    expect(called).toEqual([row?.action]);
+  });
+
   it('hands an Add row the source it was built with', () => {
     const quickAddCharacter = vi.fn();
     const commands = build({

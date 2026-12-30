@@ -9,9 +9,8 @@ import {
 import { useActiveView } from './useActiveView';
 
 /**
- * Feeds the native engine's index (`EngineIndexSync`): the saves from the Dictionary Store, and
- * the active list as the open book's binding implies it, which a toggle, an open and a close
- * change. While a book's answers are being applied the list is half the last book's, so the
+ * Feeds the native engine's index (`EngineIndexSync`) the saves from the Dictionary Store and the
+ * active list. While a book's answers are being applied that list is half the last book's, so the
  * one it ends with is waited for.
  */
 export function useEngineIndex(): void {

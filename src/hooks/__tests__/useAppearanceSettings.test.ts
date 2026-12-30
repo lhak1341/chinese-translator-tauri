@@ -1,12 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type React from 'react';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useAppearanceSettings, DEFAULT_APPEARANCE } from '../useAppearanceSettings';
-import { invalidateAppearanceConfig } from '../../utils/appearanceConfig';
+import { useAppearanceSettings } from '../useAppearanceSettings';
+import { DEFAULT_APPEARANCE, invalidateAppearanceConfig } from '../../utils/appearanceConfig';
 
-// ---------------------------------------------------------------------------
-// Mock window.electronAPI
-// ---------------------------------------------------------------------------
 const mockLoad = vi.fn();
 const mockSave = vi.fn();
 
@@ -22,7 +19,6 @@ beforeEach(() => {
     writable: true,
     configurable: true,
   });
-  // Silence logger noise in test output
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -31,9 +27,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 function makeData(overrides = {}) {
   return {
     chineseText: {
@@ -77,9 +70,6 @@ function type(
   );
 }
 
-// ---------------------------------------------------------------------------
-// Load behaviour
-// ---------------------------------------------------------------------------
 describe('load on mount', () => {
   it('starts with isLoading=true, settles to false', async () => {
     const { result } = renderHook(() => useAppearanceSettings());
@@ -94,9 +84,7 @@ describe('load on mount', () => {
     });
     const { result } = renderHook(() => useAppearanceSettings());
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    // Custom value applied
     expect(result.current.appearance.chineseText.fontFamily).toBe('Custom');
-    // Default fills missing sub-field
     expect(result.current.appearance.chineseText.fontSize).toBe(
       DEFAULT_APPEARANCE.chineseText.fontSize
     );
@@ -129,10 +117,7 @@ describe('load on mount', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// CSS application
-// ---------------------------------------------------------------------------
-describe('applyStylesToDocument', () => {
+describe('CSS variables', () => {
   it('applies CSS custom properties to document root when appearance changes', async () => {
     const setProperty = vi.spyOn(document.documentElement.style, 'setProperty');
     mockLoad.mockResolvedValue({
@@ -154,7 +139,7 @@ describe('applyStylesToDocument', () => {
     expect(setProperty).toHaveBeenCalledWith('--chinese-text-size', '2rem');
   });
 
-  it('writes no CSS variable before the load lands (App.jsx applies at startup)', async () => {
+  it('writes no CSS variable before the load lands', async () => {
     let resolveLoad: (v: unknown) => void = () => {};
     mockLoad.mockReturnValue(new Promise((r) => (resolveLoad = r)));
     const setProperty = vi.spyOn(document.documentElement.style, 'setProperty');
@@ -170,9 +155,6 @@ describe('applyStylesToDocument', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// handleFontChange
-// ---------------------------------------------------------------------------
 describe('handleFontChange', () => {
   it('updates the targeted section/property', async () => {
     const { result } = renderHook(() => useAppearanceSettings());
@@ -236,9 +218,6 @@ describe('handleFontChange', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Typed text the field's Appearance property rejects
-// ---------------------------------------------------------------------------
 describe('rejected typed text', () => {
   it('is held as field text and reaches neither the settings nor the CSS variable', async () => {
     mockLoad.mockResolvedValue({ success: true, data: makeData() });
@@ -291,9 +270,6 @@ describe('rejected typed text', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// handleAutoSave
-// ---------------------------------------------------------------------------
 describe('handleAutoSave', () => {
   it('saves current appearance to Tauri', async () => {
     mockLoad.mockResolvedValue({ success: true, data: makeData() });
@@ -405,9 +381,6 @@ describe('handleAutoSave', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// handleFollowFullTranslationChange
-// ---------------------------------------------------------------------------
 describe('handleFollowFullTranslationChange', () => {
   it('checking syncs characterOnly to fullTranslation', async () => {
     mockLoad.mockResolvedValue({
@@ -466,9 +439,6 @@ describe('handleFollowFullTranslationChange', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// handleResetClick (via resetToDefault)
-// ---------------------------------------------------------------------------
 describe('handleResetClick', () => {
   it('resets targeted property to DEFAULT_APPEARANCE value and saves', async () => {
     mockLoad.mockResolvedValue({
@@ -525,14 +495,10 @@ describe('handleResetClick', () => {
       } as any)
     );
 
-    // fontSize was not reset
     expect(result.current.appearance.chineseText.fontSize).toBe('3rem');
   });
 });
 
-// ---------------------------------------------------------------------------
-// Handler stability
-// ---------------------------------------------------------------------------
 describe('handler stability', () => {
   it('handlers are stable across re-renders', async () => {
     const { result, rerender } = renderHook(() => useAppearanceSettings());
@@ -562,9 +528,6 @@ describe('handler stability', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// handleUiScaleChange
-// ---------------------------------------------------------------------------
 describe('handleUiScaleChange', () => {
   it('sets the UI size, applies it to the kit steps and saves at once', async () => {
     mockLoad.mockResolvedValue({ success: true, data: makeData({}) });
@@ -579,9 +542,6 @@ describe('handleUiScaleChange', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// handleFaceChange
-// ---------------------------------------------------------------------------
 describe('handleFaceChange', () => {
   it('sets the face, renders it, reaches character-only while it follows, and saves at once', async () => {
     mockLoad.mockResolvedValue({ success: true, data: makeData({}) });

@@ -49,7 +49,7 @@ describe('useFullTranslationPreview', () => {
     await waitFor(() => expect(result.current).toBeNull());
   });
 
-  it('never shows an answer for an earlier source', async () => {
+  it('drops an answer that lands after the source has changed', async () => {
     const calls = new Map<string, ReturnType<typeof deferred<string>>>();
     const translate = (text: string) => {
       const call = deferred<string>();

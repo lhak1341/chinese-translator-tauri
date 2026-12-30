@@ -24,12 +24,11 @@ import {
   type CandidateFinderSnapshot,
 } from '../utils/reader/CandidateFinderStore';
 
-/** The names this book's reader dismissed, and the two ways to change them. */
 export interface CandidateDismissals {
   names: string[];
   /** Why the book's records can't be saved, or `null`; a run works either way. */
   unreadable: string | null;
-  /** False until the records have loaded, and for good when they could not. */
+  /** False until the records have loaded. */
   canDismiss: boolean;
   dismiss: (text: string) => Promise<void>;
   /** Several names in one records write. */
@@ -44,29 +43,25 @@ export interface CandidateFinder {
   cancel: () => void;
 }
 
-/** A stable empty list, so a book with none dismissed does not re-render on every records write. */
+/** One list for all, so a book with none dismissed does not re-render on every records write. */
 const NONE_DISMISSED: string[] = [];
 
 const selectStatus = (state: AppFileState<BookRecords>) => state.status;
 const selectReason = (state: AppFileState<BookRecords>) => state.reason;
 
 /**
- * One open book's Candidate finder run, adapted to React from `CandidateFinderStore`.
+ * One open book's run, from `CandidateFinderStore`. One book per instance (`BookReader` is keyed
+ * by fingerprint, ADR-050), so unmounting cancels the run and drops the list.
  *
- * One book per instance (`BookReader` is keyed by fingerprint, ADR-050): unmounting — a
- * book switch, Back, or the encoding prompt — cancels the run and drops the list. The store
- * decides what a run reads (the open book's quick-add view, then the Dictionary Store's own
- * snapshot, then the background); this hook only hands it the two sources React owns.
- *
- * It reads no dictionary while rendering, so a Dictionary Store write does not re-render its
- * caller, the memoized `BookReader`. What a row adds and dismisses is the panel's
- * (`useCandidateAdder`, `useCandidateDismissals`), which renders only while it is open.
+ * It reads no dictionary while rendering, so a Dictionary Store write does not re-render
+ * `BookReader`. The hook that does, `useCandidateAdder`, is the panel's, which is mounted only
+ * while it is open (ADR-117 addendum).
  */
 export function useCandidateFinder(fingerprint: string): CandidateFinder {
   const { getDictionarySnapshot } = useDictionaryActions();
   const { loadQuickAddView } = useBookBindingActions();
 
-  // Both sources are stable (the Dictionary Store's and the binding store's own methods).
+  // The store keeps the first functions it is given, which is safe: both are stable.
   const [store] = useState(
     () =>
       new CandidateFinderStore({
@@ -90,11 +85,8 @@ export function useCandidateFinder(fingerprint: string): CandidateFinder {
 }
 
 /**
- * The names this book's reader dismissed, read from the book's records.
- *
- * Only this book's list is read, so the position writes that land while reading (each a new
- * record, the same list) do not re-render the panel. The load these start is not a spare read:
- * a success is cached, so the finder's background read costs no IPC.
+ * Selects only this book's list, so the position writes that land while reading (each a new
+ * record, the same list) do not re-render the panel.
  */
 export function useCandidateDismissals(fingerprint: string): CandidateDismissals {
   const names = useAppFile(
@@ -121,9 +113,8 @@ export function useCandidateDismissals(fingerprint: string): CandidateDismissals
 }
 
 /**
- * What a row's Add reads and writes; follows the Dictionary Store, so its caller re-renders on
- * every dictionary write. `view` is the quick-add view of the run whose list is shown (it says
- * which dictionaries are active), or `null` before a run lands.
+ * Re-renders its caller on every dictionary write. `view` is the quick-add view of the run whose
+ * list is shown, or `null` while none is.
  */
 export function useCandidateAdder(view: QuickAddView | null): CandidateAdder {
   const { dictionaries, addEntry, addEntries } = useDictionary();
@@ -131,8 +122,7 @@ export function useCandidateAdder(view: QuickAddView | null): CandidateAdder {
 
   const addChoices = useMemo(() => candidateAddChoices(view, dictionaries), [view, dictionaries]);
   const { opened } = addChoices;
-  // Apart from the adder so adding an entry (new dictionaries) does not re-rank the list: it
-  // reads no dictionary, since pattern coverage was applied when the run landed.
+  // Apart from the adder, which is new after every Add, so that an Add does not re-rank the list.
   const rank = useCallback(
     (candidates: readonly Candidate[]) => rankCandidates(candidates, rules, opened),
     [rules, opened]

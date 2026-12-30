@@ -7,9 +7,8 @@ import type { QuickAddView } from '../utils/dictionary/QuickAddTarget';
 
 /**
  * What is active, as every Add sees it: config as the open book's binding implies it
- * (`quickAddViewForBinding`, the rule `loadQuickAddView` applies too). Rendered from the
- * config subscription and the binding, so a change made on another tab shows at once.
- * `null` until config has first loaded.
+ * (`quickAddViewForBinding`, the rule `loadQuickAddView` applies too). `null` until config has
+ * first loaded, or failed to.
  */
 export function useActiveView(): QuickAddView | null {
   const isBookOpen = useBookBindingSelector(selectIsBookOpen);

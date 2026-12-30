@@ -65,9 +65,7 @@ function pressFor(hint: string) {
 }
 
 beforeEach(() => {
-  for (const value of Object.values(modals)) {
-    if (typeof value === 'function' && 'mockClear' in value) value.mockClear();
-  }
+  vi.clearAllMocks();
 });
 
 afterEach(() => {
@@ -82,9 +80,7 @@ describe('useReaderCommands', () => {
     expect(modalsOptions.at(-1)).toEqual({ translatePreview, whatWon });
   });
 
-  it('fires the same function from a palette row and from the key its hint names', () => {
-    // "One action, one call site", as a test: the palette row, the hotkey and (for the
-    // chapter keys) the strip button all reach `actions[id]`, never a copy of it.
+  it("the key a palette row hints at is matched to that row's action and its function", () => {
     const { view } = setup();
     const { paletteCommands, hotkeyProps, actions } = view.result.current;
 

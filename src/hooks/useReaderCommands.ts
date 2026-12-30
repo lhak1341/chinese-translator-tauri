@@ -14,7 +14,6 @@ import type { HotkeyHandlerOptions } from './useHotkeyHandler';
 const EMPTY_SOURCE: QuickAddSource = { kind: 'source', text: '' };
 
 export interface UseReaderCommandsOptions {
-  /** The shelf's rows and actions for the palette — see `ShelfNavigation`. */
   shelf: ShelfNavigation;
   currentFileName: string;
   goToChapter: (direction: -1 | 1) => void;
@@ -24,27 +23,24 @@ export interface UseReaderCommandsOptions {
   openBindingDialog: () => void;
   /** Open the book's Omissions dialog, seeded with the palette's source text. */
   openOmissions: (seed: string) => void;
-  /** The Add form's "Full" line. Stable. */
+  /** Must be stable until the index changes: another function makes an open Add form ask again. */
   translatePreview: TranslatePreview;
-  /** What won over an entry added from selected text. */
   whatWon: WhatWon;
 }
 
 export interface ReaderCommands {
-  /** One function per action. Buttons that mean an action call it from here. */
+  /** Buttons that mean an action call it from here. */
   actions: ReaderActions;
   paletteCommands: PaletteCommand[];
-  /** Spread into `<HotkeyHandler>`. */
   hotkeyProps: HotkeyHandlerOptions;
   palette: { isOpen: boolean; close: () => void };
-  /** The open Add, or `null` — `useDictionaryModals`' dialog, for the Reader to render. */
+  /** `useDictionaryModals`' dialog, for the Reader to render. */
   quickAddDialog: ReactNode;
 }
 
 /**
- * Everything the reader can ask the Reader to do, by any route — see GLOSSARY.md's
- * "Reader Commands". One action record, from which the palette's rows and the hotkeys are
- * both built, so a row and the key its hint names cannot run different code.
+ * GLOSSARY.md "Reader Commands". The palette's rows and the hotkeys are both built from one action
+ * record, so a row and the key its hint names cannot run different code.
  */
 export function useReaderCommands({
   shelf,
@@ -58,19 +54,12 @@ export function useReaderCommands({
   whatWon,
 }: UseReaderCommandsOptions): ReaderCommands {
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
-  /** What the palette's Add rows start from, resolved as the palette opens — the same
-   * `resolveQuickAddSource` answer the Add keys get, so a Translation-panel selection gives
-   * its Chinese here too. Resolved there rather than when a row runs: focusing the palette's
-   * search collapses the document selection, so by then the term the reader highlighted is
-   * gone. */
+  /** What the palette's Add rows start from. Resolved as the palette opens, not when a row runs:
+   * focusing the palette's search collapses the document selection. */
   const [paletteSource, setPaletteSource] = useState<QuickAddSource>(EMPTY_SOURCE);
-  // Only the latest opening's answer lands — a slow clipboard read from an earlier opening
-  // must not overwrite it.
+  // A slow clipboard read from an earlier opening must not overwrite the latest one's answer.
   const paletteRequestRef = useRef(0);
 
-  // The add-entry family, reused: the same hook (and the same DictionaryEntry modal) the
-  // Translator uses, over the same quick-add view — the binding provider's, which with a book
-  // open is config as its binding implies it (`quickAddViewForBinding` says why).
   const { handlers: quickAddHandlers, dialog: quickAddDialog } = useDictionaryModals({
     translatePreview,
     whatWon,
@@ -95,8 +84,7 @@ export function useReaderCommands({
       nextChapter: () => goToChapter(1),
       bindDictionaries: openBindingDialog,
       reloadDictionary: () => {
-        // The owner reports its own failures (toast + status); this catch only keeps a
-        // rejection from escaping as an unhandled one.
+        // The reload toasts its own failures (`useForceReload`).
         requestDictionaryReload().catch((cause: unknown) => {
           logger.error('Reader-triggered dictionary reload failed:', cause);
         });
@@ -109,9 +97,6 @@ export function useReaderCommands({
     [goToChapter, openBindingDialog, openOutline, openPalette, pageBy, quickAddHandlers]
   );
 
-  // The action record is the handler map: its keys are the dispatch table's action types.
-  // Whether the Reader is showing comes from `VisibleTabProvider`; the table answers this
-  // registration only then, which keeps it and the Translator's from both answering a key.
   const hotkeyProps = useMemo<HotkeyHandlerOptions>(
     () => ({ handlers: actions, ownTab: 'reader' }),
     [actions]

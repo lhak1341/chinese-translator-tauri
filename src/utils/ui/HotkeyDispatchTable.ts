@@ -158,7 +158,7 @@ function belongsToDialog(
  * key.toLowerCase() is used throughout so Cmd+Shift+Z (key='Z') and Cmd+Z
  * (key='z') both land in the same switch branch, discriminated by shiftKey.
  *
- * Tab switching is the one exception: it matches on `event.code` (Digit1-5), not
+ * Tab switching is the one exception: it matches on `event.code` (the digit keys), not
  * `event.key`. Option/Alt remaps digit keys to different characters per keyboard
  * layout — on a US Mac layout, Option+1 reports `key: '¡'`, not `'1'` — so matching on
  * `.key` would silently break for most users. `.code` is the physical key position and
@@ -212,10 +212,9 @@ export function matchHotkey(
     }
   }
 
-  // `[` / `]` step chapters, with no modifier at all — the one unmodified pair in this
-  // table. They shadow printable characters, which is exactly what the `isInputFocused`
-  // guard above exists for: typing a literal bracket into a search box or a dictionary
-  // entry must never step a chapter.
+  // `[` / `]` step chapters. They shadow printable characters, which is what the
+  // `isInputFocused` guard above exists for: typing a literal bracket into a search box or a
+  // dictionary entry must never step a chapter.
   if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
     if (visibleTab !== 'reader') return null;
     if (event.key === '[') return { type: 'previousChapter' };
@@ -223,10 +222,6 @@ export function matchHotkey(
     return null;
   }
 
-  // Option/Alt+digit: tab switching. Checked first since it uses a modifier the rest of
-  // this table doesn't — was Cmd/Ctrl+Shift+1-5 until that collided with a default
-  // macOS shortcut; Option+digit doesn't.
-  //
   // The digit is an index into TAB_ORDER rather than a switch over tab names, so the nav
   // bar and these shortcuts cannot drift apart: both read the same array.
   if (event.altKey && !event.metaKey && !event.ctrlKey) {

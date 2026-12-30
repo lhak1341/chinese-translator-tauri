@@ -4,7 +4,7 @@ import {
   subscribeEngineIndexVersion,
 } from '../utils/dictionary/EngineIndexVersion';
 
-/** The version of the engine's newest index; 0 before the first. */
+/** 0 before the first index. */
 export function useEngineIndexVersion(): number {
   return useSyncExternalStore(subscribeEngineIndexVersion, getEngineIndexVersion);
 }

@@ -87,7 +87,7 @@ test('config’s list is built at the start, and a toggle there rebuilds with th
   expect(lists()).toEqual([[ROOT], [ROOT, GENERIC]]);
 });
 
-test('the version of the index just built is published for the Reader', async () => {
+test('the version of the index just built is published', async () => {
   rebuild.mockResolvedValue({ indexVersion: 7, unread: [], countError: null });
   await mount([ROOT]);
   expect(getEngineIndexVersion()).toBe(7);

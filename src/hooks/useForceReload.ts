@@ -14,14 +14,12 @@ export interface ForceReload {
 
 /**
  * Reload Dictionary (Cmd/Ctrl-R, and the Translator's button): every dictionary is read again from
- * disk, then `config.json`. The engine's index follows both by itself (`useEngineIndex`), and so
- * does the text of either tab.
+ * disk, then `config.json`. The engine's index follows both by itself (`useEngineIndex`).
  *
  * Dictionaries first, on purpose: a config read first could make a dictionary active that memory
  * does not hold yet.
  *
- * @param reloadAllDictionaries The provider's: it re-reads through the Dictionary Store, unread
- *   dictionaries included (ADR-055), and toasts a load that failed.
+ * @param reloadAllDictionaries The provider's, which toasts a load that failed.
  */
 export function useForceReload(
   reloadAllDictionaries: () => Promise<{ outcome: LoadOutcome }>
@@ -39,7 +37,7 @@ export function useForceReload(
     setIsReloading(true);
     try {
       const { outcome } = await reloadAllDictionaries();
-      // No dictionary loaded: the provider's banner and toast say why.
+      // No dictionary loaded: the provider has said why.
       if (outcome.severity === 'critical') return;
       invalidateAppConfig();
       await loadAppConfig();

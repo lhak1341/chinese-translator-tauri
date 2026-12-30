@@ -177,16 +177,11 @@ const Translator = ({ isActive }) => {
           </div>
           <div className={styles.errorMessage}>
             An operation on the open book failed partway ({poisoning.count} event(s)). The book is
-            still open, but the Reader may not work correctly until a restart.
-          </div>
-          <div className={styles.errorMessage}>
-            <strong>Recommended action:</strong>{' '}
-            {poisoning.recommendation ||
-              'Save your work and restart the application to ensure data integrity.'}
+            still open, but if the Reader stops responding, reload the app.
           </div>
           <div className={styles.errorActions}>
             <button onClick={() => window.location.reload()} className={styles.errorButton}>
-              Restart Application
+              Reload App
             </button>
             <button onClick={dismissCachePoisoning} className={styles.errorButtonSecondary}>
               Dismiss Warning

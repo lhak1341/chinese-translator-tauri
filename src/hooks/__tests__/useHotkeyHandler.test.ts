@@ -30,7 +30,6 @@ function providerAt(visibleTab: TabId) {
     createElement(VisibleTabProvider, { initialTab: visibleTab }, children);
 }
 
-/** One registration, with `visibleTab` on screen. */
 function renderHotkeys(options: HotkeyHandlerOptions, visibleTab: TabId = 'translator') {
   return renderHook((props: HotkeyHandlerOptions) => useHotkeyHandler(props), {
     initialProps: options,
@@ -38,7 +37,7 @@ function renderHotkeys(options: HotkeyHandlerOptions, visibleTab: TabId = 'trans
   });
 }
 
-// flush the microtask queue so the async handleKeyDown body completes
+// Lets the async key handler finish.
 async function flush() {
   await Promise.resolve();
   await Promise.resolve();
@@ -63,7 +62,7 @@ describe('useHotkeyHandler', () => {
       expect(onTabSwitch).toHaveBeenCalledWith('reader');
     });
 
-    test('Option+2 dispatches tabSwitch to the Translator, which shifted down one', async () => {
+    test('Option+2 dispatches tabSwitch to the Translator', async () => {
       const onTabSwitch = vi.fn();
       renderHotkeys({ handlers: { tabSwitch: onTabSwitch }, ownTab: 'app' });
       fireKey({ key: '2', code: 'Digit2', altKey: true, metaKey: false });
@@ -336,7 +335,7 @@ describe('useHotkeyHandler', () => {
       expect(event.defaultPrevented).toBe(true);
     });
 
-    test('Dictionary tab: quick-add key does not touch clipboard', async () => {
+    test('Dictionary tab: the quick-add key does not open an Add', async () => {
       setSelection('selected 文字');
       const onQuickAddCharacter = vi.fn();
 
@@ -344,8 +343,7 @@ describe('useHotkeyHandler', () => {
         { handlers: { quickAddCharacter: onQuickAddCharacter }, ownTab: 'dictionary' },
         'dictionary'
       );
-      // On the dictionary tab, Cmd+1 dispatches dictionaryTabHotkey instead — this
-      // hook has no onDictionaryTabHotkey wired, so nothing should be called.
+      // Cmd+1 is `dictionaryTabHotkey` there, which this registration has no handler for.
       fireKey({ key: '1' });
       await flush();
 
@@ -553,7 +551,7 @@ describe('useHotkeyHandler', () => {
       expect(onUndoSecond).toHaveBeenCalledTimes(1);
     });
 
-    test('canUndo flips to false on rerender without remounting the listener', async () => {
+    test('canUndo turned false by a rerender is what the next key press reads', async () => {
       const onUndo = vi.fn();
       const { rerender } = renderHotkeys(
         { handlers: { undo: onUndo }, canUndo: true, ownTab: 'dictionary' },
