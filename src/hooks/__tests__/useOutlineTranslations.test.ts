@@ -11,12 +11,10 @@ import type { ChapterHeader } from '../../types/ReaderTypes';
 
 type TitleFn = (text: string, options: OutlineBatchOptions) => Promise<string>;
 
-/** A fake title-batch call, typed as the hook takes it. */
 function titleCall(impl: TitleFn = async (text) => text): Mock<TitleFn> & OutlineBatchCall {
   return vi.fn(impl) as Mock<TitleFn> & OutlineBatchCall;
 }
 
-/** Open since the first settle, and still open at every batch's turn. */
 const OPEN: OutlineGate = { opening: 1, isOpen: () => true };
 const SHUT: OutlineGate = { opening: null, isOpen: () => false };
 
@@ -46,7 +44,6 @@ describe('useOutlineTranslations', () => {
     await waitFor(() => expect(result.current.isTranslating).toBe(false));
 
     expect(translateBatch).toHaveBeenCalledTimes(1);
-    // Nearest priorityLine (100) is ordered first within the one packed batch.
     expect(translateBatch).toHaveBeenCalledWith('Chapter Two\nChapter One', expect.anything());
     expect(result.current.getTranslatedTitle(100)).toBe('VN:Chapter Two');
     expect(result.current.getTranslatedTitle(0)).toBe('VN:Chapter One');
@@ -88,7 +85,7 @@ describe('useOutlineTranslations', () => {
 
   it('a failed batch is isolated: the rest of the outline still translates', async () => {
     const headers: ChapterHeader[] = [
-      { line: 0, title: '字'.repeat(500) }, // forces its own batch (BATCH_TARGET_CHARS = 200)
+      { line: 0, title: '字'.repeat(2_000) }, // forces its own batch (BATCH_TARGET_CHARS = 2_000)
       { line: 1, title: 'Chapter Two' },
     ];
     const translateBatch = titleCall(async (text: string) => {
@@ -117,10 +114,10 @@ describe('useOutlineTranslations', () => {
   });
 
   describe('a re-plan mid-batch (stale) keeps the batch already in flight', () => {
-    // Two headers that cannot share a batch (BATCH_TARGET_CHARS = 200), so the first is in
+    // Two headers that cannot share a batch (BATCH_TARGET_CHARS = 2_000), so the first is in
     // flight while the second waits.
     const headers: ChapterHeader[] = [
-      { line: 0, title: '字'.repeat(500) },
+      { line: 0, title: '字'.repeat(2_000) },
       { line: 1000, title: 'Chapter Two' },
     ];
 
@@ -190,9 +187,7 @@ describe('useOutlineTranslations', () => {
     });
 
     it('unmounting mid-batch lets nothing further reach the engine', async () => {
-      // A book switch is an unmount (BookReader is keyed by fingerprint), and the engine
-      // queue outlives it: any batch the old book sent after this would wait ahead of the
-      // new book's own text.
+      // A book switch is an unmount (`BookReader` is keyed by fingerprint).
       const { translateBatch, answer } = deferredEngine();
       const { unmount } = renderHook(() =>
         useOutlineTranslations({
@@ -231,11 +226,11 @@ describe('useOutlineTranslations', () => {
     expect(translateBatch).not.toHaveBeenCalled();
   });
 
-  it('packs batches of about 200 characters', async () => {
+  it('packs batches of about 2,000 characters', async () => {
     const headers: ChapterHeader[] = [
-      { line: 0, title: '一'.repeat(120) },
-      { line: 1, title: '二'.repeat(120) },
-      { line: 2, title: '三'.repeat(40) },
+      { line: 0, title: '一'.repeat(1_200) },
+      { line: 1, title: '二'.repeat(1_200) },
+      { line: 2, title: '三'.repeat(400) },
     ];
     const translateBatch = titleCall(async (text: string) => text);
     const { result } = renderHook(() =>
@@ -249,7 +244,10 @@ describe('useOutlineTranslations', () => {
     );
     await waitFor(() => expect(result.current.isTranslating).toBe(false));
 
-    expect(translateBatch.mock.calls.map(([text]) => text.length)).toEqual([120, 120 + 1 + 40]);
+    expect(translateBatch.mock.calls.map(([text]) => text.length)).toEqual([
+      1_200,
+      1_200 + 1 + 400,
+    ]);
   });
 
   it("hands each batch a check of the gate as it is when the batch's turn comes", async () => {
@@ -275,7 +273,7 @@ describe('useOutlineTranslations', () => {
 
   it('a batch declined as it is sent is not logged as lost, and is asked for again, nearest first, at the next opening', async () => {
     const headers: ChapterHeader[] = [
-      { line: 0, title: '字'.repeat(200) },
+      { line: 0, title: '字'.repeat(2_000) },
       { line: 1000, title: 'Chapter Two' },
     ];
     const translateBatch = titleCall(async (text: string): Promise<string> => text);
@@ -301,11 +299,11 @@ describe('useOutlineTranslations', () => {
 
     // No render ever saw the gate shut: the filler went busy and settled again in between.
     rerender({ gate: { opening: 2, isOpen: () => true } });
-    await waitFor(() => expect(result.current.getTranslatedTitle(0)).toBe('字'.repeat(200)));
+    await waitFor(() => expect(result.current.getTranslatedTitle(0)).toBe('字'.repeat(2_000)));
     expect(translateBatch.mock.calls.map(([text]) => text)).toEqual([
       'Chapter Two',
       'Chapter Two',
-      '字'.repeat(200),
+      '字'.repeat(2_000),
     ]);
   });
 });

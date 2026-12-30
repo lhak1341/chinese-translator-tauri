@@ -13,11 +13,7 @@ vi.mock(import('../../utils/reader/FramePacing'), async (importOriginal) => {
   };
 });
 
-/**
- * The React adapter over the Window Filler (`src/utils/reader/NativeWindowFiller.ts`): that inputs
- * reach it, that its rows reach the panels, and that unmount disposes it. The fill's own rules are
- * tested once, in `NativeWindowFiller.test.ts`, without `renderHook`.
- */
+/** The React adapter only: the fill's own rules are tested in `NativeWindowFiller.test.ts`. */
 
 const INITIAL = { linesVersion: 0, indexVersion: 1, isEnabled: true };
 

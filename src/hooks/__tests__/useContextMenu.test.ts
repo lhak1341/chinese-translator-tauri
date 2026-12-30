@@ -89,16 +89,15 @@ describe('useContextMenu — action handlers', () => {
     expect(result.current.menu.open).toBe(false);
   });
 
-  it('handleContextMenuDelete closes and shows a toast when onDelete throws', async () => {
+  it('handleContextMenuDelete closes and adds no toast when onDelete rejects', async () => {
     const { default: toast } = await import('../../utils/toast');
     actions = makeActions({ onDelete: vi.fn().mockRejectedValue(new Error('save failed')) });
     const { result } = renderHook(() => useContextMenu(actions));
     rightClickRow(result);
     await act(async () => result.current.handleContextMenuDelete());
     await act(async () => result.current.handleContextMenuDelete());
-    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('save failed'), {
-      duration: 6000,
-    });
+    expect(actions.onDelete).toHaveBeenCalledTimes(1);
+    expect(toast.error).not.toHaveBeenCalled();
     expect(result.current.menu.open).toBe(false);
   });
 });

@@ -15,23 +15,18 @@ interface UseEntrySelectionDeps {
   /** Every row the view shows after its filters, which select-all selects. */
   entries: EntryRef[];
   dictionaries: Record<string, DictionaryData>;
-  /** Whether a selection can move as a whole; `onBulkMove` is `undefined` when not, and the
-   * parent shows Move on that alone. False for a lookup table, whose string values move
-   * nowhere (`getMoveFamily`). */
+  /** `onBulkMove` is `undefined` when false, and the parent then offers no Move. False for a
+   * lookup table (`getMoveFamily`). */
   canBulkMove: boolean;
   withScrollPreservation: (asyncFn: () => Promise<void>) => Promise<void>;
   bulkDeleteEntries: DictionaryContextInterface['bulkDeleteEntries'];
   onSelectionChange?: (state: SelectionState) => void;
 }
 
-/** A selection, by entry. Keyed by `entryRefKey`, which is never parsed back: the entries
- * themselves are the values, so nothing here can be unreadable. */
+/** Keyed by `entryRefKey`. */
 type Selection = Map<string, EntryRef>;
 
-/**
- * The Dictionary table's multi-select, bulk delete and bulk move. It speaks entries (`EntryRef`),
- * each naming its dictionary, as `bulkDeleteEntries` takes them.
- */
+/** The Dictionary table's multi-select, bulk delete and bulk move. */
 export function useEntrySelection({
   entries,
   dictionaries,
@@ -55,10 +50,9 @@ export function useEntrySelection({
     setIsDeleting(false);
   }, []);
 
-  // Drop selected keys whose entry no longer exists (deleted or moved from the context menu,
-  // undone, edited to a new source). Without this the toolbar count stays too high and a bulk
-  // delete reports the ghosts as "not found" failures. Keys merely hidden by the search/filter
-  // are kept — only a key with no entry behind it is removed.
+  // A selected entry can go without the selection hearing of it (context menu, undo, a new
+  // source). Kept, it leaves the toolbar count too high and a bulk delete reports it as "not
+  // found". An entry merely hidden by the search or a filter stays selected.
   useEffect(() => {
     setSelection((prev) => {
       if (prev.size === 0) return prev;
@@ -98,8 +92,6 @@ export function useEntrySelection({
     [entries, withScrollPreservation]
   );
 
-  // The selection becomes one list of entries and one `bulkDeleteEntries` call, which commits
-  // it as one Dictionary Edit and owns every message.
   const handleBulkDelete = useCallback(async (): Promise<void> => {
     const current = selectionRef.current;
     if (current.size === 0) return;
@@ -123,8 +115,6 @@ export function useEntrySelection({
     setShowBulkMoveDialog(true);
   }, []);
 
-  // Notify parent about selection changes — placed after handleBulkDelete /
-  // handleBulkMove so the dep array can reference their stable useCallback values.
   useEffect(() => {
     if (onSelectionChange) {
       onSelectionChange({

@@ -89,16 +89,6 @@ export function quickAddTarget(
 }
 
 /**
- * The **quick-add choices**: which of `dictionaryIds` the Add form's dropdown offers, decided
- * over the same view as the target, so the dropdown can never offer a dictionary the target
- * rule would not consider active (the Reader's stale-config case). A proper-nouns dictionary
- * is a choice while the view has it active, a paired patterns dictionary while its
- * proper-nouns half is, and every other kind always. `opened` — the dictionary the form
- * opened on — is always a choice, so a fallback target (root `properNouns` over an empty
- * view) is never missing from its own dropdown. Returned in display order (`inDisplayOrder`),
- * whatever order `dictionaryIds` came in.
- */
-/**
  * Whether `id` is read by translations under `activeProperNouns` (an active list as the open
  * book's binding implies it): a proper-nouns dictionary when listed, a paired patterns one when
  * its proper-nouns half is, every other dictionary always.
@@ -108,6 +98,11 @@ export function isActiveDictionary(activeProperNouns: readonly string[], id: str
   return !isProperNounsDict(id) || activeProperNouns.includes(id);
 }
 
+/**
+ * The **quick-add choices** (GLOSSARY.md): what the Add form's dropdown offers. Decided over the
+ * same view as the target, so it never offers a dictionary the target rule sees as inactive.
+ * `opened` is always a choice, so a fallback target is never missing from its own dropdown.
+ */
 export function quickAddChoices(
   view: QuickAddView | null,
   dictionaryIds: readonly string[],

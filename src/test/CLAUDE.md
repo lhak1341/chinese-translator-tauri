@@ -34,6 +34,7 @@ For tests under any `__tests__` folder that render a component or hook. General 
 - **`renderHook` dep objects are stable `const`s outside the callback**; an inline one is new each render and loops until out of memory. No DOM node is attached, so an effect that returns early on `!ref.current` never runs its body.
 - **A key event's `target` is what the test dispatches on, not the focused element**: a guard reading `event.target` (`isEditableTarget`) sees focus only if you fire on that element; it still bubbles to `window`.
 - An event on any descendant's text bubbles to its row's handler (`fireEvent.contextMenu`), with no `.closest()` walk. For a ref-callback node, capture it in the callback and fire on it.
+- **To test state that holds only while an async call runs, give the mock a promise the test resolves**: assert, resolve, assert again. A flag set inside the mock proves only that the mock ran (an `isDeleting` test passed with the `setIsDeleting(true)` line removed).
 - Set a fixture's final state before `render()`: mutating it later keeps the reference, so `useMemo` never sees it.
 - To test a closure passed to a hook, mock the hook, capture the argument and call it (`VirtualRowComponent.test.tsx`). Test a plain function returning JSX inside a fragment.
 - The kit's `TableHeader` is a `rowgroup` too, so `getByRole('rowgroup')` finds two in a whole table: the scroller is the last one (`RuleMatchesModal.test.tsx`).

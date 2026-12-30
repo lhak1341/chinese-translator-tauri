@@ -30,12 +30,10 @@ export interface WindowedTranslation {
   /**
    * Changes whenever any row's content does — a page landing, lines landing, an eviction.
    *
-   * The getters above read the filler's latest lines and never change identity, which is what
-   * lets the panels' `estimateSize` stay stable — but it means a memoized panel cannot tell from
-   * them that there is new text to show. This is the value it watches instead.
+   * The getters above never change identity, so that the panels' `estimateSize` stays stable. A
+   * memoized panel cannot tell from them that there is new text, and watches this instead.
    */
   contentVersion: number;
-  /** True while a fill is in progress, for a quiet indicator rather than a blocking state. */
   isTranslating: boolean;
   /** The Window Filler's settle count while it is settled, `null` while it is not
    * (`NativeWindowSnapshot.isSettled`): each settle is a new value. */
@@ -46,10 +44,7 @@ export interface WindowedTranslation {
 
 /**
  * The Reader's Window Filler (`src/utils/reader/NativeWindowFiller.ts`, GLOSSARY.md "Window
- * Filler"), adapted to React: one filler per book instance (`BookReader` remounts per book,
- * ADR-050), re-planned from one effect whenever an input changes, read through
- * `useSyncExternalStore`, disposed on unmount. The fill's rules are the filler's and are tested
- * there, without `renderHook`. What stays here is display: the row getters and `contentVersion`.
+ * Filler"), adapted to React. One filler per book: `BookReader` remounts per book (ADR-050).
  */
 export function useWindowedTranslation({
   lineCount,
@@ -97,8 +92,6 @@ export function useWindowedTranslation({
     viewportLines,
   ]);
 
-  // Getters that read the filler's latest lines, so they keep their identity while lines land;
-  // `contentVersion` is what tells a memoized panel to look again.
   const stable = useMemo(() => {
     const rowOf =
       (panel: Panel) =>

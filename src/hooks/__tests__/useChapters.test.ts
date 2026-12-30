@@ -29,12 +29,12 @@ const CACHED: ChapterOutlineSummary = {
   candidates: [{ pattern: 'chapter', hitCount: 3, medianGap: 95, regularity: 1 }],
 };
 
-// Titles over BATCH_TARGET_CHARS (200) each, so every chapter is its own engine call and
+// Titles over BATCH_TARGET_CHARS (2,000) each, so every chapter is its own engine call and
 // the order of calls shows the order of priority.
 const HEADERS: ChapterHeader[] = [
-  { line: 0, title: '一'.repeat(500) },
-  { line: 100, title: '二'.repeat(500) },
-  { line: 190, title: '三'.repeat(500) },
+  { line: 0, title: '一'.repeat(2_000) },
+  { line: 100, title: '二'.repeat(2_000) },
+  { line: 190, title: '三'.repeat(2_000) },
 ];
 
 function deferredEngine() {

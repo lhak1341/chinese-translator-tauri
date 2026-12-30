@@ -18,7 +18,6 @@ const dicts: Record<string, DictionaryData> = { phrases };
 const ref = (dictionaryId: string, key: string): EntryRef => ({ dictionaryId, key });
 const 龙 = ref('phrases', '龙');
 const 凤凰 = ref('phrases', '凤凰');
-// Rows from two dictionaries holding the same source.
 const twoDictionaryEntries = [ref('phrases', '龙'), ref('properNouns', '龙')];
 
 function makeProps(overrides = {}) {
@@ -75,7 +74,7 @@ describe('useEntrySelection — setSelected', () => {
     expect(result.current.selectedCount).toBe(2);
   });
 
-  // The old composite key `source::dictionaryId` threw on such a source while rendering.
+  // A source may hold the separator a joined key would be split at.
   it('selects an entry whose source holds "::" or ":"', () => {
     const { result } = renderHook(() => useEntrySelection(makeProps()));
     act(() => result.current.setSelected(ref('phrases', 'a::b'), true));
@@ -108,8 +107,7 @@ describe('useEntrySelection — handleSelectAll', () => {
   });
 });
 
-// `bulkDeleteEntries` owns every bulk-delete message (useDictionaryCRUD.test.ts); this hook
-// only hands it the selected entries and never toasts.
+// `bulkDeleteEntries` owns every bulk-delete message (useDictionaryCRUD.test.ts).
 const noToasts = () => {
   expect(toast.success).not.toHaveBeenCalled();
   expect(toast.warning).not.toHaveBeenCalled();
@@ -196,15 +194,16 @@ describe('useEntrySelection — handleBulkDelete', () => {
   });
 
   it('sets isDeleting=true during execution, false after', async () => {
-    let capturedDeleting = false;
-    const bulkDeleteEntries = vi.fn().mockImplementation(async () => {
-      capturedDeleting = true;
-      return { count: 1, missing: [] };
-    });
+    let finishDelete = (_: { count: number; missing: EntryRef[] }): void => {};
+    const bulkDeleteEntries = vi.fn(
+      () =>
+        new Promise<{ count: number; missing: EntryRef[] }>((resolve) => (finishDelete = resolve))
+    );
     const { result } = renderHook(() => useEntrySelection(makeProps({ bulkDeleteEntries })));
     act(() => result.current.setSelected(龙, true));
-    await act(async () => result.current.handleBulkDelete());
-    expect(capturedDeleting).toBe(true);
+    act(() => void result.current.handleBulkDelete());
+    expect(result.current.isDeleting).toBe(true);
+    await act(async () => finishDelete({ count: 1, missing: [] }));
     expect(result.current.isDeleting).toBe(false);
   });
 });

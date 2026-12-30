@@ -103,6 +103,8 @@ The mistake runs the other way as well: a documented method with an `@example` c
 
 The inverse: **changing who calls a function, what it returns or a text on screen falsifies every sentence that states it**, and `lint:docs` passes, since it checks only that names exist. Grep the function's name and the old on-screen text in `GLOSSARY.md`, comments and tests, and run the full suite. When writing such a sentence, say what kind of code calls it, not a closed list ("the sole caller", "called from A, B and C").
 
+**Replacing a mechanism orphans whatever it was the reason for, and nothing fails**: limits tuned to it, guards against it, comments and ADR index rows that explain by it. Grep the old mechanism's words (queue, frame, chunk), not only its deleted symbols, and measure each limit again. The chapter titles' batch size stayed at the JavaScript engine's 200 characters after the native engine made 2,000 cheap.
+
 **Verify each batch:**
 
 ```bash

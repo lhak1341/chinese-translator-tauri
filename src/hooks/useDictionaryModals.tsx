@@ -20,7 +20,6 @@ import type { QuickAddAction } from '../utils/ui/HotkeyDispatchTable';
 import type { SavedEntry } from '../types/DictionaryTypes';
 import type { TranslatePreview } from './useFullTranslationPreview';
 
-/** What the open Add was opened on. Private: the dialog is the hook's only output of it. */
 interface QuickAddModalState {
   isOpen: boolean;
   dictionaryId: string;
@@ -29,8 +28,8 @@ interface QuickAddModalState {
   place?: SelectedPlace;
   view: QuickAddView | null;
   shortlist: QuickAddShortlist | null;
-  /** New on every open — keys the dialog, so an Add opened over an open one mounts a fresh
-   * form (the form seeds once per mount). */
+  /** New on every open, and the dialog's key: the form seeds once per mount, so an Add opened
+   * over an open one needs a fresh form. */
   openId: number;
 }
 
@@ -46,11 +45,8 @@ const CLOSED: QuickAddModalState = {
 type OpenQuickAdd = (source?: string, place?: SelectedPlace) => Promise<void>;
 
 export interface DictionaryModals {
-  /** One opener per Add action, keyed by the dispatch table's action types — a surface
-   * spreads it into its hotkey handlers (or its action record) as is. */
   handlers: Record<QuickAddAction, OpenQuickAdd>;
-  /** The open Add — error boundary + `DictionaryEntry`, wired from the modal state — or
-   * `null`. The surface renders it; it passes nothing in. */
+  /** `null` while no Add is open. */
   dialog: React.ReactNode;
 }
 
@@ -58,8 +54,7 @@ export interface DictionaryModals {
 const sharedShortlistMemory = new Map<QuickAddKind, string>();
 
 export interface DictionaryModalsOptions {
-  /** The last shortlist pick per kind. Defaults to the session-wide memory; tests inject
-   * their own. */
+  /** Defaults to the session's shared memory. */
   shortlistMemory?: Map<QuickAddKind, string>;
   /** What the form's "Full" line asks. Must be stable: another function asks again. */
   translatePreview: TranslatePreview;
@@ -72,26 +67,10 @@ export interface DictionaryModalsOptions {
  * The quick-add dialog: its openers, keyed by Add action, and the dialog itself. See
  * GLOSSARY.md "Quick-add dialog".
  *
- * Owns the modal's open/close state, and the quick-add view each open decided over: every
- * opener loads the view once through `loadView` and stores it with the target, so the form's
- * dropdown (`quickAddChoices`) reads the same view the target came from.
- *
- * The hook reads its own providers, so every surface — the Translator and the Reader — gets
- * the same Adds from one call. The view comes from the binding provider's `loadQuickAddView`:
- * config as the open book's binding implies it while a book is open, config as loaded
- * otherwise. Every opener, Cmd-1..6, goes through it, so no Add can decide over a view that
- * disagrees with the open book. `dictionaries` and `unreadDictionaryIds` are read from the
- * Dictionary Store as an opener runs, for the shortlist and the Cmd-5/6 existence checks: the
- * hook reads no dictionary while rendering, so a write re-renders neither surface (ADR-117
- * addendum).
- *
- * Cmd-3 and Cmd-4 open with a **quick-add shortlist** (`quickAddShortlist`) the form can switch
- * through, and open on the shortlist entry last picked for that key — `shortlistMemory`, keyed
- * by shortlist kind. A pick is remembered when the form switches to a shortlist entry, by the
- * toggle row, its keys, or the dropdown. A remembered pick that is no longer on the shortlist
- * (its book's generics differ) falls back to the root dictionary. The default memory is
- * module-level, so the Translator and the Reader share it for the session; tests inject their
- * own.
+ * Every opener loads the view once and stores it with the target, so the form's dropdown
+ * (`quickAddChoices`) reads the same view the target came from. The dictionaries are read from
+ * the store as an opener runs, never while rendering, so a write does not re-render the Reader
+ * (ADR-117 addendum).
  */
 export function useDictionaryModals({
   shortlistMemory = sharedShortlistMemory,
@@ -101,14 +80,11 @@ export function useDictionaryModals({
   const { getDictionarySnapshot, betweenWrites } = useDictionaryActions();
   const { loadQuickAddView: loadView } = useBookBindingActions();
   const [modalState, setModalState] = useState<QuickAddModalState>(CLOSED);
-  // The open modal's shortlist, read by the change handler to decide what to remember.
   const shortlistRef = useRef<QuickAddShortlist | null>(null);
-  // Counts opens, for each open's `openId`.
   const openCountRef = useRef(0);
 
-  // Every opener ends here: all of the modal's state is set in one update, after the
-  // dictionary is resolved, so the dialog never opens with the source set and the dictionary
-  // not (empty fields). `shortlist` is `null` for an Add with no shortlist.
+  // All of the modal's state is set in one update, after the dictionary is resolved, so the
+  // dialog never opens with the source set and the dictionary not (empty fields).
   const present = useCallback(
     (
       view: QuickAddView | null,
@@ -173,12 +149,6 @@ export function useDictionaryModals({
     [openQuickAddShortlist]
   );
 
-  /**
-   * Open Quick Add on the target `quickAddTarget` (utils/dictionary/QuickAddTarget.ts) picks
-   * for Cmd-5 (`properNoun`) or Cmd-6 (`structuralPattern`) over the view loaded at call time.
-   * After a force reload, invalidateAppConfig() has been called so the next open picks up the
-   * fresh value automatically. Only Cmd-6 can miss (`pairMissing`); Cmd-5 always opens.
-   */
   const openQuickAddTarget = useCallback(
     async (kind: QuickAddKind, source = '', place?: SelectedPlace): Promise<void> => {
       const view = await loadView();

@@ -14,25 +14,15 @@ import type { UseReadingAnchorResult } from './useReadingAnchor';
 
 export interface UseChaptersOptions {
   fingerprint: string;
-  /** The book record's cached outline at open time — see `useChapterOutline`. */
   cachedOutline: ChapterOutlineSummary | null;
-  /** The book record's persisted manual override at open time, or `null`. */
   cachedManualPattern: ChapterPatternId | null;
-  /** Where the reader is. `anchorLine` places the current chapter; `readLine()` is what a
-   * step reads, because a key-repeated `]` can run before React re-renders; `scrollToLine`
-   * is how a step lands. */
   anchor: Pick<UseReadingAnchorResult, 'anchorLine' | 'readLine' | 'scrollToLine'>;
-  /** The title-batch call — see `useOutlineTranslations`. */
   translateBatch: OutlineBatchCall;
-  /** See `useOutlineTranslations`. */
   dictionaryVersion: number;
-  /** When title translation may run. The caller composes it (tab visible, an index built, the
-   * Window Filler settled) — this module does not know the viewport fill exists. */
   titleGate: OutlineGate;
 }
 
-/** The chapter-structure choice: every pattern's election stats and which one drives the
- * outline. The slice the binding dialog needs, without the rest of the chapters. */
+/** The slice the binding dialog needs, without the rest of the chapters. */
 export interface ChapterOverride {
   candidates: ChapterPatternCandidate[];
   /** The manual override when one is set, else the elected pattern, else `null`. */
@@ -48,9 +38,8 @@ export interface Chapters {
   /** Index into `headers` of the chapter the anchor is in, or `-1` before the first. */
   currentIndex: number;
   current: ChapterHeader | null;
-  /** Whether `step(direction)` would go anywhere from where the reader is now. */
   canStep: (direction: -1 | 1) => boolean;
-  /** Jump to the next chapter, or back — see `stepChapter` for the previous-track rule. */
+  /** See `stepChapter` for where back goes. */
   step: (direction: -1 | 1) => void;
   /** What to show for a header: its Vietnamese once translated (stale titles included),
    * else the original, else a placeholder for a header line with no text. A new function each
@@ -62,12 +51,9 @@ export interface Chapters {
 }
 
 /**
- * Everything the Reader knows about chapters, behind one interface: the elected (or
- * overridden) outline, which chapter the anchor is in, stepping between chapters, and the
- * titles' background translation.
+ * Everything the Reader knows about chapters, behind one interface (GLOSSARY.md "Chapters").
  *
- * Owns the one wiring rule that used to live in `BookReader` and went wrong there: title
- * translation is prioritized by the *current chapter's* line, not the anchor line, so
+ * Title translation is prioritized by the *current chapter's* line, not the anchor line, so
  * scrolling within a chapter never re-plans it.
  */
 export function useChapters({
@@ -83,11 +69,9 @@ export function useChapters({
   const outline = useChapterOutline({ fingerprint, cachedOutline, cachedManualPattern });
   const { headers } = outline;
 
-  // `anchorLine`, not the virtualizer's first rendered row: that range includes the
-  // overscan above the viewport, so a chapter derived from it lagged a real chapter
-  // boundary by up to that many lines — "next" then read the reader as still in the
-  // chapter before and jumped back to a start already scrolled past. `anchorLine` is the
-  // topmost line actually touching the viewport.
+  // `anchorLine`, not the virtualizer's first rendered row: that range includes the overscan
+  // above the viewport, so just past a chapter boundary the reader would still count as in the
+  // chapter before, and "next" would jump back to a start already scrolled past.
   const currentIndex = currentChapterIndex(headers, anchorLine);
   const current = currentIndex >= 0 ? headers[currentIndex] : null;
 
@@ -106,11 +90,8 @@ export function useChapters({
 
   const step = useCallback(
     (direction: -1 | 1): void => {
-      // `readLine()`, not `anchorLine`: a rapid second `]` can fire before React has
-      // re-rendered after the first, and the hotkey listener would then run this exact
-      // closure still bound to the pre-jump `anchorLine`, recomputing the target it just
-      // jumped to. `scrollToLine` sets the anchor synchronously, so `readLine()` is right
-      // whichever render's closure runs.
+      // `readLine()`, not `anchorLine`: a rapid second `]` can fire before React re-renders, and
+      // would compute the target it just jumped to. `scrollToLine` sets the anchor synchronously.
       const target = stepChapter(headers, readLine(), direction);
       if (target) scrollToLine(target.line);
     },

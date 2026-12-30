@@ -11,14 +11,11 @@ import {
   type PatternTypeFilter,
 } from '../utils/dictionary/EntryFilters';
 
-/** Which filter dimensions apply to a dictionary — derived from its entry capabilities, so the
- * filter panel and the reset on a dictionary switch read the same fact. */
+/** Which filter dimensions apply to a dictionary. The filter panel and the reset on a dictionary
+ * switch both read it. */
 export interface AvailableFilters {
-  /** X only / X–Y / with # / no variable: pattern templates. */
   patternType: boolean;
-  /** All / allowed / not allowed: kinds whose VAR flag is a per-entry toggle. */
   variable: boolean;
-  /** Semantic types: kinds whose entries can carry one. */
   semantic: boolean;
 }
 
@@ -59,9 +56,8 @@ export function useDictionaryEntryFilter(
 
   const debouncedSearchTerm = useDebouncedValue(searchTerm, SEARCH_DEBOUNCE_MS);
 
-  // On a dictionary switch, clear only the filters the new dictionary does not support; the
-  // search term and the rest carry over. Adjusted during render, not in an effect, so the
-  // first render of the new dictionary already filters with the cleared state.
+  // Adjusted during render, not in an effect, so the first render of a new dictionary already
+  // filters without the filters it does not support.
   const [filtersFor, setFiltersFor] = useState(selectedDictionary);
   if (filtersFor !== selectedDictionary) {
     setFiltersFor(selectedDictionary);
@@ -93,7 +89,6 @@ export function useDictionaryEntryFilter(
       });
     }
 
-    // The rules are `EntryFilters.ts`'s, shared with the Basket's search.
     if (filterVariable !== 'all') {
       entries = entries.filter(([, translation]) =>
         matchesVariable(entryFields(translation).allowAsPatternVariable, filterVariable)

@@ -93,7 +93,6 @@ describe('useDictionaryEntryFilter — search (debounced)', () => {
     act(() => {
       result.current.setSearchTerm('仙');
     });
-    // timer not advanced yet
     expect(result.current.filteredEntries).toHaveLength(5);
   });
 });

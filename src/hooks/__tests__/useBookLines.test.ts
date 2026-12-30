@@ -4,9 +4,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { useBookLines } from '../useBookLines';
 import { BookLinesStore } from '../../utils/reader/BookLinesStore';
 
-// The page, eviction and error rules are `BookLinesStore.test.ts`'s. This file only pins the
-// adapter: the store `ReaderTab` hands it is followed through `useSyncExternalStore`, opened
-// on mount and closed on unmount.
+// The adapter only: the page, eviction and error rules are `BookLinesStore.test.ts`'s.
 
 const readBookLines = vi.fn();
 

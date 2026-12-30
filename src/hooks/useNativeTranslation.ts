@@ -26,9 +26,7 @@ import type { TranslatePreview } from './useFullTranslationPreview';
 const PANELS = ['original', 'translation', 'characterOnly'] as const satisfies readonly Panel[];
 
 export interface UseNativeTranslationOptions {
-  /** The Translator's input. */
   text: string;
-  /** Whether the Translator is the visible tab. */
   isActive: boolean;
   /** The three panels' scrollers. */
   originalTextRef: RefObject<HTMLElement | null>;
@@ -38,7 +36,6 @@ export interface UseNativeTranslationOptions {
   onTranslated: (ms: number) => void;
 }
 
-/** What the three panels draw. */
 export interface NativeTextView extends Pick<NativeDocumentSnapshot, 'lines' | 'translated'> {
   highlight: NativeEntry | null;
   /** Stable. */
@@ -51,20 +48,18 @@ export interface NativeTranslationState {
   stop: () => void;
   /** Call before setting the input: the same text again goes on where it was stopped or failed. */
   translateAgain: (text: string) => void;
-  /** For `useSelectionMapper`. */
   mapSelection: SelectionMapper;
-  /** For `useDictionaryModals`, both. */
   preview: TranslatePreview;
   whatWon: WhatWon;
 }
 
 /**
- * The Translator tab's text (`NativeDocument`), the lit entry, and what an Add needs. Lines,
- * entries and selections are the Reader's (`NativeLines.ts`), with a line of the input for a line of the book.
+ * The Translator tab's text (GLOSSARY.md "Native document"), the lit entry, and what an Add needs.
+ * Entries and selections are the Reader's (`NativeLines.ts`), with a line of the input for a line
+ * of the book.
  *
  * The lit entry is kept over a dictionary edit, and lights whatever holds its characters then
- * (`isSameHighlight`). It belongs to one text. The top line of each panel stays where it is while
- * translations land; a new text starts at the top.
+ * (`isSameHighlight`).
  */
 export function useNativeTranslation({
   text,

@@ -1,11 +1,3 @@
-/**
- * Coverage for useDictionaryModals — previously the only hook in src/hooks/ with no
- * test file. The quickAddCustomProperNoun/quickAddCustomStructuralPattern handlers carry
- * real branching (config-driven dictionary resolution) and already produced one
- * production bug (CRITICAL FIX 2026-01-20: React state-batching left empty dialog
- * fields for Cmd-5) — this file guards the resolution branches and the atomic
- * setModalState fix.
- */
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
 import { render, act } from '@testing-library/react';
@@ -31,13 +23,11 @@ vi.mock('../../components/dictionary/DictionaryEntry', async () => {
 
 // The hook reads its own providers; each render sets what they hold.
 const providers = vi.hoisted(() => ({ dictionaries: {}, loadView: null }));
-// The openers read the store as they run, through the stable actions.
 const actions = vi.hoisted(() => ({
   getDictionarySnapshot: () => ({ dictionaries: providers.dictionaries, unreadDictionaryIds: [] }),
   betweenWrites: async (work) => work(),
 }));
 vi.mock('../../components/dictionary/DictionaryContext', () => ({
-  useDictionary: () => ({ dictionaries: providers.dictionaries, unreadDictionaryIds: [] }),
   useDictionaryActions: () => actions,
 }));
 vi.mock('../../components/BookBindingContext', () => ({
@@ -98,8 +88,6 @@ function renderModals(dictionaries, loadView, shortlistMemory, translatePreview 
 }
 
 const isOpen = () => form.props !== null;
-
-// ── Fixed-dictionary handlers ────────────────────────────────────────────────────
 
 describe('useDictionaryModals — fixed-dictionary openers', () => {
   test.each([
@@ -178,8 +166,7 @@ describe('useDictionaryModals — fixed-dictionary openers', () => {
     expect(isOpen()).toBe(false);
   });
 
-  test('every opener asks the injected loadView, once, and decides over what it returns', async () => {
-    // The surface's view, not config: loadView is the seam the Reader plugs its binding into.
+  test('an opener asks the binding provider for the view once, and decides over what it returns', async () => {
     const loadView = vi.fn(async () => ({
       activeProperNouns: ['properNouns-f_Bound'],
       defaultQuickAddDictionary: 'properNouns-f_Bound',
@@ -209,8 +196,6 @@ describe('useDictionaryModals — fixed-dictionary openers', () => {
     expect(form.props.initialSource).toBe('keep me');
   });
 });
-
-// ── quickAddCustomProperNoun (Cmd-5) ────────────────────────────────────────────
 
 describe('useDictionaryModals — quickAddCustomProperNoun', () => {
   test('uses defaultQuickAddDictionary when it is present in activeProperNouns', async () => {
@@ -282,26 +267,18 @@ describe('useDictionaryModals — quickAddCustomProperNoun', () => {
     expect(isOpen()).toBe(true);
   });
 
-  test('config load failure falls back to properNouns but still opens the modal (CRITICAL FIX 2026-01-20)', async () => {
+  test('config load failure falls back to properNouns but still opens the modal', async () => {
     loadAppConfig.mockRejectedValue(new Error('disk read failed'));
     const { result } = renderModals({}, loadQuickAddConfig);
     await act(async () => {
       await result.current.handlers.quickAddCustomProperNoun('clip text');
     });
-    // Regression guard for the batching bug: dictionaryId and text must both be
-    // correct after the single atomic setModalState call, not left in a partial state.
+    // Set in one update: a dialog opened with only one of the two shows empty fields.
     expect(form.props.selectedDictionary).toBe('properNouns');
     expect(form.props.initialSource).toBe('clip text');
     expect(isOpen()).toBe(true);
   });
 });
-
-// ── quickAddCustomStructuralPattern (Cmd-6) ─────────────────────────────────────
-//
-// dictionaries (DictionaryContext state) is injected directly — the hook no longer fires a
-// live listFictionPatternDictionaries IPC call to verify existence (root-caused: ConfigurationManager
-// now refreshes DictionaryContext on every dictionary create/rename, so this in-memory check is
-// never stale). See TabbedInterface.tsx's Cmd-6 path for the sibling call using the same check.
 
 describe('useDictionaryModals — quickAddCustomStructuralPattern', () => {
   test('derives patterns-<suffix> from a fiction defaultQuickAddDictionary and opens when it exists', async () => {
@@ -354,7 +331,6 @@ describe('useDictionaryModals — quickAddCustomStructuralPattern', () => {
         defaultQuickAddDictionary: 'properNouns-f_Novel',
       })
     );
-    // f_Novel's pattern dict was never created (or context hasn't been refreshed yet)
     const { result } = renderModals({}, loadQuickAddConfig);
     await act(async () => {
       await result.current.handlers.quickAddCustomStructuralPattern('clip');
@@ -365,7 +341,7 @@ describe('useDictionaryModals — quickAddCustomStructuralPattern', () => {
     );
   });
 
-  test('re-resolves against the latest dictionaries value on re-render (no stale closure)', async () => {
+  test('finds a patterns dictionary created after an earlier miss', async () => {
     loadAppConfig.mockResolvedValue(
       makeConfig({
         activeProperNouns: ['properNouns-f_Novel'],
@@ -396,8 +372,6 @@ describe('useDictionaryModals — quickAddCustomStructuralPattern', () => {
     expect(isOpen()).toBe(true);
   });
 });
-
-// ── Cmd-3/Cmd-4 quick-add shortlist and its remembered pick ─────────────────────
 
 describe('useDictionaryModals — quick-add shortlist', () => {
   const twoGenerics = () => ({
