@@ -67,19 +67,18 @@ export interface CommitPointDeps {
 }
 
 /**
- * The "keep them" tick: the losing books get `dictionaryId` (the target, or a patterns
- * target's proper-nouns half) in their dictionary sets. Offered only for a non-fiction target
- * that some book loses entries to from outside a root dictionary.
+ * The "keep them" tick: the books in `fingerprints` get `dictionaryId` in their dictionary sets.
+ * Offered only for a non-fiction target that some book loses entries to from outside a root
+ * dictionary.
  */
 export interface KeepOffer {
-  /** The proper-nouns id the books' sets get. */
+  /** The target, or a patterns target's proper-nouns half: sets hold proper-nouns ids only. */
   dictionaryId: string;
-  /** Ticked (the default). */
   on: boolean;
   /** The books the tick gives the target: the losing ones that read a moved entry outside a
    * root dictionary (`keepingBooks`). Never empty: with none, no tick is offered. */
   fingerprints: readonly string[];
-  /** The target's entries the move does not bring, which those books also start reading. */
+  /** Entries those books also start reading beside the moved ones, in both halves of a pair. */
   otherEntries: number;
 }
 
@@ -92,12 +91,10 @@ export interface CommitImpact extends MoveImpact {
   keep: KeepOffer | null;
 }
 
-/** What applying the tick after a commit came to. */
 export interface KeepOutcome {
   dictionaryId: string;
   /** How many books were to keep reading it. */
   books: number;
-  /** Why it could not be written, or `null`. */
   error: string | null;
 }
 
@@ -124,7 +121,6 @@ export interface MoveOutcome extends CommitOutcome {
   mark: MarkOutcome | null;
 }
 
-/** The move a preview is asked for. */
 export interface MoveRequest {
   /** The family index the view shows. Planning from it, never from the commit turn's `dicts`,
    * makes a commit queued behind an edit to one of the copies refused instead of overwriting it. */
@@ -136,7 +132,6 @@ export interface MoveRequest {
   /** How each colliding source lands, or `null` while one is undecided: the impact shows and
    * nothing is planned. */
   resolutions: Readonly<Record<string, GatherResolution>> | null;
-  /** The "keep them" tick, if one is offered. */
   keepOn: boolean;
 }
 
@@ -262,7 +257,6 @@ export function createCommitPoint(deps: CommitPointDeps): CommitPoint {
     return { ...impact, line: describeImpact(impact), fictionTarget, keep };
   }
 
-  /** The "keep them" tick of `impact`, applied once its commit has landed. */
   async function applyKeep({ keep }: CommitImpact): Promise<KeepOutcome | null> {
     if (!keep?.on || !deps.keepReading) return null;
     const { dictionaryId, fingerprints } = keep;

@@ -33,10 +33,7 @@ export interface WorkspaceViewProps {
   onGather: () => void;
 }
 
-/**
- * The cross-dictionary workspace's frame: the family switch (each family with its basket's
- * size, "Names & phrases · 34") and the mode switch (Tab) on top, then the mode's own view.
- */
+/** The cross-dictionary workspace's frame: the mode and family switches over the mode's own view. */
 export default function WorkspaceView({
   workspace,
   snapshot,

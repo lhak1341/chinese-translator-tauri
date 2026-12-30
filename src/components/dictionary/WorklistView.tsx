@@ -175,9 +175,7 @@ export interface WorklistViewProps {
   isActive?: boolean;
   /** Cmd+L focuses the Worklist's text box while the workspace shows. */
   searchRef?: React.RefObject<HTMLInputElement>;
-  /** Enter or the Consolidate button: commits the card and reports the outcome. */
   onConsolidate: () => void;
-  /** I or the card's button: marks the card's group intentional, or unmarks it. */
   onToggleIntentional: () => void;
 }
 

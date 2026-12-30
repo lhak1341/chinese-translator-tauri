@@ -4,7 +4,6 @@
  * puts it; the index is where it falls back to when that item is gone.
  */
 
-/** Never changed in place: each move or settle gives a new one. */
 export interface KeyedCursor {
   /** The item the cursor is on, or `null` before it has settled on one. */
   readonly key: string | null;

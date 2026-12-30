@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo, type Dispatch, type SetStateAction } from 'react';
-import { useDebouncedValue } from './useDebouncedValue';
+import { SEARCH_DEBOUNCE_MS, useDebouncedValue } from './useDebouncedValue';
 import type { DictionaryData, DictionaryEntryValue } from '../types/DictionaryTypes';
 import { entryCapabilities, entryFields } from '../utils/dictionary';
 import { foldForSearch } from '../utils/text/foldForSearch';
@@ -10,8 +10,6 @@ import {
   matchesVariable,
   type PatternTypeFilter,
 } from '../utils/dictionary/EntryFilters';
-
-const SEARCH_DEBOUNCE_MS = 150;
 
 /** Which filter dimensions apply to a dictionary — derived from its entry capabilities, so the
  * filter panel and the reset on a dictionary switch read the same fact. */

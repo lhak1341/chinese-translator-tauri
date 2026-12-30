@@ -37,22 +37,18 @@ function copySetAfterRename(key: string, renames: readonly DictionaryRename[]): 
     .join('\t');
 }
 
-/** Never changed in place: each write builds a new one. */
 export interface FamilyBasket {
   /** The basket, in the order added, by `entryRefKey`. */
   readonly refs: ReadonlyMap<string, EntryRef>;
-  /** The search's filters: dictionary chips, active, VAR and types. */
   readonly filters: BasketFilters;
-  /** The gather's target, or `null`. */
   readonly target: string | null;
   /** A target picked through "Create …": the proper-nouns id Gather creates. The picker offers
    * one only for an id that does not exist, so no rename maps it; `renamed` carries it anyway. */
   readonly pendingCreate: string | null;
-  /** The "Not in target" filter. */
   readonly notInTarget: boolean;
-  /** The conflict decisions, by source. */
+  /** By source. */
   readonly conflicts: ReadonlyMap<string, ConflictState>;
-  /** The Gather's "keep them" tick: back on when the target changes. */
+  /** The Gather's "keep them" tick. */
   readonly keep: boolean;
 }
 

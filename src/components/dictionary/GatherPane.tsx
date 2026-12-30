@@ -71,10 +71,8 @@ function SectionList<T>({
 export interface GatherPaneProps {
   workspace: CrossDictionaryWorkspace;
   gather: GatherView;
-  /** The snapshot's gloss. */
   gloss: (source: string) => string;
   isActive?: boolean;
-  /** Gather (the button or Cmd+Enter): commits and reports the outcome. */
   onGather: () => void;
 }
 
@@ -82,8 +80,8 @@ export interface GatherPaneProps {
  * The Basket's right pane once a target is chosen: the target's end state (GLOSSARY.md
  * "Gather"). *Conflicts* lists every source the gather collides on, each resolved on the same
  * survivor card the Worklist uses; *Incoming* is the rest of the basket; *Already in target*
- * (folded) is what the target holds that the search matches. Gather stays unavailable while a
- * conflict is open. Every value comes from the workspace module; only the fold is local.
+ * (folded) is what the target holds that the search matches. Every value comes from the workspace
+ * module; only the fold is local.
  */
 export default function GatherPane({
   workspace,

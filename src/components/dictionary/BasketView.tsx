@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Check, X } from 'lucide-react';
 import { Table } from '@lhak/style/react';
 import { useVirtualScrollRange } from '../../hooks/useVirtualScrollRange';
-import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { SEARCH_DEBOUNCE_MS, useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { getDictionaryLabel } from '../../utils/dictionary/DictionaryLabels';
 import { entryRefKey } from '../../utils/dictionary/DictionaryEdit';
 import { FAMILY_FILTERS, type SearchGroup } from '../../utils/dictionary/BasketSearch';
@@ -22,9 +22,6 @@ import type {
 } from './CrossDictionaryWorkspace';
 import styles from '../../styles/CrossDictionaryWorkspace.module.css';
 import { isSubmitEnter } from '../../utils/ui/SubmitEnter';
-
-/** The search's debounce, the Dictionary tab's own (`useDictionaryEntryFilter`). */
-const SEARCH_DEBOUNCE_MS = 150;
 
 /** A result group as rows: its head, then one row per copy, each at `ITEM_HEIGHT`, so the
  * uncapped list virtualizes through `VirtualTableBody`. */
@@ -54,7 +51,6 @@ export interface BasketViewProps {
   isActive?: boolean;
   /** Cmd+L focuses the Basket's search while it shows. */
   searchRef?: React.RefObject<HTMLInputElement>;
-  /** Gather (the button or Cmd+Enter in a field): commits and reports the outcome. */
   onGather: () => void;
 }
 
