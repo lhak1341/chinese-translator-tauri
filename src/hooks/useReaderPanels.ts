@@ -8,62 +8,50 @@ import { remeasureRows } from '../utils/reader/panels/RowRemeasure';
 import { reportVirtualizer } from '../profiling/ProfilingHooks';
 
 /**
- * How wide one source Chinese character renders in each panel, in em.
- *
- * The Chinese panel is 1 by definition. The other two are Latin text, at roughly half an
- * em a character: a Chinese character becomes about three Latin characters in running
- * Vietnamese prose, and about five in the character-only gloss, where every character is
- * spelled out and space-separated. Calibrated by eye against real chapters — they are the
- * estimate's only tuning knob, and being wrong costs scrollbar accuracy in unvisited
- * regions, nothing more.
+ * Latin text runs at roughly half an em a character: a Chinese character becomes about three
+ * Latin characters in Vietnamese prose, and about five in the character-only gloss, where every
+ * character is spelled out and space-separated. Calibrated by eye against real chapters; being
+ * wrong costs only scrollbar accuracy in unvisited regions.
  */
 const EM_PER_CHAR_ORIGINAL = 1;
 const EM_PER_CHAR_TRANSLATION = 1.5;
 const EM_PER_CHAR_CHARACTER_ONLY = 2.5;
 
-/** Space / Shift+Space move the master by this much of its viewport. */
 const PAGE_FRACTION = 0.9;
 
 /**
- * Lines requested beyond the master's rendered range in each direction.
- *
- * A row that mounts before its text arrives is one placeholder line tall and grows to its
- * real wrapped height when the page lands — a visible shift. Fetching well ahead of the
- * rendered range means that only happens on the very first paint of a region, not on
- * every row during ordinary scrolling.
+ * Lines requested beyond the master's rendered range in each direction. A row that mounts before
+ * its text arrives is one placeholder line tall and grows when the page lands, a visible shift, so
+ * pages are fetched well ahead of ordinary scrolling.
  */
 const PREFETCH_LINES = 600;
 
 export interface UseReaderPanelsOptions {
   lineCount: number;
-  /** The book's line, or `undefined` while its page is in flight. Must be stable. */
+  /** The book's line, or `undefined` while its page is in flight. */
   getLine: (index: number) => string | undefined;
-  /** Fetch the pages covering `[start, end)` — `useBookLines`'. The panels call it for
-   * what they are about to paint. Must be stable. */
+  /** Fetch the pages covering `[start, end)`. Must be stable, or every render asks again. */
   requestRange: (start: number, end: number) => void;
-  /** The text the panels render (`readerTextKey`): which row-size seeds they start from. */
+  /** From `readerTextKey`: which row-size seeds the panels start from. */
   textKey: string;
 }
 
-/** What one `<ReaderPanel>` needs from the set — spread straight into it. */
 export interface PanelGeometryProps {
   scrollRef: React.RefObject<HTMLDivElement | null>;
   virtualizer: Virtualizer<HTMLDivElement, Element>;
   /** The rendered range, as a prop so the memoized panel re-renders on scroll. */
   rows: VirtualItem[];
-  /** Likewise: changes exactly when one of this panel's rows is measured. */
+  /** Likewise, for a row measured at a new height. */
   totalSize: number;
   onScroll: () => void;
 }
 
 export interface FollowerGeometryProps extends PanelGeometryProps {
   isFollower: true;
-  /** A wheel over a follower scrolls the master instead. */
   onWheel: (event: React.WheelEvent<HTMLDivElement>) => void;
 }
 
 export interface ReaderPanels {
-  /** The scroll master, for the reading anchor and the page prefetch. */
   master: {
     scrollRef: React.RefObject<HTMLDivElement | null>;
     virtualizer: Virtualizer<HTMLDivElement, Element>;
@@ -75,38 +63,22 @@ export interface ReaderPanels {
     original: FollowerGeometryProps;
     characterOnly: FollowerGeometryProps;
   };
-  /** Space / Shift+Space. */
   pageBy: (direction: 1 | -1) => void;
 }
 
-/**
- * The Reader's three panels — see GLOSSARY.md's "Reader Panels".
- *
- * The same lines at three natural heights, each with its own virtualizer. The translation
- * panel is the scroll master; the Chinese source and the character-only gloss follow it,
- * line by line, and never drive.
- */
+/** The Reader's three panels: the translation is the scroll master, and the other two follow it
+ * (GLOSSARY.md, "Reader Panels"). */
 export function useReaderPanels({
   lineCount,
   getLine,
   requestRange,
   textKey,
 }: UseReaderPanelsOptions): ReaderPanels {
-  // `getLine` is referentially stable and reads through a ref, so these are too — which is
-  // what lets every panel's `estimateSize` stay stable across renders.
   const charCountAt = useCallback(
     (index: number): number => getLine(index)?.length ?? 0,
     [getLine]
   );
 
-  /**
-   * Whether this line is one of the file's own paragraph breaks — rendered at zero height,
-   * see `PanelRow.isBlank`.
-   *
-   * Distinct from `charCountAt(index) === 0`, which is also true of a line whose page has
-   * not been fetched: an unfetched row keeps its full estimated height, so the scrollbar
-   * does not shrink and then grow again as pages land.
-   */
   const isBlankAt = useCallback((index: number): boolean => isBlankLine(getLine(index)), [getLine]);
 
   const translation = useReaderPanel({
@@ -139,12 +111,8 @@ export function useReaderPanels({
 
   const masterScrollRef = translation.scrollRef;
 
-  // Fetch the pages covering what the master is about to paint — the followers render the
-  // same lines, so its range is everyone's. Running after render (rather than inside it)
-  // keeps the fetch out of the render pass; the rows it fills in arrive as a state update
-  // on the next tick. The deps are the two indices, not the row array: the virtualizer
-  // returns a fresh array every render, so depending on it would re-run this on every
-  // render including the ones the fetched pages themselves cause.
+  // The followers render the same lines, so the master's range is everyone's. The deps are the two
+  // indices, not the row array, which also changes whenever a row is measured.
   const masterRows = translation.virtualizer.getVirtualItems();
   const firstIndex = masterRows.length > 0 ? masterRows[0].index : 0;
   const lastIndex = masterRows.length > 0 ? masterRows[masterRows.length - 1].index : 0;
@@ -158,9 +126,8 @@ export function useReaderPanels({
     lineCount,
   });
 
-  // A row that gets measured moves every row below it in *that* panel and in no other, so
-  // the panels drift apart with no scroll event to notice it. Each panel's total size is
-  // the signal: it changes exactly when a measurement does.
+  // A row measured at a new height moves the rows below it in its own panel only, with no scroll
+  // event to notice it. The panel's total size changes with it, so that is the signal.
   const translationTotalSize = translation.virtualizer.getTotalSize();
   const originalTotalSize = original.virtualizer.getTotalSize();
   const characterOnlyTotalSize = characterOnly.virtualizer.getTotalSize();
@@ -168,14 +135,7 @@ export function useReaderPanels({
     resync();
   }, [translationTotalSize, originalTotalSize, characterOnlyTotalSize, resync]);
 
-  /**
-   * A wheel over a follower scrolls the master, which then drives every panel including
-   * the one under the pointer.
-   *
-   * The followers are `overflow: hidden` and only ever moved by a write from the sync.
-   * Forwarding the wheel is what keeps them usable anyway: the reader can point anywhere
-   * and scroll, and the master stays the only thing driving.
-   */
+  // The followers are `overflow: hidden`, so a wheel does not scroll one by itself.
   const forwardWheelToMaster = useCallback(
     (event: React.WheelEvent<HTMLDivElement>): void => {
       const scrollEl = masterScrollRef.current;
@@ -185,13 +145,6 @@ export function useReaderPanels({
     [masterScrollRef]
   );
 
-  /**
-   * Space / Shift+Space, dispatched by the same window-level hotkey handler as every
-   * other reader shortcut — not the browser's native "scroll the focused element"
-   * behavior, which is what broke: a virtualized row can leave the DOM (recycled out of
-   * view) while it holds focus, and nothing is focused for the browser to scroll until
-   * the panel is clicked again. This needs no focus at all, so it can't be lost that way.
-   */
   const pageBy = useCallback(
     (direction: 1 | -1): void => {
       const scrollEl = masterScrollRef.current;
@@ -201,8 +154,7 @@ export function useReaderPanels({
     [masterScrollRef]
   );
 
-  // Stable rather than inline arrows: both panels are memoized, and a fresh closure per
-  // render would make every render a prop change and the memo a no-op.
+  // Stable, not inline arrows: the panels are memoized.
   const onOriginalScroll = useCallback((): void => onFollowerScroll(0), [onFollowerScroll]);
   const onCharacterOnlyScroll = useCallback((): void => onFollowerScroll(1), [onFollowerScroll]);
 

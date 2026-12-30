@@ -58,8 +58,8 @@ export function offsetForAnchor(anchor: LineAnchor, metrics: RowMetrics): number
  *
  * Binary search, not a scan: the caller runs this once per animation frame during a drag,
  * and a linear walk over 75,000 rows per frame is the difference between a smooth drag and
- * a stuttering one. Row starts are non-decreasing in index, which is what makes the search
- * valid — including across unmeasured rows, whose estimated heights are still positive.
+ * a stuttering one. Row starts never decrease with the index, which is what makes the search
+ * valid; a blank line's height is 0, so neighbours can share a start.
  */
 export function anchorAtOffset(
   scrollTop: number,

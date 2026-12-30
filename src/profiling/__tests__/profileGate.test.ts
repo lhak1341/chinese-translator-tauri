@@ -206,7 +206,6 @@ describe('gateRefusal', () => {
     timeline: false,
     forcedReads: false,
     warm: [] as string[],
-    holdWheel: false,
     skipBuild: false,
   };
 
@@ -219,7 +218,6 @@ describe('gateRefusal', () => {
     ['--timeline', { timeline: true }],
     ['--forced-reads', { forcedReads: true }],
     ['--warm', { warm: ['translation'] }],
-    ['--hold-wheel', { holdWheel: true }],
     ['--book', { book: '疯狂的多塔' }],
     ['--via', { via: '大唐双龙传' }],
     ['--after-ms', { afterMs: 0 }],

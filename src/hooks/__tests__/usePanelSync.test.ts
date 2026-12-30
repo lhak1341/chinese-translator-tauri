@@ -9,11 +9,8 @@ function uniformMetrics(rowHeight: number): RowMetrics {
   return { start: (index) => index * rowHeight, size: () => rowHeight };
 }
 
-/**
- * A stand-in for a scroll element. jsdom gives `scrollHeight` and `clientHeight` as 0 and
- * never fires a scroll event of its own, so both are supplied here — the echo a real
- * browser would deliver is delivered explicitly by the tests that care about it.
- */
+/** jsdom gives both heights as 0, and fires no scroll event for a write: a test that needs the echo
+ * delivers it itself. */
 function scrollElement(scrollHeight: number, clientHeight: number): HTMLElement {
   const element = document.createElement('div');
   Object.defineProperty(element, 'scrollHeight', { value: scrollHeight, configurable: true });
@@ -28,7 +25,6 @@ function panel(element: HTMLElement | null, rowHeight: number): SyncPanel {
 
 let frames: Array<() => void> = [];
 
-/** Run every frame callback queued so far, exactly once. */
 function flushFrame(): void {
   const queued = frames;
   frames = [];
@@ -85,7 +81,6 @@ describe('usePanelSync', () => {
     expect(frames).toHaveLength(1);
 
     flushFrame();
-    // The last position wins — the earlier two never reach the follower at all.
     expect(follower.scrollTop).toBe(5 * 40);
   });
 
@@ -96,7 +91,7 @@ describe('usePanelSync', () => {
     sync.current.onMasterScroll();
     flushFrame();
 
-    // The browser now delivers the follower's own scroll event for the write above.
+    // The echo a browser would deliver for the write above.
     sync.current.onFollowerScroll(0);
 
     expect(frames).toHaveLength(0);
@@ -104,8 +99,7 @@ describe('usePanelSync', () => {
   });
 
   it('snaps a follower that scrolled itself back level with the master', () => {
-    // Followers are `overflow: hidden`, but Tab focus or a selection drag can still move
-    // one. It must never drive the master — it is pulled back instead.
+    // Followers are `overflow: hidden`, but Tab focus or a selection drag can still move one.
     const { master, follower, sync } = setup();
     master.scrollTop = 350;
     sync.current.onMasterScroll();

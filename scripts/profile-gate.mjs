@@ -55,8 +55,7 @@ const FULL_ALLOWED_MISSES = 1;
  * something other than the open the target is about.
  * @param {{
  *   scenario: string, book: string, via: string, runs: number, afterMs: number,
- *   timeline: boolean, forcedReads: boolean, warm: string[], holdWheel: boolean,
- *   skipBuild: boolean,
+ *   timeline: boolean, forcedReads: boolean, warm: string[], skipBuild: boolean,
  * }} options
  * @returns {string | null}
  */
@@ -71,7 +70,6 @@ export function gateRefusal(options) {
     options.timeline && '--timeline',
     options.forcedReads && '--forced-reads',
     options.warm.length > 0 && '--warm',
-    options.holdWheel && '--hold-wheel',
     options.book !== MEASURED_BOOK && `--book ${options.book}`,
     options.via !== VIA_BOOK && `--via ${options.via}`,
     options.afterMs !== AFTER_MS && `--after-ms ${options.afterMs}`,

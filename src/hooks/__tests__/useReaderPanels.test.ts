@@ -2,11 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type React from 'react';
 import { act, renderHook } from '@testing-library/react';
 
-/**
- * The virtualizer is mocked to three fixed stand-ins, handed out in the order the hook
- * creates its panels — translation, original, character-only — with uniform row heights
- * so every expected offset is plain arithmetic.
- */
+/** Three stand-ins, handed out in the order the hook creates its panels: translation, original,
+ * character-only. */
 interface FakeVirtualizer {
   totalSize: number;
   measurementsCache: { start: number; size: number }[];
@@ -96,6 +93,8 @@ function setup(requestRange: (start: number, end: number) => void = vi.fn()) {
   for (const key of ['translation', 'original', 'characterOnly'] as const) {
     (panels[key].scrollRef as { current: HTMLDivElement | null }).current = elements[key];
   }
+  // Mounting queued a sync; left in place it would align the followers for every test.
+  flushFrame();
   return { view, elements };
 }
 
@@ -133,7 +132,6 @@ describe('useReaderPanels', () => {
   });
 
   it('resyncs the followers when any panel’s measured size changes, with no scroll', () => {
-    // A row measuring in one panel moves every row below it in that panel only.
     const { view, elements } = setup();
     elements.translation.scrollTop = 700;
 
@@ -190,7 +188,7 @@ describe('useReaderPanels', () => {
     view.rerender();
     expect(requestRange).toHaveBeenLastCalledWith(-300, 921);
 
-    // Same range, no new request: the effect keys on the two indices, not the row array.
+    // The same range in a new array: no new request.
     const calls = requestRange.mock.calls.length;
     view.rerender();
     expect(requestRange).toHaveBeenCalledTimes(calls);

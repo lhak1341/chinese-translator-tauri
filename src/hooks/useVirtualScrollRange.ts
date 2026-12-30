@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import type { RefCallback } from 'react';
 
-/** Rows rendered above and below the visible window. Rows are a fixed height, so this is a constant. */
+/** Rows rendered above and below the visible window. */
 const OVERSCAN_ROWS = 10;
 
 interface UseVirtualScrollRangeOptions {
@@ -13,7 +13,7 @@ interface UseVirtualScrollRangeOptions {
 }
 
 export interface VirtualScrollRange {
-  /** First row actually at the top of the viewport (startIndex minus the buffer). */
+  /** The row at the top of the viewport; `startIndex` is up to the overscan above it. */
   firstVisibleIndex: number;
   startIndex: number;
   endIndex: number;
@@ -74,8 +74,7 @@ export function useVirtualScrollRange(
 
   const visibleRange = useMemo((): VirtualScrollRange => {
     const buffer = OVERSCAN_ROWS;
-    // Clamp startIndex so a stale scrollTop (before a search that shrank the list) never
-    // pushes startIndex past the end, which would leave visibleEntries empty.
+    // Clamped, or a scrollTop from before a search shrank the list would render no rows.
     const firstVisibleIndex = Math.min(
       Math.floor(scrollTop / itemHeight),
       Math.max(0, totalItems - 1)
@@ -89,16 +88,14 @@ export function useVirtualScrollRange(
 
   const handleScroll = useCallback(
     (e: React.UIEvent<HTMLDivElement>): void => {
-      // Snap to the row boundary: the rendered range depends only on which row is at the top,
-      // so sub-row scroll events bail out of re-rendering (same state value) instead of
-      // re-rendering the whole table on every pixel.
+      // Snapped to the row boundary, so a scroll within one row sets the same state and does not
+      // re-render the table.
       setScrollTop(Math.floor(e.currentTarget.scrollTop / itemHeight) * itemHeight);
     },
     [itemHeight]
   );
 
-  // Instant, not smooth: a smooth scroll across a 40k-row list animates through every row
-  // range in between, rendering each one — seconds of jank for a jump the user wants now.
+  // Instant: a smooth scroll down a long list would render every row range in between.
   const scrollToTop = useCallback((): void => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
   }, []);
@@ -107,7 +104,6 @@ export function useVirtualScrollRange(
     if (scrollRef.current) scrollRef.current.scrollTop = totalHeight;
   }, [totalHeight]);
 
-  // A new list starts at the top. Skips the first render: a fresh list is already there.
   const lastResetKeyRef = useRef(resetKey);
   useEffect(() => {
     if (lastResetKeyRef.current === resetKey) return;

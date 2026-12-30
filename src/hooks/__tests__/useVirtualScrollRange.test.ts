@@ -10,7 +10,6 @@ function makeOptions(overrides: Partial<Options> = {}): Options {
   return { itemHeight: ITEM_H, ...overrides };
 }
 
-/** A scroll event reading `scrollTop`, as `handleScroll` takes it. */
 function scrollEvent(scrollTop: number): React.UIEvent<HTMLDivElement> {
   return { currentTarget: { scrollTop } } as React.UIEvent<HTMLDivElement>;
 }
@@ -41,14 +40,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// ─── visibleRange ────────────────────────────────────────────────────────────
-
 describe('visibleRange', () => {
   it('renders first buffer+visible items when scrolled to top', () => {
     const { result } = renderHook(() => useVirtualScrollRange(200, makeOptions()));
     const { startIndex, endIndex, visibleCount } = result.current.visibleRange;
     expect(startIndex).toBe(0);
-    // 600px container / 40px = 15 visible, +10 buffer*2=20 → 35
+    // 600px / 40px = 15 visible, plus twice the overscan of 10
     expect(endIndex).toBe(35);
     expect(visibleCount).toBe(15);
   });
@@ -70,8 +67,6 @@ describe('visibleRange', () => {
   });
 });
 
-// ─── handleScroll ─────────────────────────────────────────────────────────────
-
 describe('handleScroll', () => {
   it('moves the range to the row at the top of the viewport', () => {
     const { result } = renderHook(() => useVirtualScrollRange(200, makeOptions()));
@@ -87,12 +82,10 @@ describe('handleScroll', () => {
 
     act(() => result.current.handleScroll(scrollEvent(800 + ITEM_H - 1)));
 
-    // Same state value, so the memoised range is the very same object: no re-render of the table.
+    // The very same object: the table does not re-render.
     expect(result.current.visibleRange).toBe(before);
   });
 });
-
-// ─── resetKey ────────────────────────────────────────────────────────────────
 
 describe('resetKey', () => {
   function mountScrolled(initialKey: string) {
@@ -135,8 +128,6 @@ describe('resetKey', () => {
   });
 });
 
-// ─── scrollToTop / scrollToBottom ───────────────────────────────────────────────
-
 describe('scrollToTop and scrollToBottom', () => {
   it('jump the mounted container to the first and last row', () => {
     stubResizeObserver();
@@ -159,8 +150,6 @@ describe('scrollToTop and scrollToBottom', () => {
     }).not.toThrow();
   });
 });
-
-// ─── scrollRefCallback + container height ─────────────────────────────────────
 
 describe('scrollRefCallback', () => {
   it('disconnects previous ResizeObserver when called with null', () => {
@@ -185,8 +174,6 @@ describe('scrollRefCallback', () => {
     expect(result.current.visibleRange.visibleCount).toBe(8);
   });
 });
-
-// ─── withScrollPreservation ──────────────────────────────────────────────────
 
 describe('withScrollPreservation', () => {
   function mountAt(scrollTop: number) {

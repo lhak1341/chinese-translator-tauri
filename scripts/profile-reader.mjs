@@ -86,7 +86,6 @@ function parseArgs(argv) {
     warmKeep: false,
     warmRows: 1,
     watch: ['sheets', 'fonts', 'events', 'state'],
-    holdWheel: false,
   };
   const numbers = {
     '--runs': 'runs',
@@ -104,7 +103,6 @@ function parseArgs(argv) {
     else if (arg === '--forced-reads') options.forcedReads = true;
     else if (arg === '--warm') options.warm = argv[++i].split(',').filter(Boolean);
     else if (arg === '--warm-keep') options.warmKeep = true;
-    else if (arg === '--hold-wheel') options.holdWheel = true;
     else if (arg === '--watch') options.watch = argv[++i].split(',').filter(Boolean);
     else if (arg === '--book') options.book = argv[++i];
     else if (arg === '--via') options.via = argv[++i];
@@ -248,7 +246,6 @@ async function runOnce(options, logPath, consolePath) {
     warmKeep: options.warmKeep,
     warmRows: options.warmRows,
     watch: options.watch,
-    holdWheel: options.holdWheel,
   };
   const consoleOut = fs.openSync(consolePath, 'a');
   const env = {

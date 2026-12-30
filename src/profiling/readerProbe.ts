@@ -62,12 +62,6 @@ export interface ProfileConfig {
    * it watches (a FontFaceSet listener did), so each group can be left out.
    */
   watch: string[];
-  /**
-   * `--hold-wheel`: add a passive no-op `wheel` listener on `window` before the app's first
-   * render and keep it, so the Reader's own `window` wheel listener (`useReadingAnchor`) is
-   * never the first. Tests whether adding the first one is what restyles the whole document.
-   */
-  holdWheel: boolean;
 }
 
 type ProbeEvent = Record<string, unknown>;
@@ -960,7 +954,6 @@ async function scrollMaster(label: string, config: ProfileConfig): Promise<void>
 
 async function run(config: ProfileConfig): Promise<void> {
   log('config', { ...config });
-  if (config.holdWheel) window.addEventListener('wheel', () => {}, { passive: true });
   window.addEventListener('error', (event) =>
     log('pageError', { message: event.message, source: `${event.filename}:${event.lineno}` })
   );

@@ -40,8 +40,8 @@ export interface ReaderPanelProps {
    * keeps "the props changed" and "the output changed" the same question.
    */
   virtualizer: Virtualizer<HTMLDivElement, Element>;
-  /** The rendered range. `getVirtualItems()` is itself memoized on the virtualizer's
-   * indexes and measurements, so this identity changes exactly when the range does. */
+  /** The rendered range. `getVirtualItems()` is memoized, so this changes only when the range or a
+   * measurement does. */
   rows: readonly VirtualItem[];
   /** The scroll canvas height, `virtualizer.getTotalSize()`. */
   totalSize: number;

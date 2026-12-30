@@ -21,20 +21,14 @@ export interface UseReadingAnchorOptions extends ReadingAnchorInputs {
 export interface UseReadingAnchorResult extends ReadingAnchorSnapshot {
   /** The anchor's line right now, not as of the last render. */
   readLine: () => number;
-  /** The master panel's scroll handler. */
   onScroll: () => void;
   /** The reading surface's wheel handler: a wheel ends a running re-anchor. */
   onWheel: () => void;
-  /** Every programmatic jump — see `ReadingAnchor.scrollToLine`. */
+  /** Every programmatic jump (`ReadingAnchor.scrollToLine`). */
   scrollToLine: (line: number) => void;
 }
 
-/**
- * The Reader's `ReadingAnchor`, adapted to React: re-renders when the anchor line or the
- * viewport line count changes, and turns the book, tab, reload and Appearance signals —
- * plus the reader's own pointer and keys, heard on `window`, and the wheel, heard on the
- * reading surface only (`onWheel`) — into calls on it.
- */
+/** The Reader's `ReadingAnchor`, adapted to React. */
 export function useReadingAnchor({
   fingerprint,
   initialPosition,
@@ -50,8 +44,7 @@ export function useReadingAnchor({
 
   const snapshot = useSyncExternalStore(anchor.subscribe, anchor.getSnapshot);
 
-  // Read only on open: the position a book opened with is the one to restore. `fingerprint`
-  // is fixed per instance (`BookReader` is keyed by it), so this runs once per book.
+  // Read only on open: the position a book opened with is the one to restore.
   const initialPositionRef = useRef(initialPosition);
   initialPositionRef.current = initialPosition;
   useEffect(() => {
@@ -76,9 +69,7 @@ export function useReadingAnchor({
     if (appearanceVersion !== 0) anchor.appearanceChanged();
   }, [anchor, appearanceVersion]);
 
-  // Re-measure whenever the rendered range moves — the first paint, a window resize (rows
-  // enter or leave), a row growing as its translation lands. The deps are the two indices,
-  // not the row array: the virtualizer returns a fresh array every render.
+  // The deps are the two indices, not the row array, which also changes whenever a row is measured.
   const rows = master.virtualizer.getVirtualItems();
   const firstIndex = rows.length > 0 ? rows[0].index : 0;
   const lastIndex = rows.length > 0 ? rows[rows.length - 1].index : 0;
@@ -100,7 +91,7 @@ export function useReadingAnchor({
     };
   }, [anchor]);
 
-  // Stable for the component's life: the panels they reach are memoized.
+  // Stable: the panels they reach are memoized.
   const actions = useMemo(
     () => ({
       readLine: () => anchor.readLine(),

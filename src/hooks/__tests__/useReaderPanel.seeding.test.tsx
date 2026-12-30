@@ -3,14 +3,8 @@ import { render } from '@testing-library/react';
 import { useRef } from 'react';
 import type { VirtualItem } from '@tanstack/react-virtual';
 
-/**
- * Seeding (#116): a panel mounting for the same book again starts from the row sizes and
- * column metrics its last mount ended with, so the reopen's second walk set doesn't run.
- *
- * The virtualizer is mocked down to what seeding touches: the `initialMeasurementsCache`
- * it is handed, the estimate it sees on its first render, `takeSnapshot` and `measure`.
- * One instance per mount, as the real hook keeps.
- */
+/** The virtualizer is mocked down to what seeding (#116) touches. One instance per mount, as the
+ * real hook keeps. */
 interface MountRecord {
   initialMeasurementsCache: VirtualItem[] | undefined;
   firstEstimate: number;
@@ -51,7 +45,6 @@ vi.mock(import('@tanstack/react-virtual'), () => ({
 import { useReaderPanel } from '../useReaderPanel';
 import { forgetRowSizeSeeds } from '../../utils/reader/panels/RowSizeSeeds';
 
-/** The panel's column width in pixels, as `clientWidth` reports it. */
 let columnWidthPx = 600;
 
 /** A panel with its scroll element attached, so `useColumnMetrics` measures it. */

@@ -1,12 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
 
-/**
- * The virtualizer is mocked down to the one thing these tests are about: the
- * `estimateSize` the hook hands it. Every mounted row is measured for real in the browser,
- * so the estimate only ever governs regions the reader has never visited — which is
- * exactly where a wrong blank-line height compounds into a scrollbar that lies.
- */
 const capturedOptions: { estimateSize?: (index: number) => number } = {};
 
 vi.mock('@tanstack/react-virtual', () => ({
@@ -27,7 +21,6 @@ import { useReaderPanel } from '../useReaderPanel';
 import { rowAt } from '../../utils/reader/PanelRows';
 import { isBlankLine } from '../../utils/reader/TranslationWindow';
 
-/** The lines every case below draws from: blank, unfetched, and ordinary prose. */
 const BLANK_LINE = 1;
 const UNFETCHED_LINE = 2;
 const TEXT_LINE = 0;
@@ -61,9 +54,7 @@ describe('useReaderPanel estimateSize', () => {
   });
 
   it('keeps an unfetched line at full height rather than treating it as blank', () => {
-    // Both report a character count of 0, which is why `isBlankAt` exists separately: an
-    // unfetched row that estimated at zero would shrink the document and then grow it
-    // again as its page landed, moving everything under it.
+    // Both have a character count of 0.
     renderPanel(lines);
     expect(capturedOptions.estimateSize?.(UNFETCHED_LINE)).toBeGreaterThan(0);
   });

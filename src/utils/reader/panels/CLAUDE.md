@@ -4,7 +4,7 @@ Where the reader is, and how the three panels scroll and size their rows. The ho
 
 ## The reading anchor
 
-- **The anchor is `computeAnchor`'s line, never the virtualizer's first row**, which is up to `OVERSCAN_ROWS` above the screen. `firstIndex`/`lastIndex` are only for the prefetch range.
+- **The anchor is `computeAnchor`'s line, never the virtualizer's first row**, which is up to `OVERSCAN_ROWS` above the screen. `firstIndex`/`lastIndex` only say that the rendered range moved, and what to prefetch.
 - **A programmatic scroll's own `scroll` event is never the reader moving.** Saving what it measures walks the position back on every open (#72). Go through `scrollToLine` or the restore in `ReadingAnchor`; a bare `scrollToIndex` skips their guards.
 - **Hold a place inside a line; never restore it once.** After `scrollToIndex` the virtualizer re-aims at the line's top as rows measure, which drops the fraction (#84). Anything that changes row heights goes through `#startReanchor`.
 - **Do not add a save on exit; shorten the waits in `ReadingAnchor` instead.** Cmd-Q reaches no window event, and a listener on the window's close request stops the close until the page destroys the window itself, which our capabilities do not allow.
