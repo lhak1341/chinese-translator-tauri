@@ -155,13 +155,11 @@ export default function GatherPane({
       onKeyDown={(e) => {
         if (!isSubmitEnter(e) || e.defaultPrevented) return;
         if (!(e.target instanceof HTMLInputElement)) return;
-        // In a field the window's hotkeys stand down: Cmd+Enter gathers, Enter accepts the card.
+        // Cmd+Enter is `BasketView`'s.
+        if (e.metaKey || e.ctrlKey) return;
+        // In a field the window's Enter hotkey stands down.
         e.preventDefault();
-        if (e.metaKey || e.ctrlKey) {
-          if (gather.canGather) onGather();
-        } else if (card) {
-          workspace.acceptConflict();
-        }
+        if (card) workspace.acceptConflict();
       }}
     >
       <section className={styles.gatherSection} aria-label="Conflicts">

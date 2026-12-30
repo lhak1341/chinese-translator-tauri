@@ -163,7 +163,8 @@ it out), `+ all` adds the group, and the basket's `×` removes an entry. Each fa
 own basket for the session; the family switch shows each one's size.
 
 In the target picker, `Escape` closes it. In a field of the target pane (a conflict's survivor
-translation, say) `Enter` accepts that conflict and `Cmd/Ctrl + Enter` gathers.
+translation, say) `Enter` accepts that conflict. `Cmd/Ctrl + Enter` gathers from any field but the
+target picker's, the search box included.
 
 A marked group leaves every filter but _Intentional_, where `I` unmarks it. Marking is not
 undone by `Cmd/Ctrl + Z`; undoing a partial consolidation removes the mark it wrote.

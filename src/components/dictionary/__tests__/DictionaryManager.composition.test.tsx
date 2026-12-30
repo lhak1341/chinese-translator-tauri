@@ -1155,6 +1155,66 @@ describe('the cross-dictionary workspace', () => {
       ]);
       expect(toast.success).toHaveBeenCalledWith('Gathered 1 copy into Other');
     });
+
+    describe('Cmd+Enter in a field', () => {
+      const searchBox = () => screen.getByRole('searchbox', { name: 'Search every dictionary' });
+
+      async function pickOther(): Promise<void> {
+        await press('t');
+        fireEvent.click(
+          within(within(basketPane()).getByRole('listbox'))
+            .getAllByRole('option')
+            .find((row) => row.getAttribute('data-dictionary-id') === 'properNouns-Other')!
+        );
+        commitEdit.mockClear();
+      }
+
+      async function enterIn(field: HTMLElement, init: KeyboardEventInit = {}): Promise<void> {
+        await act(async () => {
+          fireEvent.keyDown(field, { key: 'Enter', ...init });
+        });
+      }
+
+      test('gathers from the search box, where Enter alone and input-method text do not', async () => {
+        dictionariesRef.current['properNouns-Test']['谢谢'] = { translation: 'Cảm ơn' };
+        await openBasket();
+        fireEvent.click(screen.getByRole('button', { name: 'Add 谢谢 from Test' }));
+        await pickOther();
+
+        await enterIn(searchBox());
+        await enterIn(searchBox(), { metaKey: true, keyCode: 229 });
+        expect(commitEdit).not.toHaveBeenCalled();
+
+        await enterIn(searchBox(), { metaKey: true });
+        expect(commitEdit).toHaveBeenCalledTimes(1);
+      });
+
+      test('waits for an open conflict, and gathers once from its card', async () => {
+        await openBasket();
+        fireEvent.click(screen.getByRole('button', { name: 'Add 你好 from Test' }));
+        await pickOther();
+        const translation = () => screen.getByRole('textbox', { name: 'Survivor translation' });
+
+        await enterIn(searchBox(), { metaKey: true });
+        expect(commitEdit).not.toHaveBeenCalled();
+
+        await enterIn(translation());
+        fireEvent.click(within(basketPane()).getByRole('button', { name: /^你好/ }));
+        await enterIn(translation(), { metaKey: true });
+        expect(commitEdit).toHaveBeenCalledTimes(1);
+      });
+
+      test('in the target picker picks, and does not gather', async () => {
+        dictionariesRef.current['properNouns-Test']['谢谢'] = { translation: 'Cảm ơn' };
+        await openBasket();
+        fireEvent.click(screen.getByRole('button', { name: 'Add 谢谢 from Test' }));
+        await pickOther();
+        await press('t');
+
+        await enterIn(within(basketPane()).getByRole('combobox'), { metaKey: true });
+        expect(commitEdit).not.toHaveBeenCalled();
+      });
+    });
   });
 
   test('Exit Workspace returns to the table, and Add Entry with it', async () => {

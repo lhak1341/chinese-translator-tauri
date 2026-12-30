@@ -222,8 +222,17 @@ export default function BasketView({
     );
   };
 
+  // In a field the window's Cmd+Enter hotkey stands down. The target picker keeps its own Enter
+  // (`defaultPrevented`).
+  const onFieldKeyDown = (e: React.KeyboardEvent): void => {
+    if (!isSubmitEnter(e) || !(e.metaKey || e.ctrlKey) || e.defaultPrevented) return;
+    if (!(e.target instanceof HTMLInputElement)) return;
+    e.preventDefault();
+    onGather();
+  };
+
   return (
-    <div className={styles.split}>
+    <div className={styles.split} onKeyDown={onFieldKeyDown}>
       <section className={styles.resultsPane} aria-label="Search" onKeyDown={onSearchKeyDown}>
         <SearchFilterHeader
           searchValue={text}
