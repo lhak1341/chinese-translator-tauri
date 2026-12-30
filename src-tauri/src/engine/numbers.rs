@@ -1,4 +1,4 @@
-//! Converts Han numerals to digits: the one source of a translation that is not a dictionary entry.
+//! Converts Han numerals to digits.
 //!
 //! What converts is pinned by `test-fixtures/number-parity.json`, where a rule changes first.
 
@@ -155,7 +155,7 @@ fn with_commas(number: u32) -> String {
     written
 }
 
-/// The longest numeral that fills a pattern's #, in characters: 七千七百七十七.
+/// More characters than any numeral that fills a pattern's #: the longest, 七千七百七十七, has seven.
 pub const LONGEST_IN_PATTERN: usize = 8;
 
 /// 零 to 十 in words, by their value.

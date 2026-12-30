@@ -202,7 +202,6 @@ impl Patterns {
     }
 }
 
-/// A pattern and what fills its variables.
 #[derive(Debug, Clone)]
 pub struct Match<'a> {
     pub pattern: &'a Pattern,
@@ -387,7 +386,6 @@ pub fn is_fixed(wording: &Wording) -> bool {
     matches!(wording, Wording::Pattern(found) if found.fillings.is_empty())
 }
 
-/// The readings that are best so far.
 struct Kept<'a> {
     best: Vec<Word<'a>>,
     /// Those that one of the best beat; `None` when nobody asks.

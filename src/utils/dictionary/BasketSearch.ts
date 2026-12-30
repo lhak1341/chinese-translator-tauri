@@ -22,6 +22,7 @@ import {
   type PatternTypeFilter,
   type VariableFilter,
 } from './EntryFilters';
+import { foldForSearch } from '../text/foldForSearch';
 
 export interface SearchGroup {
   /** `family` + source, as a duplicate group's key. */
@@ -92,10 +93,6 @@ export interface SearchResult {
   dictionaryCounts: ReadonlyMap<string, number>;
 }
 
-function folded(text: string): string {
-  return text.normalize('NFC').toLowerCase();
-}
-
 /** Every source of the index's family, with its lowercased text, once per family index. */
 export function buildSearchIndex(index: FamilyIndex): SearchIndex {
   const { family, dictionaryIds } = index;
@@ -106,8 +103,8 @@ export function buildSearchIndex(index: FamilyIndex): SearchIndex {
       source,
       copies,
       order: groups.length,
-      sourceText: folded(source),
-      translationTexts: copies.map((copy) => folded(copy.fields.translation)),
+      sourceText: foldForSearch(source),
+      translationTexts: copies.map((copy) => foldForSearch(copy.fields.translation)),
     });
   }
   return { family, dictionaryIds, groups };
@@ -158,7 +155,7 @@ export function searchBasket(
   query: string,
   filters: BasketFilters
 ): SearchResult {
-  const needle = folded(query.trim());
+  const needle = foldForSearch(query.trim());
   const sourcesOnly = isHanQuery(needle);
   const chips = filters.dictionaries;
   const counts = new Map(index.dictionaryIds.map((id) => [id, 0]));

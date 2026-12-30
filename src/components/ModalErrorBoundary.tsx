@@ -48,7 +48,7 @@ class ModalErrorBoundary extends React.Component<ModalErrorBoundaryProps, ModalE
     };
   }
 
-  componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
+  override componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
     logger.error('ModalErrorBoundary caught an error:', error);
     logger.error('Component stack:', errorInfo.componentStack);
   }
@@ -69,7 +69,7 @@ class ModalErrorBoundary extends React.Component<ModalErrorBoundaryProps, ModalE
     });
   };
 
-  render(): React.ReactNode {
+  override render(): React.ReactNode {
     if (this.state.hasError) {
       const title = this.props.title ?? '❌ Failed to load dialog';
       return (

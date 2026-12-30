@@ -159,7 +159,7 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
       if (!isSubmitEnter(e) || !(e.target instanceof HTMLInputElement)) return;
       if (selectedDictionary && !isMoving && !isLoadingTarget) {
         e.preventDefault();
-        handleMove();
+        void handleMove();
       }
     },
     [selectedDictionary, isMoving, isLoadingTarget, handleMove]

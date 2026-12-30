@@ -75,7 +75,6 @@ pub fn only_character(key: &str) -> Option<char> {
     characters.next().filter(|_| characters.next().is_none())
 }
 
-/// The active name dictionaries as one.
 pub fn names(dictionaries: &Map<String, Value>, active: &[&str]) -> Trie {
     let mut names: Vec<(u8, &str)> =
         active.iter().filter_map(|id| Some((name_rank(id)?, *id))).collect();

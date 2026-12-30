@@ -157,7 +157,7 @@ export function DictionaryProvider({ children }: DictionaryProviderProps): React
       }
     };
 
-    loadInitialState();
+    void loadInitialState();
   }, [store]);
 
   // Persist selected dictionary to configuration

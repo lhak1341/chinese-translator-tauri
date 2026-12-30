@@ -16,7 +16,7 @@ pub enum PieceKind<'a> {
     Han(char),
     /// A run of ASCII letters or a run of ASCII digits. Entries may hold one, never part of one.
     Ascii,
-    /// A run of spaces. A phrase reads through it.
+    /// A run of spaces. A match reads through it.
     Space,
     /// One line break; `\r\n` is one.
     Break,

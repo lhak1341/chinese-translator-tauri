@@ -20,7 +20,6 @@ pub struct Chosen<'a> {
     pub wording: Wording<'a>,
 }
 
-/// Where the translation of a stretch comes from.
 #[derive(Debug, Clone)]
 pub enum Wording<'a> {
     Entry(&'a Entry),
@@ -30,7 +29,6 @@ pub enum Wording<'a> {
     Number(String),
     /// `TAEL`, in place of what this entry of 两 has (`alone_after`).
     Tael(&'a Entry),
-    /// The source text stands as it is.
     Unchanged,
 }
 
@@ -160,8 +158,7 @@ pub fn add(
     total.with(at, counts.cost(wording.unwrap_or(&Wording::Unchanged), source))
 }
 
-/// The full reading: the split with the fewest entries, then by word counts with a lean to the
-/// longer first word, then the longer first entry.
+/// The full reading.
 pub fn best<'a>(
     text: &'a str,
     pieces: &[Piece<'a>],
@@ -316,7 +313,6 @@ pub fn each_standing<'a>(
     each_number(text, pieces, at, |number, next| found(Standing::Number(number), next));
 }
 
-/// Every phrase that starts at a piece, with the piece after its last.
 pub fn phrases_at<'a>(
     text: &str,
     pieces: &[Piece],
@@ -326,7 +322,6 @@ pub fn phrases_at<'a>(
     matches_at(text, pieces, at, &dictionaries.phrases, in_phrase)
 }
 
-/// Every name that starts at a piece, with the piece after its last.
 pub fn names_at<'a>(
     text: &str,
     pieces: &[Piece],
@@ -336,8 +331,8 @@ pub fn names_at<'a>(
     matches_at(text, pieces, at, &dictionaries.names, in_name)
 }
 
-/// Every entry of a dictionary that starts at a piece. A match reads through spaces, and stops at a
-/// piece its kind of entry cannot hold.
+/// Every entry of a dictionary that starts at a piece, with the piece after its last. A match reads
+/// through spaces, and stops at a piece its kind of entry cannot hold.
 fn matches_at<'a>(
     text: &str,
     pieces: &[Piece],
@@ -413,7 +408,6 @@ pub fn alone_after<'a>(
     chosen
 }
 
-/// A piece that no candidate holds, by itself.
 pub fn alone<'a>(text: &'a str, piece: &Piece<'a>, dictionaries: &'a Dictionaries) -> Chosen<'a> {
     let (kind, entry) = match piece.kind {
         PieceKind::Han(character) => match dictionaries.character(character) {

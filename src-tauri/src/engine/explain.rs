@@ -17,7 +17,6 @@ use super::{Kind, Range, Span, Translation};
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Explanation {
-    /// What the translation request returns for the text.
     pub translation: Translation,
     /// The losing splits, by where they start, the shorter stretch first. Every candidate that covers
     /// another stretch than the chosen entries is in one: the best split that has it. A character

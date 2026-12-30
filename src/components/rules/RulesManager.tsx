@@ -8,6 +8,7 @@ import { ITEM_HEIGHT, SemanticTypeFilterChips } from '../dictionary/TableBuildin
 import { VirtualTableBody } from '../dictionary/VirtualTableBody';
 import { useVirtualScrollRange } from '../../hooks/useVirtualScrollRange';
 import { SearchFilterHeader, FilterPanel, FilterDimensionRow } from '../SearchFilterHeader';
+import { foldForSearch } from '../../utils/text/foldForSearch';
 import { toggled } from '../../utils/ui/toggled';
 import RuleMatchesModal from './RuleMatchesModal';
 import NewRuleModal from './NewRuleModal';
@@ -65,13 +66,13 @@ const RulesManager = forwardRef<RulesManagerHandle>((_props, ref) => {
 
   const sortedRules = useMemo(() => [...rules].sort(compareRulePrecedence), [rules]);
   const filteredRules = useMemo(() => {
-    const term = searchTerm.trim().toLowerCase();
+    const term = foldForSearch(searchTerm.trim());
     return sortedRules.filter((rule) => {
       const matchesSearch =
         !term ||
-        rule.key.toLowerCase().includes(term) ||
-        (rule.label ?? '').toLowerCase().includes(term) ||
-        (rule.moveReplacement ?? '').toLowerCase().includes(term);
+        foldForSearch(rule.key).includes(term) ||
+        foldForSearch(rule.label ?? '').includes(term) ||
+        foldForSearch(rule.moveReplacement ?? '').includes(term);
       const matchesType =
         filterSemanticTypes.size === 0 || filterSemanticTypes.has(rule.semanticType);
       return matchesSearch && matchesType;

@@ -278,6 +278,25 @@ describe('RulesManager', () => {
     expect(await screen.findByText(/No rules matching "nomatch"/)).toBeInTheDocument();
   });
 
+  test('search finds a label stored with its accents as separate characters', async () => {
+    loadTransformRules.mockResolvedValue({
+      rules: [
+        makeRule({ id: 'r1', key: '城', label: 'Thành'.normalize('NFD') }),
+        makeRule({ id: 'r2', key: '卫', label: 'Guard prefix' }),
+      ],
+      droppedCount: 0,
+    });
+    render(<RulesManager />);
+    await screen.findByText('卫');
+
+    fireEvent.change(screen.getByLabelText('Search rules'), {
+      target: { value: 'thành'.normalize('NFC') },
+    });
+
+    expect(screen.queryByText('卫')).not.toBeInTheDocument();
+    expect(screen.getByText('城')).toBeInTheDocument();
+  });
+
   test('deleting a rule removes it from the table', async () => {
     loadTransformRules.mockResolvedValue({ rules: [makeRule()], droppedCount: 0 });
     render(<RulesManager />);

@@ -66,6 +66,17 @@ describe('useDictionaryEntryFilter — search (debounced)', () => {
     expect(result.current.filteredEntries.map(([s]) => s)).toEqual(['凤凰']);
   });
 
+  it('finds an accented word typed with its accents as separate characters', () => {
+    const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases'));
+    act(() => {
+      result.current.setSearchTerm('phượng'.normalize('NFD'));
+    });
+    act(() => {
+      vi.runAllTimers();
+    });
+    expect(result.current.filteredEntries.map(([s]) => s)).toEqual(['凤凰']);
+  });
+
   it('search is case-insensitive', () => {
     const { result } = renderHook(() => useDictionaryEntryFilter(dicts, 'phrases'));
     act(() => {

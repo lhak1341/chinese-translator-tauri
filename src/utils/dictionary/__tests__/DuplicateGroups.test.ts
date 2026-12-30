@@ -237,6 +237,7 @@ describe('the text box', () => {
     ['TAM', true],
     ['李', false],
     ['truong', false],
+    ['trương'.normalize('NFD'), true],
   ])('%j matches: %s', (query, expected) => {
     expect(matchesWorklistQuery(group, query)).toBe(expected);
   });

@@ -1,9 +1,4 @@
 /**
- * Tests for the Configuration tab over the real Dictionary Store and the real binding
- * provider (see `realStores.tsx`): the one thing an open book takes away from it — authority
- * over the fiction slice of `activeProperNouns` — and what the tab shows after a create, a
- * rename or a tier move.
- *
  * The authority rule has two halves and both are here, because getting only the first would be
  * worse than getting neither — fiction rows reflect the binding and cannot be toggled, while
  * generic and theme rows stay fully editable. It is rendered through `ConfigurationManager`
@@ -23,8 +18,6 @@ import {
 } from '../../BookBindingContext';
 import { invalidateAppConfig, loadAppConfig, saveAppConfig } from '../../../utils/appConfig';
 import { installRealStores, withPatterns, type StoresHarness } from './realStores';
-
-// The engine module is 300+ KB and only its debug-level enum is needed here.
 
 const { setBookDictionarySet } = vi.hoisted(() => ({
   setBookDictionarySet: vi.fn().mockResolvedValue(undefined),
@@ -72,7 +65,6 @@ beforeEach(async () => {
   await h.load();
 });
 
-/** Announces the book once, as the Reader does when it has opened one. */
 function OpenBook(): null {
   const { announceOpenBook } = useBookBindingActions();
   useEffect(() => {
@@ -89,7 +81,6 @@ async function applied(): Promise<void> {
 /** One dictionary row's label. The header can name a dictionary too (the quick-add default). */
 const rowLabel = (label: string) => screen.getByText(label, { selector: 'label' });
 
-/** The checkbox belonging to one dictionary row, found by its visible label. */
 function checkboxFor(label: string): HTMLInputElement {
   return rowLabel(label).querySelector('input')!;
 }
@@ -204,15 +195,12 @@ describe('Configuration with no book open', () => {
     );
     await waitFor(() => expect(rowLabel('f_TruTien')).toBeInTheDocument());
 
-    // Straight from config again, with no binding overlaying it.
     expect(checkboxFor('f_TruTien').checked).toBe(true);
     expect(checkboxFor('f_TruTien').disabled).toBe(false);
   });
 });
 
 describe('the Configuration tab after the open book rewrote config', () => {
-  // Every tab stays mounted, so the tab read config once and is still showing it when
-  // announcing a book rewrites the default quick-add target.
   test('shows the default quick-add target the book set, and a click then clears it', async () => {
     const { result } = await renderTab();
     expect(result.current.tab.defaultQuickAddDictionary).toBeNull();
@@ -224,7 +212,6 @@ describe('the Configuration tab after the open book rewrote config', () => {
       expect(result.current.tab.defaultQuickAddDictionary).toBe('properNouns-f_TapDo')
     );
 
-    // Toggling the marker the reader sees must turn it off, not set it again.
     await act(async () => {
       await result.current.tab.handleSetDefaultQuickAdd('properNouns-f_TapDo');
     });
@@ -236,7 +223,7 @@ describe('the Configuration tab after the open book rewrote config', () => {
 describe('the default Cmd-5 dictionary while a book bound to fiction is open', () => {
   // `quickAddViewForBinding` points every Add at the open book's dictionary, so a default written
   // here would change nothing now and be overwritten by the next book's bind. The tab shows what
-  // Cmd-5 does, and does not offer the write (architecture review 2026-10-06, candidate #3).
+  // Cmd-5 does, and does not offer the write.
   const BOUND_ID = 'properNouns-f_TapDo';
 
   test('shows the bound dictionary as the default, whatever config says', async () => {
@@ -446,7 +433,6 @@ describe('creating and renaming go through the binding context', () => {
 describe('where an error shows, and when it goes', () => {
   type Tab = ReturnType<typeof useDictionaryConfigManagement>;
 
-  /** A promise the test settles, for an operation caught while it runs. */
   function deferred<T>() {
     let resolve!: (value: T) => void;
     const promise = new Promise<T>((r) => (resolve = r));
@@ -556,10 +542,6 @@ describe('where an error shows, and when it goes', () => {
 
 describe('the saved config the tab mirrors', () => {
   test('fills the rows when the config was already cached before the tab mounted', async () => {
-    // `DictionaryContext` loads config at startup, so by the time the tab's mount effect reads
-    // it the read is a cache hit — and a cache hit notifies nobody. Only the mount effect's
-    // own mirror can fill the rows then; this pins that it is not redundant with the
-    // subscription.
     await loadAppConfig();
 
     const { result } = await renderTab();

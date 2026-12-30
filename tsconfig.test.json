@@ -10,6 +10,7 @@
     // passes to production are.
     "noImplicitAny": false,
     "noUnusedLocals": false,
+    "noUnusedParameters": false,
     // Tests run in Node, not the app's WebView, so `.at()` and `isWellFormed()` exist there.
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": ["node", "react", "react-dom", "vitest/globals", "@testing-library/jest-dom/vitest"]

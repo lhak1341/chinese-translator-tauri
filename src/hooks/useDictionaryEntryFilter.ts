@@ -2,6 +2,7 @@ import { useState, useCallback, useMemo, type Dispatch, type SetStateAction } fr
 import { useThrottledValue } from './useThrottledValue';
 import type { DictionaryData, DictionaryEntryValue } from '../types/DictionaryTypes';
 import { entryCapabilities, entryFields } from '../utils/dictionary';
+import { foldForSearch } from '../utils/text/foldForSearch';
 import { toggled } from '../utils/ui/toggled';
 import {
   matchesPatternType,
@@ -85,12 +86,11 @@ export function useDictionaryEntryFilter(
     let entries = Object.entries(dictionary) as [string, DictionaryEntryValue][];
 
     if (debouncedSearchTerm) {
-      const searchLower = debouncedSearchTerm.toLowerCase();
+      const needle = foldForSearch(debouncedSearchTerm);
       entries = entries.filter(([source, translation]) => {
         const translationText = entryFields(translation).translation;
         return (
-          source.toLowerCase().includes(searchLower) ||
-          translationText.toLowerCase().includes(searchLower)
+          foldForSearch(source).includes(needle) || foldForSearch(translationText).includes(needle)
         );
       });
     }

@@ -35,14 +35,10 @@ import { isSubmitEnter } from '../../utils/ui/SubmitEnter';
 
 interface TierMenuProps {
   dictionaryId: string;
-  /** Every dictionary id listed, to refuse a move onto a name the other tier already has. */
   existingIds: readonly string[];
   onMove: (dictionaryId: string) => void;
 }
 
-/** Right-click menu for a fiction or generic row: promote to generic, or demote to fiction.
- * Either moves the pair — proper nouns and its patterns half — under the same name. The kit
- * context menu opens it at the pointer and gives it arrow keys, typeahead and Escape. */
 const TierMenu: React.FC<TierMenuProps> = ({ dictionaryId, existingIds, onMove }) => {
   const targetId = otherPairedTierId(dictionaryId);
   if (!targetId) return null;
@@ -86,9 +82,8 @@ interface NameDialogProps {
   onClose: () => void;
 }
 
-/** Asks for one name: a new dictionary's, or a preset's. What refuses the name shows here, never
- * on the page behind. Kept mounted with an `open` prop, so its exit plays (src/styles/CLAUDE.md
- * "Modal Overlays"). */
+/** What refuses the name shows here, never on the page behind. Kept mounted with an `open` prop, so its exit plays
+ * (src/styles/CLAUDE.md "Modal Overlays"). */
 const NameDialog: React.FC<NameDialogProps> = ({
   open,
   title,
@@ -160,15 +155,8 @@ const NameDialog: React.FC<NameDialogProps> = ({
 };
 
 /**
- * ConfigurationManager Component
- *
- * Manages application configuration including:
- * - Active proper nouns dictionaries
- * - Creating new custom dictionaries
- *
  * @param isActive - whether its tab is showing (`TabbedInterface`). Hidden, it keeps the open
  * book's binding as it last showed it, and catches up on the first render once shown.
- * @returns Configuration management interface
  */
 const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => {
   const {
@@ -214,23 +202,18 @@ const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => 
     handleDeletePreset,
   } = useDictionaryConfigManagement(isActive);
 
-  // Render a single dictionary row (minimal style, no card borders)
   const renderDictionaryRow = (dictionaryId: string) => {
     const isChecked = activeDictionaries.includes(dictionaryId);
     const isRenaming = renamingDictionaryId === dictionaryId;
     const canRename = dictionaryId !== 'properNouns';
     const isDefaultQuickAdd = defaultQuickAddDictionary === dictionaryId;
     const isNonRootProperNoun = tierOf(dictionaryId) !== 'root';
-    // A fiction row reflects the open book's binding while one is open; it stays visible
-    // and readable, it just isn't the place to change it. Generic and theme rows are
-    // untouched by this.
     const isLocked = isRowLocked(dictionaryId);
 
     return (
       <ContextMenu key={dictionaryId} disabled={!otherPairedTierId(dictionaryId) || isRenaming}>
         <ContextMenuTrigger className={styles.dictionaryRow}>
           {isRenaming ? (
-            // Rename mode
             <div className={styles.renameForm}>
               <div className={styles.renameContainer}>
                 <input
@@ -238,7 +221,7 @@ const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => 
                   value={renameValue}
                   onChange={(e) => updateRenameValue(e.target.value)}
                   onKeyDown={(e) => {
-                    if (isSubmitEnter(e)) handleConfirmRename();
+                    if (isSubmitEnter(e)) void handleConfirmRename();
                     if (e.key === 'Escape') handleCancelRename();
                   }}
                   autoFocus
@@ -269,7 +252,6 @@ const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => 
               )}
             </div>
           ) : (
-            // Normal mode
             <>
               <label
                 className={`${styles.dictionaryLabel} ${isChecked ? styles.dictionaryLabelActive : styles.dictionaryLabelInactive}`}
@@ -290,7 +272,6 @@ const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => 
                 />
                 {configurationDictionaryName(dictionaryId)}
               </label>
-              {/* Bookmark icon for setting Cmd-5 default (only for active custom proper noun dictionaries) */}
               {isChecked && isNonRootProperNoun && (
                 <button
                   onClick={() => handleSetDefaultQuickAdd(dictionaryId)}
@@ -334,7 +315,6 @@ const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => 
 
   return (
     <div className={styles.container}>
-      {/* Dictionaries Section */}
       <div className={styles.dictionariesSection}>
         <div className={styles.dictionariesHeader}>
           <div className={styles.headerLeft}>
@@ -408,11 +388,8 @@ const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => 
           </button>
         </div>
 
-        {/* 2-Column Layout: Left 25% (Base + Generic stacked) | Right 75% (Fiction in 3 cols) */}
         <div className={styles.layoutContainer}>
-          {/* Left Column: Base + Generic stacked (25% width) */}
           <div className={styles.leftColumn}>
-            {/* Base Section */}
             <div className={styles.categorySection}>
               <div className={styles.categoryHeader}>Base</div>
               <div className={styles.dictionaryList}>
@@ -425,7 +402,6 @@ const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => 
               </div>
             </div>
 
-            {/* Generic Section */}
             <div>
               <div className={styles.categoryHeader}>Generic</div>
               <div className={styles.dictionaryList}>
@@ -439,7 +415,6 @@ const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => 
             </div>
           </div>
 
-          {/* Right Column: Fiction in 3 columns (75% width, column-first ordering) */}
           <div className={styles.rightColumn}>
             <div className={styles.categoryHeader}>
               Fiction
@@ -453,7 +428,7 @@ const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => 
               <div className={styles.noDictionaries}>No dictionaries</div>
             ) : (
               <div className={styles.fictionColumns}>
-                {/* Split fiction into 3 columns for A-Z column-first ordering */}
+                {/* A–Z reads down each column, not across the rows. */}
                 {(() => {
                   const fiction = categorizedDictionaries.fiction;
                   const itemsPerColumn = Math.ceil(fiction.length / 3);

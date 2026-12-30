@@ -13,6 +13,7 @@
 import type { EntryFields } from './EntryValue';
 import { entryCapabilities, tierOf, type MoveFamily } from './DictionaryIdClassifier';
 import { groupKey, type FamilyCopy, type FamilyIndex } from './FamilyIndex';
+import { foldForSearch } from '../text/foldForSearch';
 
 export interface DuplicateGroup {
   /** `family` + source: unique across both families. */
@@ -141,10 +142,10 @@ export function passesWorklistFilter(
 /** Whether `group` matches the Worklist's text box: a case-insensitive substring of its
  * source or of any copy's translation. An empty query matches everything. */
 export function matchesWorklistQuery(group: DuplicateGroup, query: string): boolean {
-  const needle = query.trim().toLowerCase();
+  const needle = foldForSearch(query.trim());
   if (!needle) return true;
   return (
-    group.source.toLowerCase().includes(needle) ||
-    group.copies.some((copy) => copy.fields.translation.toLowerCase().includes(needle))
+    foldForSearch(group.source).includes(needle) ||
+    group.copies.some((copy) => foldForSearch(copy.fields.translation).includes(needle))
   );
 }

@@ -1,11 +1,6 @@
 /**
- * Tests for ConfigurationManager's create, rename and mount-time migration, over the real
- * Dictionary Store and binding provider (`realStores.tsx`).
- *
- * Fiction IDs are created as a pair (ADR-027), custom IDs as one file, and both go through the
- * binding context. A failed create surfaces as an error without adding a row. Every successful
- * create, rename and migration reaches the Dictionary Store, so what the tab lists never lags
- * behind what it just wrote to disk (the Cmd-6 staleness gap, architecture review 2026-07-17).
+ * Over the real Dictionary Store and binding provider (`realStores.tsx`), so what the tab lists
+ * is checked against what it just wrote to disk.
  */
 
 import { describe, test, expect, beforeEach, vi } from 'vitest';
@@ -80,11 +75,9 @@ describe('ConfigurationManager handleCreateDictionary', () => {
     expect(Object.keys(h.store.getSnapshot().dictionaries)).not.toContain('patterns-Test');
   });
 
-  test('create shows the new dictionary checked: Rust activated it, and the tab re-reads config', async () => {
+  test('create shows the new dictionary checked, without a second click', async () => {
     await openModalAndCreate('Test');
 
-    // Regression: creation also activates on disk (Rust-side); the checkbox must reflect that
-    // without a second click.
     await waitFor(() => expect(screen.getByRole('checkbox', { name: /Test/ })).toBeChecked());
     expect(h.disk.disk.raw.activeProperNouns).toEqual(['properNouns-Test']);
   });
@@ -110,9 +103,6 @@ describe('ConfigurationManager handleCreateDictionary', () => {
 describe('ConfigurationManager — create-modal draft name (architecture review 2026-08-12, candidate #3)', () => {
   beforeEach(() => mount(['properNouns']));
 
-  // Regression: closeCreateModal() now clears newDictionaryName on every close, not just on
-  // a successful create — Cancel used to leave a stale draft behind for the next time the
-  // modal opened (the two close paths had silently drifted from each other).
   test('Cancel clears the draft name — reopening shows an empty input, not the stale value', async () => {
     await waitFor(() => expect(screen.getByText('New')).toBeInTheDocument());
     fireEvent.click(screen.getByText('New'));

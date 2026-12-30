@@ -25,7 +25,10 @@
 
     // Additional checks
     "noUnusedLocals": true, // Enforce no unused locals in TypeScript files
-    "noUnusedParameters": false, // Too noisy initially, enable later
+    "noUnusedParameters": true, // A leading underscore marks one kept on purpose
+    "noImplicitOverride": true,
+    "allowUnreachableCode": false,
+    "noUncheckedSideEffectImports": true, // A misspelled `import './x'` is an error
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
     "noUncheckedIndexedAccess": false, // Enable later for safer array access

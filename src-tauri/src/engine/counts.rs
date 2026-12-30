@@ -64,7 +64,6 @@ impl Counts {
         self.add(counted.clone());
     }
 
-    /// Adds another novel's counts to these.
     pub fn add(&mut self, other: Counts) {
         self.total += other.total;
         self.numbers += other.numbers;

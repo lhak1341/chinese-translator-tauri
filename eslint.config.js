@@ -86,6 +86,12 @@ export default tseslint.config(
           message:
             'Use extractErrorMessage(error) from src/utils/errorHelpers, not (error as Error).message.',
         },
+        {
+          selector:
+            'CallExpression[callee.property.name=/^(includes|startsWith|endsWith|indexOf)$/][callee.object.callee.property.name=/^to(Locale)?LowerCase$/]',
+          message:
+            'Fold both sides with foldForSearch from src/utils/text/foldForSearch: an accented letter has two encodings, and lowercasing alone leaves them unequal.',
+        },
       ],
     },
   },
@@ -132,6 +138,9 @@ export default tseslint.config(
       '@typescript-eslint': tseslint.plugin,
     },
     rules: {
+      // A failure in a promise nobody awaits reaches no error handler. Write `void f()` where `f`
+      // reports its own failures.
+      '@typescript-eslint/no-floating-promises': 'error',
       // Catches `x || default` silently treating an explicit falsy value (0, false)
       // as absent — use `x ?? default` when only null/undefined should fall back.
       // Strings are exempt: '' meaning "unset" is the norm here (RuleRow's `rule.label || rule.key`

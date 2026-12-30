@@ -59,7 +59,7 @@ export function useCachePoisoningGuard(listenFn: ListenFn = listen): CachePoison
       }
     };
 
-    setupListener();
+    void setupListener();
 
     return () => {
       isMounted = false;

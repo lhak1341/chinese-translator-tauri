@@ -35,7 +35,7 @@ function App() {
       }
     };
 
-    loadAppearanceSettings();
+    void loadAppearanceSettings();
 
     return () => {
       isMountedRef.current = false;
