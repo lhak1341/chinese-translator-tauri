@@ -17,12 +17,10 @@ export function fakeDictionaryDisk(initial: Dictionaries) {
   const deps = {
     listDictionaries: vi.fn(async (): Promise<DictionaryTypesCollection> => {
       const ids = [...new Set([...Object.keys(files), ...unreadable])];
-      return Object.fromEntries(
-        ids.map((id) => [id, { id, label: id, description: '', data: null }])
-      );
+      return Object.fromEntries(ids.map((id) => [id, { id, label: id, description: '' }]));
     }),
     listBuiltIn: vi.fn((): DictionaryTypesCollection => ({
-      properNouns: { id: 'properNouns', label: 'Proper Nouns', description: '', data: null },
+      properNouns: { id: 'properNouns', label: 'Proper Nouns', description: '' },
     })),
     load: vi.fn(async (ids: string[]) => {
       const loadedDictionaries: Dictionaries = {};

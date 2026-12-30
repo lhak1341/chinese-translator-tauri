@@ -3,16 +3,9 @@
  * memory, the ones whose file failed to load, and the list of dictionaries that exist — with
  * one queue for every write to them.
  *
- * Every write is an operation on that queue: the startup load, a commit (CRUD, undo, redo),
- * a reload of one dictionary, a rename (the files are moved and re-read, in one turn), a reload of
- * all of them (force reload), and an import (the files are rewritten and then every dictionary is
- * re-read, in one turn). An operation starts only after the one before
- * it finished, so a reload never lands in the middle of a commit's save, and a commit always
- * plans against what the previous operation left.
- *
- * Before this, edits went through a queue (ADR-052) but reloads, removes and import wrote
- * the same state around it, and import reloaded only the selected dictionary — the next edit
- * to any other one saved its stale copy over the imported file.
+ * An operation starts only after the one before it finished, so a reload never lands in the
+ * middle of a commit's save, and a commit always plans against what the previous operation left.
+ * One that changes the files (a rename, an import, a restore) re-reads them in the same turn.
  *
  * No React: the provider reads it through `useSyncExternalStore`, and tests run it against a
  * fake disk.
@@ -90,7 +83,6 @@ export interface LoadAllResult {
   stillFailedIds: string[];
   /** Ids the load asked for. */
   total: number;
-  /** The dictionaries in memory once the operation finished. */
   dictionaries: Dictionaries;
   /** The load classified, as `lastLoad` now holds it. */
   outcome: LoadOutcome;
@@ -107,8 +99,7 @@ export interface DictionaryStore extends EditCommitter {
   /**
    * Imports dictionary files and re-reads every dictionary, as one operation: no edit can save
    * between the files being rewritten and memory being replaced, so none saves a stale copy
-   * over the import. `onApplied` runs inside the
-   * turn once memory holds the result (import clears history there). Never rejects.
+   * over the import. Never rejects.
    */
   importAll: (onApplied?: () => void) => Promise<ImportOutcome>;
   /**
@@ -138,7 +129,7 @@ export interface DictionaryStore extends EditCommitter {
    * Calls `listener` once per `rename`, inside its turn, with every renamed id (a pair's patterns
    * half included): how everything in memory that holds a dictionary id follows it. Called with
    * the snapshot already holding the new ids and before any subscriber hears of it, so none
-   * reads the new dictionaries through an old id. Returns the unsubscribe.
+   * reads the new dictionaries through an old id.
    */
   onRename: (listener: (renames: readonly DictionaryRename[]) => void) => () => void;
   /**
@@ -147,7 +138,7 @@ export interface DictionaryStore extends EditCommitter {
    * (the listener may read what this could not), a reload, a rename. A
    * commit that saved nothing, or rolled back, calls nothing. The operation's caller does not wait
    * for the listener, but the next operation does: until its promise settles, the files hold what
-   * was saved and no half of the next edit. A failure is logged. Returns the unsubscribe.
+   * was saved and no half of the next edit. A failure is logged.
    *
    * `added` lists the keys that are new in some dictionary: what the engine has to count. A changed
    * translation or type adds none, nor does the first load or an old file that is readable
@@ -252,7 +243,6 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
     tellSaved(added);
   }
 
-  /** Puts one load's outcome for `id` into memory. */
   function applyLoad(id: string, { loadedDictionaries, stillFailedIds }: BatchLoadResult): void {
     const data = loadedDictionaries[id];
     if (stillFailedIds.includes(id) || !data) {
@@ -302,7 +292,7 @@ export function createDictionaryStore(deps: DictionaryStoreDeps): DictionaryStor
       logger.warn('Could not list the dictionaries; keeping the list in memory:', error);
       const added = ids.map((id) => [
         id,
-        { id, label: dictionarySelectorLabel(id), description: '', data: null },
+        { id, label: dictionarySelectorLabel(id), description: '' },
       ]);
       return { ...known, ...Object.fromEntries(added) };
     }

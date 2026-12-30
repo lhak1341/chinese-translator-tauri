@@ -85,6 +85,8 @@ Code that looks unused is a starting point, not a deletion list. This is the one
 7. **Tests are callers, but not production ones.** An export used only in `__tests__/` stays if its tests cover real edge-case logic that needs the direct import. A trivial constant, or logic the public function already covers, goes.
 8. **A trivial body can still be a named seam.** A function that looks like a rename may be what three files receive as an injected parameter.
 9. **Check [deleted-symbols.md](./deleted-symbols.md) for "do not delete".**
+10. **Written is not read.** A field filled in at every site looks alive on grep: search for its reads (`.data`). One that nothing read kept six JSON files in the bundle.
+11. **Git may not hold all of it.** Compare `git ls-files <dir>` with `ls -A <dir>`: a tracked folder can hold ignored files that no checkout brings back. Move those to `~/.Trash` instead of deleting them.
 
 The mistake runs the other way as well: a documented method with an `@example` can have no caller. A `dispose()` said to prevent a leak was never called, and the leak ran for months.
 

@@ -95,6 +95,16 @@ Deploy often (`bun run deploy`) so prod-only faults surface near the change that
 
 ---
 
+## Terminal Messages From macOS
+
+A line under `bun run tauri:dev` in the form `<date> chinese-translator-tauri[pid:tid] …` was logged through macOS, often by Apple's own frameworks. Search the repo and `~/.cargo/registry/src` for its text; if neither holds it, ask the system log which framework wrote it (the name in parentheses) and whether other apps log it too:
+
+```bash
+/usr/bin/log show --last 1d --style compact --predicate 'eventMessage CONTAINS "<text>"'  # full path: zsh has its own `log`; 14 days took almost 4 minutes
+```
+
+Seen while the app worked normally (2026-12-30), so ignore them unless typing or a menu fails too: `error messaging the mach port for IMKCFRunLoopWakeUpReliable` (HIToolbox) and `getApplicationProperty: called with invalid property` (AppKit). The log had already dropped older days, so an empty search does not show that a message is new.
+
 ## Error Handling Patterns
 
 Principles only. Read the real current file for the exact shape when applying one of these.

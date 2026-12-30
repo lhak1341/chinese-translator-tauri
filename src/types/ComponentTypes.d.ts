@@ -55,8 +55,6 @@ export interface DictionaryTypeDefinition {
   label: string;
   /** Description of the dictionary's purpose */
   description: string;
-  /** Dictionary data (can be null for lazy-loaded dictionaries) */
-  data: any;
 }
 
 /**

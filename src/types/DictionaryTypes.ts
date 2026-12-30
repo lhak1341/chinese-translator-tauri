@@ -99,11 +99,7 @@ export interface DictionaryContextInterface {
   /**
    * Error message when the last full load (startup, force reload, import) read no dictionary
    * or threw, or null otherwise — the Dictionary Store's `lastLoad`, so a later good load
-   * clears it.
-   * Consumers (e.g. Translator) MUST check this before initializing the
-   * translation engine — `dictionaries` will be `{}` on failure and the
-   * engine would otherwise initialize with empty tries, producing garbage
-   * translations with no user feedback.
+   * clears it. While it is set, an empty `dictionaries` means unread, not empty.
    */
   loadError: string | null;
   /** Add a new entry to dictionary. Resolves `false` when it was stored just so already, and

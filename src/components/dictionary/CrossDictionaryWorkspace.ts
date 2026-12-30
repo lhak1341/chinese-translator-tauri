@@ -120,7 +120,6 @@ export const MOVE_FAMILIES: readonly MoveFamily[] = ['lexical', 'patterns'];
 /** The commit point's own deps (`commit`, `keepReading`, `notify`) are passed on to it; the
  * records it reads come from `books`. */
 export interface WorkspaceDeps extends Omit<CommitPointDeps, 'records'> {
-  /** The Dictionary Store, read only. */
   dictionaries: {
     getSnapshot: () => { dictionaries: Dictionaries };
     subscribe: (listener: () => void) => () => void;
@@ -160,24 +159,21 @@ export interface WorklistCard {
   survivorId: string | null;
   /** The dictionary the survivor will live in ("keep in"). */
   targetId: string;
-  /** What the home was before the user picked one: a generic, else a base, ticked copy. */
+  /** Where it would live had the user picked nothing (`suggestTarget`). */
   suggestedTargetId: string;
   /** Every dictionary of the family in memory, in display order: where it may live. */
   targets: readonly string[];
   /** What will be written, as the home's kind treats it, with the user's edits. */
   fields: EntryFields;
-  /** Fields that differ between the ticked copies. */
   differs: ReadonlySet<ComparedField>;
   /** Why the consolidation cannot be planned (an invalid survivor), or `null`. */
   problem: string | null;
-  /** The books the consolidation changes, and the "keep them" tick. */
   impact: CommitImpact;
   /** Something to commit, nothing in flight, and a commit to commit through. */
   canConsolidate: boolean;
   consolidating: boolean;
 }
 
-/** The workspace's two modes: housekeeping and gathering. */
 export type WorkspaceMode = 'worklist' | 'basket';
 
 /** One entry in the basket, as the Dictionary Store holds it now. */
@@ -210,7 +206,6 @@ export interface GatherCard {
   survivorId: string | null;
   /** What will be written, as the target's kind treats it, with the user's edits. */
   fields: EntryFields;
-  /** Fields that differ between the ticked copies (the target's included). */
   differs: ReadonlySet<ComparedField>;
 }
 
@@ -221,19 +216,16 @@ export interface GatherView {
   pending: boolean;
   /** Every collision, in basket order. */
   conflicts: readonly GatherConflict[];
-  /** How many conflicts merged on their own ("N identical, merged"). */
+  /** How many conflicts have that status. */
   merged: number;
-  /** How many conflicts still wait for the user: Gather is unavailable while any does. */
   open: number;
   /** The rest of the basket: lands in the target as it is. */
   incoming: readonly BasketEntry[];
   /** The target's own entries the search matches ("Already in target"). */
   inTarget: readonly BasketEntry[];
-  /** The conflict whose card is open, or `null`. */
   card: GatherCard | null;
   /** Why the gather cannot be planned (an invalid survivor), or `null`. */
   problem: string | null;
-  /** The books the gather changes, and the "keep them" tick. */
   impact: CommitImpact;
   /** Nothing open, something to commit, nothing in flight, and a commit to commit through. */
   canGather: boolean;
@@ -242,9 +234,7 @@ export interface GatherView {
 
 /** One copy of a result group, as the snapshot it came with saw it. */
 export interface CopyFlags {
-  /** In the family's basket. */
   added: boolean;
-  /** Lives in the target. */
   isTarget: boolean;
   /** A click adds it: neither in the basket nor in the target (a target's copy is never
    * gathered onto itself). */
@@ -263,9 +253,8 @@ export interface ResultFlags {
 
 /** The Basket mode: the search over the current family, and that family's basket. */
 export interface BasketSnapshot {
-  /** The query the results are for (the search box's text, after its debounce). */
+  /** The query the results are for; it can trail the search box. */
   query: string;
-  /** The current family's filters (each family keeps its own). */
   filters: BasketFilters;
   /** Ranked groups; empty outside the Basket mode, where nothing is searched. */
   results: readonly SearchGroup[];
@@ -277,15 +266,13 @@ export interface BasketSnapshot {
   /** The current family's basket, in the order entries were added. An entry deleted since
    * it was added is left out. */
   entries: readonly BasketEntry[];
-  /** The current family's target, or `null` before one is picked. */
   targetId: string | null;
-  /** The target picker is open (T). */
   choosingTarget: boolean;
-  /** What the picker offers: every dictionary of the family in memory, in display order. */
+  /** Every dictionary of the family in memory, in display order. */
   targets: readonly string[];
   /** The "Not in target" filter: results whose source the target holds are hidden. */
   notInTarget: boolean;
-  /** Any filter is on, "Not in target" included (the filter button's mark, Clear filters). */
+  /** Any filter is on, "Not in target" included. */
   filtering: boolean;
   /** A result group's flags, read off this snapshot's basket and target, never the live
    * module's: only the rows on screen ask, so an empty query over every source costs nothing. */
@@ -315,7 +302,6 @@ export interface WorkspaceSnapshot {
   isOpen: boolean;
   mode: WorkspaceMode;
   family: MoveFamily;
-  /** Each family's basket size, for the family switch ("Names & phrases · 34"). */
   basketCounts: Readonly<Record<MoveFamily, number>>;
   basket: BasketSnapshot;
   filter: WorklistFilter;
@@ -331,7 +317,6 @@ export interface WorkspaceSnapshot {
   current: DuplicateGroup | null;
   /** Keys of the groups skipped this session (S). A skipped group stays in the queue. */
   skipped: ReadonlySet<string>;
-  /** The card's consolidation, for the group under the cursor. */
   card: WorklistCard | null;
   /** The character-only gloss of `source` (GLOSSARY.md "Gloss"), read off the `characters`
    * this snapshot was derived from, so a view calls it while rendering, as it does `flagsOf`. */
@@ -344,16 +329,14 @@ export interface CrossDictionaryWorkspace {
   /** Starts following the Dictionary Store. Idempotent; a second call after `detach` resumes. */
   attach: () => void;
   detach: () => void;
-  /** Shows the workspace, on its Worklist. */
+  /** Always on the Worklist, whichever mode it was left in. */
   open: () => void;
-  /** Tab: Worklist to Basket and back. */
   toggleMode: () => void;
   setMode: (mode: WorkspaceMode) => void;
-  /** The Basket's search, already debounced by the caller. */
+  /** Searches on every call: the caller limits how often it types into it. */
   setSearchQuery: (query: string) => void;
-  /** Changes the current family's Basket filters. */
   setBasketFilters: (patch: Partial<BasketFilters>) => void;
-  /** Clear filters: every filter of the current family off, "Not in target" included. */
+  /** "Not in target" included. */
   clearBasketFilters: () => void;
   /** J (+1) and K (-1) in the Basket's results. */
   moveResultCursor: (delta: number) => void;
@@ -362,17 +345,15 @@ export interface CrossDictionaryWorkspace {
   addCurrentGroup: () => void;
   /** Shift+A: its first copy only. */
   addCurrentFirstCopy: () => void;
-  /** Every copy of `group` (a click on a group's Add). */
   addGroup: (group: SearchGroup) => void;
-  /** One copy. A copy already in the basket stays where it is. */
+  /** A copy already in the basket keeps its place in the order. */
   addCopy: (ref: EntryRef) => void;
   removeFromBasket: (ref: EntryRef) => void;
-  /** T opens the target picker; picking or Escape closes it. */
   setChoosingTarget: (open: boolean) => void;
   /**
-   * Picks the current family's target. Every conflict decision is dropped (one made for
-   * another target means nothing here), the first open conflict's card opens, and a target
-   * other than the current one turns "Not in target" on.
+   * Picks the current family's target. One other than the current target drops every conflict
+   * decision (made for another target, it means nothing here), opens the first open conflict's
+   * card and turns "Not in target" on.
    */
   pickBasketTarget: (dictionaryId: string) => void;
   /**
@@ -382,7 +363,6 @@ export interface CrossDictionaryWorkspace {
    * patterns half, and a custom name is refused. One that exists by now is picked as it is.
    */
   pickNewBasketTarget: (properNounsId: string) => void;
-  /** The "Not in target" filter, once a target is picked. */
   setNotInTarget: (on: boolean) => void;
   /** Opens a conflict's survivor card, or closes it with `null`. */
   openConflict: (source: string | null) => void;
@@ -406,7 +386,6 @@ export interface CrossDictionaryWorkspace {
   stepFamily: (delta: -1 | 1) => void;
   setFilter: (filter: WorklistFilter) => void;
   setQuery: (query: string) => void;
-  /** J (+1) and K (-1). */
   moveCursor: (delta: number) => void;
   selectIndex: (index: number) => void;
   /** S: marks the card's group skipped and moves to the next group not skipped. */
@@ -430,7 +409,6 @@ export interface CrossDictionaryWorkspace {
   pickSurvivor: (dictionaryId: string) => void;
   /** On the mode's survivor card: edits the survivor's fields. */
   editSurvivor: (patch: EntryPatch) => void;
-  /** Picks the dictionary the survivor lives in. */
   pickTarget: (dictionaryId: string) => void;
   /**
    * Enter: commits the card as one Dictionary Edit, planned against the dictionaries the card
@@ -447,7 +425,6 @@ export interface CrossDictionaryWorkspace {
 interface CardState extends SurvivorChoice {
   key: string;
   targetId: string | null;
-  /** The "keep them" tick. */
   keep: boolean;
 }
 
@@ -538,7 +515,6 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   let query = '';
   let activeProperNouns: readonly string[] | null = null;
   let skipped: ReadonlySet<string> = new Set();
-  /** The card's group in the queue. */
   let queueCursor: KeyedCursor = CURSOR_AT_START;
 
   // The family index both modes read, and what it was read from.
@@ -549,11 +525,10 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   let groups: DuplicateGroup[] = [];
   let groupsFrom: FamilyIndex | null = null;
 
-  // The card's consolidation: what the user did on it.
   let cardState: CardState | null = null;
   let consolidating = false;
 
-  // The Basket: one per family (its refs, filters, target and decisions), one query for both.
+  // One basket per family, one query for both.
   const baskets: Record<MoveFamily, FamilyBasket> = {
     lexical: EMPTY_FAMILY_BASKET,
     patterns: EMPTY_FAMILY_BASKET,
@@ -566,7 +541,6 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   let searched: SearchResult | null = null;
   let searchedFrom: { index: SearchIndex; query: string; filters: BasketFilters } | null = null;
 
-  // The gather: what is open.
   let choosingTarget = false;
   let openSource: string | null = null;
   let gathering = false;
@@ -595,7 +569,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
   }
 
   /** The family index of the current snapshot, family and active list, read again only when
-   * one of them changed. Each caller decides whether it needs one now. */
+   * one of them changed. */
   function currentFamilyIndex(): FamilyIndex {
     const { dictionaries } = deps.dictionaries.getSnapshot();
     if (
@@ -641,7 +615,6 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     const included = cardCopies.filter((copy) => copy.included);
 
     const preview = commitPoint.preview({
-      // The index the card's group was built from.
       index: groupsFrom,
       moved: included.map((copy) => ({ dictionaryId: copy.dictionaryId, key: group.source })),
       targetId,
@@ -670,7 +643,6 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     return { card, preview };
   }
 
-  /** Applies `change` to the open conflict's card. */
   function updateConflict(change: (state: ConflictState, card: GatherCard) => ConflictState): void {
     const card = snapshot.basket.gather?.card;
     if (!card) return;
@@ -681,7 +653,6 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     publish();
   }
 
-  /** Applies `change` to the card of the group under the cursor. */
   function updateCard(change: (state: CardState, card: WorklistCard) => CardState): void {
     const group = snapshot.current;
     const card = snapshot.card;
@@ -805,7 +776,6 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     return `Gather undone. ${label} was created for it and stays${state.length > 0 ? ', ' + state.join(' and ') : ''}: no dictionary is deleted`;
   }
 
-  /** The target's end state, and the move it comes to. */
   function deriveGather(
     entries: readonly BasketEntry[],
     results: readonly SearchGroup[]
@@ -988,7 +958,6 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     };
   }
 
-  /** Everything the views show, and the previews of the two moves it offers. */
   function derive(): {
     snapshot: WorkspaceSnapshot;
     moves: { card: MovePreview | null; gather: MovePreview | null };
@@ -1042,7 +1011,6 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     for (const listener of listeners) listener();
   }
 
-  /** Puts the card back at the head of a queue that just changed shape. */
   function restartCursor(): void {
     queueCursor = CURSOR_AT_START;
   }

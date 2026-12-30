@@ -1,12 +1,5 @@
-import properNounsDict from '../../dictionaries/properNouns.json';
-import patternsDict from '../../dictionaries/patterns.json';
-import phrasesDict from '../../dictionaries/phrases.json';
-import charactersDict from '../../dictionaries/characters.json';
-import conversionDict from '../../dictionaries/conversion.json';
-import punctuationDict from '../../dictionaries/punctuation.json';
 import toast from '../../utils/toast';
 import { TOAST_DURATIONS, TOAST_IDS } from '../../constants/toastConfig';
-import type { DictionaryData } from '../../types/DictionaryTypes.js';
 import { dictionarySelectorLabel } from '../../utils/dictionary/DictionaryLabels';
 import {
   listFictionPatternDictionaryIds,
@@ -17,40 +10,33 @@ interface DictionaryTypeDefinition {
   id: string;
   label: string;
   description: string;
-  data: DictionaryData | null;
 }
 
-// Base dictionary types without proper nouns
 const baseDictionaryTypes: Record<string, DictionaryTypeDefinition> = {
   patterns: {
     id: 'patterns',
     label: 'Pattern',
     description: 'Pattern-based structural translations',
-    data: patternsDict as DictionaryData,
   },
   phrases: {
     id: 'phrases',
     label: 'Common Phrases',
     description: 'Multi-character phrase translations',
-    data: phrasesDict as DictionaryData,
   },
   characters: {
     id: 'characters',
     label: 'Characters',
     description: 'Individual character translations',
-    data: charactersDict as DictionaryData,
   },
   punctuation: {
     id: 'punctuation',
     label: 'Punctuation',
     description: 'Punctuation mark conversions',
-    data: punctuationDict as DictionaryData,
   },
   conversion: {
     id: 'conversion',
     label: 'Character Conversion',
     description: 'Traditional to simplified character mappings',
-    data: conversionDict as DictionaryData,
   },
 };
 
@@ -70,35 +56,29 @@ export function dictionaryOptionLabel(
  * dictionaries that are gone, and a reload would then drop them from memory and from the engine.
  */
 export const getDictionaryTypes = async (): Promise<Record<string, DictionaryTypeDefinition>> => {
-  // Run both list calls in parallel. A failed list throws (see above).
   const [allProperNouns, allFictionPatterns] = await Promise.all([
     listProperNounsDictionaryIds(),
     listFictionPatternDictionaryIds(),
   ]);
 
-  // Create proper nouns dictionary types for all available dictionaries
   const properNounsTypes: Record<string, DictionaryTypeDefinition> = {};
   for (const dictId of allProperNouns) {
     properNounsTypes[dictId] = {
       id: dictId,
       label: dictionarySelectorLabel(dictId),
       description: 'Context-specific translations for names and titles',
-      data: dictId === 'properNouns' ? (properNounsDict as DictionaryData) : null, // null indicates dynamic loading needed
     };
   }
 
-  // Create paired structural pattern dictionary types (fiction and generic)
   const fictionPatternTypes: Record<string, DictionaryTypeDefinition> = {};
   for (const patternsId of allFictionPatterns) {
     fictionPatternTypes[patternsId] = {
       id: patternsId,
       label: dictionarySelectorLabel(patternsId),
       description: 'Fiction- or theme-specific structural pattern translations',
-      data: null,
     };
   }
 
-  // Return combined dictionary types
   return {
     ...properNounsTypes,
     ...fictionPatternTypes,
@@ -106,13 +86,11 @@ export const getDictionaryTypes = async (): Promise<Record<string, DictionaryTyp
   };
 };
 
-// Export initial dictionary types for immediate use
 export const DICTIONARY_TYPES: Record<string, DictionaryTypeDefinition> = {
   properNouns: {
     id: 'properNouns',
     label: 'Proper Nouns',
     description: 'Context-specific translations for names and titles',
-    data: properNounsDict as DictionaryData,
   },
   ...baseDictionaryTypes,
 };

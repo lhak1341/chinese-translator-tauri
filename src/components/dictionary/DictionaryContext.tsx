@@ -1,8 +1,3 @@
-/**
- * @file DictionaryContext.tsx
- * Eager-loading dictionary context over the Dictionary Store. Loads all dictionaries on mount.
- */
-
 import React, {
   createContext,
   useContext,
@@ -29,30 +24,21 @@ import { loadAllDictionaries } from '../../utils/dictionary/DictionaryBackend';
 import { renamedId } from '../../utils/dictionary/DictionaryIdClassifier';
 import { renameRecentMoveTargets } from '../../utils/dictionary/RecentMoveTargets';
 
-/**
- * Dictionary Context value.
- */
 interface DictionaryContextValue extends DictionaryContextInterface {
-  /** Change selected dictionary (sync — all dicts already loaded) */
   setSelectedDictionary: (dictionaryId: string) => void;
 }
 
-/**
- * Props for DictionaryProvider
- */
 interface DictionaryProviderProps {
   children: React.ReactNode;
 }
 
-// Create the context for dictionary management
 const DictionaryContext = createContext<DictionaryContextValue | undefined>(undefined);
 
 /**
  * The Dictionary Store's reads and subscriptions, without its data: what a consumer needs that
  * reads the dictionaries when it acts, not when it renders. Built from the store alone, so its
  * value never changes after mount and a write re-renders none of its consumers (ADR-117
- * addendum). `useDictionary()` carries the same functions beside the data, and a consumer of
- * it re-renders on every write.
+ * addendum), where every write re-renders a consumer of `useDictionary()`.
  */
 export interface DictionaryActions {
   getDictionaries: DictionaryContextValue['getDictionaries'];
@@ -69,21 +55,15 @@ export interface DictionaryActions {
 const DictionaryActionsContext = createContext<DictionaryActions | undefined>(undefined);
 
 /**
- * DictionaryProvider Component
- *
  * Exposes the Dictionary Store (GLOSSARY.md "Dictionary Store", ADR-055) to React: every
  * dictionary is loaded at startup (ADR-005), and every write to them — edits, undo/redo,
  * reloads, renames, import — is an operation on the store's one queue. This provider owns
  * only what is React's: the loading flag, the load-failure toast and banner (rendered from the
  * store's `lastLoad`), the selection, history.
- *
- * @param props - Component props
- * @returns Dictionary context provider
  */
 export function DictionaryProvider({ children }: DictionaryProviderProps): React.ReactElement {
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // The one writer of the in-memory dictionaries; its queue orders every write (ADR-055).
   // The engine's index follows every save (`useEngineIndex`), read from the files, not from here.
   const [store] = useState(() =>
     createDictionaryStore({
@@ -135,8 +115,7 @@ export function DictionaryProvider({ children }: DictionaryProviderProps): React
 
   const [selectedDictionary, setSelectedDictionary] = useState<string>('properNouns');
 
-  // Load initial dictionaries and configuration — the store's first operation, so an edit
-  // made before it finishes waits behind it. The store records how it went (`lastLoad`).
+  // The store's first operation, so an edit made before it finishes waits behind it.
   useEffect(() => {
     const loadInitialState = async (): Promise<void> => {
       setIsLoading(true);
@@ -144,7 +123,6 @@ export function DictionaryProvider({ children }: DictionaryProviderProps): React
       try {
         await store.loadAll();
 
-        // Restore saved dictionary selection if it still exists
         const config = await loadAppConfig();
         const saved = config.session.lastSelectedDictionary;
         if (saved && store.getSnapshot().dictionaryTypes[saved]) {
@@ -160,11 +138,8 @@ export function DictionaryProvider({ children }: DictionaryProviderProps): React
     void loadInitialState();
   }, [store]);
 
-  // Persist selected dictionary to configuration
   usePersistSelectedDictionary(selectedDictionary, isLoading);
 
-  // A Reload trusts the disk: a failed read drops the in-memory copy and makes the dictionary
-  // unread, or the next edit would save that copy over the file (ADR-053).
   const loadDictionary = useCallback(
     (dictionaryId: string): Promise<void> => store.reload(dictionaryId),
     [store]
@@ -211,8 +186,6 @@ export function DictionaryProvider({ children }: DictionaryProviderProps): React
     [store, clearHistory]
   );
 
-  // Create the context value object
-  // Memoized to prevent unnecessary re-renders of all consumers when Provider re-renders
   const value = useMemo(
     (): DictionaryContextValue => ({
       dictionaries,
@@ -294,12 +267,6 @@ export function DictionaryProvider({ children }: DictionaryProviderProps): React
   );
 }
 
-/**
- * Hook to access dictionary context
- *
- * @returns Dictionary context value
- * @throws Error if used outside DictionaryProvider
- */
 export function useDictionary(): DictionaryContextValue {
   const context = useContext(DictionaryContext);
   if (!context) {
@@ -309,11 +276,8 @@ export function useDictionary(): DictionaryContextValue {
 }
 
 /**
- * The Dictionary Store's reads and subscriptions, stable for the provider's life. Use it where
- * the dictionaries are read at the moment of use (an opener, a run), so a write does not
- * re-render the caller; render dictionary contents through `useDictionary()`.
- *
- * @throws Error if used outside DictionaryProvider
+ * Use it where the dictionaries are read at the moment of use (an opener, a run), so a write does
+ * not re-render the caller; render dictionary contents through `useDictionary()`.
  */
 export function useDictionaryActions(): DictionaryActions {
   const context = useContext(DictionaryActionsContext);

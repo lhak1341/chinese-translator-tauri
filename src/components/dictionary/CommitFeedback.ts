@@ -11,13 +11,13 @@ import { entryFields } from '../../utils/dictionary/EntryValue';
  * lives. Pure: each function turns an outcome or a thrown error into a `Feedback` (or `null`
  * for "say nothing"), and the caller toasts it, so every message is testable on plain values.
  *
- * Two kinds of caller, because a failure means different things to them:
+ * What a `refused` outcome means depends on the caller:
  * - **A fresh plan** (`useDictionaryCRUD`) planned the edit a moment ago against the same
- *   dictionaries it commits to, so a `refused` outcome is a bug, not a normal event.
+ *   dictionaries it commits to, so it is a bug, not a normal event.
  * - **A replayed one** (`useDictionaryHistory`) is an old edit, which a later edit may have
- *   made stale — `refused` is expected and tells the user to edit the entry directly.
- * - **A consolidation** (the Worklist's Enter) is planned from the dictionaries its card shows,
- *   so `refused` is expected too: one of its copies changed since the card was drawn.
+ *   made stale: it is expected and tells the user to edit the entry directly.
+ * - **A consolidation or a gather** is planned from the dictionaries its card or basket shows, so
+ *   it is expected too: one of the copies changed since that was drawn.
  */
 
 export interface Feedback {
@@ -27,8 +27,7 @@ export interface Feedback {
 
 type CommitFailure = Extract<CommitResult, { status: 'refused' | 'saveFailed' }>;
 
-/** The advice for a save that failed with its write-back, so disk may hold half an edit. One
- * sentence, shared, so the two callers cannot drift apart again. */
+/** The advice for a save that failed with its write-back, so disk may hold half an edit. */
 const HALF_APPLIED_ADVICE =
   'it could not be fully reverted — reload dictionaries before editing further';
 
@@ -90,7 +89,6 @@ export function describeOperationError(error: unknown, verb: string): Feedback |
   return { level: 'error', message: `Could not ${verb}: ${extractErrorMessage(error)}` };
 }
 
-/** "1 entry", "3 entries". */
 export const countEntries = (n: number): string => `${n} ${n === 1 ? 'entry' : 'entries'}`;
 
 /**
@@ -167,10 +165,8 @@ const MOVE_WORDS = {
   gather: { Done: 'Gathered', done: 'gathered', noun: 'gather', view: 'basket' },
 } as const;
 
-/** The two moves a commit point makes. */
 export type MoveKind = keyof typeof MOVE_WORDS;
 
-/** A consolidation's or a gather's commit that did not land. */
 function describeMoveFailure(
   kind: MoveKind,
   result: Exclude<CommitResult, { status: 'ok' }>

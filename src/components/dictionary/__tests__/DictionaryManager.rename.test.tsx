@@ -34,9 +34,7 @@ vi.mock(import('../../BookBindingContext'), () => ({
 vi.mock(import('../DictionaryTypes'), async (importOriginal) => ({
   ...(await importOriginal()),
   getDictionaryTypes: async () =>
-    Object.fromEntries(
-      Object.keys(files).map((id) => [id, { id, label: id, description: '', data: null }])
-    ),
+    Object.fromEntries(Object.keys(files).map((id) => [id, { id, label: id, description: '' }])),
 }));
 vi.mock(import('../../../utils/dictionary/DictionaryBackend'), async (importOriginal) => ({
   ...(await importOriginal()),

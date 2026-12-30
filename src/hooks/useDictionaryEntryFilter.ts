@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo, type Dispatch, type SetStateAction } from 'react';
-import { useThrottledValue } from './useThrottledValue';
+import { useDebouncedValue } from './useDebouncedValue';
 import type { DictionaryData, DictionaryEntryValue } from '../types/DictionaryTypes';
 import { entryCapabilities, entryFields } from '../utils/dictionary';
 import { foldForSearch } from '../utils/text/foldForSearch';
@@ -59,7 +59,7 @@ export function useDictionaryEntryFilter(
   const [filterSemanticTypes, setFilterSemanticTypes] = useState<Set<string>>(new Set());
   const [filterPatternType, setFilterPatternType] = useState<Set<PatternTypeFilter>>(new Set());
 
-  const debouncedSearchTerm = useThrottledValue(searchTerm, SEARCH_DEBOUNCE_MS);
+  const debouncedSearchTerm = useDebouncedValue(searchTerm, SEARCH_DEBOUNCE_MS);
 
   // On a dictionary switch, clear only the filters the new dictionary does not support; the
   // search term and the rest carry over. Adjusted during render, not in an effect, so the

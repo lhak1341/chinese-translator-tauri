@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Check, X } from 'lucide-react';
 import { Table } from '@lhak/style/react';
 import { useVirtualScrollRange } from '../../hooks/useVirtualScrollRange';
-import { useThrottledValue } from '../../hooks/useThrottledValue';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { getDictionaryLabel } from '../../utils/dictionary/DictionaryLabels';
 import { entryRefKey } from '../../utils/dictionary/DictionaryEdit';
 import { FAMILY_FILTERS, type SearchGroup } from '../../utils/dictionary/BasketSearch';
@@ -84,7 +84,7 @@ export default function BasketView({
   // The box's text, debounced into the workspace's query. It starts from the workspace's, so
   // the query survives a trip to the Worklist (this view unmounts there).
   const [text, setText] = useState(basket.query);
-  const debounced = useThrottledValue(text, SEARCH_DEBOUNCE_MS);
+  const debounced = useDebouncedValue(text, SEARCH_DEBOUNCE_MS);
   useEffect(() => {
     workspace.setSearchQuery(debounced);
   }, [workspace, debounced]);
