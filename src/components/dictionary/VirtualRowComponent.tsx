@@ -11,11 +11,8 @@ import { ControlledEditableCell } from '../EditableCell';
 import { tableColumns } from './TableColumns';
 import { EntryVarCell, EntrySemanticCell, EntryTypeCells, entryPatcher } from './EntryCells';
 
-/** Width of the per-row Semantic-type column (patterns/phrases/properNouns). Shared constant
- * rather than a CSS class because `SemanticTypeToggleCell`'s width is a JS prop — it's reused
- * outside Dictionary (Rules tab) with its own widths, so the column-width mechanism here can't
- * be a className the way Source/Translation are (architecture review 2026-08-28, candidate #2
- * grilling). */
+/** A constant rather than a CSS class like the Source and Translation widths, because
+ * `SemanticTypeToggleCell`'s width is a prop: views outside the table give it their own. */
 export const DICTIONARY_SEMANTIC_COLUMN_WIDTH = '16%';
 
 export interface VirtualRowProps {
@@ -31,7 +28,6 @@ export interface VirtualRowProps {
   /** Changes some fields of this entry; the rest is read from the store, not these props. */
   onPatchEntry: DictionaryContextInterface['patchEntry'];
   onSelectEntry: (source: string, isSelected: boolean) => void;
-  /** Opens the entry menu on this row. */
   onContextMenu: OpenEntryMenu;
 }
 
@@ -71,9 +67,12 @@ export const VirtualRowComponent = React.memo<VirtualRowProps>(
         isSelected={isSelected}
         index={index}
       >
-        <CheckboxCell checked={isSelected} onChange={(checked) => onSelectEntry(source, checked)} />
+        <CheckboxCell
+          checked={isSelected}
+          onChange={(checked) => onSelectEntry(source, checked)}
+          label={`Select ${source}`}
+        />
 
-        {/* The source is Chinese: the kit's Chinese face (lk-face-chinese, @lhak/style fonts.css). */}
         <TableCell
           lang="zh"
           className={`${styles.cell} ${columns.source.className} lk-face-chinese`}
@@ -101,7 +100,6 @@ export const VirtualRowComponent = React.memo<VirtualRowProps>(
             spanClassName={styles.clickableText}
           />
           {!translEdit.editing && (
-            // One dictionary per table: every row's VAR works the same way.
             <EntryVarCell
               dictionaryId={selectedDictionary}
               active={allowAsPatternVariable}

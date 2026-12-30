@@ -26,7 +26,7 @@ export interface EntryFilterRowsProps {
   onTogglePatternType: (type: PatternTypeFilter) => void;
   onSetVariable: (variable: VariableFilter) => void;
   onToggleSemanticType: (type: string) => void;
-  /** Shows "Clear filters" at the row's end when set. */
+  /** Absent hides "Clear filters". */
   onClear?: () => void;
 }
 

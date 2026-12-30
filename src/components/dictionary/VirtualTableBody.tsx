@@ -26,16 +26,14 @@ export interface VirtualTableBodyProps<T> extends Omit<
  *
  * It renders only the rows `scroll.visibleRange` covers, each absolutely positioned at its own
  * global index inside a spacer as tall as the whole list, with scroll anchoring off. Nothing
- * shifts in layout when rows enter or leave the rendered window. The earlier translateY'd slice
- * shifted every row up a row's height whenever the top buffer row was dropped; WebKit's scroll
- * anchoring "corrected" that by pulling scrollTop back, which re-added the row: flicker, then
- * stuck (`src/components/CLAUDE.md`, WebKit). Each row paints its own opaque band (the kit's
+ * shifts in layout when rows enter or leave the rendered window. Moving the slice as one block
+ * would: WebKit's scroll anchoring then pulls scrollTop back, and the list flickers and sticks
+ * (`src/components/CLAUDE.md`, WebKit). Each row paints its own opaque band (the kit's
  * `TableRow`); behind the spacer is the kit body's solid surface.
  *
  * It is the scroller itself: it fills the rest of its `Table` (a flex column, the kit's) and
  * scrolls vertically, so a caller passes only what differs (the Dictionary table's sideways
- * scroll). Each caller once set this by hand, and the Basket's three lists did not: their
- * spacers spilled over the pane, nothing scrolled, and a capped section drew over the ones below.
+ * scroll).
  *
  * It can be `EntryContextMenu`'s `body`: the props and ref the menu's trigger hands it land on
  * the scroll container, the ref alongside `scroll.scrollRefCallback`.

@@ -50,8 +50,6 @@ function getHeaderColumns(dictionaryId: string): HeaderColumn[] {
     widthClassName: styles.patternsTypeCol,
     title: `Type constraints for variable ${v}`,
   });
-  // Which capability columns appear comes from the entry capabilities; the Source and
-  // Translation columns — classes, labels, titles — from `tableColumns`, which every row reads too.
   const caps = entryCapabilities(dictionaryId);
   const { source, translation, semanticTitle } = tableColumns(dictionaryId);
   return [
@@ -68,7 +66,7 @@ function getHeaderColumns(dictionaryId: string): HeaderColumn[] {
  * GLOSSARY.md "Dictionary table view".
  *
  * Rendered with `key={selectedDictionary}`, so switching dictionaries remounts it and that
- * state starts fresh. Nothing resets it by hand. What survives a switch (the search term, the
+ * state starts fresh. What survives a switch (the search term, the
  * filters the new dictionary supports, the panel's open state) lives above it, in
  * `EnhancedVirtualizedDictionaryTable`; the scroll position resets through its own `resetKey`.
  */
@@ -81,7 +79,6 @@ const DictionaryTableView: React.FC<DictionaryTableViewProps> = ({
 }) => {
   const { dictionaries, bulkDeleteEntries, renameEntry, patchEntry } = useDictionary();
 
-  // The rows this view shows, as entries: select-all selects these.
   const viewEntries = useMemo(
     (): EntryRef[] =>
       filteredEntries.map(([source]) => ({ dictionaryId: selectedDictionary, key: source })),
@@ -122,7 +119,6 @@ const DictionaryTableView: React.FC<DictionaryTableViewProps> = ({
     withScrollPreservation: scroll.withScrollPreservation,
   });
 
-  // Acts on the entry's own dictionary, which the context menu carries with the entry.
   const withScrollPreservation = scroll.withScrollPreservation;
   const onContextMenuDelete = useCallback(
     async (entry: ContextMenuEntry): Promise<void> => {
@@ -140,7 +136,6 @@ const DictionaryTableView: React.FC<DictionaryTableViewProps> = ({
   });
   const { handleContextMenu } = contextMenuApi;
 
-  // A row names its entry by source; the entry is in the selected dictionary.
   const selectSource = useCallback(
     (source: string, on: boolean): void =>
       setSelected({ dictionaryId: selectedDictionary, key: source }, on),
@@ -157,7 +152,6 @@ const DictionaryTableView: React.FC<DictionaryTableViewProps> = ({
           rowCount={filteredEntries.length + 1}
           style={{ flex: 1, overflow: 'hidden', position: 'relative', minHeight: 0 }}
         >
-          {/* Fixed table header */}
           <TableHeader>
             <SelectAllCheckboxHeaderCell
               checked={selectedCount > 0 && selectedCount === filteredEntries.length}
@@ -186,14 +180,12 @@ const DictionaryTableView: React.FC<DictionaryTableViewProps> = ({
             )}
           </TableHeader>
 
-          {/* Scrollable rows, under one entry menu (one per table, not per row) */}
           <EntryContextMenu
             menu={contextMenuApi}
             body={
               <VirtualTableBody
                 scroll={scroll}
                 items={filteredEntries}
-                // Source alone is unique within a dictionary.
                 getKey={([source]) => source}
                 renderRow={([source, translation], index) => (
                   <VirtualRowComponent
@@ -215,7 +207,6 @@ const DictionaryTableView: React.FC<DictionaryTableViewProps> = ({
         </Table>
       )}
 
-      {/* Entry editing modal */}
       {editingEntry && (
         <DictionaryEntry
           onClose={closeEdit}
@@ -224,7 +215,6 @@ const DictionaryTableView: React.FC<DictionaryTableViewProps> = ({
         />
       )}
 
-      {/* Move dialog — single entry (context menu) or bulk (multi-select) */}
       {(moveEntry !== null || showBulkMoveDialog) && (
         <MoveDialog
           // Every selected entry is in the selected dictionary.

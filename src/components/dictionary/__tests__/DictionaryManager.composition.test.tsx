@@ -1122,6 +1122,8 @@ describe('the cross-dictionary workspace', () => {
 
       await press('t');
       const picker = within(basketPane()).getByRole('listbox');
+      // Picking closes the list, so the key hint promises no second Enter.
+      expect(within(basketPane()).getByText(/Enter picks$/)).toBeInTheDocument();
       fireEvent.click(
         within(picker)
           .getAllByRole('option')

@@ -62,11 +62,9 @@ const MOVE_TO_FRONT: Transform[] = [
 ];
 
 /**
- * The Add form's rewrite buttons, directly under the translation they change: capitalization
- * and word order, as two segmented groups. Hovering a button previews its result in the
- * kit tooltip (one provider, so moving along the row shows each at once). A disabled button
- * gets no pointer events, so it shows no tooltip. Out of the Tab order — they are mouse
- * conveniences; the translation box is the keyboard's place.
+ * The Add form's rewrite buttons for the translation: capitalization and word order. Hovering
+ * one previews its result; they share one tooltip provider, so moving along the row shows each
+ * at once. Out of the Tab order: they are mouse conveniences.
  */
 export function WordTransformToolbar({
   value,

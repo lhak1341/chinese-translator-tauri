@@ -17,9 +17,9 @@ import { MetadataBadge, SemanticTypeToggleCell, BadgeChip } from './TableBuildin
 /**
  * The cells an entry row shows for what the entry can carry — the VAR flag, a semantic type,
  * X/Y variable types — each decided by `entryCapabilities` / `showsSemanticType` and nothing
- * else. Every view that lists entries (the Dictionary table, Rule Matches)
- * renders these inside its own layout; which kind of dictionary a row comes from decides
- * column classes there, never a capability. See GLOSSARY.md "Entry capabilities".
+ * else. The Dictionary table and Rule Matches render these inside their own layouts; which kind
+ * of dictionary a row comes from decides column classes there, never a capability. See GLOSSARY.md
+ * "Entry capabilities".
  */
 
 type PatchEntry = DictionaryContextInterface['patchEntry'];
@@ -168,7 +168,6 @@ const TypeToggleCell: React.FC<{
   );
 };
 
-/** The X and Y variable-type cells, for a kind whose entries are templates. */
 export const EntryTypeCells: React.FC<{
   dictionaryId: string;
   source: string;

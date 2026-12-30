@@ -21,27 +21,23 @@ import { markHiddenEdges, revealInRow } from '../../utils/ui/RevealInRow';
 const SHORTLIST_REVEAL_MARGIN = 24;
 
 interface DictionaryEntryProps {
-  /** Entry to edit (undefined for new entry) */
+  /** Absent for a new entry. */
   entry?: EditingEntryData;
-  /** Callback when dialog is closed */
   onClose: () => void;
   /** Called with what was saved, before `onClose`. `written` is `false` when it was stored just so
    * already: no save, and no new engine index, follows. */
   onSaved?: (saved: SavedEntry, written: boolean) => void;
-  /** Currently selected dictionary ID */
   selectedDictionary: string;
   /** The quick-add view the opening surface decided its target over. Pass it (even `null`)
    * to offer a dictionary dropdown of that view's quick-add choices; omit it for none. */
   quickAddView?: QuickAddView | null;
-  /** Cmd-3/Cmd-4's quick-add shortlist: shown as a toggle row under the dropdown when it has
-   * more than one entry. Repeating the opening key cycles it; Option-1..9 jumps to an entry. */
+  /** Cmd-3/Cmd-4's quick-add shortlist: a toggle row beside the dropdown when it has more than
+   * one entry. Its keys are `shortlistKeyTarget`'s. */
   shortlist?: QuickAddShortlist | null;
-  /** Callback when dictionary selection changes */
   onDictionaryChange?: (dictionaryId: string) => void;
-  /** Initial source text (pre-populated from clipboard via keyboard shortcut) */
+  /** What a new entry is seeded from: the text selected, else the clipboard's. */
   initialSource?: string;
-  /** Full Translation on the running engine: shows the seeded source's as a "Full" line
-   * under the gloss. The quick-add surfaces pass it; the Dictionary tab does not. */
+  /** Adds the "Full" line, the seeded source's Full Translation, under the gloss. */
   translatePreview?: TranslatePreview;
 }
 
@@ -76,7 +72,6 @@ const DictionaryEntry: React.FC<DictionaryEntryProps> = ({
   const variables = extractPatternVariables(form.source);
   const sourceVars = isPattern ? (['X', 'Y'] as const).filter((v) => variables.has(v)) : [];
   const { message } = form;
-  // Reference lines under the translation (Gloss, Full): the reuse toggle spans them all.
   const metaLines = Math.max(
     1,
     Number(!!form.roughGlossReference) + Number(!!form.fullTranslationPreview)
@@ -98,8 +93,6 @@ const DictionaryEntry: React.FC<DictionaryEntryProps> = ({
   }, [form.activeDictionary, showShortlist]);
 
   // With the scrollbar hidden, a soft fade at an edge is what says more chips lie past it.
-  // Re-marked on scroll (trackpad, or the reveal above) and on resize (the dialog or the
-  // chips changing width).
   useEffect(() => {
     const row = shortlistRef.current;
     if (!row) return undefined;
@@ -174,7 +167,6 @@ const DictionaryEntry: React.FC<DictionaryEntryProps> = ({
         onKeyDown={handleKeyDown}
       >
         <form onSubmit={handleFormSubmit} className={styles.entryForm}>
-          {/* Where the entry goes. */}
           <div className={styles.headBar}>
             <h2
               id="dict-entry-dialog-title"
@@ -231,8 +223,8 @@ const DictionaryEntry: React.FC<DictionaryEntryProps> = ({
           </div>
 
           <div className={styles.entryBody}>
-            {/* Source ⟶ translation on one line: the translation takes the width, since it is
-                what gets typed; the source is only as wide as its text. */}
+            {/* The translation takes the width, since it is what gets typed; the source is only
+                as wide as its text. */}
             <div className={styles.entryLine}>
               <VariableHighlightInput
                 id="entry-source"
@@ -286,12 +278,7 @@ const DictionaryEntry: React.FC<DictionaryEntryProps> = ({
                 onChange={form.setTranslation}
                 disabled={form.isSaving}
               />
-              {/* The reference lines — the gloss and, from a quick-add surface, what Full
-                  Translation gives the source on the running engine (the dictionaries as of
-                  the last rebuild) — as one grid: label, text and Use each in their own
-                  column, so the texts and the Use buttons line up. The reuse toggle takes a
-                  fourth column across every line. It is the first Tab stop after the
-                  translation (the Use buttons are out of the Tab order), so "type the
+              {/* Every button from here to the reuse toggle is out of the Tab order, so "type the
                   translation, Tab, Space" ticks it. */}
               {(form.roughGlossReference || form.fullTranslationPreview || canBeVariable) && (
                 <div
@@ -316,10 +303,7 @@ const DictionaryEntry: React.FC<DictionaryEntryProps> = ({
                   )}
                   {form.fullTranslationPreview && (
                     <>
-                      <span
-                        className={styles.glossLabel}
-                        title="Full Translation of the source with the dictionaries as last loaded (Cmd/Ctrl-R reloads)"
-                      >
+                      <span className={styles.glossLabel} title="Full Translation of the source">
                         Full
                       </span>
                       <span className={styles.glossText}>{form.fullTranslationPreview}</span>

@@ -664,6 +664,7 @@ describe('MoveDialog', () => {
       renderPhrasesMove();
       const user = userEvent.setup();
       await waitFor(() => expect(document.activeElement).toBe(targetTrigger()));
+      expect(screen.getByText(/Enter again moves/)).toBeInTheDocument();
 
       await user.keyboard('{ArrowDown}');
       await user.keyboard('{Enter}');

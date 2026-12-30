@@ -20,7 +20,6 @@ interface SemanticTypePickerProps {
   activeDictionary: string;
   /** The entry's VAR flag — for phrases and patterns, the type row shows only once it is on. */
   allowAsPatternVariable: boolean;
-  /** Pattern source text — drives X/Y variable detection */
   source: string;
   isSaving: boolean;
 }
@@ -54,19 +53,14 @@ function digitOf(e: React.KeyboardEvent): number | null {
 }
 
 /**
- * The radio/checkbox badge every cell of the type grid is — was hand-copied 4 times with
- * identical role/aria-checked/tabIndex/onKeyDown wiring (architecture review 2026-09-09,
- * candidate #3 grilling). Local, not exported: zero callers outside this file today, so this
- * stays a private dedup rather than a cross-file seam (one adapter is a hypothetical seam, two
- * is real — `TableBuildingBlocks.tsx`'s `CheckboxCell` doc comment states the same policy).
+ * One cell of the type grid.
  *
  * Deliberately NOT `TableBuildingBlocks.tsx`'s `BadgeChip`: that component's inactive state is
  * fixed gray regardless of `activeColor`; here the color is the inactive outline too, filled
- * only when `checked`. Three looks, one behavior: `badge` (a labelled chip — the Output row),
+ * only when `checked`. Three looks: `badge` (a labelled chip — the type row),
  * `box` (an unlabelled tick box under a badge's column — the X/Y rows, named by `title`), and
  * `any` (the X/Y rows' first cell: checked while no type is ticked). `dashed` marks the
- * `$X`/`$Y` badges, whose type is inherited rather than chosen. `disabled` is the `isSaving`
- * gate.
+ * `$X`/`$Y` badges, whose type is inherited rather than chosen.
  */
 const AccessibleBadgeChip: React.FC<{
   role: 'radio' | 'checkbox';
@@ -129,9 +123,7 @@ const AccessibleBadgeChip: React.FC<{
  * a pattern also gets a row per variable in its source for what that variable accepts. Every
  * row shares one set of columns, so the six type names appear once, on the first row. The
  * first column means "no restriction" in every row — None for the type, any for a variable —
- * and its digit is 0 everywhere. The type row follows `showsSemanticType`, the variable rows
- * the kind's `variableTypes` — a pattern's variable rows stay while VAR is off. Renders null when
- * neither applies.
+ * and its digit is 0 everywhere. A pattern's variable rows stay while VAR is off.
  */
 export const SemanticTypePicker: React.FC<SemanticTypePickerProps> = ({
   semanticType,
@@ -153,15 +145,14 @@ export const SemanticTypePicker: React.FC<SemanticTypePickerProps> = ({
   const typeRefs = variableTypes
     ? PATTERN_SEMANTIC_TYPE_REF_LIST.filter((r) => variables.has(r[1]))
     : [];
-  // Radio options in badge order, so each one's index is its digit key: 0 None, 1-6 the
-  // canonical types, then $X/$Y.
+  // In badge order: each option's index is its digit key.
   const radioOptions: (SemanticType | PatternSemanticTypeRef | '')[] = [
     '',
     ...SEMANTIC_TYPE_LIST,
     ...typeRefs,
   ];
 
-  // The row's Tab stop is the selected option — None when nothing (shown) is selected.
+  // None when nothing (shown) is selected.
   const radioTabStop = Math.max(0, radioOptions.indexOf(semanticType));
 
   const handleRadioKey = (e: React.KeyboardEvent<HTMLElement>): void => {
@@ -185,7 +176,7 @@ export const SemanticTypePicker: React.FC<SemanticTypePickerProps> = ({
     else onAllowedVariableTypesChange({ ...allowedVariableTypes, [varName]: next });
   };
 
-  // A variable row's Tab stop is its first ticked type, else "any".
+  // The first ticked type, else "any" (0).
   const constraintTabStop = (varName: string): number =>
     SEMANTIC_TYPE_LIST.findIndex((t) => allowedVariableTypes[varName]?.includes(t)) + 1;
 
@@ -199,8 +190,7 @@ export const SemanticTypePicker: React.FC<SemanticTypePickerProps> = ({
     else toggleConstraint(varName, SEMANTIC_TYPE_LIST[digit - 1]);
   };
 
-  // Every cell the same width — None, the six types, $X/$Y — so the chips line up as one
-  // even row instead of stretching to fill the form.
+  // A fixed width, so the chips line up as one even row instead of stretching to fill the form.
   const columns = `3.9rem repeat(${radioOptions.length}, 2.6rem)`;
 
   return (

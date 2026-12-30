@@ -21,8 +21,6 @@ interface BadgeProps {
   onClick: () => void;
 }
 
-/** Exported so other table-shaped views (e.g. the Rules tab's match preview) can reuse
- * the exact VAR toggle chip instead of re-deriving its colors/labels. */
 export const MetadataBadge: React.FC<BadgeProps> = ({ active, onClick }) => {
   const config = {
     label: 'VAR',
@@ -63,16 +61,9 @@ interface BadgeChipProps {
   borderRadius?: string;
 }
 
-/** The active/inactive badge-chip recipe (background/color/border/fontSize/padding) shared by
- * every per-row toggle chip in this codebase — extracted 2026-09-09 (architecture review
- * candidate #1 grilling) after it was found hand-copied 8 times (`TypeToggleCell`,
- * `SemanticTypeToggleCell`'s per-type badges, `MatchKindToggle`, `MoveModeToggle` — see
- * `dictionary/CLAUDE.md`'s Reusable Row/Badge Building Blocks entry for the earlier 7).
- * Inactive text/border colors (`--lk-text-faint`/`--lk-border`) are fixed, not props — every real caller
- * used the identical pair; only `activeColor` ever varied. Deliberately NOT used for
- * `MetadataBadge` (a single-purpose VAR toggle with its own identity) or
- * `SemanticTypeToggleCell`'s dashed `$X`/`$Y` reference chips (a genuinely different visual
- * language, not a selection state) — both left standalone by design. */
+/** The one active/inactive look of a per-row toggle chip. Apart from it on purpose:
+ * `MetadataBadge` (VAR) and `SemanticTypeToggleCell`'s dashed `$X`/`$Y` chips, whose type is
+ * inherited rather than selected. */
 export const BadgeChip: React.FC<BadgeChipProps> = ({
   label,
   active,
@@ -113,12 +104,8 @@ interface BinaryToggleOption<T> {
 }
 
 /** A 2-state field rendered as a pair of `BadgeChip`s instead of a `<select>` (which crops in
- * a narrow table cell) — the shape `MatchKindToggle`/`MoveModeToggle` (Rules tab) each
- * hand-rolled independently. `title` on each option feeds both the tooltip (`"title"` when
- * active, `"Set: title"` when inactive) and the aria-label (`"Set {title} for {label}"`);
- * pass the raw value word (e.g. `'prefix'`) for a terse toggle, a fuller phrase (e.g.
- * `'Relocate to opposite end'`) for a descriptive one — both existing call sites did one of
- * each. Clicking the already-active option no-ops. */
+ * a narrow table cell). Each option's `title` is worded into both the tooltip and the
+ * accessible name ("Set {title} for {label}"). */
 export function BinaryToggleChips<T>({
   value,
   options,
@@ -160,12 +147,7 @@ interface FilterChipButtonProps {
   style?: React.CSSProperties;
 }
 
-/** Active/inactive toggle-chip button for filter bars — the shape `SemanticTypeFilterChips`
- * below and `EnhancedVirtualizedDictionaryTable`'s FilterPanel buttons were each hand-rolling
- * independently (architecture review 2026-08-24, candidate #3 grilling). `style` is an escape
- * hatch for one-off per-instance overrides (e.g. Clear-filters' `marginLeft: 'auto'`, or a
- * chip that stays bold regardless of active state) — spread last, wins over the computed
- * defaults. */
+/** A filter bar's toggle chip. `style` wins over the computed defaults. */
 export const FilterChipButton: React.FC<FilterChipButtonProps> = ({
   active,
   activeColor,
@@ -194,18 +176,16 @@ export const FilterChipButton: React.FC<FilterChipButtonProps> = ({
   </button>
 );
 
-/** Exported for the same reason as `MetadataBadge` — reuse, not re-derive.
- * `clearable=false` (Rules tab's semanticType, which is required/non-clearable):
- * clicking the active chip no-ops instead of calling `onSelect('')`, and the tooltip
- * drops the "(click to remove)" suffix since removal isn't possible.
- * `size="panel"` is the form scale with the app's control radius, for the Reader's Candidate finder rows. `size="form"` is a larger variant for spacious form contexts (Rules tab's
- * NewRuleModal) where the table-cell scale reads as too small — still built on
- * `.metadataBadge`, just bigger padding/font. `align="left"` matches a left-aligned
- * label above it (form layout); default `"center"` matches table-cell usage.
- * `rowLabel` (optional): when a view renders many rows of this cell at once (e.g. the
- * Rules tab's table), pass a per-row identifier so each chip gets a distinct
- * `aria-label` ("Set Object for City suffix") — otherwise every row's "Object" chip
- * is indistinguishable to assistive tech / `getByLabelText`. */
+/**
+ * One entry's semantic type, as a chip per type.
+ *
+ * - `clearable={false}` is for a field that must have a type: clicking the active chip does
+ *   nothing, instead of calling `onSelect('')`.
+ * - `size="form"` is larger, for the survivor card; `"panel"` is that with the app's control
+ *   radius, for the Candidate finder.
+ * - `rowLabel` names the row in each chip's `aria-label` ("Set Object for City suffix"). Without
+ *   it every row's "Object" chip has the same accessible name.
+ */
 export const SemanticTypeToggleCell: React.FC<{
   activeType: string;
   onSelect: (type: string) => void;
@@ -303,19 +283,10 @@ export const SemanticTypeToggleCell: React.FC<{
   );
 };
 
-/** One toggle-button chip per real `SemanticType`, for a multi-select filter-bar
- * (a `Set<SemanticType>` of active types), NOT the per-row single-active-type
- * selector `SemanticTypeToggleCell` above. Renders a bare Fragment — no wrapper
- * div, no label, no "none"/clear-all affordance — so callers compose it into
- * their own flex row alongside whatever else that row needs (a label span, a
- * caller-specific extra option, a shared clear-filters button). Exported so
- * other filter bars (e.g. the Rules tab's type filter) reuse the exact chip
- * styling instead of re-deriving it — see `dictionary/CLAUDE.md`'s reuse note. */
+/** A filter bar's chips, one per semantic type, several on at once. A bare fragment: the caller's
+ * row adds its own label and extra options ("No Type"). */
 export const SemanticTypeFilterChips: React.FC<{
-  // Set<string> (not Set<SemanticType>) — EVDT's filter set also carries the
-  // synthetic 'none' value alongside real SemanticTypes; only `.has()` is ever
-  // called on it here, so the wider type costs nothing and avoids a cast at
-  // that call site.
+  /** Not `Set<SemanticType>`: the entry filters' set also holds `'none'`. */
   activeTypes: Set<string>;
   onToggle: (type: SemanticType) => void;
 }> = ({ activeTypes, onToggle }) => (
@@ -337,8 +308,7 @@ export const SemanticTypeFilterChips: React.FC<{
 /** Fixed-height row shell: the kit's `TableRow` (@lhak/style, kit issue 15) at the canonical
  * Dictionary row rhythm (`ITEM_HEIGHT`). The kit paints the row's opaque band, its stripe and
  * its selection (`--lk-accent-soft`), and gives it `role="row"` and the kit's `ROW_CLASS`, so
- * its hover and focus reveal `RowActions`. Exported so every table-shaped view (Rules tab,
- * the Rules matches view) shares the same row metrics and shading.
+ * its hover and focus reveal `RowActions`.
  *
  * `index` is the row's place in the whole list (not the rendered slice): it sets
  * `aria-rowindex` and stripes odd rows. Every row paints its own band: a
@@ -363,37 +333,24 @@ export const RowShell: React.FC<{
   </TableRow>
 );
 
-/** Row-selection checkbox cell — identical across all row layouts, no per-type variation.
- * Exported for `VirtualRowComponent`; its second caller, the duplicate view, was deleted
- * 2026-11-29. The policy stands: add an export to another module only when a second real
- * caller shows up. `ariaLabel` overrides the default static title/accessible-name for callers that
- * render many rows of this cell at once and need a per-row label to disambiguate them (same
- * reasoning as `SemanticTypeToggleCell`'s `rowLabel`) — omit it to keep this component's own
- * original single-label behavior. */
 export const CheckboxCell: React.FC<{
   checked: boolean;
   onChange: (checked: boolean) => void;
-  ariaLabel?: string;
-}> = ({ checked, onChange, ariaLabel }) => (
+  label: string;
+}> = ({ checked, onChange, label }) => (
   <TableCell align="center" className={styles.checkboxCell}>
     <input
       type="checkbox"
       checked={checked}
       onChange={(e) => onChange(e.target.checked)}
       className={`lk-checkbox ${styles.checkboxInput}`}
-      title="Select for deletion"
-      {...(ariaLabel && { 'aria-label': ariaLabel })}
+      title={label}
+      aria-label={label}
     />
   </TableCell>
 );
 
-/** Header select-all checkbox — was byte-identical hand-copied JSX in 4 of
- * EnhancedVirtualizedDictionaryTable's header branches, plus a 5th, separately hand-rolled
- * static `☐` glyph in the duplicate view (since deleted) that had no `onChange` at all (architecture
- * review 2026-09-09, candidate #1 grilling — closes the 10th recurrence of the badge/cell drift
- * this file's `CheckboxCell` doc comment tracks). Deliberately not `CheckboxCell`: that
- * component's title ("Select for deletion") and CSS classes are row-checkbox-specific, wrong
- * for a header control. */
+/** Not `CheckboxCell`: that one's classes are a row's. */
 export const SelectAllCheckboxHeaderCell: React.FC<{
   checked: boolean;
   onChange: (checked: boolean) => void;

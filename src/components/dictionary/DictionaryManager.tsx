@@ -44,33 +44,13 @@ import {
 } from '../../utils/dictionary/IntentionalMarksBackend';
 import { extractErrorMessage } from '../../utils/errorHelpers';
 
-/**
- * Props for DictionaryManager component
- */
 interface DictionaryManagerProps {
-  /** Optional ref for search input (for keyboard shortcut focus) */
   searchRef?: React.RefObject<HTMLInputElement>;
-  /** Whether this tab is currently showing (passed to the table) */
   isActive?: boolean;
 }
 
-/**
- * DictionaryManager Component
- *
- * Main dictionary management interface with:
- * - Dictionary selection dropdown
- * - Undo/redo controls
- * - Add entry functionality
- * - Bulk operations (in enhanced mode)
- * - Export/import all dictionaries
- * - Show in Finder functionality
- * - Virtualized table display (standard or enhanced)
- *
- * @param props - Component props
- * @returns Dictionary management interface
- */
+/** The Dictionary tab: its toolbar over one dictionary's table, or the cross-dictionary workspace. */
 const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActive }) => {
-  // Get dictionary operations and state from context
   const {
     undo,
     redo,
@@ -97,14 +77,12 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
   const keepReadingRef = useRef(keepReading);
   keepReadingRef.current = keepReading;
 
-  // Local state management for UI controls and feedback
   const [showAddEntry, setShowAddEntry] = useState<boolean>(false);
   const [showBackups, setShowBackups] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoadingDictionary, setIsLoadingDictionary] = useState<boolean>(false);
   const [selectionState, setSelectionState] = useState<SelectionState | null>(null);
 
-  // Filter state for showing all dictionaries
   const [showAllDictionaries, setShowAllDictionaries] = useState<boolean>(false);
   // What is active, as every Add sees it (`useActiveView`). `null` until config has first
   // loaded: the selector then lists every dictionary.
@@ -151,7 +129,6 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     }
   }, [dictionaryTypes, selectedDictionary, setSelectedDictionary]);
 
-  // Handle undo operation with error handling
   const handleUndo = async (): Promise<void> => {
     try {
       setError(null);
@@ -162,7 +139,6 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     }
   };
 
-  // Handle redo operation with error handling
   const handleRedo = async (): Promise<void> => {
     try {
       setError(null);
@@ -173,7 +149,6 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     }
   };
 
-  // Handle opening dictionary folder
   const handleOpenFolder = async (): Promise<void> => {
     try {
       setError(null);
@@ -188,8 +163,8 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     }
   };
 
-  // Handle export all dictionaries. Between two saves, so the ZIP never holds half of an edit;
-  // edits wait while the file dialog is open, as they do for an import.
+  // Between two saves, so the ZIP never holds half of an edit; edits wait while the file dialog
+  // is open, as they do for an import.
   const handleExportDictionaries = async (): Promise<void> => {
     try {
       setError(null);
@@ -204,10 +179,9 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     }
   };
 
-  // Handle import all dictionaries. The store runs the whole thing as one operation (the file
-  // dialog, the rewrite, then re-reading every dictionary, not only the selected one, or the
-  // next edit to another would save its stale copy over the imported file), so this only shows
-  // what happened.
+  // The store runs the whole thing as one operation (the file dialog, the rewrite, then
+  // re-reading every dictionary, not only the selected one, or the next edit to another would
+  // save its stale copy over the imported file), so this only shows what happened.
   const handleImportDictionaries = async (): Promise<void> => {
     setError(null);
     setIsLoadingDictionary(true);
@@ -314,7 +288,6 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     [sortedDictionaryEntries, unreadDictionaryIds]
   );
 
-  // String-only lookup tables (characters/conversion/punctuation) have no move targets.
   // A child, not a `useHotkeyHandler` call here: the hook reads the visible tab, and a
   // context read in this component would re-render the whole Dictionary tab on every
   // tab switch, defeating its `memo`.
@@ -357,7 +330,6 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     />
   );
 
-  // Show loading state while dictionaries are being loaded
   if (isLoading) {
     return (
       <div className={`${styles.container} ${styles.loadingContainer}`}>
@@ -368,7 +340,6 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
     );
   }
 
-  // Main component render
   return (
     <div className={styles.container}>
       {hotkeys}

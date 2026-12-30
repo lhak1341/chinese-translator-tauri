@@ -127,6 +127,7 @@ function GroupCard({
             value={card.targetId}
             onChange={workspace.pickTarget}
             disabled={busy}
+            enterAgain="consolidates"
           />
         )}
       </div>

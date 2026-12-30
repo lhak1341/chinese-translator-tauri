@@ -382,7 +382,7 @@ describe('dictionary switch — what resets and what carries over', () => {
     // Rows carry CHA badges too; the chip to click is the Type row's.
     fireEvent.click(within(screen.getByText('Type:').parentElement!).getByText('CHA'));
     fireEvent.click(screen.getByText('Allowed'));
-    fireEvent.click(screen.getAllByTitle('Select for deletion')[0]);
+    fireEvent.click(screen.getAllByRole('checkbox', { name: /^Select (?!all entries)/ })[0]);
     expect(onSelectionChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ selectedCount: 1 })
     );

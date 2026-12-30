@@ -16,9 +16,6 @@ import type { DictionaryEntryMetadata } from '../../types/DictionaryTypes';
 import { SEMANTIC_TYPE_LABELS } from '../../constants/SemanticTypes';
 import type { SemanticType } from '../../constants/SemanticTypes';
 
-/**
- * Full entry data with all metadata extracted from dictionary
- */
 interface FullEntryData {
   source: string;
   translation: string;
@@ -72,7 +69,6 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
 
   const isSingle = entries.length === 1;
 
-  // Full entry data (with metadata) for every entry being moved, read from current dictionary state.
   const fullEntries = useMemo<FullEntryData[]>(() => {
     const currentDict = dictionaries?.[currentDictionary];
     return entries.map((source) => {
@@ -105,8 +101,7 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
     };
   }, [selectedDictionary, targetLoaded, loadDictionary]);
 
-  // What the move would overwrite, read from the move's own plan. A target that is not loaded
-  // yet plans as invalid, which reads as nothing to warn about.
+  // A target that is not loaded yet plans as invalid, which reads as nothing to warn about.
   const warning = useMemo<string | null>(() => {
     if (!dictionaries || !selectedDictionary) return null;
 
@@ -189,7 +184,6 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
         initialFocus={() => pickerRef.current ?? true}
         onKeyDown={handleKeyDown}
       >
-        {/* Entry context display */}
         <div className={styles.content}>
           {isSingle && fullEntries[0] && (
             <div className={styles.entryPreview}>
@@ -236,13 +230,11 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
             </div>
           )}
 
-          {/* Source dictionary */}
           <div className={styles.formGroup}>
             <label className={styles.label}>From:</label>
             <div className={styles.readOnlyField}>{sourceDictionaryLabel}</div>
           </div>
 
-          {/* Destination dictionary */}
           <div className={styles.formGroup}>
             <label htmlFor="move-target-dict" className={styles.label}>
               To:
@@ -262,11 +254,11 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
                 value={selectedDictionary}
                 onChange={setSelectedDictionary}
                 disabled={isMoving}
+                enterAgain="moves"
               />
             )}
           </div>
 
-          {/* Overwrite warning */}
           {warning && (
             <div className={styles.notification}>
               <div className={`${styles.notificationContent} ${styles.notificationWarning}`}>
@@ -276,11 +268,9 @@ const MoveDialog: React.FC<MoveDialogProps> = ({
             </div>
           )}
 
-          {/* Error display */}
           {error && <div className={styles.error}>{error}</div>}
         </div>
 
-        {/* Footer */}
         <div className={styles.footer}>
           <DialogClose disabled={isMoving} className={styles.cancelButton}>
             Cancel

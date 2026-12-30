@@ -10,41 +10,22 @@ import { useDictionaryEntryFilter } from '../../hooks/useDictionaryEntryFilter';
 import type { SelectionState } from '../../hooks/useEntrySelection';
 import { useVirtualScrollRange } from '../../hooks/useVirtualScrollRange';
 
-/**
- * Props for EnhancedVirtualizedDictionaryTable component
- */
 interface EnhancedVirtualizedDictionaryTableProps {
-  /** Currently selected dictionary ID */
   selectedDictionary: string;
-  /** Optional ref for search input (for keyboard shortcut focus) */
   searchRef?: React.RefObject<HTMLInputElement>;
-  /** Callback when selection state changes */
   onSelectionChange?: (state: SelectionState) => void;
-  /** Whether the parent tab is active (for remeasuring on visibility) */
   isActive?: boolean;
 }
 
 const numberFormat = new Intl.NumberFormat();
 
 /**
- * Enhanced Virtualized Dictionary Table
- * Optimized for handling 10,000+ dictionary entries with smooth performance
- *
- * Key optimizations:
- * - Throttled scroll events for 60fps performance
- * - Debounced search for reduced computation
- * - Memoized row rendering with React.memo
- * - Optimized filtering with early termination
- * - Dynamic buffer sizing based on list size
- * - Intersection Observer for visibility detection
+ * The Dictionary tab's table, with its search box and filters.
  *
  * Holds what survives a dictionary switch: the search term, the filters, and the scroll state
  * (which returns to the top on its own `resetKey`). One dictionary's rows, selection, edit/move
  * and context menu are `DictionaryTableView`, keyed by the dictionary, so a switch remounts
  * them fresh — see GLOSSARY.md "Dictionary table view".
- *
- * @param props - Component props
- * @returns Enhanced virtualized dictionary table with inline editing
  */
 const EnhancedVirtualizedDictionaryTable: React.FC<EnhancedVirtualizedDictionaryTableProps> = ({
   selectedDictionary,
@@ -74,9 +55,6 @@ const EnhancedVirtualizedDictionaryTable: React.FC<EnhancedVirtualizedDictionary
 
   const totalItems = filteredEntries.length;
 
-  // Back to the top whenever the list is a different list: another dictionary, a new search,
-  // a changed filter. A stale scrollTop can push startIndex past the new list's end, leaving
-  // the spacer background visible ("alternating shading stopped").
   const scroll = useVirtualScrollRange(totalItems, {
     itemHeight: ITEM_HEIGHT,
     isActive,
@@ -97,8 +75,7 @@ const EnhancedVirtualizedDictionaryTable: React.FC<EnhancedVirtualizedDictionary
 
   const hasFilterOptions = showPatternFilter || showVariableFilter || showSemanticTypeFilter;
 
-  // "Rows 1,201–1,220 of 40,512" — where the viewport is in the whole list. The old
-  // "Showing <rendered slice size> of N" counted the virtualization buffer, not what's on screen.
+  // From the visible rows, not `startIndex`/`endIndex`, which count the rows rendered off screen.
   const positionLabel = useMemo(() => {
     if (totalItems === 0) return '0 entries';
     const first = Math.min(scroll.visibleRange.firstVisibleIndex + 1, totalItems);
@@ -143,7 +120,6 @@ const EnhancedVirtualizedDictionaryTable: React.FC<EnhancedVirtualizedDictionary
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      {/* Search controls */}
       <SearchFilterHeader
         searchValue={searchTerm}
         onSearchChange={setSearchTerm}
@@ -178,7 +154,6 @@ const EnhancedVirtualizedDictionaryTable: React.FC<EnhancedVirtualizedDictionary
         }
       />
 
-      {/* Filter panel */}
       <FilterPanel open={showFilterPanel && hasFilterOptions}>
         <EntryFilterRows
           show={availableFilters}
@@ -192,7 +167,6 @@ const EnhancedVirtualizedDictionaryTable: React.FC<EnhancedVirtualizedDictionary
         />
       </FilterPanel>
 
-      {/* Enhanced entry count indicator with performance metrics */}
       <div
         style={{
           padding: '0.5rem 1rem',

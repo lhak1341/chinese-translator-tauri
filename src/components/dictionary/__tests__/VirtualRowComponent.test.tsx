@@ -243,7 +243,7 @@ describe('VirtualRowComponent', () => {
         />
       );
 
-      fireEvent.click(screen.getByTitle('Select for deletion'));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Select 你' }));
       expect(onSelectEntry).toHaveBeenCalledWith('你', true);
     });
 

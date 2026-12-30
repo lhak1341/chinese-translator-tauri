@@ -8,7 +8,6 @@ interface VariableHighlightInputProps extends Omit<
   'value' | 'style'
 > {
   value: string;
-  /** Colour the pattern variables (X, Y, #). Off: a plain input. */
   highlight: boolean;
   inputRef?: RefObject<HTMLInputElement | null>;
   /** Sizes the field — applied to the wrapper, which the input fills. */

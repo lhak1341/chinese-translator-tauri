@@ -39,10 +39,12 @@ export interface DictionaryPickerProps {
    * caller without it (the Move dialog) is offered no such rows. The picker writes nothing.
    */
   onCreate?: (properNounsId: string) => void;
-  /** The field's id, for a `<label htmlFor>`. */
   inputId?: string;
   inputRef?: React.Ref<HTMLInputElement>;
   disabled?: boolean;
+  /** What Enter on the picked row does, for the key hint ("Enter again …"). Absent when picking
+   * closes the list. */
+  enterAgain?: string;
 }
 
 const KIND: Record<PickerKind, { glyph: string; label: string; className: string }> = {
@@ -55,7 +57,6 @@ const KIND: Record<PickerKind, { glyph: string; label: string; className: string
 const NONE_ACTIVE: readonly string[] = [];
 
 type Row = {
-  /** A heading drawn above this row. */
   heading?: string;
   key: string;
 } & ({ target: PickerTarget; create?: undefined } | { create: PickerCreate; target?: undefined });
@@ -71,7 +72,7 @@ const CREATED_KIND: Record<MoveFamily, PickerKind> = {
  * The dictionary picker (GLOSSARY.md "Dictionary picker"): a text field over every dictionary
  * the entries can move to. It matches a name's start, its initials or its letters in order;
  * an empty field lists recent targets first, then every target. ↑↓ move through the rows and
- * Enter picks one; Enter on the picked row is left to the caller (the Move dialog moves).
+ * Enter picks one; Enter on the picked row is left to the caller.
  *
  * Hand-rolled rather than the kit `Combobox` (`@lhak/style/react`): that one shows a label and
  * one icon per item in a popup, and this list stays open with headings ("Recent", "63 pattern
@@ -87,6 +88,7 @@ export default function DictionaryPicker({
   inputId,
   inputRef,
   disabled,
+  enterAgain,
 }: DictionaryPickerProps): React.ReactElement {
   const { dictionaries, dictionaryTypes } = useDictionary();
   const boundFictionDictionary = useBookBindingSelector(selectBoundFictionDictionary);
@@ -171,9 +173,8 @@ export default function DictionaryPicker({
       setHighlight(Math.max(0, active - 1));
     } else if (isSubmitEnter(e)) {
       const row = rows[active];
-      // Enter on the picked row goes on to the caller (the Move dialog moves). Any other Enter
-      // stops here: it picks the highlighted row, or, with no row to highlight, does nothing,
-      // so a filtered-out pick is never moved to unseen.
+      // Enter on the picked row goes on to the caller, which may commit on it. Any other Enter
+      // stops here, even with no row to pick, so a filtered-out pick is never moved to unseen.
       if (row?.target && row.target.id === value) return;
       e.preventDefault();
       e.stopPropagation();
@@ -244,7 +245,9 @@ export default function DictionaryPicker({
           </React.Fragment>
         ))}
       </div>
-      <div className={styles.hint}>↑↓ to move · Enter picks · Enter again moves</div>
+      <div className={styles.hint}>
+        ↑↓ to move · Enter picks{enterAgain && ` · Enter again ${enterAgain}`}
+      </div>
     </div>
   );
 }
