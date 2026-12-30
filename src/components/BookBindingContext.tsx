@@ -159,7 +159,7 @@ export function BookBindingProvider({
       onRename: (listener) => latest.current.subscribeRenames(listener),
     });
   });
-  // The open book's binding follows a rename in the Dictionary Store's turn, as every other
+  // The open book's answers follow a rename in the Dictionary Store's turn, as every other
   // dictionary id held in memory does (GLOSSARY.md "Dictionary id holder").
   useEffect(() => {
     store.attach();

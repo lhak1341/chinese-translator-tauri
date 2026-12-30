@@ -22,16 +22,14 @@ import { installRealStores, withPatterns, type StoresHarness } from './realStore
 const { setBookDictionarySet } = vi.hoisted(() => ({
   setBookDictionarySet: vi.fn().mockResolvedValue(undefined),
 }));
-const { renameBoundDictionary } = vi.hoisted(() => ({
-  renameBoundDictionary: vi.fn().mockResolvedValue(undefined),
+const { renameInBookRecords } = vi.hoisted(() => ({
+  renameInBookRecords: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('../../../utils/reader/records/BookRecordsBackend', () => ({
   setBookDictionarySet,
-  dropFromDictionarySets: vi.fn().mockResolvedValue(undefined),
   addToDictionarySets: vi.fn().mockResolvedValue(undefined),
   setBookBinding: vi.fn().mockResolvedValue(undefined),
-  renameBoundDictionary,
-  unbindDictionary: vi.fn().mockResolvedValue(undefined),
+  renameInBookRecords,
 }));
 
 const holder = vi.hoisted(() => ({ useDictionary: (() => ({})) as () => unknown }));
@@ -46,7 +44,7 @@ let h: StoresHarness;
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  renameBoundDictionary.mockResolvedValue(undefined);
+  renameInBookRecords.mockResolvedValue(undefined);
   // Deliberately stale and wrong for an open book: the previous book's fiction dictionary is
   // still in the saved list. What the reader sees must come from the binding, not from this.
   h = installRealStores({
@@ -336,7 +334,7 @@ describe('creating and renaming go through the binding context', () => {
 
     await renameRow(result, 'properNouns-f_TapDo', 'f_TapDoMoi');
 
-    expect(renameBoundDictionary).toHaveBeenCalledWith(
+    expect(renameInBookRecords).toHaveBeenCalledWith(
       'properNouns-f_TapDo',
       'properNouns-f_TapDoMoi'
     );
@@ -359,17 +357,14 @@ describe('creating and renaming go through the binding context', () => {
       'properNouns-_AiCap',
       'properNouns-_AiCapMoi'
     );
-    expect(renameBoundDictionary).toHaveBeenCalledWith(
-      'properNouns-_AiCap',
-      'properNouns-_AiCapMoi'
-    );
+    expect(renameInBookRecords).toHaveBeenCalledWith('properNouns-_AiCap', 'properNouns-_AiCapMoi');
     await waitFor(() =>
       expect(result.current.tab.availableDictionaries).toContain('properNouns-_AiCapMoi')
     );
   });
 
   test('a rename whose book records failed surfaces its error, and the row follows the files', async () => {
-    renameBoundDictionary.mockRejectedValueOnce(new Error('locked'));
+    renameInBookRecords.mockRejectedValueOnce(new Error('locked'));
     const { result } = await renderTab();
 
     await renameRow(result, 'properNouns-f_TapDo', 'f_TapDoMoi');

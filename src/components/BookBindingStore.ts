@@ -1,4 +1,4 @@
-import type { BookBinding, BookDictionarySet, BookRecord } from '../types/ReaderTypes';
+import type { BookBinding, BookDictionarySet } from '../types/ReaderTypes';
 import type { DictionaryCreateResult } from '../types/ElectronTypes';
 import {
   appConfigFile,
@@ -6,7 +6,7 @@ import {
   transformAppConfig,
   type AppConfig,
 } from '../utils/appConfig';
-import { bindingAfterRename, type CarryResult } from '../utils/dictionary/DictionaryIdCarry';
+import type { CarryResult } from '../utils/dictionary/DictionaryIdCarry';
 import { extractErrorMessage } from '../utils/errorHelpers';
 import { logger } from '../utils/logger';
 import {
@@ -17,6 +17,7 @@ import {
 } from '../utils/dictionary/DictionaryIdClassifier';
 import {
   activeListChange,
+  answersAfterRename,
   bindingConfigChange,
   DEFAULT_DICTIONARY_SET,
   dictionaryInUse,
@@ -25,6 +26,7 @@ import {
   quickAddViewForBinding,
   sameDictionarySet,
   type BindingConfigChange,
+  type BookAnswers,
 } from '../utils/reader/records/BindingActivation';
 import { toFictionDictionaryId } from '../utils/reader/FictionDictionarySuggestion';
 import { loadQuickAddConfig, type QuickAddView } from '../utils/dictionary/QuickAddTarget';
@@ -55,10 +57,6 @@ export interface OpenBookIdentity {
   fileName: string;
   title: string;
 }
-
-/** What a book's record says it reads with (GLOSSARY.md "Dictionary Binding", "Book dictionary
- * set"); `null` for one the reader never gave. */
-export type BookAnswers = Pick<BookRecord, 'binding' | 'dictionarySet'>;
 
 /** A book's answers ready to apply: what is gone from disk left out of the set, and named when
  * it is the bound dictionary. */
@@ -123,14 +121,14 @@ export interface BookBindingDeps {
    * memory with them. */
   renameDictionary: (oldId: string, newId: string) => Promise<{ success: boolean; error?: string }>;
   /** The Dictionary Store's `onRename`: its listeners run in the turn that drops the old ids,
-   * before any subscriber hears of it. The open book's binding follows it from `attach`. */
+   * before any subscriber hears of it. The open book's answers follow it from `attach`. */
   onRename: (listener: (renames: readonly DictionaryRename[]) => void) => () => void;
 }
 
 export interface BookBindingStore {
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => BookBindingSnapshot;
-  /** From now on the open book's binding follows a rename of its dictionary in the Dictionary
+  /** From now on the open book's answers follow a rename of a dictionary they name in the Dictionary
    * Store's turn (GLOSSARY.md "Dictionary id holder"). Idempotent, so a remount may call it again. */
   attach: () => void;
   /** Stops following renames; `attach` resumes. */
@@ -384,10 +382,14 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
     });
   }
 
-  /** The open book's binding, moved with a rename of its dictionary (`attach`). */
+  /** The open book's answers, moved with a rename of a dictionary they name (`attach`). */
   function followRenames(renames: readonly DictionaryRename[]): void {
-    const binding = bindingAfterRename(snapshot.binding, renames);
-    if (binding !== snapshot.binding) set({ binding });
+    const { binding, dictionarySet } = answersAfterRename(
+      { binding: snapshot.binding, dictionarySet: openSet },
+      renames
+    );
+    openSet = dictionarySet ?? DEFAULT_DICTIONARY_SET;
+    set({ binding });
   }
   let stopFollowingRenames: (() => void) | null = null;
 
@@ -398,11 +400,13 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
 
   /**
    * Carries a renamed or moved dictionary's new id into the saved files. Returns the failures,
-   * for the message. The open book's binding already followed the rename in memory
-   * (`followRenames`); only the book records can undo that. Left naming the old id, the record
-   * names a dictionary that no longer exists, which is what "missing" means, so `boundOpening`
-   * (the opening bound to `oldId` when the rename began) shows that again, unless the reader has
-   * left it. A mark or a preset that could not be rewritten says nothing about the book.
+   * for the message. The open book's answers already followed the rename in memory
+   * (`followRenames`); only the book records can undo that, and only for the binding. Left
+   * naming the old id, the record names a dictionary that no longer exists, which is what
+   * "missing" means, so `boundOpening` (the opening bound to `oldId` when the rename began) shows
+   * that again, unless the reader has left it. The set keeps the new id: nothing would show the old one as missing, and the next
+   * change saves the whole set. A mark or a preset that could not be rewritten says nothing about
+   * the book.
    */
   async function carryNewId(
     oldId: string,
@@ -660,8 +664,7 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
         // Rust has moved both files and rewritten config; the other saved files are ours. A
         // failure there is reported, not rolled back: the files did move, and the open-time
         // existence checks catch every record left naming the old id (a set or preset entry is
-        // then skipped). The open book's own set follows config through the save-on-change
-        // subscription.
+        // then skipped).
         const failures = await carryNewId(oldId, newId, boundOpening);
         return failures.length > 0
           ? {

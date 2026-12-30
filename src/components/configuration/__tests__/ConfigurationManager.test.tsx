@@ -13,11 +13,9 @@ import { installRealStores, withPatterns, type StoresHarness } from './realStore
 
 vi.mock('../../../utils/reader/records/BookRecordsBackend', () => ({
   setBookDictionarySet: vi.fn().mockResolvedValue(undefined),
-  dropFromDictionarySets: vi.fn().mockResolvedValue(undefined),
   addToDictionarySets: vi.fn().mockResolvedValue(undefined),
   setBookBinding: vi.fn().mockResolvedValue(undefined),
-  renameBoundDictionary: vi.fn().mockResolvedValue(undefined),
-  unbindDictionary: vi.fn().mockResolvedValue(undefined),
+  renameInBookRecords: vi.fn().mockResolvedValue(undefined),
 }));
 
 const holder = vi.hoisted(() => ({ useDictionary: (() => ({})) as () => unknown }));

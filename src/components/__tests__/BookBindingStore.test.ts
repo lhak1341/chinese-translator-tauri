@@ -10,12 +10,11 @@
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   createBookBindingStore,
-  type BookAnswers,
   type BookBindingSnapshot,
   type BookBindingStore,
 } from '../BookBindingStore';
 import { createDictionary } from '../../utils/dictionary/DictionaryPairs';
-import { dictionaryInUse } from '../../utils/reader/records/BindingActivation';
+import { dictionaryInUse, type BookAnswers } from '../../utils/reader/records/BindingActivation';
 import { quickAddTarget } from '../../utils/dictionary/QuickAddTarget';
 import {
   callRustConfigWrite,
@@ -1783,6 +1782,81 @@ describe("a book's dictionary set", () => {
       activeProperNouns: ['properNouns', 'properNouns-_TuTien', 'properNouns-_TruTien'],
       defaultQuickAddDictionary: 'properNouns-_TuTien',
     });
+  });
+});
+
+describe("a rename of the open book's Cmd-5 default, while the book is bound to fiction", () => {
+  const THEMED = {
+    activeProperNouns: ['properNouns', 'properNouns-_AiCap'],
+    defaultQuickAddDictionary: 'properNouns-_AiCap',
+  };
+
+  beforeEach(() => {
+    renameProperNounsDictionary.mockImplementation(async (oldId: string, newId: string) => {
+      const active = disk.disk.raw.activeProperNouns as string[];
+      disk.disk.raw.activeProperNouns = active.map((id) => (id === oldId ? newId : id));
+      invalidateAppConfig();
+      return { success: true };
+    });
+  });
+
+  async function openBound(): Promise<BookBindingStore> {
+    const store = setup();
+    store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, THEMED);
+    await settle();
+    await waitFor(() => expect(snap().isApplying).toBe(false));
+    return store;
+  }
+
+  const rename = (store: BookBindingStore) =>
+    store.renameDictionary('properNouns-_AiCap', 'properNouns-_Moi');
+  const demote = (store: BookBindingStore) => store.moveDictionaryTier('properNouns-_AiCap');
+
+  async function expectDefaultAfter(expected: string | null, list: string[]): Promise<void> {
+    await loadAppConfig(); // a view reloads the config the rename dropped
+    await settle();
+    setBookDictionarySet.mockClear();
+    await saveAppConfig({
+      engine: { activeProperNouns: [...config.engine.activeProperNouns, 'properNouns-_TuTien'] },
+    });
+    await settle();
+    expect(setBookDictionarySet).toHaveBeenLastCalledWith('fp1', {
+      activeProperNouns: [...list, 'properNouns-_TuTien'],
+      defaultQuickAddDictionary: expected,
+    });
+
+    expect(await current.bind(null)).toBe(true);
+    expect(config.ui.defaultQuickAddDictionary).toBe(expected);
+  }
+
+  test('a rename reaches the next save of the set, and config on the answer "none"', async () => {
+    const store = await openBound();
+    expect((await rename(store)).success).toBe(true);
+    await expectDefaultAfter('properNouns-_Moi', ['properNouns', 'properNouns-_Moi']);
+  });
+
+  test('the same when config is read again before the rename reaches memory', async () => {
+    publishRename.mockImplementation(async (renames: readonly DictionaryRename[]) => {
+      await loadAppConfig();
+      emitRenames(renames);
+    });
+    const store = await openBound();
+    expect((await rename(store)).success).toBe(true);
+    await expectDefaultAfter('properNouns-_Moi', ['properNouns', 'properNouns-_Moi']);
+  });
+
+  test('a demotion leaves no default', async () => {
+    const store = await openBound();
+    expect((await demote(store)).success).toBe(true);
+    await expectDefaultAfter(null, ['properNouns']);
+  });
+
+  test('a failed records rewrite keeps the new id, so the next change repairs the record', async () => {
+    carryDictionaryId.mockResolvedValueOnce({ ...CARRIED, bookRecords: 'books.json locked' });
+    const store = await openBound();
+    expect((await rename(store)).success).toBe(false);
+    expect(snap().missingFictionDictionary).toBeNull();
+    await expectDefaultAfter('properNouns-_Moi', ['properNouns', 'properNouns-_Moi']);
   });
 });
 

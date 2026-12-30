@@ -286,6 +286,18 @@ export function renamedId(id: string, renames: readonly DictionaryRename[]): str
   return renames.find(([from]) => from === id)?.[1] ?? id;
 }
 
+/** What the two ids' tiers make of a change of id: a promotion (fiction to generic), a demotion
+ * (generic to fiction), or a rename within one tier. */
+export type RenameKind = 'rename' | 'promote' | 'demote';
+
+export function renameKind(oldId: string, newId: string): RenameKind {
+  const wasFiction = tierOf(oldId) === 'fiction';
+  const isFiction = tierOf(newId) === 'fiction';
+  if (wasFiction && !isFiction) return 'promote';
+  if (!wasFiction && isFiction) return 'demote';
+  return 'rename';
+}
+
 /** Every id that changes when `oldId` is renamed: its own, and its patterns half's when it has
  * one. Which halves move is the old id's question, as in Rust's rename. */
 export function renamesOf(oldId: string, newId: string): DictionaryRename[] {

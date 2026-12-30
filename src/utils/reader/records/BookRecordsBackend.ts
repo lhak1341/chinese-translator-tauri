@@ -11,7 +11,7 @@ import type {
 import { validateBookRecord } from './BookRecordValidation';
 import { refreshBookRecord, type BookObservations, type ReaderAnswerField } from './BookRecord';
 import { logger } from '../../logger';
-import { DEFAULT_DICTIONARY_SET, dictionarySetAfterRename } from './BindingActivation';
+import { answersAfterRename, DEFAULT_DICTIONARY_SET } from './BindingActivation';
 
 /** Each record validated; one that fails is dropped and counted. */
 function parseRecords(data: unknown): { value: BookRecords; dropped: number } {
@@ -232,77 +232,24 @@ export function restoreCandidate(fingerprint: string, text: string): Promise<voi
 }
 
 /**
- * Carry a dictionary's rename into every book that names it: the binding of each book bound to
- * it (a fiction rename) and the dictionary set of each book reading with it (any other). The
- * rename itself is Rust's (file, paired patterns file, config); book records are TS-owned, so
- * this runs after it, under the same lock as every other records write.
+ * Carry a dictionary's new id, from a rename, a promotion or a demotion, into the answers of every
+ * book that names it (`answersAfterRename`). Rust has already moved the files and rewritten config;
+ * book records are TS-owned.
  *
- * One of three writes to a reader's answer that the reader did not make (`unbindDictionary`
- * and `dropFromDictionarySets` are the others), and it is not a refresh: it keeps the answer
- * the reader gave, under the dictionary's new name.
+ * A write to a reader's answer that the reader did not make, and not a refresh: it keeps what the
+ * reader chose, as far as the dictionary's new tier allows.
  */
-export function renameBoundDictionary(oldId: string, newId: string): Promise<void> {
+export function renameInBookRecords(oldId: string, newId: string): Promise<void> {
   return rewriteRecords((record) => {
-    const binding =
-      record.binding?.fictionDictionary === oldId ? { fictionDictionary: newId } : record.binding;
-    const dictionarySet = record.dictionarySet
-      ? dictionarySetAfterRename(record.dictionarySet, oldId, newId)
-      : null;
-    return binding === record.binding && dictionarySet === record.dictionarySet
-      ? record
-      : { ...record, binding, dictionarySet };
-  });
-}
-
-/**
- * Answer "no fiction dictionary" for every book bound to one that stopped being fiction —
- * promoted to generic as `promotedId`. Like a rename, a write to the reader's answer the
- * reader did not make; unlike one, it cannot keep the answer, since a book binds only to
- * fiction. So each of those books gets `promotedId` in its dictionary set instead, and keeps
- * the names it was reading with (a set never saved starts from `DEFAULT_DICTIONARY_SET`).
- */
-export function unbindDictionary(dictionaryId: string, promotedId: string): Promise<void> {
-  return rewriteRecords((record) => {
-    if (record.binding?.fictionDictionary !== dictionaryId) return record;
-    const set = record.dictionarySet ?? DEFAULT_DICTIONARY_SET;
-    return {
-      ...record,
-      binding: { fictionDictionary: null },
-      dictionarySet: set.activeProperNouns.includes(promotedId)
-        ? set
-        : { ...set, activeProperNouns: [...set.activeProperNouns, promotedId] },
-    };
-  });
-}
-
-/**
- * Take `dictionaryId` out of every book's dictionary set — a generic dictionary demoted to
- * fiction, which only a binding may name. A default it was falls back to none.
- */
-export function dropFromDictionarySets(dictionaryId: string): Promise<void> {
-  return rewriteRecords((record) => {
-    const set = record.dictionarySet;
-    if (!set) return record;
-    if (
-      !set.activeProperNouns.includes(dictionaryId) &&
-      set.defaultQuickAddDictionary !== dictionaryId
-    )
-      return record;
-    return {
-      ...record,
-      dictionarySet: {
-        activeProperNouns: set.activeProperNouns.filter((id) => id !== dictionaryId),
-        defaultQuickAddDictionary:
-          set.defaultQuickAddDictionary === dictionaryId ? null : set.defaultQuickAddDictionary,
-      },
-    };
+    const answers = answersAfterRename(record, [[oldId, newId]]);
+    return answers === record ? record : { ...record, ...answers };
   });
 }
 
 /**
  * Add `dictionaryId` to the dictionary sets of the books `fingerprints` names — "keep them"
  * after a move took entries out of a dictionary those books read (GLOSSARY.md "Reach"). Like
- * `unbindDictionary`'s addition, a write to the reader's answer the reader asked for at the
+ * a promotion's addition, a write to the reader's answer the reader asked for at the
  * move, not in the book; a set never saved starts from `DEFAULT_DICTIONARY_SET`. A book
  * already reading it, or with no record, is left alone.
  */

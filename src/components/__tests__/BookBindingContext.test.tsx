@@ -24,12 +24,10 @@ const { loadBookRecords, setBookBinding } = vi.hoisted(() => ({
 }));
 vi.mock('../../utils/reader/records/BookRecordsBackend', () => ({
   setBookDictionarySet: vi.fn().mockResolvedValue(undefined),
-  dropFromDictionarySets: vi.fn().mockResolvedValue(undefined),
   addToDictionarySets: vi.fn().mockResolvedValue(undefined),
   loadBookRecords,
   setBookBinding,
-  renameBoundDictionary: vi.fn().mockResolvedValue(undefined),
-  unbindDictionary: vi.fn().mockResolvedValue(undefined),
+  renameInBookRecords: vi.fn().mockResolvedValue(undefined),
 }));
 
 const listProperNounsDictionaryIds = vi.hoisted(() => vi.fn());

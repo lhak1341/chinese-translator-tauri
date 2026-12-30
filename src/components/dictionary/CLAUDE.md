@@ -20,7 +20,7 @@ Vocabulary is in GLOSSARY.md (terms in quotes below are its headings). Each modu
 
 **A dictionary that fails to load is absent, never `{}`** ("Unread dictionary", ADR-053). A `dictionaries[id] ?? {}` fallback on any path that can reach a save lets an Add write a one-entry file over the unread one.
 
-**State that holds a dictionary id follows `onRename`** ("Dictionary id holder"; `subscribeRenames` outside the provider), mapped with `renamedId`, or it silently shows nothing. An effect is too late for what runs in that turn (`onSaved`): React brings the new id afterwards, and Rust reads the old id's missing file as `{}`. A saved file naming one goes in `DictionaryIdCarry.ts`. So an effect keyed on an id is no way to see what the user chose, since a rename, a restore and a fallback change the id too: the choosing handler acts (the selector and the Cmd digits each call `workspace.leave()`).
+**State that holds a dictionary id follows `onRename`** ("Dictionary id holder"; `subscribeRenames` outside the provider), every id in it, by `renamedId` (a book's answers by `answersAfterRename`). A missed one shows nothing, or is saved back later (`openSet`). An effect is too late for what runs in that turn (`onSaved`): React brings the new id afterwards, and Rust reads the old id's missing file as `{}`. A saved file naming one goes in `DictionaryIdCarry.ts`. Nor does an effect keyed on an id show what the user chose, since a rename, restore or fallback changes it too: the choosing handler acts (`workspace.leave()`).
 
 **Every error is toasted once, worded by `CommitFeedback.ts`**, as is a landed Add or edit (`describeWrite`, from `outcome.replaced`).
 

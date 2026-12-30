@@ -12,9 +12,7 @@ import {
   dismissCandidates,
   restoreCandidate,
   setOmissions,
-  renameBoundDictionary,
-  unbindDictionary,
-  dropFromDictionarySets,
+  renameInBookRecords,
   addToDictionarySets,
   setBookDictionarySet,
   recordBookOpened,
@@ -344,7 +342,7 @@ describe('dismissCandidate and restoreCandidate', () => {
   });
 });
 
-describe('renameBoundDictionary', () => {
+describe('renameInBookRecords, a fiction rename', () => {
   test('rewrites every record bound to the old name, and only the binding', async () => {
     const boundA = makeBookRecord({
       fingerprint: 'fpA',
@@ -367,7 +365,7 @@ describe('renameBoundDictionary', () => {
     const saveFn = vi.fn().mockResolvedValue({ success: true });
     window.electronAPI.saveBookRecords = saveFn;
 
-    await renameBoundDictionary('properNouns-f_Old', 'properNouns-f_New');
+    await renameInBookRecords('properNouns-f_Old', 'properNouns-f_New');
 
     expect(saveFn).toHaveBeenCalledWith({
       fpA: { ...boundA, binding: { fictionDictionary: 'properNouns-f_New' } },
@@ -385,13 +383,13 @@ describe('renameBoundDictionary', () => {
     const saveFn = vi.fn().mockResolvedValue({ success: true });
     window.electronAPI.saveBookRecords = saveFn;
 
-    await renameBoundDictionary('properNouns-f_Old', 'properNouns-f_New');
+    await renameInBookRecords('properNouns-f_Old', 'properNouns-f_New');
 
     expect(saveFn).not.toHaveBeenCalled();
   });
 });
 
-describe('unbindDictionary', () => {
+describe('renameInBookRecords, a promotion', () => {
   test('answers "none" for every record bound to it, leaving the rest alone', async () => {
     const bound = makeBookRecord({
       fingerprint: 'fpA',
@@ -409,7 +407,7 @@ describe('unbindDictionary', () => {
     const saveFn = vi.fn().mockResolvedValue({ success: true });
     window.electronAPI.saveBookRecords = saveFn;
 
-    await unbindDictionary('properNouns-f_Old', 'properNouns-_Old');
+    await renameInBookRecords('properNouns-f_Old', 'properNouns-_Old');
 
     // `{ fictionDictionary: null }`, never `null`: the book answered, so no offer returns.
     // A book with no set saved starts from `properNouns` only, then keeps the promoted names.
@@ -443,7 +441,7 @@ describe('unbindDictionary', () => {
     const saveFn = vi.fn().mockResolvedValue({ success: true });
     window.electronAPI.saveBookRecords = saveFn;
 
-    await unbindDictionary('properNouns-f_Old', 'properNouns-_Old');
+    await renameInBookRecords('properNouns-f_Old', 'properNouns-_Old');
 
     expect(saveFn.mock.calls[0][0].fpA.dictionarySet).toEqual({
       activeProperNouns: ['properNouns', 'properNouns-_TuTien', 'properNouns-_Old'],
@@ -489,7 +487,7 @@ describe('dictionary sets in book records', () => {
   test('a rename is carried into every set that names it, list and default', async () => {
     const saveFn = install({ fpA: withTheme, fpB: without, fpC: unsaved });
 
-    await renameBoundDictionary('properNouns-_Old', 'properNouns-_New');
+    await renameInBookRecords('properNouns-_Old', 'properNouns-_New');
 
     expect(saveFn).toHaveBeenCalledWith({
       fpA: {
@@ -507,7 +505,7 @@ describe('dictionary sets in book records', () => {
   test('a demoted dictionary leaves every set, and a default it was falls back to none', async () => {
     const saveFn = install({ fpA: withTheme, fpB: without, fpC: unsaved });
 
-    await dropFromDictionarySets('properNouns-_Old');
+    await renameInBookRecords('properNouns-_Old', 'properNouns-f_Old');
 
     expect(saveFn).toHaveBeenCalledWith({
       fpA: {
@@ -522,8 +520,8 @@ describe('dictionary sets in book records', () => {
   test('writes nothing when no set names the dictionary', async () => {
     const saveFn = install({ fpB: without, fpC: unsaved });
 
-    await dropFromDictionarySets('properNouns-_Old');
-    await renameBoundDictionary('properNouns-_Old', 'properNouns-_New');
+    await renameInBookRecords('properNouns-_Old', 'properNouns-f_Old');
+    await renameInBookRecords('properNouns-_Old', 'properNouns-_New');
 
     expect(saveFn).not.toHaveBeenCalled();
   });

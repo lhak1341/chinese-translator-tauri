@@ -3,16 +3,17 @@ import {
   activeProperNounsAfterToggle,
   activeProperNounsForBinding,
   activeListChange,
+  answersAfterRename,
   bindingConfigChange,
   configurationBindingView,
   DEFAULT_DICTIONARY_SET,
   dictionaryInUse,
-  dictionarySetAfterRename,
   dictionarySetFromConfig,
   existingDictionarySet,
   quickAddTargetForBinding,
   sameDictionarySet,
 } from '../BindingActivation';
+import { renamesOf } from '../../../dictionary/DictionaryIdClassifier';
 
 const TU_TIEN_SET = {
   activeProperNouns: ['properNouns', 'properNouns-_TuTien'],
@@ -80,16 +81,6 @@ describe("a book's dictionary set", () => {
     });
   });
 
-  test('a rename reaches the list and the default; a set not naming it is returned as is', () => {
-    expect(dictionarySetAfterRename(TU_TIEN_SET, 'properNouns-_TuTien', 'properNouns-_X')).toEqual({
-      activeProperNouns: ['properNouns', 'properNouns-_X'],
-      defaultQuickAddDictionary: 'properNouns-_X',
-    });
-    expect(dictionarySetAfterRename(TU_TIEN_SET, 'properNouns-_Y', 'properNouns-_Z')).toBe(
-      TU_TIEN_SET
-    );
-  });
-
   test('two sets are the same only with the same list in the same order and the same default', () => {
     expect(sameDictionarySet(TU_TIEN_SET, { ...TU_TIEN_SET })).toBe(true);
     expect(
@@ -101,6 +92,70 @@ describe("a book's dictionary set", () => {
     expect(
       sameDictionarySet(TU_TIEN_SET, { ...TU_TIEN_SET, defaultQuickAddDictionary: null })
     ).toBe(false);
+  });
+});
+
+describe("a book's answers after a rename", () => {
+  const FICTION = 'properNouns-f_TapDo';
+  const THEME = 'properNouns-_TuTien';
+  const ANSWERS = { binding: { fictionDictionary: FICTION }, dictionarySet: TU_TIEN_SET };
+
+  test('a fiction rename moves the binding and leaves the set the same object', () => {
+    const after = answersAfterRename(ANSWERS, renamesOf(FICTION, 'properNouns-f_Moi'));
+    expect(after.binding).toEqual({ fictionDictionary: 'properNouns-f_Moi' });
+    expect(after.dictionarySet).toBe(TU_TIEN_SET);
+  });
+
+  test('a generic rename moves the list and the default, and leaves the binding the same object', () => {
+    const after = answersAfterRename(ANSWERS, renamesOf(THEME, 'properNouns-_Moi'));
+    expect(after.binding).toBe(ANSWERS.binding);
+    expect(after.dictionarySet).toEqual({
+      activeProperNouns: ['properNouns', 'properNouns-_Moi'],
+      defaultQuickAddDictionary: 'properNouns-_Moi',
+    });
+  });
+
+  test('a default that is not in the list is renamed too', () => {
+    const dictionarySet = { activeProperNouns: ['properNouns'], defaultQuickAddDictionary: THEME };
+    expect(
+      answersAfterRename({ binding: null, dictionarySet }, renamesOf(THEME, 'properNouns-_Moi'))
+        .dictionarySet
+    ).toEqual({
+      activeProperNouns: ['properNouns'],
+      defaultQuickAddDictionary: 'properNouns-_Moi',
+    });
+  });
+
+  test('a promotion answers the binding "none" and moves the dictionary into the set', () => {
+    expect(answersAfterRename(ANSWERS, renamesOf(FICTION, 'properNouns-_TapDo'))).toEqual({
+      binding: { fictionDictionary: null },
+      dictionarySet: {
+        activeProperNouns: ['properNouns', THEME, 'properNouns-_TapDo'],
+        defaultQuickAddDictionary: THEME,
+      },
+    });
+  });
+
+  test('a demotion takes the dictionary out of the list and the default', () => {
+    expect(answersAfterRename(ANSWERS, renamesOf(THEME, 'properNouns-f_TuTien'))).toEqual({
+      binding: ANSWERS.binding,
+      dictionarySet: { activeProperNouns: ['properNouns'], defaultQuickAddDictionary: null },
+    });
+  });
+
+  test.each([
+    ['another dictionary is renamed', ANSWERS, 'properNouns-_Y', 'properNouns-_Z'],
+    ['a dictionary it is not bound to is promoted', ANSWERS, 'properNouns-f_Y', 'properNouns-_Y'],
+    ['a dictionary its set does not name is demoted', ANSWERS, 'properNouns-_Y', 'properNouns-f_Y'],
+    ['only a patterns half is renamed', ANSWERS, 'patterns-f_TapDo', 'patterns-f_Moi'],
+    [
+      'the reader answered nothing',
+      { binding: null, dictionarySet: null },
+      FICTION,
+      'properNouns-_TapDo',
+    ],
+  ])('is the same object when %s', (_, answers, from, to) => {
+    expect(answersAfterRename(answers, renamesOf(from, to))).toBe(answers);
   });
 });
 

@@ -1,4 +1,8 @@
-import { isFictionProperNounsId } from '../../dictionary/DictionaryIdClassifier';
+import {
+  isFictionProperNounsId,
+  renameKind,
+  type DictionaryRename,
+} from '../../dictionary/DictionaryIdClassifier';
 import type { QuickAddView } from '../../dictionary/QuickAddTarget';
 import type { BookBinding, BookDictionarySet, BookRecord } from '../../../types/ReaderTypes';
 
@@ -12,6 +16,10 @@ import type { BookBinding, BookDictionarySet, BookRecord } from '../../../types/
  * here is the arithmetic, kept out of React so the rules are testable without an engine, a
  * config file, or a mounted tab.
  */
+
+/** What a book's record says it reads with (GLOSSARY.md "Dictionary Binding", "Book dictionary
+ * set"); `null` for one the reader never gave. */
+export type BookAnswers = Pick<BookRecord, 'binding' | 'dictionarySet'>;
 
 /** What a book with no dictionary set saved reads with: `properNouns` only, no default. */
 export const DEFAULT_DICTIONARY_SET: BookDictionarySet = Object.freeze({
@@ -39,18 +47,61 @@ export function dictionarySetFromConfig(
   };
 }
 
-/** `set` with `oldId` renamed to `newId`, or `set` itself when it does not name it. */
-export function dictionarySetAfterRename(
-  set: BookDictionarySet,
-  oldId: string,
-  newId: string
-): BookDictionarySet {
-  if (!set.activeProperNouns.includes(oldId) && set.defaultQuickAddDictionary !== oldId) return set;
-  return {
-    activeProperNouns: set.activeProperNouns.map((id) => (id === oldId ? newId : id)),
-    defaultQuickAddDictionary:
-      set.defaultQuickAddDictionary === oldId ? newId : set.defaultQuickAddDictionary,
-  };
+/**
+ * A book's answers after `renames`, for its record and for the open book in memory alike. A rename
+ * keeps each answer under the new id. A book binds only to fiction and a set never names it, so a
+ * promotion answers the binding "none" and moves the dictionary into the set, and a demotion takes
+ * it out of the set.
+ *
+ * `answers` itself when no rename names a dictionary in them, and each answer the same object when
+ * it did not change: both callers read that as "nothing to save or publish".
+ */
+export function answersAfterRename(
+  answers: BookAnswers,
+  renames: readonly DictionaryRename[]
+): BookAnswers {
+  return renames.reduce<BookAnswers>(afterOneRename, answers);
+}
+
+function afterOneRename(answers: BookAnswers, [oldId, newId]: DictionaryRename): BookAnswers {
+  const { binding, dictionarySet } = answers;
+  const isBound = binding?.fictionDictionary === oldId;
+  const isInSet =
+    dictionarySet !== null &&
+    (dictionarySet.activeProperNouns.includes(oldId) ||
+      dictionarySet.defaultQuickAddDictionary === oldId);
+
+  switch (renameKind(oldId, newId)) {
+    case 'promote': {
+      if (!isBound) return answers;
+      const kept = dictionarySet ?? DEFAULT_DICTIONARY_SET;
+      return {
+        binding: { fictionDictionary: null },
+        dictionarySet: kept.activeProperNouns.includes(newId)
+          ? kept
+          : { ...kept, activeProperNouns: [...kept.activeProperNouns, newId] },
+      };
+    }
+    case 'demote':
+      if (!isInSet) return answers;
+      return { binding, dictionarySet: existingDictionarySet(dictionarySet, (id) => id !== oldId) };
+    case 'rename':
+      if (!isBound && !isInSet) return answers;
+      return {
+        binding: isBound ? { fictionDictionary: newId } : binding,
+        dictionarySet: isInSet
+          ? {
+              activeProperNouns: dictionarySet.activeProperNouns.map((id) =>
+                id === oldId ? newId : id
+              ),
+              defaultQuickAddDictionary:
+                dictionarySet.defaultQuickAddDictionary === oldId
+                  ? newId
+                  : dictionarySet.defaultQuickAddDictionary,
+            }
+          : dictionarySet,
+      };
+  }
 }
 
 /** Whether two dictionary sets hold the same list, in the same order, and the same default. */
@@ -109,9 +160,7 @@ export function activeProperNounsForBinding(
  * Whether a dictionary still exists is not asked: an id with no file adds no names. Opening a
  * book does ask, since it writes the list to config (`existingDictionarySet`, `dictionaryInUse`).
  */
-export function activeProperNounsOfBook(
-  answers: Pick<BookRecord, 'binding' | 'dictionarySet'>
-): string[] {
+export function activeProperNounsOfBook(answers: BookAnswers): string[] {
   return activeProperNounsForBinding(
     [],
     answers.binding?.fictionDictionary ?? null,

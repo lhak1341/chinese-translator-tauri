@@ -14,6 +14,7 @@ import {
   showsSemanticType,
   dictionaryNameProblem,
   inDisplayOrder,
+  renameKind,
   MAX_DICTIONARY_NAME_LENGTH,
 } from '../dictionary/DictionaryIdClassifier';
 
@@ -211,5 +212,17 @@ describe('inDisplayOrder', () => {
     const input = [...SHUFFLED];
     expect(inDisplayOrder(input)).not.toBe(input);
     expect(input).toEqual(SHUFFLED);
+  });
+});
+
+describe('what the tiers make of a change of id', () => {
+  test.each([
+    ['properNouns-f_X', 'properNouns-f_Y', 'rename'],
+    ['properNouns-_X', 'properNouns-_Y', 'rename'],
+    ['properNouns-Foo', 'properNouns-Bar', 'rename'],
+    ['properNouns-f_X', 'properNouns-_X', 'promote'],
+    ['properNouns-_X', 'properNouns-f_X', 'demote'],
+  ] as const)('%s to %s is a %s', (from, to, kind) => {
+    expect(renameKind(from, to)).toBe(kind);
   });
 });
