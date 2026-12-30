@@ -52,6 +52,10 @@ export function useDictionaryConfigManagement(isActive: boolean) {
   const isBookOpen = useBookBindingSelector(selectIsBookOpen, { frozen });
   const boundFictionDictionary = useBookBindingSelector(selectBoundFictionDictionary, { frozen });
   const openBook = useBookBindingSelector((snapshot) => snapshot.openBook, { frozen });
+  const isDictionarySetUnsaved = useBookBindingSelector(
+    (snapshot) => snapshot.isDictionarySetUnsaved,
+    { frozen }
+  );
   const { createDictionary, renameDictionary, moveDictionaryTier } = useBookBindingActions();
   const { config, isLoading: configLoading } = useAppConfig();
   const activeDictionaries = config.engine.activeProperNouns;
@@ -439,6 +443,8 @@ export function useDictionaryConfigManagement(isActive: boolean) {
      * be toggled here. */
     /** True while the Reader has a book open: fiction rows reflect its binding (see `isRowLocked`). */
     isFictionLockedByBook: isBookOpen,
+    /** The open book's dictionaries could not be applied, so a change here is not saved into it. */
+    isDictionarySetUnsaved,
     isRowLocked: view.isRowLocked,
     openBookTitle: openBook?.title ?? null,
     isLoading: isMigrating || configLoading,

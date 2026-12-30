@@ -1419,6 +1419,43 @@ describe('a failed apply', () => {
     expect(config.engine.activeProperNouns).toContain('properNouns-f_TapDo');
   });
 
+  test("on open, the book's dictionaries are reported unsaved until an answer applies", async () => {
+    disk.saveConfiguration.mockRejectedValueOnce(new Error('disk exploded'));
+    const store = setup();
+    await store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
+    expect(snap().isDictionarySetUnsaved).toBe(true);
+
+    await store.bind('properNouns-f_TapDo');
+    expect(snap().isDictionarySetUnsaved).toBe(false);
+  });
+
+  test("after a good open, the book's dictionaries are still saved", async () => {
+    const store = setup();
+    await store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
+    disk.saveConfiguration.mockRejectedValueOnce(new Error('disk exploded'));
+    await store.bind('properNouns-f_TruTien');
+
+    expect(snap().applyError).toBe('disk exploded');
+    expect(snap().isDictionarySetUnsaved).toBe(false);
+  });
+
+  test.each(['another book opens', 'the book closes'])(
+    'the unsaved report ends when %s',
+    async (how) => {
+      disk.saveConfiguration.mockRejectedValueOnce(new Error('disk exploded'));
+      const store = setup();
+      await store.announceOpenBook(BOOK, { fictionDictionary: 'properNouns-f_TapDo' }, null);
+      expect(snap().isDictionarySetUnsaved).toBe(true);
+
+      if (how === 'the book closes') store.announceClosedBook();
+      else void store.announceOpenBook({ ...BOOK, fingerprint: 'fp2' }, null, null);
+
+      // Before the next apply has run: the publish that changes the book clears it.
+      expect(snap().isDictionarySetUnsaved).toBe(false);
+      await settle();
+    }
+  );
+
   test('a failed save of the answer is not an apply error: config was never touched', async () => {
     setBookBinding.mockRejectedValueOnce(new Error('disk full'));
     const store = setup();

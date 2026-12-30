@@ -36,6 +36,7 @@ vi.mock(import('../../BookBindingContext'), () => ({
       isApplying: false,
       error: null,
       applyError: null,
+      isDictionarySetUnsaved: false,
     })) as never,
 }));
 vi.mock(import('../../../hooks/useActiveView'), () => ({ useActiveView: () => null }));

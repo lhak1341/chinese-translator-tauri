@@ -196,6 +196,7 @@ const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => 
     handleConfirmRename,
     handleSetDefaultQuickAdd,
     isFictionLockedByBook,
+    isDictionarySetUnsaved,
     isRowLocked,
     openBookTitle,
     availableDictionaries,
@@ -364,12 +365,15 @@ const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => 
         )}
 
         {/* While a book is open, every change below is saved into it (Base and Generic) or is
-            its binding (Fiction). */}
+            its binding (Fiction), unless the book's own could not be applied: then a change
+            is lost the next time the book opens. */}
         {isFictionLockedByBook && (
-          <div className={styles.savedFor}>
-            Saved for{' '}
+          <div className={styles.savedFor} role="status">
+            {isDictionarySetUnsaved ? 'The dictionaries of ' : 'Saved for '}
             <span className={styles.savedForTitle}>{openBookTitle ?? 'the open book'}</span>
-            {' — changes here apply to this book only'}
+            {isDictionarySetUnsaved
+              ? ' could not be applied — changes here are not saved for this book'
+              : ' — changes here apply to this book only'}
           </div>
         )}
 

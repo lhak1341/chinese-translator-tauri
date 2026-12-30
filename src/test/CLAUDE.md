@@ -43,4 +43,6 @@ For tests under any `__tests__` folder that render a component or hook. General 
 
 **Test a store module directly, and keep a few provider tests for wiring.** An operation with no promise to await (`announceClosedBook`) needs one macrotask flush: `await new Promise((r) => setTimeout(r, 0))`.
 
+**Unmounting does not close what a store opened, so earlier tests' stores still answer module-level events.** A binding store with a book open stays subscribed to `appConfig` until `announceClosedBook`, so a config write in a later test also calls the shared `setBookDictionarySet` spy for each of them, and "not called" fails though the code is right (it passes run alone with `-t`). Assert such an absence in the store's own tests, or close the book first.
+
 **Count re-renders with `<Profiler onRender>` around the real component** under the real provider, with no mock (`BookBindingContext.renders.test.tsx`). A spy double needs `vi.mock` of the child, which poisons any sibling test asserting the real child's output: give it its own file.

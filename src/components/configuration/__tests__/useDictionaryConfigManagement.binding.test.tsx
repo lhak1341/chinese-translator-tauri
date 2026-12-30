@@ -600,6 +600,16 @@ describe('presets and the open book', () => {
     expect(await screen.findByText(/Saved for/)).toHaveTextContent(`Saved for ${BOOK.title}`);
   });
 
+  test('does not promise to save for a book whose dictionaries could not be applied', async () => {
+    h.disk.saveConfiguration.mockRejectedValueOnce(new Error('disk full'));
+    renderScreen(true);
+
+    expect(await screen.findByText(/changes here are not saved for this book/)).toHaveTextContent(
+      BOOK.title
+    );
+    expect(screen.queryByText(/Saved for/)).toBeNull();
+  });
+
   test('saving a preset keeps the active non-fiction dictionaries under its name', async () => {
     renderScreen(true);
     await applied();

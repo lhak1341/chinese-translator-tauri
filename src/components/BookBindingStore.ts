@@ -81,6 +81,10 @@ export interface BookBindingSnapshot {
   error: string | null;
   /** Set only when *applying* an answer failed — the config write. */
   applyError: string | null;
+  /** An apply failed before any had succeeded for this opening, so changes to the active
+   * dictionaries are not saved into the book (`startSavingSet`). Not the same as `applyError`:
+   * after a good open, a failed answer leaves the saving on. */
+  isDictionarySetUnsaved: boolean;
 }
 
 /**
@@ -216,6 +220,7 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
     isApplying: false,
     error: null,
     applyError: null,
+    isDictionarySetUnsaved: false,
   };
   const listeners = new Set<() => void>();
 
@@ -444,12 +449,15 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
       await writeAnswer(bound, dictionarySet);
       // Config now holds this book's set: from here on a change to it is this book's. Unless
       // the book was closed or another announced meanwhile; that announce applies its own.
-      if (setForOpening(opening, { applyError: null })) {
+      if (setForOpening(opening, { applyError: null, isDictionarySetUnsaved: false })) {
         openSet = dictionarySet;
         startSavingSet();
       }
     } catch (cause) {
-      setForOpening(opening, { applyError: extractErrorMessage(cause) });
+      setForOpening(opening, {
+        applyError: extractErrorMessage(cause),
+        isDictionarySetUnsaved: unsubscribeConfig === null,
+      });
       throw cause;
     }
   }
@@ -513,6 +521,7 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
         isApplying: true,
         error: null,
         applyError: null,
+        isDictionarySetUnsaved: false,
       });
       return enqueue(async () => {
         // Left before its turn: config stays as it is for whatever is open
@@ -557,6 +566,7 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
         isApplying: false,
         error: null,
         applyError: null,
+        isDictionarySetUnsaved: false,
       });
     },
 

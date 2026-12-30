@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 use std::mem::take;
 
 use super::counts::Counts;
-use super::dictionaries::{Dictionaries, Entry, Trie, Walk};
+use super::dictionaries::{Dictionaries, Entry, Trie};
 use super::explain::{Score, Step};
 use super::numbers;
 use super::patterns::{self, LostReading, Match};
@@ -247,7 +247,7 @@ pub fn in_phrase(kind: PieceKind) -> bool {
 }
 
 /// Whether a name can hold this piece: marks too (ADR-112).
-pub fn in_name(kind: PieceKind) -> bool {
+fn in_name(kind: PieceKind) -> bool {
     in_phrase(kind) || matches!(kind, PieceKind::Mark(_) | PieceKind::Foreign)
 }
 
@@ -260,19 +260,60 @@ fn candidates_at<'a>(
     dictionaries: &'a Dictionaries,
     patterns: Vec<Candidate<'a>>,
 ) -> Vec<Candidate<'a>> {
-    let entry = |kind| {
-        move |(entry, next)| Candidate { kind, wording: Wording::Entry(entry), next }
-    };
+    let (mut names, mut numbers, mut phrases) = (vec![], vec![], vec![]);
+    each_standing(text, pieces, at, &dictionaries.names, &dictionaries.phrases, |standing, next| {
+        match standing {
+            Standing::Name(entry, _) => {
+                names.push(Candidate { kind: Kind::Name, wording: Wording::Entry(entry), next });
+            }
+            Standing::Number(number) => {
+                numbers.push(Candidate { kind: Kind::Number, wording: Wording::Number(number), next });
+            }
+            Standing::Phrase(entry, _) => {
+                phrases.push(Candidate { kind: Kind::Phrase, wording: Wording::Entry(entry), next });
+            }
+        }
+    });
     let (fixed, filled): (Vec<_>, Vec<_>) = 
         patterns.into_iter().partition(|found| patterns::is_fixed(&found.wording));
     let mut found = vec![];
     found.extend(fixed);
-    found.extend(names_at(text, pieces, at, dictionaries).into_iter().map(entry(Kind::Name)));
+    found.extend(names);
     found.extend(filled);
-    found.extend(numbers_at(text, pieces, at));
-    found.extend(phrases_at(text, pieces, at, dictionaries).into_iter().map(entry(Kind::Phrase)));
+    found.extend(numbers);
+    found.extend(phrases);
     found.sort_by_key(|candidate| candidate.next); // Stable, so the order above decides.
     found
+}
+
+/// What can start at a piece besides a pattern or the piece alone. A translation and a word count
+/// both match on it, so a new kind does not compile until each says what it does with it.
+pub enum Standing<'a> {
+    /// With its place in the trie.
+    Name(&'a Entry, usize),
+    /// With its place in the trie.
+    Phrase(&'a Entry, usize),
+    Number(String),
+}
+
+/// Hands everything that can start at a piece to `found`, with the piece after its last. The
+/// order is names, phrases, numbers, and a count relies on it: it keeps the first for each stretch. A
+/// translation puts them in an order of its own.
+pub fn each_standing<'a>(
+    text: &str,
+    pieces: &[Piece],
+    at: usize,
+    names: &'a Trie,
+    phrases: &'a Trie,
+    mut found: impl FnMut(Standing<'a>, usize),
+) {
+    each_match(text, pieces, at, names, in_name, |entry, place, next| {
+        found(Standing::Name(entry, place), next);
+    });
+    each_match(text, pieces, at, phrases, in_phrase, |entry, place, next| {
+        found(Standing::Phrase(entry, place), next);
+    });
+    each_number(text, pieces, at, |number, next| found(Standing::Number(number), next));
 }
 
 /// Every phrase that starts at a piece, with the piece after its last.
@@ -305,20 +346,18 @@ fn matches_at<'a>(
     can_hold: fn(PieceKind) -> bool,
 ) -> Vec<(&'a Entry, usize)> {
     let mut found = vec![];
-    each_match(text, pieces, at, entries, can_hold, |walk, next| {
-        found.extend(walk.entry().map(|entry| (entry, next)));
-    });
+    each_match(text, pieces, at, entries, can_hold, |entry, _, next| found.push((entry, next)));
     found
 }
 
-/// Hands every match of `matches_at` to `found`, with the piece after its last.
+/// Hands every match of `matches_at` to `found`, with its place in the trie and the piece after its last.
 pub fn each_match<'a>(
     text: &str,
     pieces: &[Piece],
     at: usize,
     entries: &'a Trie,
     can_hold: fn(PieceKind) -> bool,
-    mut found: impl FnMut(&Walk<'a>, usize),
+    mut found: impl FnMut(&'a Entry, usize, usize),
 ) {
     let mut walk = entries.walk();
     for (next, piece) in pieces.iter().enumerate().skip(at) {
@@ -328,23 +367,15 @@ pub fn each_match<'a>(
         if !can_hold(piece.kind) || !walk.read(&text[piece.start..piece.end]) {
             break;
         }
-        if walk.entry().is_some() {
-            found(&walk, next + 1);
+        if let Some(entry) = walk.entry() {
+            found(entry, walk.place(), next + 1);
         }
     }
 }
 
-fn numbers_at<'a>(text: &str, pieces: &[Piece], at: usize) -> Vec<Candidate<'a>> {
-    let mut found = vec![];
-    each_number(text, pieces, at, |number, next| {
-        found.push(Candidate { kind: Kind::Number, wording: Wording::Number(number), next });
-    });
-    found
-}
-
 /// Hands every number that starts at a piece to `found`, with the piece after its last. Only Han
 /// numerals side by side make one.
-pub fn each_number(
+fn each_number(
     text: &str,
     pieces: &[Piece],
     at: usize,

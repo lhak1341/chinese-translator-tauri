@@ -307,7 +307,8 @@
   font-size: 0.75rem;
 }
 
-/* "Saved for <book>": while a book is open, the rows below are that book's. */
+/* "Saved for <book>": while a book is open, the rows below are that book's. Also says when they
+   could not be applied. */
 .savedFor {
   margin-bottom: 0.75rem;
   font-size: 0.8125rem;

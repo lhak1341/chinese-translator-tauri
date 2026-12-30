@@ -56,6 +56,7 @@ vi.mock('../../BookBindingContext', async () => {
         isApplying: false,
         error: null,
         applyError: null,
+        isDictionarySetUnsaved: false,
       });
     },
     useBookBindingActions: () => ({ loadQuickAddView: async () => binding.quickAddView }),

@@ -16,7 +16,7 @@ use super::dictionaries::{self, Entry, Trie, CHARACTERS, PHRASES, PUNCTUATION};
 use super::nfc::{is_nfc, Sent};
 use super::patterns;
 use super::pieces::{self, Piece, PieceKind};
-use super::split::{each_match, each_number, in_name, in_phrase, is_entry_alone};
+use super::split::{each_match, each_standing, is_entry_alone, Standing};
 
 /// What every novel is counted with. Only the names differ between novels.
 pub struct Counter<'a> {
@@ -230,14 +230,15 @@ impl<'a> Counter<'a> {
 
         for at in 0..pieces.len() {
             let is_han = |kind: PieceKind| matches!(kind, PieceKind::Han(_));
-            each_match(line, &pieces, at, &self.pattern_text, is_han, |walk, _| {
-                tally.pattern_text[walk.place()] += 1;
+            each_match(line, &pieces, at, &self.pattern_text, is_han, |_, place, _| {
+                tally.pattern_text[place] += 1;
             });
         }
     }
 
-    /// Everything a split can hold, by where it starts: one for each stretch of text. A number that is
-    /// also an entry counts for the entry, not for numbers together: `Counts::cost` reads both.
+    /// Everything a split can hold but patterns, by where it starts: one for each stretch of text, the
+    /// first `each_standing` hands over. So a number that is also an entry counts for the entry, not for
+    /// numbers together: `Counts::cost` reads both.
     fn stretches(&self, line: &str, pieces: &[Piece], names: &Trie) -> Vec<Stretch> {
         let mut stretches: Vec<Stretch> = Vec::with_capacity(pieces.len() * 2);
         for (start, piece) in pieces.iter().enumerate() {
@@ -251,13 +252,14 @@ impl<'a> Counter<'a> {
                     stretches.push(Stretch { start, next, entries: 1, word });
                 }
             };
-            each_match(line, pieces, start, names, in_name, |walk, next| {
-                add(next, Word::Name(walk.place()));
+            each_standing(line, pieces, start, names, &self.phrases, |standing, next| {
+                let word = match standing {
+                    Standing::Name(_, place) => Word::Name(place),
+                    Standing::Phrase(_, place) => Word::Phrase(place),
+                    Standing::Number(_) => Word::Number,
+                };
+                add(next, word);
             });
-            each_match(line, pieces, start, &self.phrases, in_phrase, |walk, next| {
-                add(next, Word::Phrase(walk.place()));
-            });
-            each_number(line, pieces, start, |_, next| add(next, Word::Number));
             match piece.kind {
                 PieceKind::Han(c) if self.characters.contains(&c) => add(start + 1, Word::Character(c)),
                 _ if is_entry => add(start + 1, Word::Other),
