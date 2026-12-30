@@ -1,17 +1,9 @@
 /**
- * Composition coverage for DictionaryManager + EnhancedVirtualizedDictionaryTable
- * (architecture review 2026-07-17, candidate 1). Every hook EVDT composes
- * (useDictionaryEntryFilter, useVirtualScrollRange, useEntrySelection, useEntryEditAndMove,
- * useContextMenu) is individually tested, but the WIRING between them — and the lifted
- * SelectionState handoff to DictionaryManager, which renders the bulk-delete-confirm UI
- * itself — had zero coverage. This file exercises the real hooks together through the
- * rendered interface; only DictionaryContext (already covered by DictionaryContext.test.tsx
- * and useDictionaryCRUD.test.ts) and the 3 modal components (DictionaryEntry, MoveEntryDialog,
- * BulkMoveDialog — each gets its own dedicated test file, matching MoveEntryDialog.test.tsx)
- * are mocked. MoveDialog is the single unified dialog for both single-entry (context menu)
- * and bulk (checkbox multi-select) moves — see MoveDialog.test.tsx for its own dedicated
- * coverage; here only the EVDT-level wiring (which trigger produces which `entries` array) is
- * exercised.
+ * The Dictionary tab whole: `DictionaryManager`, the table and its hooks, and the cross-dictionary
+ * workspace, wired together through the rendered interface. The table's hooks have tests of their
+ * own; here is what passes between them, such as the selection that `DictionaryManager` draws the
+ * bulk buttons from. `DictionaryContext`, `DictionaryEntry` and `MoveDialog` are mocked, each with
+ * its own test file, so a move is checked only up to the `entries` its dialog is given.
  */
 
 import { describe, test, expect, vi, beforeEach } from 'vitest';
@@ -80,7 +72,7 @@ const {
   commitEdit,
   subscribeRenames,
 } = vi.hoisted(() => ({
-  // Nothing renames here (`DictionaryManager.rename.test.tsx` does).
+  // Renames are in `DictionaryManager.rename.test.tsx`.
   subscribeRenames: () => () => {},
   dictionariesRef: {
     current: {
@@ -582,7 +574,7 @@ describe('DictionaryManager + EnhancedVirtualizedDictionaryTable — composition
     expect(screen.queryByTestId('dictionary-entry-source')).not.toBeInTheDocument();
   });
 
-  test('switching dictionaries resets selection and closes the context menu (5-way reset effect)', async () => {
+  test('switching dictionaries resets selection and closes the context menu', async () => {
     render(<DictionaryManager />, { wrapper: VisibleTabProvider });
     await screen.findByText('Xin chào');
 
@@ -606,7 +598,7 @@ describe('DictionaryManager + EnhancedVirtualizedDictionaryTable — composition
 });
 
 describe('Find Duplicates is gone, and bulk Move', () => {
-  // The duplicate view was replaced by the cross-dictionary workspace's Worklist (#66).
+  // The cross-dictionary workspace's Worklist does this (#66).
   test('the Dictionary tab has no Find Duplicates button', async () => {
     render(<DictionaryManager />, { wrapper: VisibleTabProvider });
     await screen.findByText('Xin chào');

@@ -1,8 +1,7 @@
 /**
  * VirtualTableBody owns the fixed-height list rule (`src/components/CLAUDE.md`, WebKit): rows
- * at their own absolute offsets inside a whole-list spacer, scroll anchoring off. The
- * Dictionary tab's two views, the Rules tab and the Basket's lists render through it, so these
- * pins cover them all.
+ * at their own absolute offsets inside a whole-list spacer, scroll anchoring off. Every
+ * fixed-height list renders through it, so these pins cover them all.
  */
 
 import { describe, test, expect, vi } from 'vitest';
@@ -104,8 +103,7 @@ describe('VirtualTableBody — scroll container', () => {
   });
 
   test('is the scroller with no caller style: fills its table and scrolls vertically', () => {
-    // The Basket's three lists passed no style and never scrolled: the spacer spilled over the
-    // pane, and a section capped at six rows drew over the sections below it.
+    // Without its own scrolling, the spacer spills over the pane and draws over what is below.
     render(
       <VirtualTableBody
         scroll={fakeScroll(0, 1)}

@@ -1,9 +1,6 @@
 /**
- * Tests for MoveDialog — the unified single-entry/bulk move dialog that replaced
- * MoveEntryDialog.tsx and BulkMoveDialog.tsx (architecture review 2026-08-28, candidate #1
- * grilling). `entries.length === 1` drives the single-entry code paths (named overwrite/
- * target filtering, single-entry preview with metadata tags); `entries.length > 1` drives
- * the bulk paths (aggregate-count warnings, plain multi-item preview).
+ * The Move dialog, for one entry and for several: one entry is previewed with its metadata and
+ * named in the overwrite warning, several are listed and counted.
  */
 
 import { describe, test, expect, beforeEach, vi } from 'vitest';
@@ -19,7 +16,6 @@ vi.mock('../DictionaryContext', () => ({
   useDictionary: () => mockUseDictionary(),
 }));
 
-// The Dictionary Store's list of every dictionary.
 const mockDictionaryTypes = {
   characters: { label: 'Characters' },
   phrases: { label: 'Phrases' },
@@ -73,7 +69,6 @@ vi.mock(import('../../../hooks/useAppConfig'), async () => {
   return { useAppConfig: () => ({ config, isLoading: false }) };
 });
 vi.mock(import('../../BookBindingContext'), () => ({
-  // No book open.
   useBookBindingSelector: ((select: (snapshot: BookBindingSnapshot) => unknown) =>
     select({
       openBook: null,

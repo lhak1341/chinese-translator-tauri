@@ -28,8 +28,7 @@ function memory(): Dictionaries {
   return store.getSnapshot().dictionaries;
 }
 
-/** The next listing fails. */
-const failListing = () =>
+const failNextListing = () =>
   fake.deps.listDictionaries.mockRejectedValueOnce(new Error('folder unreadable'));
 
 /** Lets every settled promise run its continuations. */
@@ -466,7 +465,7 @@ describe('the outcome of the last full load (lastLoad)', () => {
 describe('a listing that fails', () => {
   test('at the first load, falls back to the built-in dictionaries', async () => {
     const fresh = createDictionaryStore(fake.deps);
-    failListing();
+    failNextListing();
     await fresh.loadAll();
 
     expect(Object.keys(fresh.getSnapshot().dictionaries)).toEqual(['properNouns']);
@@ -475,7 +474,7 @@ describe('a listing that fails', () => {
 
   test('while a created dictionary is read, keeps the list and adds it', async () => {
     fake.files['properNouns-C'] = {};
-    failListing();
+    failNextListing();
     await store.reload('properNouns-C');
 
     expect(Object.keys(store.getSnapshot().dictionaryTypes).sort()).toEqual([
@@ -486,7 +485,7 @@ describe('a listing that fails', () => {
   });
 
   test('during a rename, keeps the list with the new id in place of the old', async () => {
-    failListing();
+    failNextListing();
     await store.rename(A, 'properNouns-A2');
 
     const { dictionaryTypes, dictionaries } = store.getSnapshot();
@@ -502,7 +501,7 @@ describe('a listing that fails', () => {
 describe('a full load that fails at the listing', () => {
   test('refuses an edit to every dictionary, and leaves the changed file alone', async () => {
     fake.files[A] = { 赵六: entry('changed outside') };
-    failListing();
+    failNextListing();
     await store.loadAll().catch(() => undefined);
 
     for (const id of [A, B]) {
@@ -523,7 +522,7 @@ describe('a full load that fails at the listing', () => {
       fake.files[B] = { 赵六: entry('imported') };
       return { success: true, message: 'Imported' };
     });
-    failListing();
+    failNextListing();
     expect((await store.importAll()).status).toBe('reload-failed');
 
     const result = await store.commit((d) => planAdd(d, B, '王五', 'Vương Ngũ'));
@@ -534,7 +533,7 @@ describe('a full load that fails at the listing', () => {
   test('a file that was already unread stays unread', async () => {
     fake.unreadable.add(B);
     await store.reload(B);
-    failListing();
+    failNextListing();
     await store.loadAll().catch(() => undefined);
 
     expect([...store.getSnapshot().unreadDictionaryIds].sort()).toEqual([A, B]);
@@ -542,7 +541,7 @@ describe('a full load that fails at the listing', () => {
 
   test('the next load that works makes them editable again, with what is on disk', async () => {
     fake.files[A] = { 赵六: entry('changed outside') };
-    failListing();
+    failNextListing();
     await store.loadAll().catch(() => undefined);
     await store.loadAll();
 
@@ -681,10 +680,10 @@ describe('telling the engine what was saved (onSaved)', () => {
       fake.files['properNouns-New'] = { 赵六: entry('x') };
       return { success: true };
     });
-    failListing();
+    failNextListing();
     await store.importAll();
     // A second failure forgets nothing, and one dictionary may come back before the rest.
-    failListing();
+    failNextListing();
     await store.loadAll().catch(() => undefined);
     await store.reload(A);
     await store.loadAll();
@@ -700,7 +699,7 @@ describe('telling the engine what was saved (onSaved)', () => {
   });
 
   test('an import after a failed load tells it only what the files gained', async () => {
-    failListing();
+    failNextListing();
     await store.loadAll().catch(() => undefined);
     fake.deps.importFiles.mockImplementation(async () => {
       fake.files[A] = { 张三: entry('changed'), 王五: entry('x') };
@@ -712,7 +711,7 @@ describe('telling the engine what was saved (onSaved)', () => {
   });
 
   test('once read again, what a dictionary held at the failed load is forgotten', async () => {
-    failListing();
+    failNextListing();
     await store.loadAll().catch(() => undefined);
     await store.loadAll();
     await commit((d) => planAdd(d, A, '王五', 'Vương Ngũ'));
@@ -742,7 +741,7 @@ describe('telling the engine what was saved (onSaved)', () => {
       fake.files[A] = { 张三: entry('changed'), 王五: entry('x') };
       return { success: true };
     });
-    failListing();
+    failNextListing();
     await store.importAll();
     await store.rename(A, 'properNouns-A2');
 
@@ -757,7 +756,7 @@ describe('telling the engine what was saved (onSaved)', () => {
       fake.files[B] = { 孙七: entry('x') };
       return { success: true };
     });
-    failListing();
+    failNextListing();
     await store.importAll();
     await store.loadAll();
 

@@ -91,7 +91,6 @@ describe('collisions', () => {
     expect(gatherView().conflicts.map((c) => [c.source, c.status])).toEqual([['洛阳', 'merged']]);
     expect(gatherView().merged).toBe(1);
     expect(gatherView().card).toBeNull();
-    // Still openable.
     workspace.openConflict('洛阳');
     expect(gatherView().card?.copies.map((copy) => copy.dictionaryId)).toEqual([NOVEL_A, NOVEL_B]);
     expect(gatherView().canGather).toBe(true);

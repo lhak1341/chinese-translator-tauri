@@ -1,9 +1,6 @@
 /**
- * Tests for WordTransformToolbar — capitalize/reorder button toolbar rendered inside
- * DictionaryEntry's translation field. Previously untested (architecture review
- * 2026-07-17, follow-up to candidate 1). Uses the real wordTransformHelpers functions
- * (also untested until now) rather than mocking them — this component IS their test
- * surface.
+ * The Add form's rewrite buttons, over the real helpers: `wordTransformHelpers.test.ts` does not
+ * cover the ones these buttons call.
  */
 
 import { describe, test, expect, vi } from 'vitest';

@@ -1,13 +1,7 @@
 /**
- * Direct render coverage for EnhancedVirtualizedDictionaryTable (architecture review
- * 2026-07-18, candidate 5). The hooks it composes (useDictionaryEntryFilter,
- * useVirtualScrollRange, useEntrySelection, useEntryEditAndMove, useContextMenu) are each
- * individually tested, and the wiring between them + DictionaryManager is covered by
- * DictionaryManager.composition.test.tsx — but that file never exercises the filter-panel
- * toggle buttons. This file mounts EVDT directly (not through DictionaryManager).
- *
- * Mocked (same treatment as the composition test): DictionaryContext and the modal
- * components. All 5 hooks run for real.
+ * The Dictionary table on its own: row layout, the filter panel, and what a dictionary switch
+ * resets. Its wiring to the Dictionary tab is in `DictionaryManager.composition.test.tsx`.
+ * `DictionaryContext` and the two dialogs are mocked; the table's hooks are real.
  */
 
 import { describe, test, expect, vi, beforeEach } from 'vitest';
@@ -68,10 +62,8 @@ function setDict(id: string, entries: DictionaryData) {
 }
 
 describe('normal mode — row stripes', () => {
-  // Each row paints its own band: a stripe gradient on the spacer showed none in the long
-  // dictionaries, and a see-through band let the page's dotted paper show through.
-  // The kit's TableRow paints the band opaque (its own test pins the colours); each row here
-  // takes it from its global index, which also sets its aria-rowindex (header is row 1).
+  // The kit's TableRow paints the band (its own test pins the colours); each row here takes it
+  // from its global index, which also sets its aria-rowindex (the header is row 1).
   test('adjacent rows are kit table rows that stripe by their own index', () => {
     setDict('patterns', { X的Y: { translation: 'của X Y' }, A的B: { translation: 'của A B' } });
     render(<EnhancedVirtualizedDictionaryTable selectedDictionary="patterns" />);
@@ -189,8 +181,7 @@ describe('pattern source colouring', () => {
 
 describe('pattern-type filter', () => {
   test('toggling "X only" narrows the visible entries to X-only patterns', () => {
-    // Source text goes through highlightPatternVariables (splits into styled spans per
-    // X/Y variable) — assert on the plain-text translation instead, which is unique per entry.
+    // Asserted on the translation: a pattern's source is split into a span per variable.
     setDict('patterns', {
       X的手: { translation: 'tay của X' },
       X给Y: { translation: 'X cho Y' },
@@ -315,9 +306,8 @@ describe('empty state', () => {
 });
 
 describe('row positioning (scroll-anchoring regression)', () => {
-  // Rows used to live in one translateY'd slice; dropping the top buffer row shifted every
-  // visible row up 40px in layout, and WebKit's scroll anchoring pulled scrollTop back —
-  // flicker, then stuck. Each row now sits at its own absolute global offset.
+  // Rows moved as one block make WebKit's scroll anchoring pull scrollTop back: the list flickers,
+  // then sticks (`src/components/CLAUDE.md`, WebKit).
   test('each row is absolutely positioned at index * ITEM_HEIGHT', () => {
     setDict('phrases', {
       一: { translation: 'mot' },

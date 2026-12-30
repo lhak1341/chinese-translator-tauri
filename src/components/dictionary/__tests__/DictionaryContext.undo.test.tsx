@@ -1,7 +1,7 @@
 /**
- * Undo through the real DictionaryProvider, against a fake disk (architecture review
- * 2026-09-29, candidate #1). Each case is an edit that overwrote something: undo must bring
- * back what was overwritten, and a failed undo must leave memory and disk agreeing.
+ * Undo through the real DictionaryProvider, against a fake disk. Each case is an edit that
+ * overwrote something: undo must bring back what was overwritten, and a failed undo must leave
+ * memory and disk agreeing.
  */
 
 import { describe, test, expect, vi, beforeEach } from 'vitest';

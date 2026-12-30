@@ -150,7 +150,6 @@ describe('DictionaryContext — reloadAllDictionaries', () => {
 });
 
 describe('DictionaryContext — the load-failure banner and toast follow the last full load', () => {
-  /** Every file fails to read. */
   function failEveryRead() {
     loadAllDictionaries.mockImplementation(async (ids: string[]) => ({
       loadedDictionaries: {},

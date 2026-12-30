@@ -26,7 +26,6 @@ vi.mock(import('../../../utils/toast'), () => ({
   default: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } as never,
 }));
 vi.mock(import('../../BookBindingContext'), () => ({
-  // No book open.
   useBookBindingSelector: ((select: (snapshot: unknown) => unknown) =>
     select({ openBook: null, binding: null, missingFictionDictionary: null })) as never,
   useBookBindingActions: () => ({ loadQuickAddView: async () => null }) as never,

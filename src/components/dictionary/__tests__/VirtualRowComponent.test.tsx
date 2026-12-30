@@ -4,10 +4,8 @@ import { VirtualRowComponent } from '../VirtualRowComponent';
 import type { VirtualRowProps } from '../VirtualRowComponent';
 import type { DictionaryEntryValue } from '../../../types/DictionaryTypes';
 
-// Capture every useInlineFieldEdit(currentValue, onCommit) call so tests can invoke
-// onCommit directly — isolates assertions to VirtualRowComponent's own
-// buildTextSaveMetadata() branching without simulating the hook's edit/blur state machine
-// (already covered by useInlineFieldEdit.test.ts).
+// Each call's `onCommit`, so a test can commit an edit without driving the hook's edit and blur
+// states (`useInlineFieldEdit.test.ts`).
 let inlineFieldEditCalls: Array<{ currentValue: string; onCommit: (v: string) => Promise<void> }>;
 
 vi.mock('../../../hooks/useInlineFieldEdit', () => ({
@@ -39,8 +37,7 @@ function makeProps(overrides: Partial<VirtualRowProps> = {}) {
   };
 }
 
-// helper to get the onCommit captured for the source field vs. the translation field —
-// sourceEdit is created before translEdit in the component body, so call order is stable.
+// By call order: the component sets up the source's edit before the translation's.
 function sourceOnCommit() {
   return inlineFieldEditCalls[0].onCommit;
 }
@@ -103,7 +100,6 @@ describe('VirtualRowComponent', () => {
           })}
         />
       );
-      // semantic toggle cell renders one badge per SEMANTIC_TYPE_LIST entry (CHA/LOC/ORG/CON/OBJ)
       expect(screen.getByTitle('Set as character')).toBeInTheDocument();
 
       rerender(
@@ -126,8 +122,6 @@ describe('VirtualRowComponent', () => {
           })}
         />
       );
-      // hasX true -> one real toggle badge per semantic type (title ends "for X");
-      // hasY false -> "--" placeholder instead of badges
       expect(screen.getByTitle('Add character for X')).toBeInTheDocument();
       expect(screen.queryByTitle(/for Y$/)).not.toBeInTheDocument();
     });

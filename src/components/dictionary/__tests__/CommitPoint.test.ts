@@ -85,7 +85,6 @@ const preview = (request: Partial<MoveRequest> = {}): MovePreview =>
   });
 const losing = ({ impact }: MovePreview) =>
   impact.losing.map((book) => `${book.title}:${book.entries}`);
-/** What the commit was asked to do on undo and redo. */
 const effects = (): HistoryEffects | undefined => commit.mock.calls[0][1];
 
 beforeEach(() => {

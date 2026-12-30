@@ -1,9 +1,6 @@
 /**
- * Render-wiring tests for DictionaryEntry.tsx — thin JSX shell over useDictionaryEntryForm
- * (the hook's own logic is covered by useDictionaryEntryForm.test.ts). This file mocks the
- * hook entirely and verifies DictionaryEntry renders the right thing for a given form state,
- * and dispatches to the right handler on each interaction (architecture review 2026-07-17,
- * follow-up to candidate 1).
+ * What DictionaryEntry renders for a given form state, and which handler each interaction calls.
+ * `useDictionaryEntryForm` is mocked: its own logic is in `useDictionaryEntryForm.test.ts`.
  */
 
 import { describe, test, expect, vi, beforeEach } from 'vitest';

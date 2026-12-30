@@ -1,7 +1,8 @@
 /**
  * A commit that throws, at both commit points: the workspace's own part of a commit is its busy
- * flag. What a landed or refused commit does is in `CommitPoint.test.ts`. Run for each over the real Dictionary Store (fake dictionary disk) and the real book
- * records (fake `books.json`), with the commit dep swappable to play a refusal or a throw.
+ * flag. What a landed or refused commit does is in `CommitPoint.test.ts`. Run for each over the
+ * real Dictionary Store (fake dictionary disk) and the real book records (fake `books.json`), with
+ * the commit dep swappable to play a refusal or a throw.
  */
 import { beforeEach, describe, expect, test, vi, type Mock } from 'vitest';
 import { createDictionaryStore, type DictionaryStore } from '../DictionaryStore';
@@ -55,7 +56,6 @@ interface Kind {
   /** Sets the move up with `TOPIC` as its target and "keep them" on. */
   setUp: () => void;
   run: () => Promise<MoveOutcome | null>;
-  /** The view's busy flag and whether its commit is offered. */
   busy: () => boolean | undefined;
   offered: () => boolean | undefined;
 }

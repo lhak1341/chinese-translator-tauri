@@ -1,9 +1,6 @@
 /**
- * Tests for SemanticTypePicker — semantic type badge picker + per-variable type constraint
- * toggles, rendered inside DictionaryEntry. Previously untested (architecture review
- * 2026-07-17, follow-up to candidate 1). Real classifyDictionaryId and SemanticTypes
- * constants are used (not mocked) — this is a pure presentational component with no
- * separate hook.
+ * The Add form's type grid: the semantic type row, and a pattern's rows for what X and Y accept.
+ * Nothing is mocked.
  */
 
 import { describe, test, expect, vi } from 'vitest';

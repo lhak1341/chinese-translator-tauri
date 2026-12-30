@@ -27,7 +27,6 @@ vi.mock(import('../DictionaryContext'), () => ({
     >,
 }));
 vi.mock(import('../../BookBindingContext'), () => ({
-  // No book open.
   useBookBindingSelector: ((select: (snapshot: BookBindingSnapshot) => unknown) =>
     select({
       openBook: null,
