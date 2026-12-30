@@ -36,6 +36,12 @@ describe('OmissionsDialog', () => {
     await waitFor(() => expect(props.onSave).toHaveBeenCalledWith([BRAND, 'qisuwang.com']));
   });
 
+  it('opens with the cursor in the box', async () => {
+    const { box } = renderDialog();
+
+    await waitFor(() => expect(box).toHaveFocus());
+  });
+
   it('an unchanged list saves nothing and closes', async () => {
     const { props } = renderDialog();
 

@@ -1412,18 +1412,14 @@
   gap: 0.6rem;
 }
 
+/* On the kit Textarea, which brings the box; the text in it is Chinese, over many lines. */
 .omissionsInput {
   width: 100%;
   min-height: 9rem;
-  resize: vertical;
   font-family: var(--chinese-text-font, var(--lk-font-chinese));
-  font-size: 0.9rem;
-  line-height: 1.5;
-  padding: 0.5rem;
-  border-radius: 0.3rem;
-  border: 1px solid var(--border-color);
-  background-color: var(--background-color);
-  color: var(--text-color);
+  font-weight: var(--lk-weight-chinese);
+  line-height: var(--chinese-text-line-height, var(--lk-reading-line-height));
+  letter-spacing: var(--chinese-text-spacing, var(--lk-tracking-chinese));
 }
 
 .omissionsFooter {

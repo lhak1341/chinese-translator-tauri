@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { AlertCircle, Loader } from 'lucide-react';
-import { Button, Dialog, DialogClose, DialogPopup } from '@lhak/style/react';
+import { Button, Dialog, DialogClose, DialogPopup, Textarea } from '@lhak/style/react';
 import { extractErrorMessage } from '../../utils/errorHelpers';
 import {
   normalizeOmissions,
@@ -83,7 +83,7 @@ const OmissionsDialog: React.FC<OmissionsDialogProps> = ({
             line, matched exactly, wherever it appears. A line left with nothing else on it shows as
             a blank line. The book file is not changed.
           </p>
-          <textarea
+          <Textarea
             ref={inputRef}
             aria-label="Omitted text, one per line"
             value={text}
