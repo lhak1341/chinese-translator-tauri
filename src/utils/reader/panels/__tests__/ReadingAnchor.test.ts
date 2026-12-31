@@ -6,10 +6,9 @@ import {
   type AnchorVirtualizer,
   type RestoreTarget,
 } from '../ReadingAnchor';
+import { stepChapter } from '../../ChapterNavigation';
 import { logger } from '../../../logger';
 import type { ReadingPosition } from '../../../../types/ReaderTypes';
-
-// ── Pure helpers ─────────────────────────────────────────────────────────────
 
 describe('computeAnchor', () => {
   it('picks the item whose start is at or before scrollTop, closest to it', () => {
@@ -27,6 +26,15 @@ describe('computeAnchor', () => {
       { index: 1, start: 30, size: 30 },
     ];
     expect(computeAnchor(30, items)).toEqual({ line: 1, fraction: 0 });
+  });
+
+  it('answers the row below a blank line, which has no height and shares its start', () => {
+    const items = [
+      { index: 10, start: 500, size: 0 },
+      { index: 11, start: 500, size: 100 },
+      { index: 12, start: 600, size: 0 },
+    ];
+    expect(computeAnchor(570, items)).toEqual({ line: 11, fraction: 0.7 });
   });
 
   it('falls back to the first item when scrollTop is before every item start', () => {
@@ -73,22 +81,20 @@ describe('tryRestorePosition', () => {
     expect(scrollToIndex).toHaveBeenCalledWith(9, { align: 'start' });
   });
 
-  it('scrolls to the line and nudges by the fraction once the row is measured', () => {
+  it('scrolls to the line and nudges by the fraction when the row is rendered', () => {
     const { target } = makeTarget([{ index: 5, start: 150, size: 40 }]);
     const el = { clientHeight: 400, scrollTop: 150 } as HTMLElement;
     tryRestorePosition(el, target, 100, { line: 5, fraction: 0.5 });
     expect(el.scrollTop).toBe(150 + 0.5 * 40);
   });
 
-  it('leaves scrollTop alone when the row has not been measured yet', () => {
+  it('leaves scrollTop alone when the row is not rendered yet', () => {
     const { target } = makeTarget([]);
     const el = { clientHeight: 400, scrollTop: 150 } as HTMLElement;
     tryRestorePosition(el, target, 100, { line: 5, fraction: 0.5 });
     expect(el.scrollTop).toBe(150);
   });
 });
-
-// ── The module ───────────────────────────────────────────────────────────────
 
 interface Row {
   index: number;
@@ -158,7 +164,6 @@ function makeVirtualizer(rows: Row[] = []): AnchorVirtualizer & {
   return virtualizer;
 }
 
-/** Evenly sized rows `from..to`, each `size` px tall. */
 function rowsBetween(from: number, to: number, size = 40): Row[] {
   const rows: Row[] = [];
   for (let index = from; index <= to; index += 1) rows.push({ index, start: index * size, size });
@@ -359,8 +364,7 @@ describe('ReadingAnchor — jumps', () => {
 
   it("neither publishes nor persists the jump's settling scroll", () => {
     // Rows the virtualizer had only estimated get measured once the jump renders, so the
-    // settling scroll resolves to a line *before* the one jumped to. Before this module,
-    // the anchor shown ignored that scroll but the position written to disk did not.
+    // settling scroll resolves to a line *before* the one jumped to.
     const { anchor, persist, scrollEl, advance } = setup({
       rows: [
         { index: 4199, start: 167_900, size: 60 },
@@ -386,6 +390,46 @@ describe('ReadingAnchor — jumps', () => {
     scrollTo(200);
 
     expect(anchor.getSnapshot().anchorLine).toBe(5);
+  });
+});
+
+describe('ReadingAnchor — blank lines between paragraphs', () => {
+  /** Every even line is blank; every odd one is 100 px tall. */
+  const spacedRows = (count: number): Row[] =>
+    Array.from({ length: count }, (_, index) => ({
+      index,
+      start: Math.floor(index / 2) * 100,
+      size: index % 2 === 0 ? 0 : 100,
+    }));
+
+  it('steps on to the next chapter after a small scroll inside a header', () => {
+    const headers = [1, 21, 41].map((line) => ({ line, title: '' }));
+    const { anchor, scrollTo } = setup({ rows: spacedRows(60) });
+
+    anchor.scrollToLine(21);
+    scrollTo(1000);
+    scrollTo(1005);
+
+    expect(stepChapter(headers, anchor.readLine(), 1)?.line).toBe(41);
+  });
+
+  it('holds a position saved on a blank line without scrolling on every frame', () => {
+    const { master, scrollEl, refill, runFrame } = setup({
+      rows: spacedRows(60),
+      initialPosition: { line: 20, fraction: 0 },
+    });
+    refill.value = true;
+    scrollEl.scrollTop = 1000;
+    runFrame();
+    expect(master.scrollToIndex).toHaveBeenCalledWith(20, { align: 'start' });
+    master.scrollToIndex.mockClear();
+
+    for (let frame = 0; frame < 5; frame += 1) runFrame();
+    expect(master.scrollToIndex).not.toHaveBeenCalled();
+
+    scrollEl.scrollTop = 1040;
+    runFrame();
+    expect(master.scrollToIndex).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -525,13 +569,14 @@ describe('ReadingAnchor — restore on open', () => {
 });
 
 describe('ReadingAnchor — re-anchor after a dictionary reload', () => {
-  /** An anchor 25% into line 120, with the reader since scrolled elsewhere by nothing. */
+  /**
+   * An anchor 25% into line 120, with the view then moved off it so each frame has something to
+   * correct.
+   */
   function reloadSetup() {
     const context = setup({ rows: [{ index: 120, start: 4000, size: 40 }] });
     context.scrollTo(4010);
     context.master.scrollToIndex.mockClear();
-    // The restore moves the reader off the row; put them back somewhere else so each frame
-    // has something to correct.
     context.scrollEl.scrollTop = 0;
     return context;
   }
@@ -733,7 +778,7 @@ describe('ReadingAnchor — re-anchor after a dictionary reload', () => {
 });
 
 describe('ReadingAnchor — frames that need no correction', () => {
-  /** Line 120 starts at the reader's scroll offset: the anchor is exactly in place. */
+  /** Line 120 starts at the reader's scroll offset, so only `fraction` 0 is exactly in place. */
   function settledSetup(fraction = 0) {
     const context = setup({ rows: [{ index: 120, start: 0, size: 40 }] });
     context.scrollTo(fraction * 40);

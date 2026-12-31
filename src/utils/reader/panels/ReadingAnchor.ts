@@ -3,23 +3,18 @@ import { logger } from '../../logger';
 import { countVisibleLines, nextViewportLines } from '../TranslationWindow';
 
 /**
- * The Reader's one answer to "where is the reader" — see GLOSSARY.md's "Reading Anchor".
+ * The Reader's one answer to "where is the reader": see GLOSSARY.md, "Reading Anchor".
  *
- * Owns the anchor (line plus sub-line fraction), the viewport line count measured in the
- * same pass, jumps, the delayed write to `books.json`, restoring on open, re-anchoring
- * across a dictionary reload or edit, and relayout after an Appearance change — including either
- * of those two happening while the Reader was a hidden tab. No React: `useReadingAnchor`
- * adapts it, and time, frames and storage are injected so every timing rule here is
- * testable with a hand-driven clock.
+ * No React: `useReadingAnchor` adapts it. Time, frames and storage are injected, so every timing
+ * rule here is testable with a hand-driven clock.
  */
 
 /**
- * How long after the last movement the position is written to disk. Not per scroll tick: a
- * fast flick through a chapter would fire dozens of writes a second.
+ * How long after the last movement the position is written to disk. Not per scroll tick, which
+ * would be dozens of writes a second.
  *
- * This and the longest wait below are all that protects the position when the app ends.
- * There is no save on exit: Cmd-Q, Dock > Quit, a logout and a crash send the page no event
- * to save on, so a save on window close covered only the close button.
+ * This and the longest wait below are all that protects the position when the app ends: Cmd-Q,
+ * Dock > Quit, a logout and a crash send the page no event to save on.
  */
 const POSITION_IDLE_MS = 300;
 
@@ -27,63 +22,38 @@ const POSITION_IDLE_MS = 300;
  * restarts the idle wait each time. */
 const POSITION_MAX_WAIT_MS = 1500;
 
-/**
- * Frames a restore on open keeps retrying while the panel has no layout yet — one on the
- * next frame plus this many more.
- */
+/** Frames a restore on open retries for, after its first, while the panel has no layout yet. */
 const RESTORE_RETRY_FRAMES = 10;
 
 /**
- * How long the refill must stay quiet before a reload's re-anchor leaves the reader alone.
+ * How long the refill must stay quiet before a re-anchor ends.
  *
- * One restore is not enough: the refill replaces a few lines at a time, and each swap
- * changes the offset of every row below it, so the line under the reader keeps moving for
- * as long as the band takes to come back. The loop therefore runs until the thing that
- * moves rows has stopped.
- *
- * `isTranslating` alone is not that signal — it goes false and true again each time the
- * fill is re-planned, so a bare `!isTranslating` would end the window in the gap between
- * two calls. Continuously false for this long is: re-planning turns it back on within a
- * frame or two, well inside the interval.
+ * The refill lands in pieces, and each one moves the rows below it, so one restore is not enough.
+ * A bare `!isTranslating` would end the re-anchor too soon: it is also true in the gap between two
+ * plans (#82).
  */
 const REFILL_SETTLE_MS = 250;
 
 /**
- * How long a reload is given to start refilling before quiet counts as finished.
- *
- * The anchor is captured when the reload lands, which is before the fill has re-planned
- * anything — so for the first frames the refill is idle simply because nothing has started
- * yet. Without this, that gap reads as "settled" and the window closes before the refill
- * that moves the rows even begins.
+ * How long the refill is given to start before its quiet counts as finished. The anchor is captured
+ * before the fill has planned anything, so at first the refill is idle only because nothing has
+ * started.
  */
 const REFILL_GRACE_MS = 1500;
 
 /**
- * The hard ceiling on a re-anchor, whatever the refill is doing.
- *
- * A fill that never settles — an engine erroring on every call, a band that keeps being
- * re-planned — must not leave a loop fighting the reader forever. Generous, because the
- * cheaper protection is the reader's own first wheel or keypress, which ends it instantly.
+ * The hard ceiling on a re-anchor, for a fill that never settles, such as an engine erroring on
+ * every call. Generous, because the reader's own first input ends a re-anchor at once.
  */
 const REANCHOR_CEILING_MS = 15000;
 
-/**
- * How close the sub-line fraction has to be to count as already in place.
- *
- * A row is tens of pixels tall, so a hundredth of one is well under a pixel — far below
- * anything the reader could see, and far above the rounding a fractional `scrollTop`
- * produces.
- */
-const FRACTION_EPSILON = 0.01;
+/** Not zero, because the browser may round `scrollTop`. */
+const IN_PLACE_TOLERANCE_PX = 1;
 
-/** Modifier presses on their own are not navigation, so they must not end a re-anchor —
- * holding Shift before typing would otherwise abandon it. */
+/** Pressing one of these alone is not navigation, so it must not end a re-anchor. */
 const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta']);
 
-/**
- * Lines the viewport is assumed to hold before it has been measured once. Only the very
- * first fill uses it; every later one is driven by the measured count.
- */
+/** Assumed until the viewport has been measured once. */
 export const DEFAULT_VIEWPORT_LINES = 30;
 
 interface VirtualItem {
@@ -97,30 +67,31 @@ export interface RestoreTarget {
   getVirtualItems: () => VirtualItem[];
 }
 
-/** The master panel's virtualizer, as far as the anchor uses it. */
 export type AnchorVirtualizer = RestoreTarget;
 
-/** What the anchor reads live from the Reader on every call — never a stale copy. */
 export interface ReadingAnchorInputs {
   /** The scroll master: the panel the anchor is measured on and restored to. */
   master: {
     scrollRef: { readonly current: HTMLElement | null };
     virtualizer: AnchorVirtualizer;
   };
-  /** Throw away every panel's row heights and read the rows on screen again — the master's
-   * and the followers' (they follow the master through the panel sync, so a relayout is
-   * all the anchor ever does to them). */
+  /**
+   * Throw away every panel's row heights and read the rows on screen again. The anchor touches the
+   * followers only here: otherwise they follow the master through the panel sync.
+   */
   relayout: () => void;
   lineCount: number;
-  /** Whether the windowed refill is translating — the thing that moves rows after a
-   * reload. A function because it is read each frame of the re-anchor loop. */
+  /**
+   * Whether the refill, which is what moves rows, is running. A function because the re-anchor loop
+   * reads it each frame.
+   */
   isRefilling: () => boolean;
 }
 
 export interface ReadingAnchorSnapshot {
   /** The anchor's line: what the chapter strip shows and the translation window centres on. */
   anchorLine: number;
-  /** How many lines the master's viewport holds, as last measured. */
+  /** Lines the master's viewport holds. Small changes are not adopted (`nextViewportLines`). */
   viewportLines: number;
 }
 
@@ -138,10 +109,12 @@ export interface ReadingAnchorDeps {
 }
 
 /**
- * The topmost line touching the viewport, plus how far scrolled into it (0..1) —
- * the anchor persisted as a reading position. A raw pixel `scrollTop` is not persisted:
- * total document height is an estimate that shifts as rows get measured, so a pixel
+ * The topmost line touching the viewport, plus how far scrolled into it (0..1). Not a pixel
+ * `scrollTop`: total document height is an estimate that shifts as rows are measured, so a pixel
  * offset from one session means nothing in the next.
+ *
+ * A blank line has no height, so it shares its start with the row below it: the last row at a start
+ * is the one on screen.
  */
 export function computeAnchor(
   scrollTop: number,
@@ -149,7 +122,7 @@ export function computeAnchor(
 ): ReadingPosition | null {
   let anchor: VirtualItem | null = null;
   for (const item of virtualItems) {
-    if (item.start <= scrollTop && (!anchor || item.start > anchor.start)) {
+    if (item.start <= scrollTop && (!anchor || item.start >= anchor.start)) {
       anchor = item;
     }
   }
@@ -162,11 +135,10 @@ export function computeAnchor(
 }
 
 /**
- * One restore attempt: scroll to the anchor line, then nudge by its stored fraction once
- * that row has a real measured size. Returns `false` (retry) only while the scroll element
- * itself has no layout yet. Once it is laid out, `scrollToIndex` is safe to call even
- * before every row is measured — the virtualizer re-measures and the position can only
- * improve.
+ * One restore attempt: scroll to the line, then nudge by the fraction if its row is rendered. As
+ * rows measure, the virtualizer re-aims at the line's top and drops the fraction (#84), so one
+ * attempt does not hold the place. Returns `false` (retry) only while the scroll element has no
+ * layout yet.
  */
 export function tryRestorePosition(
   scrollEl: HTMLElement | null,
@@ -190,13 +162,10 @@ export function tryRestorePosition(
 }
 
 /**
- * Whether the reader is already where the re-anchor wants them.
- *
- * The loop runs every frame for as long as the refill does — which can be seconds — and
- * most of those frames change nothing. Restoring anyway is not free: `scrollToIndex` writes
- * `scrollTop`, the write fires a `scroll` event, the Reader re-measures and re-renders
- * three virtualized panels, once per frame. Checking first turns that into a read of the
- * rendered range.
+ * Whether the reader is already where the re-anchor wants them. The loop runs every frame for as
+ * long as the refill does, and most frames change nothing. Restoring anyway is not free:
+ * `scrollToIndex` writes `scrollTop`, and the `scroll` event that follows re-renders three
+ * virtualized panels.
  */
 function isAnchorInPlace(
   scrollEl: HTMLElement | null,
@@ -204,22 +173,12 @@ function isAnchorInPlace(
   captured: ReadingPosition
 ): boolean {
   if (!scrollEl) return false;
-  const rows = virtualizer.getVirtualItems();
-
-  // `computeAnchor` answers even when no row starts at or before the scroll offset: it
-  // falls back to the first row at fraction 0, which is the right answer for "where is the
-  // reader" and the wrong one here. That fallback can equal the captured anchor while the
-  // row in question sits hundreds of pixels away, and believing it would stop the loop
-  // correcting exactly when it is most needed. Only a resolved anchor may settle this.
-  const scrollTop = scrollEl.scrollTop;
-  if (!rows.some((row) => row.start <= scrollTop)) return false;
-
-  const current = computeAnchor(scrollTop, rows);
-  if (!current) return false;
-  return (
-    current.line === captured.line &&
-    Math.abs(current.fraction - captured.fraction) < FRACTION_EPSILON
-  );
+  // By pixels, not by line: a position saved on a blank line is in place although `computeAnchor`
+  // answers the row below it.
+  const row = virtualizer.getVirtualItems().find((item) => item.index === captured.line);
+  if (!row) return false;
+  const target = row.start + captured.fraction * row.size;
+  return Math.abs(scrollEl.scrollTop - target) < IN_PLACE_TOLERANCE_PX;
 }
 
 const DETACHED_INPUTS: ReadingAnchorInputs = {
@@ -242,12 +201,12 @@ export class ReadingAnchor {
   #fingerprint: string | null = null;
   #isActive = false;
 
-  /** At full precision. `null` until the first measurement or jump. */
+  /** `null` until the first measurement, jump or restore, and again after a close. */
   #anchor: ReadingPosition | null = null;
   #snapshot: ReadingAnchorSnapshot = { anchorLine: 0, viewportLines: DEFAULT_VIEWPORT_LINES };
   readonly #listeners = new Set<() => void>();
 
-  /** Set by a jump, consumed by the very next measurement — see `scrollToLine`. */
+  /** Set by a jump or a restore, consumed by the very next measurement: see `scrollToLine`. */
   #skipNextMeasure = false;
 
   #pending: ReadingPosition | null = null;
@@ -275,8 +234,6 @@ export class ReadingAnchor {
     };
   }
 
-  // ── Wiring ────────────────────────────────────────────────────────────────
-
   /** Called on every render with whatever the Reader has now. */
   setInputs(inputs: ReadingAnchorInputs): void {
     this.#inputs = inputs;
@@ -289,16 +246,12 @@ export class ReadingAnchor {
 
   getSnapshot = (): ReadingAnchorSnapshot => this.#snapshot;
 
-  // ── Book lifecycle ────────────────────────────────────────────────────────
-
-  /** A book opened: restore where it was left, if it was ever opened before. */
   open(fingerprint: string, initialPosition: ReadingPosition | null): void {
     this.#fingerprint = fingerprint;
     if (initialPosition) this.#restoreOnOpen(initialPosition);
   }
 
-  /** The book closed (Back to the shelf, or another book replacing it): write what is
-   * pending under this book's fingerprint and drop everything still scheduled for it. */
+  /** Write what is pending under this book's fingerprint and drop everything scheduled for it. */
   close(): void {
     void this.#flush();
     this.#cancelFrame(this.#restoreFrame);
@@ -312,9 +265,8 @@ export class ReadingAnchor {
   }
 
   /**
-   * Whether the Reader is the visible tab. Every tab stays mounted across a switch, so this
-   * is the only signal that reading stopped (flush the pending write) or resumed (apply
-   * whatever changed row heights while it was hidden).
+   * Whether the Reader is the visible tab. Every tab stays mounted across a switch, so this is the
+   * only signal that reading stopped or resumed.
    */
   setActive(isActive: boolean): void {
     if (isActive === this.#isActive) return;
@@ -335,7 +287,7 @@ export class ReadingAnchor {
     else if (this.#anchor) this.#measure(!this.#isHeld());
   }
 
-  /** Write the pending position now: the write timer, tab-away and close. Never rejects. */
+  /** Never rejects: a failed write is logged. */
   #flush(): Promise<void> {
     if (this.#writeTimer !== null) {
       this.#timers.clear(this.#writeTimer);
@@ -351,9 +303,6 @@ export class ReadingAnchor {
     });
   }
 
-  // ── Reading ───────────────────────────────────────────────────────────────
-
-  /** The master scrolled: measure, publish, and queue the position for writing. */
   onScroll(): void {
     // Until the restore on open has landed, the reader is wherever the first layout left them
     // (the top), not where they were: measuring that would queue it over the saved position.
@@ -365,32 +314,29 @@ export class ReadingAnchor {
   }
 
   /**
-   * The rendered range moved without a scroll of the reader's own — the first paint, a
-   * window resize, a row growing as its translation lands. Measured and published, not
-   * written: nothing the reader did moved them. Held as in `onScroll`: rows landing during a
-   * re-anchor would otherwise become the anchor, and the next edit would put the reader there.
+   * The rendered range changed, by the reader's scroll or by the first paint, a window resize or
+   * a row growing as its translation lands. Measured and published, not written: `onScroll` writes
+   * the reader's own movement. Held as in `onScroll`: rows landing during a re-anchor would
+   * otherwise become the anchor, and the next edit would put the reader there.
    */
   onRangeChange(): void {
     this.#measure(!this.#isHeld());
   }
 
   /**
-   * Every programmatic jump goes through here rather than a bare `scrollToIndex` call.
+   * Every programmatic jump goes through here, never a bare `scrollToIndex`.
    *
-   * The anchor is set here, synchronously, rather than left to the next measurement: the
-   * scroll event this jump fires races the virtualizer's own range recalculation, so a
-   * measurement landing first reads the *pre*-jump range and leaves the anchor one jump
-   * behind — and a key-repeated `]` then recomputes the same chapter it just jumped to.
+   * The anchor is set here, not left to the next measurement: the scroll event this fires can be
+   * measured against the *pre*-jump range, which leaves the anchor one jump behind, and a
+   * key-repeated `]` then recomputes the chapter it just jumped to.
    *
-   * The measurement after a jump is thrown away, published and written alike. The line
-   * jumped to has only ever been estimated, and translated Vietnamese routinely wraps
-   * taller than the estimate, so once it and the rows above it render and measure, the
-   * settling shifts which line a given `scrollTop` falls on — backward, enough right after
-   * a chapter jump to land before the header just jumped to. One skip is enough: by the
-   * measurement after that one the settling has already happened.
+   * The next measurement's anchor is thrown away. The line jumped to has only been estimated, and
+   * once it and the rows above it measure (translated Vietnamese often wraps taller), the same
+   * `scrollTop` falls on an earlier line, even before the chapter header just jumped to. One skip
+   * is enough: by the measurement after that one the settling has already happened.
    *
-   * `align: 'start'` puts the line at the very top of the viewport, so fraction 0 needs no
-   * measurement to be correct — and is what gets written, even if the reader then stays put.
+   * `align: 'start'` makes fraction 0 right without measuring, and it is what gets written even if
+   * the reader then stays put.
    */
   scrollToLine(line: number): void {
     this.#inputs.master.virtualizer.scrollToIndex(line, { align: 'start' });
@@ -407,8 +353,6 @@ export class ReadingAnchor {
     return this.#anchor?.line ?? this.#snapshot.anchorLine;
   }
 
-  // ── Things that change row heights ────────────────────────────────────────
-
   /** A dictionary reload or edit landed: every row is about to be re-translated at a new height. */
   engineReloaded(): void {
     if (!this.#isActive) {
@@ -418,7 +362,6 @@ export class ReadingAnchor {
     this.#startReanchor();
   }
 
-  /** The Appearance settings changed: every row's measured height is now wrong. */
   appearanceChanged(): void {
     if (!this.#isActive) {
       // Deferred to the return, where the restore can act on a visible panel. (A hidden tab
@@ -441,8 +384,6 @@ export class ReadingAnchor {
     this.#stopReanchor();
   }
 
-  // ── Internals ─────────────────────────────────────────────────────────────
-
   /**
    * Whether no measurement may set the anchor: a restore or a re-anchor owns it, or the Reader
    * is hidden. Nobody scrolls a hidden Reader, but its rows still resize, and measuring that
@@ -453,8 +394,8 @@ export class ReadingAnchor {
   }
 
   /**
-   * One geometry read of the master, two outputs: the viewport line count, and — unless a
-   * jump just claimed this measurement — the anchor.
+   * One geometry read of the master, two outputs: the viewport line count, and the anchor unless it
+   * is held or skipped.
    */
   #measure(trackAnchor = true): ReadingPosition | null {
     const scrollEl = this.#inputs.master.scrollRef.current;
@@ -521,15 +462,13 @@ export class ReadingAnchor {
   }
 
   /**
-   * The restore is a programmatic jump like `scrollToLine`, and its own scroll event has the
-   * same flaw: the line it lands on is only estimated, so measuring it reads some other line and
-   * would queue that over the saved position. The saved position is already on disk, so adopt it
-   * as the anchor without queueing a write, and discard the next measurement.
+   * Take the saved position as the anchor without measuring it, because the restore's own scroll
+   * event has the flaw described at `scrollToLine`, and without writing it, because it is already
+   * on disk.
    *
-   * One skip is not enough on open (#72): the rows above the restored line render and measure
-   * over the next frames, usually taller than estimated, so the same `scrollTop` falls lines
-   * earlier, and saving that walked the position back on every open. The caller therefore
-   * re-anchors on the restored position, as after a reload, until the first fill settles.
+   * One skip is not enough on open (#72): the rows above the restored line measure over the next
+   * frames, usually taller than estimated, so the same `scrollTop` falls lines earlier. The caller
+   * therefore re-anchors on the restored position until the first fill settles.
    */
   #adoptRestored(position: ReadingPosition, lineCount: number): void {
     const line = Math.max(0, Math.min(position.line, lineCount - 1));
@@ -539,12 +478,9 @@ export class ReadingAnchor {
   }
 
   /**
-   * Re-apply the captured anchor once a frame until the refill has stopped moving rows.
-   *
-   * Re-applying every frame is what makes rows *above* the anchor free: `scrollToIndex`
-   * recomputes from the virtualizer's current geometry, so a row that grew a line
-   * somewhere up the document costs nothing. What the loop cannot undo is the anchor row's
-   * own height changing, which moves the sub-line fraction by at most one row.
+   * Each frame until the refill has stopped moving rows, put the captured anchor back if it moved.
+   * `scrollToIndex` reads the virtualizer's current geometry, so rows that grew above the anchor
+   * cost nothing.
    */
   #startReanchor(): void {
     this.#stopReanchor();
@@ -570,8 +506,6 @@ export class ReadingAnchor {
       } else {
         quietSince ??= now;
       }
-      // A refill that has run and then gone quiet is finished. One that has not started
-      // yet gets the grace period before its quiet is believed.
       const quietLongEnough = quietSince !== null && now - quietSince >= REFILL_SETTLE_MS;
       const believable = sawRefill || now - armedAt >= REFILL_GRACE_MS;
       if (quietLongEnough && believable) return;

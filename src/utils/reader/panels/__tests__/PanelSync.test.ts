@@ -8,11 +8,7 @@ import {
   type RowMetrics,
 } from '../PanelSync';
 
-/**
- * A stub measurement cache: `sizes[i]` is the measured height of row `i`, or `undefined`
- * for a row that has never been mounted — the common case in a 75,000-line book, where
- * every row outside the rendered window falls back to the estimate.
- */
+/** `sizes[i]` is the measured height of row `i`, or `undefined` for a row never mounted. */
 function stubMetrics(sizes: Array<number | undefined>, estimate = 30): RowMetrics {
   const sizeOf = (index: number): number => sizes[index] ?? estimate;
   const starts: number[] = [];
@@ -27,7 +23,6 @@ function stubMetrics(sizes: Array<number | undefined>, estimate = 30): RowMetric
   };
 }
 
-/** Three measured rows, then a run of unmeasured ones, then two more measured. */
 const mixed = stubMetrics([40, 100, 60, undefined, undefined, undefined, 80, 50], 30);
 
 describe('offsetForAnchor', () => {
@@ -88,8 +83,6 @@ describe('anchorAtOffset', () => {
   });
 
   test('lineCount bounds the search even when the cache holds more rows', () => {
-    // A panel whose virtualizer has not yet been re-created for a shorter book must not
-    // report a line the book does not have.
     expect(anchorAtOffset(10_000, mixed, 3)).toEqual({ line: 2, fraction: 1 });
   });
 });
@@ -110,9 +103,7 @@ describe('anchor round trip', () => {
     }
   });
 
-  test('crossing panels, the anchor line is exact and only the fraction is approximate', () => {
-    // The same line is 100px tall in one panel and 250px in the other: the row tops line
-    // up exactly, and the worst-case error anywhere inside the row is one line height.
+  test('crossing panels, a line top maps to the top of the same line', () => {
     const left = stubMetrics([40, 100, 60]);
     const right = stubMetrics([90, 250, 70]);
     const anchor = anchorAtOffset(140, left, 3);
@@ -142,7 +133,7 @@ describe('estimateRowSize', () => {
     bias: 1.08,
   };
 
-  test('a blank line is one line tall', () => {
+  test('a line with no characters, such as one not loaded yet, is one line tall', () => {
     expect(estimateRowSize(0, chinese)).toBe(36);
   });
 

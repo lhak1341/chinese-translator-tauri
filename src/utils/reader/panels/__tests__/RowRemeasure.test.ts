@@ -4,7 +4,7 @@ import { remeasureRows } from '../RowRemeasure';
 
 /**
  * A real virtualizer over three mounted rows whose rendered heights the test sets by hand
- * (`data-height`): happy-dom has no layout, so the `measureElement` option reads that
+ * (`data-height`): jsdom has no layout, so the `measureElement` option reads that
  * attribute where the browser would read the row's box.
  *
  * Copying this setup into a new test:

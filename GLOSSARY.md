@@ -527,7 +527,7 @@ _Avoid_: filter (taken by the dictionary and rule filters), scrub, junk.
 
 ### Reading Anchor
 
-Where the reader is in the book: the topmost line touching the viewport, plus how far scrolled into it (a 0..1 fraction). It is the one answer to "where is the reader", and everything else follows from it: the persisted reading position is the anchor written to disk, the line shown in the chapter strip is the anchor's line, and the translation window is centred on it. A jump, a restore on open, a re-anchor after a dictionary reload and a relayout after an Appearance change all set the anchor or restore it. None of them keeps its own copy.
+Where the reader is in the book: the topmost line touching the viewport, plus how far scrolled into it (a 0..1 fraction). A blank line has no height, so the paragraph below it is the anchor. It is the one answer to "where is the reader", and everything else follows from it: the persisted reading position is the anchor written to disk, the line shown in the chapter strip is the anchor's line, and the translation window is centred on it. A jump, a restore on open, a re-anchor after a dictionary reload and a relayout after an Appearance change all set the anchor or restore it. None of them keeps its own copy.
 
 Two rules belong to the term itself:
 
@@ -543,7 +543,7 @@ The anchor is measured in the master panel's scroll handler (`onScroll`), from t
 How the position is kept:
 
 - **Writing.** The position is written to `books.json` 0.3s after the last movement, and at most 1.5s after the first unwritten one while the reader keeps scrolling. A pending write also goes out at once when the Reader tab loses `isActive` and when the book closes. Nothing is saved on exit: Cmd-Q, a logout and a crash give the page no chance to, so those two waits are the most that can be lost however the app ends.
-- **Restoring on open.** `scrollToIndex` runs on the next frame, retrying each frame while the panel has no layout yet. Once the row is measured, `scrollTop` is nudged by the stored fraction. Then the restored position is held like a reload's anchor (below) until the first fill settles, because the rows above it are still estimates that measure taller as they render (#72).
+- **Restoring on open.** `scrollToIndex` runs on the next frame, retrying each frame while the panel has no layout yet. If the row is rendered, `scrollTop` is nudged by the stored fraction. Then the restored position is held like a reload's anchor (below) until the first fill settles, because the rows above it are still estimates that measure taller as they render (#72).
 - **Holding.** While the restore is pending or a re-anchor runs, a scroll is measured but not saved: the anchor is the one being held. The reader's own input ends the hold. A hidden Reader's anchor is held too, since only its rows can move; an explicit jump still sets it.
 - **Dictionary reload.** The anchor is re-applied every frame until the refill has been quiet for 250ms. A 1.5s grace period covers a refill that has not started yet, and there is a hard ceiling of 15s. The reader's own input ends it at once.
 - **Appearance change.** Every panel's measurement cache is dropped, and the anchor is held as after a dictionary reload. Restoring it once lost the fraction, because the virtualizer re-aims at the line's top as the rows around it measure (#84).

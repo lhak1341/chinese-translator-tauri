@@ -1,16 +1,10 @@
 /**
  * Line-anchored cross-panel scrolling: the arithmetic, with no DOM in it.
  *
- * The Reader shows the same book in three panels of different natural heights. Keeping
- * the line being read level across all three is a mapping problem, and the unit of the
- * mapping is deliberately the **line index**, never a pixel ratio.
- *
- * Why not pixels: with tens of rows visible out of 75,000+, virtually every row is
- * unmeasured at any instant, so each panel's total height is a large and shifting
- * estimate. A pixel-derived mapping (`scrollTop / scrollHeight`) compounds three such
- * errors — one per panel — and grows worse with distance from the measured region. A line
- * index has zero error by construction; only the sub-line fraction is approximate, and
- * that error is bounded by one line height, at the one place alignment is looked at.
+ * Panels are aligned by **line index**, never by a pixel ratio. With tens of rows visible out of
+ * 75,000+, almost every row is unmeasured, so each panel's total height is a large and shifting
+ * estimate, and `scrollTop / scrollHeight` compounds three of them. A line index has no such
+ * error: only the fraction inside the line is approximate, and that error stays within the row.
  */
 
 /** A reading position as the panels exchange it: a line, and how far into it (0..1). */
@@ -20,16 +14,11 @@ export interface LineAnchor {
 }
 
 /**
- * One panel's measurement cache, as this module needs to see it.
- *
- * Both methods answer for *every* index, measured or not: a virtualizer falls back to its
- * `estimateSize` for rows it has never mounted, which is why the estimate has to be good
- * (see {@link estimateRowSize}) rather than merely present.
+ * One panel's row geometry, in that panel's own pixels. Both methods answer for *every* index: a
+ * row that has never been mounted gets its estimate.
  */
 export interface RowMetrics {
-  /** Top of the row at `index`, in this panel's own pixels. */
   start: (index: number) => number;
-  /** Height of the row at `index`, in this panel's own pixels. */
   size: (index: number) => number;
 }
 
@@ -39,11 +28,8 @@ function clampFraction(fraction: number): number {
 }
 
 /**
- * Where a panel must be scrolled so that `anchor` sits at the top of its viewport.
- *
- * The fraction is applied to *this* panel's own row height, not the driving panel's: the
- * same line is a different number of pixels tall in each panel, and the point of the
- * mapping is that only the line tops are guaranteed to agree.
+ * The scroll offset that puts `anchor` at the top of a panel's viewport. The fraction is of *this*
+ * panel's row height, not the driving panel's: the same line is a different height in each.
  */
 export function offsetForAnchor(anchor: LineAnchor, metrics: RowMetrics): number {
   const size = metrics.size(anchor.line);
@@ -53,13 +39,11 @@ export function offsetForAnchor(anchor: LineAnchor, metrics: RowMetrics): number
 }
 
 /**
- * Which line sits at `scrollTop`, and how far into it — the inverse of
- * {@link offsetForAnchor}.
+ * The line at `scrollTop`, and how far into it: the inverse of {@link offsetForAnchor}.
  *
- * Binary search, not a scan: the caller runs this once per animation frame during a drag,
- * and a linear walk over 75,000 rows per frame is the difference between a smooth drag and
- * a stuttering one. Row starts never decrease with the index, which is what makes the search
- * valid; a blank line's height is 0, so neighbours can share a start.
+ * Binary search, because this runs once per animation frame while the master scrolls, over 75,000
+ * rows. Row starts never decrease with the index, which is what makes the search valid; a blank
+ * line's height is 0, so neighbours can share a start.
  */
 export function anchorAtOffset(
   scrollTop: number,
@@ -86,13 +70,8 @@ export function anchorAtOffset(
 }
 
 /**
- * A virtualizer's measurement cache, as {@link RowMetrics}.
- *
- * `measurementsCache` holds an entry per line — measured where the row has been mounted,
- * `estimateSize` where it has not — which is exactly the "measured or estimated, but
- * always an answer" contract above. The fallbacks are for the first frames, before the
- * cache has been built at all. Structurally typed rather than importing the virtualizer,
- * so this module stays arithmetic with no library in it.
+ * A virtualizer's measurement cache, as {@link RowMetrics}. The fallbacks are for the time before
+ * the cache is first built. Structurally typed, so this module needs no library.
  */
 export function virtualizerMetrics(virtualizer: {
   measurementsCache: Array<{ start: number; size: number }>;
@@ -107,13 +86,11 @@ export function virtualizerMetrics(virtualizer: {
   };
 }
 
-/** Hold an offset inside what the panel can actually scroll to. */
 export function clampOffset(offset: number, scrollHeight: number, clientHeight: number): number {
   const max = Math.max(0, scrollHeight - clientHeight);
   return Math.max(0, Math.min(max, offset));
 }
 
-/** The inputs a panel's unmeasured-row estimate is calibrated from. */
 export interface RowEstimate {
   /** Height of one wrapped visual line, in px. */
   lineHeight: number;
@@ -122,28 +99,22 @@ export interface RowEstimate {
   /** Width of the text column, in `em` of this panel's own font size. */
   columnEm: number;
   /**
-   * Width one source Chinese character occupies in this panel, in em: 1 for the Chinese
-   * panel, where a character is one em wide by definition, and more where that character
-   * becomes a longer run of Latin text.
+   * Width one source Chinese character takes in this panel, in em: 1 in the Chinese panel, more
+   * where the character becomes a longer run of Latin text.
    */
   emPerChar: number;
   /**
-   * Upward bias on the estimated width. Applied to the width rather than the height, so
-   * it only ever changes the answer near a wrap boundary — a short line is certainly one
-   * line tall and stays estimated at one. The bias is there because the two errors are not
-   * symmetric to read: a row that shrinks when it is measured reads as settling, one that
-   * grows reads as the page fighting you.
+   * Upward bias on the estimated width, because the two errors do not read the same: a row that
+   * shrinks when it is measured looks like settling, one that grows looks like the page fighting
+   * you. On the width and not the height, so a short line is still estimated at one line.
    */
   bias: number;
 }
 
 /**
- * Height to assume for a row that has never been mounted, from its Chinese character
- * count.
- *
- * A fixed-height skeleton is the alternative, and it is worse: its error is systematic
- * rather than random, so long lines are underestimated every time and the error
- * accumulates monotonically down the document instead of cancelling.
+ * Height to assume for a row that has never been mounted, from its Chinese character count. Not a
+ * fixed height: that underestimates every long line, so the error adds up down the document
+ * instead of cancelling.
  */
 export function estimateRowSize(charCount: number, estimate: RowEstimate): number {
   const columnEm = Math.max(1, estimate.columnEm);

@@ -4,6 +4,7 @@ Where the reader is, and how the three panels scroll and size their rows. The ho
 
 ## The reading anchor
 
+- **A blank line is a row of zero height, so several rows can start at one offset.** Anything that turns an offset into a row takes the last one (`computeAnchor`, `anchorAtOffset`), and anything that asks whether a row is in place compares pixels, not line numbers: taking the first lost the place in a paragraph and sent `]` back to the same chapter.
 - **The anchor is `computeAnchor`'s line, never the virtualizer's first row**, which is up to `OVERSCAN_ROWS` above the screen. `firstIndex`/`lastIndex` only say that the rendered range moved, and what to prefetch.
 - **A programmatic scroll's own `scroll` event is never the reader moving.** Saving what it measures walks the position back on every open (#72). Go through `scrollToLine` or the restore in `ReadingAnchor`; a bare `scrollToIndex` skips their guards.
 - **Hold a place inside a line; never restore it once.** After `scrollToIndex` the virtualizer re-aims at the line's top as rows measure, which drops the fraction (#84). Anything that changes row heights goes through `#startReanchor`.
@@ -21,4 +22,4 @@ Where the reader is, and how the three panels scroll and size their rows. The ho
 - **Relayout through `remeasureRows`.** A bare `virtualizer.measure()` leaves mounted rows at their estimates, overlapping.
 - **A row is measured only once its line is loaded** (#99, `ReaderPanel.measure.test.tsx`).
 - **Never assign the virtualizer's `shouldAdjustScrollPositionOnItemSizeChange`**: it brings back one rebuild per resized row, about 2 s on a cold open (#79, `ResizeBatchRebuilds.test.ts`).
-- **Test against a real `Virtualizer`, not a mock that records calls**; mocks passed while rows overlapped. Copy the setup in `RowRemeasure.test.ts`, whose header lists the traps, or `ReadingAnchor.relayout.test.ts` when scroll events and frames matter.
+- **Test against a real `Virtualizer`, not a mock that records calls**; mocks passed while rows overlapped. Put blank (zero-height) rows in a fixture about positions: evenly sized rows hid the anchor bug above. Copy the setup in `RowRemeasure.test.ts`, whose header lists the traps, or `ReadingAnchor.relayout.test.ts` when scroll events and frames matter.
