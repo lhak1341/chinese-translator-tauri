@@ -2,8 +2,7 @@
 //!
 //! A copy is one ZIP: `dictionaries/<id>.json`, `app/<file>.json` and a manifest. The main folder is
 //! beside the app's data folder, so it outlives it; the user can choose a second one, and each copy
-//! is written there too. Everything below the commands takes folders and a time, so tests run
-//! without Tauri.
+//! is written there too.
 //!
 //! What a file here is and whether it may be deleted is read from its name alone (`CopyName`): the
 //! main folder also holds what `scripts/edit-app-json.py` saved, which is never touched.
@@ -27,8 +26,8 @@ use crate::dictionary_commands::{
 };
 use crate::word_counts::read_json;
 
-/// The app file whose change calls for a new copy, as a dictionary's does. The others change
-/// whenever the user reads.
+/// The app file whose change calls for a new copy, as a dictionary's does. `books.json` changes
+/// whenever the user reads (ADR-122); the others do not count either.
 const RULES: AppFile = AppFile::TransformRules;
 const MANIFEST: &str = "backup/manifest.json";
 const TIME_FORMAT: &str = "%Y-%m-%dT%H-%M-%S";
@@ -74,7 +73,7 @@ impl Reason {
 }
 
 /// A copy as its file name tells it: `backup-2026-12-24T16-20-05-daily.zip`, with `-damaged` before
-/// the extension when a file in it could not be read as JSON.
+/// the extension when the app could not read a file in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct CopyName {
     at: NaiveDateTime,
@@ -123,12 +122,11 @@ fn copies_in(folder: &Path) -> Result<Vec<CopyName>, String> {
     Ok(copies)
 }
 
-/// The copies of `newest_first` to keep: one for each of the last 14 days, 8 weeks and 12 months
-/// that have any, every one of the newest day, the 5 newest made before an import and the 5 newest
-/// made before a restore. A day's, week's or month's copy is its newest without damage. The newest
-/// day waits for a later one, or a copy made right after a mistake would delete that morning's.
-/// Imports are counted apart, or a series of restores would push out the copy from before one.
-/// Periods without a copy do not count, so a year away from the app costs nothing.
+/// The copies of `newest_first` to keep (ADR-122). A period's copy is its newest without damage, or
+/// its newest when all are damaged. Every daily or manual copy of the newest day stays, or one made
+/// right after a mistake would delete that morning's. Copies made before an import are counted apart,
+/// or a series of restores would push them out. Periods without a copy do not count, so a year away
+/// from the app costs nothing.
 fn kept(newest_first: &[CopyName]) -> HashSet<String> {
     let (safety, regular): (Vec<&CopyName>, Vec<&CopyName>) =
         newest_first.iter().partition(|copy| copy.reason.is_safety());
@@ -167,10 +165,16 @@ fn kept(newest_first: &[CopyName]) -> HashSet<String> {
     keep
 }
 
-/// Deletes what `kept` does not keep, except `in_use`. A copy that cannot be deleted stays for the
-/// next time.
-fn prune(folder: &Path, in_use: Option<&str>) -> Result<(), String> {
-    let copies = copies_in(folder)?;
+/// Deletes what `kept` does not keep, except `in_use`. What goes wrong is only logged, and left for the
+/// next time: the new copy is already written, and an import or a restore needs nothing more (ADR-122).
+fn prune(folder: &Path, in_use: Option<&str>) {
+    let copies = match copies_in(folder) {
+        Ok(copies) => copies,
+        Err(error) => {
+            eprintln!("Could not clean up the old backups: {error}");
+            return;
+        }
+    };
     let mut keep = kept(&copies);
     keep.extend(in_use.map(str::to_string));
     for name in copies.iter().map(CopyName::file_name).filter(|name| !keep.contains(name)) {
@@ -178,10 +182,8 @@ fn prune(folder: &Path, in_use: Option<&str>) -> Result<(), String> {
             eprintln!("Could not delete the old backup {name}: {error}");
         }
     }
-    Ok(())
 }
 
-/// Where the copies are, and what they are of.
 struct Folders {
     app_data: PathBuf,
     /// Beside the data folder, not in it.
@@ -242,7 +244,6 @@ fn parse_dictionary(bytes: &[u8]) -> Option<Value> {
     Some(data)
 }
 
-/// The ids of the dictionary files in `folder`, in order; none when there is no folder.
 fn dictionary_ids(folder: &Path) -> Result<BTreeSet<String>, String> {
     let entries = match fs::read_dir(folder) {
         Ok(entries) => entries,
@@ -287,7 +288,7 @@ fn read_sources(folders: &Folders) -> Result<Vec<Source>, String> {
     Ok(sources)
 }
 
-/// What a copy is compared by: the dictionaries and the rules, not the files reading changes.
+/// What a copy is compared by: the dictionaries and the rules (see `RULES`).
 fn fingerprint(sources: &[Source]) -> String {
     let rules = RULES.filename().trim_end_matches(".json");
     let lines: Vec<String> = sources
@@ -348,13 +349,12 @@ fn read_manifest(zip: &mut ZipArchive<Cursor<Vec<u8>>>) -> Result<Manifest, Stri
         .ok_or_else(|| "The backup is damaged".to_string())
 }
 
-/// What an attempt to make a copy came to. An `Err` beside it means no copy was made.
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BackupReport {
     /// The new copy; `None` when nothing changed since the last one, or there is nothing to copy.
     made: Option<String>,
-    /// Ids of the files that could not be read as JSON.
+    /// Ids of the files the app could not read.
     damaged: Vec<String>,
     /// Why the second folder has no copy.
     second_folder_error: Option<String>,
@@ -407,10 +407,10 @@ fn back_up(
     }
     // While a file is damaged, every older copy may be the only good one of it.
     if report.damaged.is_empty() && report.made.is_some() {
-        prune(&folders.main, in_use)?;
+        prune(&folders.main, in_use);
         if let Some(second) = folders.second.as_ref().filter(|_| report.second_folder_error.is_none())
         {
-            prune(second, in_use)?;
+            prune(second, in_use);
         }
     }
     Ok(report)
@@ -504,7 +504,8 @@ pub struct RestorePreview {
     dictionary_id: String,
     /// `false` for one created since: restoring everything removes it.
     in_copy: bool,
-    /// `false` when it was damaged in the copy: a restore leaves today's file alone.
+    /// `false` when it was damaged in the copy, and a restore leaves today's file alone; also when it
+    /// is not in the copy.
     restorable: bool,
     /// Entries a restore would add, remove and change. Against a file that is damaged today, every
     /// entry is an added one.
@@ -749,7 +750,7 @@ mod tests {
     /// it is never listed or cleaned up.
     #[test]
     fn every_reason_is_in_the_list_names_are_read_with() {
-        // Exhaustive: a new reason does not compile here until it is added, to the array too.
+        // Exhaustive: a new reason does not compile until it is added here. Add it to the array too.
         let listed = |reason: Reason| match reason {
             Reason::Daily | Reason::Manual | Reason::BeforeImport | Reason::BeforeRestore => {
                 Reason::ALL.contains(&reason)
@@ -825,7 +826,6 @@ mod tests {
     #[test]
     fn copies_thin_out_with_age() {
         let mut copies = Vec::new();
-        // Two a day for 800 days.
         for day in 0..800 {
             for hour in [20, 8] {
                 let at = at("2026-12-24 00:00") - Duration::days(day) + Duration::hours(hour);
@@ -977,6 +977,24 @@ mod tests {
         fs::create_dir_all(&second).unwrap();
         let report = back_up(&f, Reason::Daily, None, at("2026-12-02 08:00")).unwrap();
         assert!(report.made.is_none() && report.second_folder_error.is_none());
+        assert_eq!(names(&second), names(&f.main));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_clean_up_that_cannot_list_a_folder_does_not_fail_the_copy() {
+        use std::os::unix::fs::PermissionsExt;
+        let f = with_second("unlisted");
+        let second = f.second.clone().unwrap();
+        let allow = |mode| fs::set_permissions(&second, fs::Permissions::from_mode(mode)).unwrap();
+        write(&f, "phrases", "{}");
+        // Files can be written to it, but not listed.
+        allow(0o300);
+        let report = back_up(&f, Reason::BeforeImport, None, at("2026-12-01 08:00"));
+        allow(0o700);
+        let report = report.expect("the copy was made, so an import may start");
+        assert_eq!(report.second_folder_error, None);
+        assert_eq!(names(&f.main), [report.made.unwrap()]);
         assert_eq!(names(&second), names(&f.main));
     }
 

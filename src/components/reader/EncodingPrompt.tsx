@@ -6,8 +6,7 @@ import styles from '../../styles/Reader.module.css';
 interface EncodingPromptProps {
   title: string;
   report: EncodingReport;
-  /** Why the reader is being asked. Not `report.reason`, which is the detector's own
-   * explanation of its answer. */
+  /** Why the reader is being asked. */
   trigger: EncodingChoiceTrigger;
   onChoose: (label: string) => void;
   onBack: () => void;
@@ -18,8 +17,8 @@ interface EncodingPromptProps {
  *
  * Usually because detection could not establish one. The alternative — decoding anyway on
  * the detector's fallback answer — produces a full book of mojibake that looks like a
- * successfully opened file, because the fallback is a single-byte encoding that cannot
- * fail. Asking is the only honest move, so this screen replaces the text rather than
+ * successfully opened file, because the fallback is a single-byte encoding, which decodes
+ * nearly any byte. Asking is the only honest move, so this screen replaces the text rather than
  * sitting above it.
  *
  * Also on request, from the palette, for a book that opened on a confident guess that was
@@ -49,10 +48,10 @@ const EncodingPrompt: React.FC<EncodingPromptProps> = ({
             <h3>This file&rsquo;s encoding could not be established</h3>
           </div>
           <p className={styles.encodingBody}>
-            {report.reason ?? 'The detector could not settle on an encoding for this file.'} It was
-            detected as <code>{report.detectedLabel}</code>, which decodes any byte sequence without
-            complaint — so opening on that answer would show a whole book of mojibake that looks
-            like success.
+            The detector&rsquo;s best guess was <code>{report.detectedLabel}</code>. That encoding
+            accepts almost any file, so the guess proves little, and the book could open as
+            unreadable characters. One damaged character near the start of the file is enough to
+            cause this.
           </p>
           <p className={styles.encodingBody}>Choose an encoding to open it with:</p>
         </>

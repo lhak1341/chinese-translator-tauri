@@ -27,7 +27,6 @@ import type { AppConfiguration, AppearanceSettings } from './types/ComponentType
 import type { IntentionalMarks } from './utils/dictionary/IntentionalMarks';
 import type {
   BookFingerprint,
-  BookLines,
   CandidateContext,
   BookRecords,
   BackgroundBook,
@@ -192,8 +191,8 @@ const tauriAPI = {
     ),
 
   /** Lines `[start, end)` of the open book, blank lines included as empty strings. */
-  readBookLines: async (fingerprint: string, start: number, end: number): Promise<BookLines> =>
-    callReaderCommand<BookLines>(CMD.READ_BOOK_LINES, { fingerprint, start, end }, 'readBookLines'),
+  readBookLines: async (fingerprint: string, start: number, end: number): Promise<string[]> =>
+    callReaderCommand<string[]>(CMD.READ_BOOK_LINES, { fingerprint, start, end }, 'readBookLines'),
 
   /** Fingerprint one library file without decoding it — for book-records reconciliation. */
   fingerprintBook: async (

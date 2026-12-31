@@ -1,18 +1,9 @@
-//! Tells the frontend that a lock was poisoned, at most once a minute.
-//!
-//! A cache that recovers from a poisoned lock (today only `BookCache`) calls
-//! `record_mutex_poisoning` as its `on_poison` hook. A panic that repeats poisons the
-//! lock again each time, so the report is rate limited:
-//! the first one emits at once, later ones inside the cooldown only count.
-//!
-//! The decision is `PoisonGate::record`, a pure function of the count, the last notification
-//! time and `now_ms`, so the cooldown is tested without an `AppHandle` or a clock. The emit
-//! is a thin shell over it. The frontend reads exactly the three payload fields below
-//! (`useCachePoisoningGuard.ts`); the event keeps its historical name.
+//! Tells the frontend that a lock was poisoned, at most once a minute: a panic that repeats poisons
+//! the lock again each time. The event name dates from when dictionaries were cached too; today
+//! only `BookCache` reports here.
 
-use once_cell::sync::OnceCell;
 use serde::Serialize;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 use tauri::Emitter;
 
@@ -34,8 +25,8 @@ pub struct PoisonGate {
 }
 
 impl PoisonGate {
-    /// Count one poisoning. `Some` when the frontend should be told now, `None` inside the
-    /// cooldown after the previous notification.
+    /// Counts every poisoning, but returns `None` inside the cooldown after the previous
+    /// notification.
     pub fn record(&mut self, now_ms: u64) -> Option<PoisonPayload> {
         self.events += 1;
         if self.last_notify_ms > 0
@@ -56,10 +47,9 @@ impl PoisonGate {
 }
 
 static GATE: Mutex<PoisonGate> = Mutex::new(PoisonGate { events: 0, last_notify_ms: 0 });
-static APP_HANDLE: OnceCell<tauri::AppHandle> = OnceCell::new();
+static APP_HANDLE: OnceLock<tauri::AppHandle> = OnceLock::new();
 
-/// Called during app setup so a report can reach the frontend. Before it runs, a report
-/// goes to stderr only.
+/// Until this has run, a report goes to stderr only.
 pub fn init_app_handle(handle: tauri::AppHandle) {
     let _ = APP_HANDLE.set(handle);
 }
@@ -71,7 +61,6 @@ fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
-/// The `on_poison` hook for every cache.
 pub fn record_mutex_poisoning() {
     // Nothing panics while the gate is held, so a poisoned gate still holds valid counters.
     let payload = GATE

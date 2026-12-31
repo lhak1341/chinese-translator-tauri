@@ -6,8 +6,6 @@
 //! A sidecar is valid while its fingerprint (the file name), the encoding label it was
 //! decoded with and `FORMAT_VERSION` all match; otherwise it is rebuilt. Files are written
 //! atomically, so a cancelled or crashed build leaves no partial sidecar.
-//!
-//! Everything here takes a directory, so tests run in a temp dir with no `AppHandle`.
 
 use std::collections::HashSet;
 use std::fs;
@@ -29,7 +27,7 @@ const FORMAT_VERSION: u32 = 1;
 const MAGIC: &[u8; 4] = b"CFIX";
 pub const DIR_NAME: &str = "book-index";
 
-/// Another indexed book, as the frontend's records know it.
+/// Another library book, as the frontend's records know it.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BackgroundBook {
@@ -82,24 +80,23 @@ pub fn decode(bytes: &[u8], encoding_label: &str) -> Option<Vec<u32>> {
         return None;
     }
     let hashes: Vec<u32> = rest.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect();
-    // Binary search needs it sorted; a file that is not was not written by `encode`.
+    // Binary search needs them sorted: in an unsorted sidecar it would miss strings without a word.
     hashes.windows(2).all(|w| w[0] < w[1]).then_some(hashes)
 }
 
-/// The stored sidecar for `fingerprint` when it is still valid for `encoding_label`.
 pub fn read_valid(dir: &Path, fingerprint: &str, encoding_label: &str) -> Option<Vec<u32>> {
     decode(&fs::read(sidecar_path(dir, fingerprint)?).ok()?, encoding_label)
 }
 
-/// Atomic: a temp file, then a rename. Creates the folder, so a deleted one is recovered from.
+/// Creates the folder, so a deleted one is recovered from.
 pub fn write(dir: &Path, fingerprint: &str, encoding_label: &str, hashes: &[u32]) -> Result<(), String> {
     let path = sidecar_path(dir, fingerprint).ok_or_else(|| "Invalid book fingerprint".to_string())?;
     fs::create_dir_all(dir).map_err(|e| sanitize_io_error(e, "the book index"))?;
     write_atomic(&path, &encode(encoding_label, hashes), "book index")
 }
 
-/// Delete every sidecar (and leftover temp file) whose fingerprint has no book record.
-/// Returns how many files it removed.
+/// Deletes every file whose fingerprint has no book record, leftover temp files included. Returns how
+/// many it removed.
 pub fn prune(dir: &Path, known: &HashSet<String>) -> usize {
     let Ok(entries) = fs::read_dir(dir) else { return 0 };
     let mut removed = 0;
@@ -193,7 +190,7 @@ mod tests {
 
     const CONTEXT: [&str; 6] = ["甲", "乙", "丙", "丁", "戊", "己"];
 
-    /// A decoded book whose only frequent string is `name`.
+    /// A decoded book that repeats `name` often enough for a sidecar to hold it.
     fn book_with(name: &str) -> BookContent {
         let text: String = (0..30)
             .map(|i| format!("{}{}{}。\n", CONTEXT[i % 6], name, CONTEXT[(i + 1) % 6]))

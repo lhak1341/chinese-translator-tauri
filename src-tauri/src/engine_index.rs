@@ -1,6 +1,6 @@
 //! The native engine's index in the running app (spec #153, section 5): built whole from the saved
 //! dictionary files, replaced when the frontend says they or the active list changed, and read by
-//! every translation. The Dictionary Store owns the dictionaries; this holds only the index.
+//! every translation. The Dictionary Store owns the dictionaries.
 //!
 //! The frontend asks for a rebuild inside a turn of the store's queue (`EngineIndexSync.ts`), so the
 //! files never hold half of an edit while they are read.
@@ -35,7 +35,6 @@ struct Indexed {
     engine: Engine,
 }
 
-/// What a rebuild did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Rebuilt {
@@ -155,7 +154,6 @@ impl EngineIndex {
     }
 }
 
-/// Runs `work` on a blocking thread.
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
@@ -164,8 +162,7 @@ async fn blocking<T: Send + 'static>(
         .map_err(|_| "The engine stopped unexpectedly".to_string())?
 }
 
-/// Rebuilds the index from the files. `active` lists the active name dictionaries, `added` the keys
-/// new in any dictionary since the last rebuild, which are counted first.
+/// `active` lists the active name dictionaries; for `added` see `EngineIndex::rebuild`.
 #[tauri::command]
 pub async fn rebuild_engine_index(
     app: AppHandle,

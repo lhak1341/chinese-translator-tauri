@@ -1,20 +1,11 @@
-//! Reader backend: scan the library, open a book, read a line range, close a book,
-//! fingerprint a file. Five thin commands. Everything with a decision in it — encoding
-//! detection, decoding, the line index, the fingerprint — lives in `book_loader`, which
-//! is pure and tested from byte slices. What lives here is the managed cache and the
-//! path validation that keeps an IPC call from reading arbitrary files.
+//! Reader backend: the managed cache of the open book, and the path checks that keep an IPC call
+//! from reading arbitrary files. Encoding, decoding, the line index and the fingerprint are in the
+//! pure `book_loader`.
 //!
-//! Chapter-outline detection is a separate concern with its own two commands, in
-//! `chapter_outline_commands.rs` — it reads the open book via `open_book_handle` below
-//! (`pub(crate)`, the one seam exposed across that file boundary) rather than touching
-//! `BookCache`'s internals directly, which stay private to this file.
-//!
-//! The cache holds **exactly one book**, keyed by fingerprint. A second book could not
-//! have its dictionaries loaded anyway — one engine means one active book — and a
-//! decoded novel is tens of megabytes, so an LRU of them would be a memory leak with a
-//! politer name. Books close only when a different book opens or the app exits, never on
-//! tab switch: leaving the Reader to edit a dictionary entry and coming back is the core
-//! loop the feature exists to serve.
+//! The cache holds **exactly one book**. A second one could not have its dictionaries loaded
+//! anyway, since one engine means one active book, and a decoded novel is tens of megabytes.
+//! Leaving the Reader tab must not close it: going to edit a dictionary entry and coming back is
+//! the core loop.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -25,34 +16,23 @@ use tauri::{Manager, State};
 use crate::book_loader::{self, BookContent, EncodingReport, LoadOutcome, PREFIX_BYTES};
 use crate::dictionary_commands::sanitize_io_error;
 
-/// Refuse anything larger than this. The largest book in a real library is ~17 MB; the
-/// cap exists so a mistyped library folder full of disk images cannot exhaust memory.
+/// So that a mistyped library folder full of disk images cannot exhaust memory. The largest book in
+/// the library is about 18 MB.
 const MAX_BOOK_BYTES: u64 = 128 * 1024 * 1024;
 
-/// Upper bound on a single `read_book_lines` call. The frontend windows around the
-/// viewport, so a legitimate request is hundreds of lines; this bounds a buggy or
-/// hostile one.
+/// Bounds a buggy caller: the frontend reads 500 lines at a time (`LINES_PER_PAGE`).
 const MAX_LINES_PER_READ: usize = 5_000;
 
-/// Where the library lives when configuration has not said otherwise.
 const DEFAULT_LIBRARY_SUBPATH: [&str; 2] = ["Downloads", "_FICTION"];
-
-// ============================================================================
-// Managed state
-// ============================================================================
 
 struct CachedBook {
     fingerprint: String,
     content: Arc<BookContent>,
 }
 
-/// Holds the one decoded book. A poisoned mutex is recovered and used rather than
-/// propagated as an error, because a panic in an unrelated command must not make the Reader
-/// permanently unusable. It keeps its contents: the book is an
-/// `Arc<BookContent>` replaced whole and never edited in place, so a panic while the lock
-/// was held (a bad range in `slice`) cannot have left it half-written. The poisoning is
-/// reported once through `on_poison` and cleared, so later accesses neither report again
-/// nor print.
+/// A poisoned mutex is recovered rather than returned as an error: a panic in one command must not
+/// make the Reader unusable. The open book is kept, since an `Arc` replaced whole is never
+/// half-written. The poisoning is cleared, so one panic is reported once.
 pub struct BookCache {
     current: Mutex<Option<CachedBook>>,
     on_poison: fn(),
@@ -90,22 +70,16 @@ impl Default for BookCache {
     }
 }
 
-// ============================================================================
-// IPC payloads
-// ============================================================================
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryBook {
-    /// File name, which is also the handle `open_book` takes. Never a full path — a
-    /// path would put the user's home directory into every IPC payload.
+    /// Also the handle `open_book` takes. Never a full path, which would put the user's home
+    /// directory into the payload.
     pub file_name: String,
-    /// File name without its extension, for display.
     pub title: String,
     pub size_bytes: u64,
-    /// Modified time, milliseconds since the Unix epoch. Paired with `size_bytes` so the
-    /// frontend's book-records reconciliation can skip re-fingerprinting a file that
-    /// hasn't changed since its record was last cached.
+    /// Milliseconds since the Unix epoch. With `size_bytes` it lets a rescan skip fingerprinting an
+    /// unchanged file.
     pub modified_ms: u64,
 }
 
@@ -119,11 +93,8 @@ pub struct BookFingerprint {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryScan {
-    /// The directory actually scanned, so the UI can show what "default" resolved to.
-    ///
-    /// This is the one deliberate exception to keeping OS paths out of IPC payloads: the
-    /// user chose this folder and has to be able to see which one is in effect. Nothing
-    /// else in a Reader payload carries a path — book handles are bare file names.
+    /// The directory actually scanned. The one path in a Reader payload, on purpose: the user chose
+    /// this folder and has to see which one is in effect.
     pub library_path: String,
     pub books: Vec<LibraryBook>,
 }
@@ -131,10 +102,8 @@ pub struct LibraryScan {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum OpenStatus {
-    /// Decoded and cached. `book` is populated.
     Opened,
-    /// The encoding could not be established, so the file was deliberately not decoded.
-    /// `encoding` carries the report and the candidate list for the manual override.
+    /// The encoding could not be established, so the file was not decoded.
     NeedsEncoding,
 }
 
@@ -157,23 +126,6 @@ pub struct OpenBookResult {
     pub book: Option<OpenBook>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BookLines {
-    /// Index of the first returned line, echoed back so a late response cannot be
-    /// mistaken for a different range.
-    pub start: usize,
-    /// One line per element, blank lines included as empty strings. Reading position is
-    /// a raw file line number, so this index must be the file's index.
-    pub lines: Vec<String>,
-    pub line_count: usize,
-}
-
-// ============================================================================
-// Path handling
-// ============================================================================
-
-/// The default library root: `~/Downloads/_FICTION`.
 pub(crate) fn default_library_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
     let home = app_handle
         .path()
@@ -184,13 +136,9 @@ pub(crate) fn default_library_path(app_handle: &tauri::AppHandle) -> Result<Path
         .fold(home, |path, segment| path.join(segment)))
 }
 
-/// Resolve the library root the caller asked for.
-///
-/// The root is not validated against an allowlist, and deliberately so: it is a folder
-/// the user picked in a native directory dialog, and books are read in place rather than
-/// copied into app data. The untrusted half is the *book name*, which `resolve_book_path`
-/// pins to a single path component — that is what stops "open a book" from becoming
-/// "read any file". Scanning only ever lists `.txt` files and only ever returns names.
+/// The root is not checked against an allowlist, on purpose: it is a folder the user picked in a
+/// native dialog, and books are read in place. The untrusted half is the book name
+/// (`resolve_book_path`).
 pub(crate) fn resolve_library_path(
     app_handle: &tauri::AppHandle,
     library_path: Option<String>,
@@ -201,13 +149,11 @@ pub(crate) fn resolve_library_path(
     }
 }
 
-/// Join a caller-supplied file name onto the library root, rejecting anything that is
-/// not a plain name. The file name crosses the IPC boundary, so it is untrusted: a
-/// separator or a `..` component would turn "open a book" into "read any file".
+/// The file name crosses the IPC boundary, so it is untrusted: a separator or a `..` would turn
+/// "open a book" into "read any file".
 pub(crate) fn resolve_book_path(library_path: &Path, file_name: &str) -> Result<PathBuf, String> {
-    // A bare ".." or "." is exactly one `Path` component, so the count check alone lets
-    // it through — `components().count() != 1` was written to reject "sub/book.txt" and
-    // "../secrets.txt" (2 components each), not a single traversal segment on its own.
+    // "." and ".." are named because each is a single `Path` component, which the count lets
+    // through.
     if file_name.is_empty()
         || file_name == ".."
         || file_name == "."
@@ -234,10 +180,8 @@ fn is_text_file(path: &Path) -> bool {
         .is_some_and(|extension| extension.eq_ignore_ascii_case("txt"))
 }
 
-/// Milliseconds since the Unix epoch. `modified()`/`duration_since` both fail on a
-/// platform without mtime support or a clock set before the epoch — either way, `0` is a
-/// safe "unknown" sentinel that simply forces a re-fingerprint on the next scan, rather
-/// than a hard error over a cosmetic field.
+/// Milliseconds since the Unix epoch, or 0 when unknown (no mtime support, or a time before the
+/// epoch).
 pub(crate) fn modified_ms(metadata: &std::fs::Metadata) -> u64 {
     metadata
         .modified()
@@ -246,10 +190,6 @@ pub(crate) fn modified_ms(metadata: &std::fs::Metadata) -> u64 {
         .map(|duration| duration.as_millis() as u64)
         .unwrap_or(0)
 }
-
-// ============================================================================
-// Implementations (no Tauri types — directly testable)
-// ============================================================================
 
 fn scan_library_impl(library_path: &Path) -> Result<LibraryScan, String> {
     let entries = std::fs::read_dir(library_path)
@@ -276,8 +216,7 @@ fn scan_library_impl(library_path: &Path) -> Result<LibraryScan, String> {
         });
     }
 
-    // No order: `read_dir` gives none, and the shelf's order is the TS shelf's
-    // (`byShelfTitle` in ReconcileLibrary.ts, locale-aware).
+    // Unsorted: the shelf sorts, locale-aware (`byShelfTitle` in ReconcileLibrary.ts).
 
     Ok(LibraryScan {
         library_path: library_path.to_string_lossy().to_string(),
@@ -299,11 +238,8 @@ pub(crate) fn read_book_bytes(path: &Path) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|e| sanitize_io_error(e, "the book"))
 }
 
-/// Fingerprint a file without decoding it — reads the file's size plus only its first
-/// `PREFIX_BYTES`, never the whole book. This is what makes library-scan reconciliation
-/// (relink a moved book, mark a missing one unavailable) affordable to run over every
-/// file that changed: `open_book`'s full `read_book_bytes` would read tens of megabytes
-/// per book just to get an identity check.
+/// Reads only the size and the first `PREFIX_BYTES`, so a library scan can afford it for every new
+/// or changed file.
 fn fingerprint_file_impl(path: &Path) -> Result<BookFingerprint, String> {
     use std::io::Read;
 
@@ -362,13 +298,7 @@ fn open_book_impl(
     }
 }
 
-// ============================================================================
-// Commands
-// ============================================================================
-
-/// List every text file in the library folder. `library_path` comes from configuration;
-/// when it is absent or blank the default fiction folder is used, and the resolved path
-/// is returned so the UI can show which one that was.
+/// An absent or blank `library_path` means the default fiction folder.
 #[tauri::command]
 pub async fn scan_library(
     app_handle: tauri::AppHandle,
@@ -378,10 +308,6 @@ pub async fn scan_library(
     scan_library_impl(&path)
 }
 
-/// Fingerprint one library file without decoding it. Used by the frontend's book-records
-/// reconciliation to identify a book whose size or modified time changed since the last
-/// scan — including a rename or move, since the fingerprint alone is what lets a record
-/// survive one — without paying for a full decode.
 #[tauri::command]
 pub async fn fingerprint_book(
     app_handle: tauri::AppHandle,
@@ -393,11 +319,8 @@ pub async fn fingerprint_book(
     fingerprint_file_impl(&path)
 }
 
-/// Decode a book and hold it in the cache.
-///
-/// Opening a different book evicts the previous one — the cache is one book deep by
-/// design. A book whose encoding cannot be established is reported, not decoded: the
-/// caller must come back with `encoding_override`.
+/// Replaces the book in the cache. One whose encoding cannot be established is reported, not
+/// decoded: the caller must come back with `encoding_override`.
 #[tauri::command]
 pub async fn open_book(
     app_handle: tauri::AppHandle,
@@ -423,17 +346,16 @@ pub async fn open_book(
     Ok(result)
 }
 
-/// Read lines `[start, end)` of the open book.
-///
-/// The fingerprint is checked rather than assumed: a response that arrived after the
-/// reader switched books would otherwise splice one novel's lines into another's.
+/// Lines `[start, end)`, blank ones included as empty strings: a reading position is a raw file line
+/// number. The fingerprint is checked because a request that arrives after the reader switched books
+/// would otherwise splice one novel's lines into another's.
 #[tauri::command]
 pub async fn read_book_lines(
     cache: State<'_, BookCache>,
     fingerprint: String,
     start: usize,
     end: usize,
-) -> Result<BookLines, String> {
+) -> Result<Vec<String>, String> {
     if end > start && end - start > MAX_LINES_PER_READ {
         return Err(format!(
             "A single read is limited to {} lines",
@@ -441,26 +363,15 @@ pub async fn read_book_lines(
         ));
     }
     cache.with_current(|current| match current.as_ref() {
-        Some(book) if book.fingerprint == fingerprint => Ok(BookLines {
-            start,
-            lines: book.content.slice(start, end),
-            line_count: book.content.line_count(),
-        }),
+        Some(book) if book.fingerprint == fingerprint => Ok(book.content.slice(start, end)),
         Some(_) => Err("A different book is open".to_string()),
         None => Err("No book is open".to_string()),
     })
 }
 
-/// A shared handle to the fingerprint-matched book, releasing `cache`'s lock immediately
-/// afterward. Chapter detection is a handful of regex passes over every line of up to a
-/// ~128 MB book — running that while holding the lock would stall every other book command
-/// (`read_book_lines`, first among them) for as long as detection takes. The handle shares
-/// the cached book rather than copying it, and stays valid and unchanged if `open_book`
-/// replaces the cached book while a scan is still running.
-///
-/// `pub(crate)`: the one seam `chapter_outline_commands.rs` crosses to read the open book.
-/// `CachedBook` and `BookCache::with_current` stay private to this file — a caller outside
-/// this module gets the open book through this function's contract, never the raw cache.
+/// The one way to the open book from outside this file. It releases the lock at once, so a scan of
+/// the whole book does not stall `read_book_lines`. The handle shares the book rather than copying
+/// it, and stays valid if `open_book` replaces the cached one meanwhile.
 pub(crate) fn open_book_handle(
     cache: &BookCache,
     fingerprint: &str,
@@ -477,8 +388,6 @@ pub(crate) mod tests {
     use super::*;
     use std::io::Write;
 
-    /// A temp directory that cleans itself up, matching the helper style already used in
-    /// `dictionary_commands`.
     struct TempDir(PathBuf);
 
     impl TempDir {
@@ -573,13 +482,16 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn an_oversized_file_is_refused_before_it_is_read() {
+    fn an_oversized_file_is_refused() {
         let dir = TempDir::new("oversize");
         let path = dir.write("novel.txt", b"small enough");
-        // The guard is on metadata, so assert the boundary logic rather than writing
-        // 128 MB to disk: a file under the cap reads, and the message names the cap.
         assert!(read_book_bytes(&path).is_ok());
-        assert_eq!(MAX_BOOK_BYTES, 128 * 1024 * 1024);
+
+        // Sparse: the length grows without 128 MB being written.
+        let file = std::fs::OpenOptions::new().write(true).open(&path).expect("temp file opens");
+        file.set_len(MAX_BOOK_BYTES + 1).expect("temp file grows");
+        let error = read_book_bytes(&path).unwrap_err();
+        assert_eq!(error, "That file is larger than the 128 MB limit for a book");
     }
 
     #[test]
@@ -630,8 +542,6 @@ pub(crate) mod tests {
         assert_eq!(error, "the book not found");
     }
 
-    /// `pub(crate)`: `chapter_outline_commands.rs`'s own tests reuse this rather than
-    /// reimplementing it against `CachedBook`/`with_current`, which stay private here.
     pub(crate) fn cache_with_open_book(text: &str) -> (BookCache, String) {
         let cache = BookCache::new();
         let bytes = gbk(text);

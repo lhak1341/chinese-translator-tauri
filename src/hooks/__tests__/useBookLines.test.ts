@@ -15,11 +15,9 @@ global.window.electronAPI = {
 
 beforeEach(() => {
   readBookLines.mockReset();
-  readBookLines.mockImplementation(async (_fingerprint: string, start: number, end: number) => ({
-    start,
-    lines: Array.from({ length: end - start }, (_, i) => `line ${start + i}`),
-    lineCount: 1_000,
-  }));
+  readBookLines.mockImplementation(async (_fingerprint: string, start: number, end: number) =>
+    Array.from({ length: end - start }, (_, i) => `line ${start + i}`)
+  );
 });
 
 const newStore = () => new BookLinesStore({ fingerprint: 'fp-1', lineCount: 1_000 });

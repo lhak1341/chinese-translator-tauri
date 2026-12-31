@@ -43,3 +43,8 @@ Each rule of point 3 could delete a good copy just when it was needed. Three cha
 - **Every daily or manual copy of the newest day stays until a later day has one.** Pressing "Back up now" right after a mistake deleted that morning's copy and kept the mistake.
 
 That is up to 5 more files, and a few on the current day.
+
+## Addendum (2026-12-31): a failed clean-up, and what starts a daily copy
+
+- **A clean-up that fails never fails the copy.** It runs after the copy is written, but a folder that could not be listed then still returned an error, so an import or a restore was refused although its safety copy was there. Reproduced with a second folder that can be written to but not listed. The problem is now only logged, as for a single old copy that cannot be deleted, and the next clean-up tries again. A main folder that cannot be listed is still an error, since it is read before anything is copied.
+- **The intentional marks, the appearance and the settings still start no daily copy.** Point 2 gave a reason for `books.json` only. `config.json` also records the last book opened, so it changes with reading too; the marks and the appearance change rarely. All of them are in every copy that is made, so a change to them is saved with the next change to a dictionary or a rule, or at once by "Back up now".

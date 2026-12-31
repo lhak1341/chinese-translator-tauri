@@ -1,10 +1,5 @@
-//! Chapter-outline IPC: two thin commands over the book `chapter_outline.rs` (pure
-//! detection logic) can't see on its own, since that module has no Tauri, no state, no
-//! filesystem — only regexes over a line slice it's handed.
-//!
-//! Reads the open book via `book_commands::open_book_handle` (`pub(crate)`, a shared handle,
-//! releases the lock immediately) rather than touching
-//! `BookCache`'s internals directly — those stay private to `book_commands.rs`.
+//! Chapter-outline IPC over the open book, reached through `open_book_handle`: `BookCache`'s internals
+//! stay private to `book_commands.rs`.
 
 use tauri::State;
 
@@ -25,12 +20,9 @@ fn chapter_headers_for_pattern_impl(
     Ok(chapter_outline::headers_for_pattern(&book.line_slices(), pattern))
 }
 
-/// Run the full chapter-pattern election over the open book.
-///
-/// Called once per fingerprint — the first time a book is opened, or after its content
-/// changes and the fingerprint changes with it — since the frontend caches the winner
-/// (and every candidate's stats) in the book record and skips this call on every later
-/// open of the same, unchanged fingerprint, calling `chapter_headers_for_pattern` instead.
+/// Called when the book record holds no outline: on the first open, or after an open that decoded the
+/// book differently (`refreshBookRecord`). The record keeps the winner and every candidate's stats, and
+/// later opens call `chapter_headers_for_pattern` instead.
 #[tauri::command]
 pub async fn detect_chapter_outline(
     cache: State<'_, BookCache>,
@@ -39,11 +31,7 @@ pub async fn detect_chapter_outline(
     detect_chapter_outline_impl(&cache, &fingerprint)
 }
 
-/// Headers for one specific pattern, bypassing election entirely.
-///
-/// Two callers: refreshing the header list on a later open of a book whose pattern was
-/// already elected (or overridden) on a previous open, and applying a manual override the
-/// user picks from `detect_chapter_outline`'s candidate list.
+/// Bypasses election: for a later open of a book already elected, and for a pattern the user picks.
 #[tauri::command]
 pub async fn chapter_headers_for_pattern(
     cache: State<'_, BookCache>,

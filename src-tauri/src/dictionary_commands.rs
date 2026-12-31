@@ -8,30 +8,17 @@ use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 use rayon::prelude::*;
 
-// ============================================================================
-// SECURITY: Constants and Validation Functions
-// ============================================================================
-
-// Size limits to prevent DoS attacks
-pub(crate) const MAX_JSON_SIZE_BYTES: usize = 10 * 1024 * 1024; // 10MB
+pub(crate) const MAX_JSON_SIZE_BYTES: usize = 10 * 1024 * 1024;
 const MAX_DICTIONARY_ENTRIES: usize = 50_000;
 const MAX_DICTIONARY_ID_LENGTH: usize = 100;
 
-/// SECURITY: Validate dictionary ID to prevent path traversal attacks
-///
-/// Prevents:
-/// - Path traversal (../, /, \)
-/// - Absolute paths (/, C:)
-/// - Null byte injection
-/// - Non-alphanumeric characters (except hyphen)
-/// - Excessively long IDs
+/// SECURITY: an id becomes a file name, so whatever could leave the folder is refused. Not an
+/// allowlist: a stricter rule would stop listing files already on disk (ADR-060).
 pub(crate) fn validate_dictionary_id(dictionary_id: &str) -> Result<(), String> {
-    // Must not be empty
     if dictionary_id.is_empty() {
         return Err("Invalid dictionary ID: cannot be empty".to_string());
     }
 
-    // Enforce maximum length
     if dictionary_id.chars().count() > MAX_DICTIONARY_ID_LENGTH {
         return Err(format!(
             "Invalid dictionary ID: maximum length is {} characters",
@@ -39,12 +26,11 @@ pub(crate) fn validate_dictionary_id(dictionary_id: &str) -> Result<(), String> 
         ));
     }
 
-    // Check for path traversal sequences
     if dictionary_id.contains("..") || dictionary_id.contains('/') || dictionary_id.contains('\\') {
         return Err("Invalid dictionary ID: path separators not allowed".to_string());
     }
 
-    // Block control characters (includes null bytes — is_control() covers '\0')
+    // `is_control` covers the null byte too.
     if dictionary_id.chars().any(|c| c.is_control()) {
         return Err("Invalid dictionary ID: control characters not allowed".to_string());
     }
@@ -52,7 +38,7 @@ pub(crate) fn validate_dictionary_id(dictionary_id: &str) -> Result<(), String> 
     Ok(())
 }
 
-/// SECURITY: Validate file size before reading to prevent DoS
+/// SECURITY: judged from the metadata, so an oversized file is never read into memory.
 fn validate_file_size(path: &PathBuf, max_size: usize) -> Result<(), String> {
     let metadata = fs::metadata(path).map_err(|e| {
         sanitize_io_error(e, "file")
@@ -68,13 +54,8 @@ fn validate_file_size(path: &PathBuf, max_size: usize) -> Result<(), String> {
     Ok(())
 }
 
-/// SECURITY: Check JSON nesting depth iteratively to prevent stack overflow.
-///
-/// serde_json's deserializer already enforces a 128-level recursion limit, so by
-/// the time a `serde_json::Value` reaches Tauri command handlers it is bounded.
-/// This check is defense-in-depth for values constructed internally or passed
-/// through paths that bypass deserialization.  Uses BFS to avoid recursive stack
-/// growth in the checker itself.
+/// SECURITY: refuses a deeply nested value, since dropping one recurses. serde_json already stops
+/// parsing at 128 levels; this limit is lower. Breadth-first, so the check itself does not recurse.
 fn check_json_depth(value: &serde_json::Value, max_depth: usize) -> Result<(), String> {
     use std::collections::VecDeque;
     let mut queue: VecDeque<(&serde_json::Value, usize)> = VecDeque::new();
@@ -103,16 +84,14 @@ fn check_json_depth(value: &serde_json::Value, max_depth: usize) -> Result<(), S
     Ok(())
 }
 
-/// SECURITY: Sanitize I/O errors to prevent information disclosure
+/// SECURITY: what the frontend may hear of an I/O error. One of any other kind goes to the log in full.
 pub(crate) fn sanitize_io_error(error: std::io::Error, context: &str) -> String {
     match error.kind() {
         std::io::ErrorKind::NotFound => format!("{} not found", context),
         std::io::ErrorKind::PermissionDenied => format!("Permission denied accessing {}", context),
         std::io::ErrorKind::AlreadyExists => format!("{} already exists", context),
         _ => {
-            // Log full error server-side for debugging
             eprintln!("Error accessing {}: {:?}", context, error);
-            // Return generic message to user
             format!("Failed to access {}", context)
         }
     }
@@ -139,40 +118,34 @@ pub struct DictionaryResponse {
     dictionaries: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     message: Option<String>,
-    /// Set by `load_app_file` when the file existed but could not be read as JSON and was renamed
-    /// aside — the new file name, for the one-time warning (`utils/appFile.ts`).
+    /// Set by `load_app_file` when the file was unreadable and was renamed aside: the new file
+    /// name, for the one-time warning (`utils/appFile.ts`).
     #[serde(skip_serializing_if = "Option::is_none")]
     quarantined: Option<String>,
 }
 
 impl DictionaryResponse {
-    /// Success with no payload.
     fn ok() -> Self {
         Self { success: true, data: None, error: None, dictionaries: None, message: None, quarantined: None }
     }
 
-    /// Success carrying a JSON data blob.
     fn ok_with_data(data: serde_json::Value) -> Self {
         Self { success: true, data: Some(data), error: None, dictionaries: None, message: None, quarantined: None }
     }
 
-    /// Success carrying a list of dictionary IDs.
     fn ok_with_dicts(dictionaries: Vec<String>) -> Self {
         Self { success: true, data: None, error: None, dictionaries: Some(dictionaries), message: None, quarantined: None }
     }
 
-    /// Success carrying a human-readable message.
     pub(crate) fn ok_with_message(message: impl Into<String>) -> Self {
         Self { success: true, data: None, error: None, dictionaries: None, message: Some(message.into()), quarantined: None }
     }
 
-    /// Failure carrying an error description.
     fn err(error: impl Into<String>) -> Self {
         Self { success: false, data: None, error: Some(error.into()), dictionaries: None, message: None, quarantined: None }
     }
 }
 
-// Get the dictionary directory path
 fn get_dictionary_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
     let app_data_dir = app_handle
         .path()
@@ -181,8 +154,6 @@ fn get_dictionary_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, String>
     Ok(app_data_dir.join("dictionaries"))
 }
 
-/// Return the dictionary directory path, creating it if it does not exist.
-/// Uses sanitize_io_error so callers never leak OS-level path information.
 fn get_or_create_dictionary_dir(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
     let path = get_dictionary_path(app_handle)?;
     fs::create_dir_all(&path).map_err(|e| sanitize_io_error(e, "dictionary directory"))?;
@@ -193,7 +164,6 @@ fn get_or_create_dictionary_dir(app_handle: &tauri::AppHandle) -> Result<PathBuf
 pub async fn open_dictionary_folder(app_handle: tauri::AppHandle) -> Result<DictionaryResponse, String> {
     let dictionary_path = get_or_create_dictionary_dir(&app_handle)?;
 
-    // Open folder using opener plugin
     use tauri_plugin_opener::OpenerExt;
     app_handle.opener()
         .open_path(dictionary_path.to_string_lossy().to_string(), None::<&str>)
@@ -202,13 +172,8 @@ pub async fn open_dictionary_folder(app_handle: tauri::AppHandle) -> Result<Dict
     Ok(DictionaryResponse::ok())
 }
 
-/// Lists `.json` dictionary files in `dictionary_path` whose name starts with `prefix`,
-/// excluding `.trie.json` cache files and any name failing `validate_dictionary_id`
-/// (SECURITY: strip suffix then validate before returning to frontend — a failing
-/// entry is silently dropped from the list, not surfaced as an error).
-/// Pure filesystem function — no `AppHandle` — directly unit-testable against a temp
-/// directory. Shared by `list_proper_nouns_dictionaries_impl`/`list_fiction_pattern_dictionaries_impl`,
-/// which differ only in the prefix they filter on.
+/// SECURITY: a name that fails `validate_dictionary_id` is dropped, not reported. `.trie.json` files
+/// are caches an older version left behind (ADR-075).
 fn list_dictionaries_with_prefix(dictionary_path: &PathBuf, prefix: &str) -> Result<Vec<String>, String> {
     let entries = fs::read_dir(dictionary_path)
         .map_err(|e| sanitize_io_error(e, "dictionary directory"))?;
@@ -263,9 +228,6 @@ pub async fn create_structural_patterns_dictionary(
     create_structural_patterns_dictionary_impl(&dictionary_path, &dictionary_id)
 }
 
-/// Creates an empty `patterns-*` structural patterns dictionary file at
-/// `dictionary_path/{dictionary_id}.json`. Pure filesystem function — no `AppHandle` —
-/// directly unit-testable against a temp directory.
 fn create_structural_patterns_dictionary_impl(
     dictionary_path: &Path,
     dictionary_id: &str,
@@ -288,24 +250,15 @@ fn create_structural_patterns_dictionary_impl(
     Ok(DictionaryResponse::ok())
 }
 
-/// Creates an empty properNouns dictionary file at `dictionary_path/{dictionary_id}.json`.
-/// File-creation failure (already exists, write error) is returned as `Err`.
-///
-/// Touches no config. Activating the new dictionary is the frontend's, under its config lock
-/// (`BookBindingStore.createDictionary`): a silent best-effort append here skipped an
-/// unreadable `config.json` without a word, and ignored which fiction dictionary an open
-/// book is bound to. Rename still edits config in Rust, because that edit is atomic with the
-/// file moves (ADR-060). Pure filesystem function — no `AppHandle`, so it is directly
-/// unit-testable against a temp directory.
+/// Touches no config: activating the new dictionary is the frontend's, under its config lock
+/// (`BookBindingStore.createDictionary`, ADR-060).
 fn create_proper_noun_file(dictionary_path: &Path, dictionary_id: &str) -> Result<(), String> {
     let file_path = dictionary_path.join(format!("{}.json", dictionary_id));
 
-    // Check if file already exists
     if file_path.exists() {
         return Err("Dictionary already exists".to_string());
     }
 
-    // Create empty dictionary via save_json_file to enforce depth and size guards
     let empty_dict = serde_json::json!({});
     save_json_file(&file_path, &empty_dict)?;
     Ok(())
@@ -316,10 +269,8 @@ pub async fn create_proper_nouns_dictionary(
     app_handle: tauri::AppHandle,
     dictionary_id: String,
 ) -> Result<DictionaryResponse, String> {
-    // SECURITY: Validate dictionary ID to prevent path traversal
     validate_dictionary_id(&dictionary_id)?;
 
-    // SECURITY: Enforce prefix to prevent overwriting system dictionaries (characters, phrases, etc.)
     if !dictionary_id.starts_with("properNouns") {
         return Ok(DictionaryResponse::err(
             "Dictionary ID must start with 'properNouns'",
@@ -335,65 +286,70 @@ pub async fn create_proper_nouns_dictionary(
     Ok(DictionaryResponse::ok())
 }
 
-/// Whether a proper-nouns dictionary comes with a paired structural patterns dictionary:
-/// fiction (`properNouns-f_X`, ADR-027) and generic (`properNouns-_X`, ADR-048). Mirrors the
-/// frontend's `hasPairedPatterns` (`DictionaryIdClassifier.ts`).
+/// Fiction (`properNouns-f_X`, ADR-027) and generic (`properNouns-_X`, ADR-048). Held with the
+/// frontend's `hasPairedPatterns` to one fixture (ADR-060).
 fn has_paired_patterns(proper_noun_id: &str) -> bool {
     proper_noun_id.starts_with("properNouns-f_") || proper_noun_id.starts_with("properNouns-_")
 }
 
-/// The paired structural patterns id of a proper-nouns id (ADR-027 naming-convention
-/// coupling): `properNouns-f_X` → `patterns-f_X`. Mirrors the frontend's `toPatternsId`;
-/// assumes `has_paired_patterns(proper_noun_id)`. Both are held to one fixture (ADR-060).
+/// `properNouns-f_X` → `patterns-f_X`. Expects a `properNouns-` id. Held with the frontend's
+/// `toPatternsId` to one fixture (ADR-060).
 fn to_patterns_id(proper_noun_id: &str) -> String {
     format!("patterns-{}", proper_noun_id.strip_prefix("properNouns-").unwrap_or(""))
 }
 
-/// ADR-027/ADR-048: creates a paired proper-nouns dictionary (fiction `properNouns-f_X` or
-/// generic `properNouns-_X`) together with its structural patterns dictionary (`patterns-f_X`
-/// / `patterns-_X`) atomically — either both files exist afterward, or neither does. Mirrors `rename_proper_nouns_dictionary`'s atomicity: the
-/// properNouns half is created first, and rolled back if the patterns half
-/// fails to create, so a partial pair is never left on disk.
+/// Creates a proper-nouns dictionary and its patterns dictionary (ADR-027, ADR-048). When the
+/// patterns half fails, the proper-nouns half is deleted again; if it cannot be, the error names it.
 #[tauri::command]
 pub async fn create_fiction_dictionary_pair(
     app_handle: tauri::AppHandle,
     proper_noun_id: String,
 ) -> Result<DictionaryResponse, String> {
-    // SECURITY: Validate ID to prevent path traversal
-    validate_dictionary_id(&proper_noun_id)?;
+    let dictionary_path = get_or_create_dictionary_dir(&app_handle)?;
+    create_fiction_dictionary_pair_impl(
+        &dictionary_path,
+        &proper_noun_id,
+        |path| save_json_file(path, &serde_json::json!({})).map(|_| ()),
+        |path| fs::remove_file(path),
+    )
+}
 
-    if !has_paired_patterns(&proper_noun_id) {
+/// The two file operations that decide the rollback are arguments, so a test can make them fail.
+fn create_fiction_dictionary_pair_impl(
+    dictionary_path: &Path,
+    proper_noun_id: &str,
+    create_patterns: impl FnOnce(&Path) -> Result<(), String>,
+    remove: impl FnOnce(&Path) -> std::io::Result<()>,
+) -> Result<DictionaryResponse, String> {
+    validate_dictionary_id(proper_noun_id)?;
+
+    if !has_paired_patterns(proper_noun_id) {
         return Ok(DictionaryResponse::err(
             "Dictionary ID must be a fiction or generic proper-nouns dictionary ('properNouns-f_*' or 'properNouns-_*')",
         ));
     }
 
-    // Derive the paired patterns ID from the naming convention (ADR-027) — not passed by
-    // the caller, so the derivation lives in exactly one place per language runtime.
-    let patterns_id = to_patterns_id(&proper_noun_id);
+    let patterns_id = to_patterns_id(proper_noun_id);
     validate_dictionary_id(&patterns_id)?;
 
-    let dictionary_path = get_or_create_dictionary_dir(&app_handle)?;
-
-    // An orphaned patterns file must never be overwritten with `{}` — refuse before
-    // creating anything, so the pair stays all-or-nothing.
+    // Refused before anything is created: a leftover patterns file must not be overwritten with `{}`.
     let patterns_file_path = dictionary_path.join(format!("{}.json", patterns_id));
     if let Some(msg) = collision_message(&patterns_file_path, &patterns_id, "Patterns") {
         return Ok(DictionaryResponse::err(msg));
     }
 
-    if let Err(err) = create_proper_noun_file(&dictionary_path, &proper_noun_id) {
+    if let Err(err) = create_proper_noun_file(dictionary_path, proper_noun_id) {
         return Ok(DictionaryResponse::err(err));
     }
 
-    let empty_dict = serde_json::json!({});
-    if let Err(err) = save_json_file(&patterns_file_path, &empty_dict) {
-        // Roll back the properNouns half so callers never see a half-created pair.
-        let proper_noun_file_path = dictionary_path.join(format!("{}.json", proper_noun_id));
-        let _ = fs::remove_file(&proper_noun_file_path);
+    if let Err(err) = create_patterns(&patterns_file_path) {
+        let names_file = format!("{proper_noun_id}.json");
+        let outcome = match remove(&dictionary_path.join(&names_file)) {
+            Ok(()) => "Rolled back.".to_string(),
+            Err(_) => format!("{names_file} could not be removed and is still there."),
+        };
         return Ok(DictionaryResponse::err(format!(
-            "Failed to create paired patterns dictionary: {}. Rolled back.",
-            err
+            "Failed to create paired patterns dictionary: {err}. {outcome}"
         )));
     }
 
@@ -406,7 +362,6 @@ pub async fn save_dictionary(
     dictionary_id: String,
     data: serde_json::Value,
 ) -> Result<DictionaryResponse, String> {
-    // SECURITY: Validate dictionary ID to prevent path traversal
     validate_dictionary_id(&dictionary_id)?;
 
     validate_dictionary_payload(&data)?;
@@ -417,7 +372,6 @@ pub async fn save_dictionary(
     let json_string = serde_json::to_string_pretty(&data)
         .map_err(|_| "Failed to serialize dictionary data".to_string())?;
 
-    // SECURITY: Check JSON size before writing
     if json_string.len() > MAX_JSON_SIZE_BYTES {
         return Err(format!(
             "Dictionary too large: {} MB (max: {} MB)",
@@ -428,16 +382,13 @@ pub async fn save_dictionary(
 
     write_atomic(&file_path, json_string.as_bytes(), "dictionary file")?;
 
-    // No echo of the saved dictionary: callers check only `success` (EditCommitter, the trie
-    // cache writer), and echoing a large dictionary cost a second full IPC transfer per edit.
+    // No echo of the saved dictionary: the frontend reads only `success` and `error`, and a large
+    // one would cross IPC a second time on every edit.
     Ok(DictionaryResponse::ok())
 }
 
-/// SECURITY: The shared guard sequence for dictionary JSON from an untrusted source —
-/// reject non-objects, enforce the entry-count cap, enforce nesting depth. Shared by
-/// every site that accepts dictionary data: direct save, ZIP import, and file load.
+/// SECURITY: the checks for dictionary JSON from outside.
 pub(crate) fn validate_dictionary_payload(data: &serde_json::Value) -> Result<(), String> {
-    // SECURITY: Require a JSON object — arrays and other types bypass entry-count validation
     let obj = data
         .as_object()
         .ok_or_else(|| "Dictionary data must be a JSON object".to_string())?;
@@ -448,26 +399,22 @@ pub(crate) fn validate_dictionary_payload(data: &serde_json::Value) -> Result<()
             MAX_DICTIONARY_ENTRIES
         ));
     }
-    // SECURITY: Depth guard mirrors save_json_file — prevents deeply-nested values
-    // from causing recursive stack growth in the Rust drop path.
     check_json_depth(data, 50)
 }
 
-/// C2: Write `bytes` to `path` atomically by writing to `path.tmp.<pid>` and
-/// renaming. Same-filesystem rename is atomic on POSIX and Windows ≥ Vista.
+/// Writes a temp file beside `path` and renames it over, so a crash mid-write leaves the old file.
 ///
-/// `context` names what is being written ("dictionary file", "config file"); it is the noun in
+/// `context` names what is being written ("dictionary file", "books.json"); it is the noun in
 /// every error the caller reports, so a failed config save does not claim a dictionary failed.
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8], context: &str) -> Result<(), String> {
     let parent = path
         .parent()
         .ok_or_else(|| format!("Invalid {} path", context))?;
-    // Use the file name + ".tmp" + pid so concurrent writers don't collide.
     let file_name = path
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or_else(|| format!("Invalid {} name", context))?;
-    // pid alone is shared by every writer in this process; the counter keeps two concurrent
+    // The pid alone is shared by every writer in this process; the counter keeps two concurrent
     // writes to one path from sharing a temp file.
     static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
     let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
@@ -477,7 +424,6 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8], context: &str) -> Result<(
     fs::write(&tmp_path, bytes).map_err(|e| sanitize_io_error(e, context))?;
 
     if let Err(e) = fs::rename(&tmp_path, path) {
-        // Best-effort cleanup of the temp file on rename failure.
         let _ = fs::remove_file(&tmp_path);
         return Err(sanitize_io_error(e, context));
     }
@@ -485,8 +431,8 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8], context: &str) -> Result<(
     Ok(())
 }
 
-/// Why a dictionary file could not be read. `read_dictionary_file` turns each one into
-/// its message; a missing file is not one of them (see `read_dictionary_file`).
+/// Why a dictionary file could not be read. A missing file is not one of these (see
+/// `read_dictionary_file`).
 #[derive(Debug)]
 enum LoadFailure {
     /// Over the size limit, or its metadata could not be read. The message is already sanitized.
@@ -508,9 +454,9 @@ impl LoadFailure {
     }
 }
 
-/// The one way to load a dictionary's entries, always from the disk. There is no cache in front of it:
-/// Cmd-R means "read the files again", and an earlier copy, once edited in the app, would be
-/// saved over a change made outside it (#177).
+/// Loads a dictionary's entries, always from the disk. There is no cache in front of it: Cmd-R means
+/// "read the files again", and an earlier copy, once edited in the app, would be saved over a change
+/// made outside it (#177).
 ///
 /// A file that does not exist is an empty dictionary, not an unread one: nothing seeds the
 /// dictionary directory, so a fresh install or a reset has no `phrases.json` until the first
@@ -524,7 +470,7 @@ pub(crate) fn read_dictionary_file(
     Ok(data.unwrap_or_else(|| serde_json::json!({})))
 }
 
-/// Read and guard one dictionary file; `None` when there is no such file.
+/// `None` when there is no such file.
 fn read_guarded(path: &PathBuf) -> Result<Option<serde_json::Value>, LoadFailure> {
     // Checked before the size guard, whose metadata call would turn a missing file into a failure.
     if let Err(e) = fs::metadata(path) {
@@ -533,7 +479,6 @@ fn read_guarded(path: &PathBuf) -> Result<Option<serde_json::Value>, LoadFailure
         }
     }
 
-    // SECURITY: Check file size before reading
     validate_file_size(path, MAX_JSON_SIZE_BYTES).map_err(LoadFailure::Rejected)?;
 
     let contents = match fs::read_to_string(path) {
@@ -544,9 +489,8 @@ fn read_guarded(path: &PathBuf) -> Result<Option<serde_json::Value>, LoadFailure
     let data: serde_json::Value =
         serde_json::from_str(&contents).map_err(|_| LoadFailure::InvalidJson)?;
 
-    // SECURITY: Re-run the same guard sequence as save_dictionary/import_dictionaries on load,
-    // not just on write. A file written externally or imported from a ZIP could bypass those
-    // guards, causing unbounded trie memory growth or stack pressure from pathological nesting.
+    // SECURITY: a file can be changed outside the app, so what `save_dictionary` refuses is refused
+    // here too.
     validate_dictionary_payload(&data).map_err(LoadFailure::Invalid)?;
     Ok(Some(data))
 }
@@ -556,6 +500,11 @@ pub(crate) fn get_app_data_dir(app_handle: &tauri::AppHandle) -> Result<std::pat
         .path()
         .app_data_dir()
         .map_err(|_| "Failed to locate application data directory".to_string())
+}
+
+/// What an error calls the file: its name alone, since a path must not reach the frontend.
+fn file_label(path: &Path) -> &str {
+    path.file_name().and_then(|name| name.to_str()).unwrap_or("file")
 }
 
 /// Load one of the app's JSON files, or `default` when it does not exist.
@@ -570,7 +519,6 @@ fn load_json_file_with_default(
     path: &PathBuf,
     default: serde_json::Value,
 ) -> Result<DictionaryResponse, String> {
-    // SECURITY: Check file size before reading to prevent DoS
     match fs::metadata(path) {
         Ok(metadata) if metadata.len() > MAX_JSON_SIZE_BYTES as u64 => {
             return quarantine_json_file(path, default);
@@ -579,7 +527,7 @@ fn load_json_file_with_default(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             return Ok(DictionaryResponse::ok_with_data(default));
         }
-        Err(e) => return Err(sanitize_io_error(e, "config file")),
+        Err(e) => return Err(sanitize_io_error(e, file_label(path))),
     }
     match fs::read_to_string(path) {
         Ok(contents) => match serde_json::from_str::<serde_json::Value>(&contents) {
@@ -590,13 +538,12 @@ fn load_json_file_with_default(
             Ok(DictionaryResponse::ok_with_data(default))
         }
         Err(e) if e.kind() == std::io::ErrorKind::InvalidData => quarantine_json_file(path, default),
-        Err(e) => Err(sanitize_io_error(e, "config file")),
+        Err(e) => Err(sanitize_io_error(e, file_label(path))),
     }
 }
 
-/// Rename an unreadable JSON file aside and answer with `default` — see
-/// `load_json_file_with_default`. If the rename itself fails, nothing is set aside and the
-/// load fails, so the caller still refuses to save over the file.
+/// See `load_json_file_with_default`. If the rename itself fails, the load fails, so the caller still
+/// refuses to save over the file.
 fn quarantine_json_file(
     path: &PathBuf,
     default: serde_json::Value,
@@ -608,7 +555,7 @@ fn quarantine_json_file(
         .unwrap_or(0);
     let name = format!("{}.corrupt-{}.json", stem, millis);
     let target = path.with_file_name(&name);
-    fs::rename(path, &target).map_err(|e| sanitize_io_error(e, "unreadable config file"))?;
+    fs::rename(path, &target).map_err(|e| sanitize_io_error(e, file_label(path)))?;
     eprintln!("Quarantined unreadable {} as {}", path.display(), name);
     let mut response = DictionaryResponse::ok_with_data(default);
     response.quarantined = Some(name);
@@ -619,23 +566,17 @@ fn save_json_file(
     path: &Path,
     data: &serde_json::Value,
 ) -> Result<DictionaryResponse, String> {
-    // SECURITY: Check nesting depth before serializing. serde_json::to_string_pretty
-    // operates on an already-deserialized Value (heap-allocated), so stack overflow
-    // during serialization is not the primary risk — but pathological nesting can
-    // cause unbounded recursion in the Rust drop path for deeply-nested Values.
-    // Config data should never exceed a few levels deep.
     check_json_depth(data, 50)?;
-    let json_string = serde_json::to_string_pretty(data).map_err(|_| "Failed to serialize config data".to_string())?;
-    // SECURITY: Mirror the size check in save_dictionary — defend-in-depth
-    // against a malicious or buggy frontend payload bloating config files on disk.
+    let label = file_label(path);
+    let json_string = serde_json::to_string_pretty(data).map_err(|_| format!("Failed to serialize {label}"))?;
     if json_string.len() > MAX_JSON_SIZE_BYTES {
         return Err(format!(
-            "Config too large: {} MB (max: {} MB)",
+            "{label} is too large: {} MB (max: {} MB)",
             json_string.len() / 1024 / 1024,
             MAX_JSON_SIZE_BYTES / 1024 / 1024
         ));
     }
-    write_atomic(path, json_string.as_bytes(), "config file")?;
+    write_atomic(path, json_string.as_bytes(), label)?;
     Ok(DictionaryResponse::ok())
 }
 
@@ -680,15 +621,10 @@ app_files! {
     Config: "config.json", {};
     TransformRules: "transform-rules.json", [];
     Appearance: "appearance.json", {};
-    /// Reader book records: a map of fingerprint -> record, each record an authoritative half
-    /// (fingerprint, reading position) plus a regenerable cached half (title, last-known path,
-    /// line count, encoding, size/mtime, availability). The reconciliation logic (lazy
-    /// fingerprint recompute, relink-on-move, unavailable marking) lives entirely in TS
-    /// (`src/utils/reader/`).
+    /// Reader book records, keyed by fingerprint (`BookRecord` in `src/types/ReaderTypes.ts`).
     Books: "books.json", {};
     /// The Worklist's intentional-duplicate marks (GLOSSARY.md "Intentional duplicate"):
-    /// `{ "marks": [{ family, source, dictionaryIds }] }`. Keys, validation and the rename
-    /// carry live in TS (`IntentionalMarksBackend.ts`).
+    /// `{ "marks": [{ family, source, dictionaryIds }] }` (`IntentionalMarks.ts`).
     IntentionalMarks: "intentional-duplicates.json", {};
 }
 
@@ -779,7 +715,6 @@ pub async fn export_dictionaries(
 ) -> Result<DictionaryResponse, String> {
     let dictionary_path = get_dictionary_path(&app_handle)?;
 
-    // Use dialog to get save location
     use tauri_plugin_dialog::DialogExt;
     let file_path = app_handle.dialog()
         .file()
@@ -796,11 +731,6 @@ pub async fn export_dictionaries(
     export_dictionaries_impl(&dictionary_path, &file_path)
 }
 
-/// Reads every `*.json` dictionary file in `dictionary_path` and writes it into a ZIP archive
-/// at `output_zip_path`. Pure filesystem function — no `AppHandle`/dialog — the command
-/// wrapper resolves the dialog-picked save location before calling this, so it is directly
-/// unit-testable against a temp directory.
-///
 /// A file it cannot copy is left out and named: `success` with `error` set. The ZIP is built in
 /// memory and written in one step, so a failed export leaves the file it would have replaced.
 fn export_dictionaries_impl(
@@ -830,7 +760,6 @@ fn export_dictionaries_impl(
         return Ok(DictionaryResponse::err(format!("no dictionary could be copied: {}", left_out)));
     }
 
-    // Write to ZIP sequentially (ZIP format requires sequential writes)
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     let options = SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
@@ -858,18 +787,13 @@ fn export_dictionaries_impl(
 /// A dictionary file's name and text, or its name with why it cannot be copied.
 fn read_for_export(path: &Path) -> Result<(String, String), String> {
     let file_name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    // SECURITY: Validate the filename before embedding it in the ZIP entry name.
-    // A filename containing path separators (e.g. "../evil.json") created outside
-    // the app would be embedded verbatim in the export, producing a ZIP that could
-    // be used to traverse paths in other tools.  Import already validates on its
-    // side, but the export should not produce corrupt/dangerous ZIPs regardless.
-    // strip_suffix avoids the over-stripping hazard of trim_end_matches(".json").
+    // SECURITY: a file made outside the app can have a backslash in its name, which other tools may
+    // read as a path when they unpack the ZIP.
     let base_name = file_name.strip_suffix(".json").unwrap_or(&file_name);
     if path.to_str().is_none() || validate_dictionary_id(base_name).is_err() {
         return Err(format!("{} (its name can't be used)", file_name));
     }
-    // SECURITY: the size first, as read_dictionary_file does, so a file grown outside the app
-    // is never read into memory whole.
+    // SECURITY: the size first, so a file grown outside the app is never read into memory whole.
     if fs::metadata(path).is_ok_and(|data| data.len() > MAX_JSON_SIZE_BYTES as u64) {
         return Err(format!("{} (it is over {} MB)", file_name, MAX_JSON_SIZE_BYTES / 1024 / 1024));
     }
@@ -885,7 +809,6 @@ pub async fn import_dictionaries(
 ) -> Result<DictionaryResponse, String> {
     let dictionary_path = get_or_create_dictionary_dir(&app_handle)?;
 
-    // Use dialog to get file to import
     use tauri_plugin_dialog::DialogExt;
     let file_path = app_handle.dialog()
         .file()
@@ -907,15 +830,10 @@ pub async fn import_dictionaries(
     import_dictionaries_impl(&dictionary_path, &file_path)
 }
 
-/// Extracts every valid `*.json` entry from the ZIP archive at `zip_file_path` into
-/// `dictionary_path`. Pure filesystem function — no `AppHandle`/dialog — the command wrapper
-/// resolves the dialog-picked source archive before calling this, so it is directly
-/// unit-testable against a temp directory and an in-memory-built ZIP.
 fn import_dictionaries_impl(
     dictionary_path: &Path,
     zip_file_path: &Path,
 ) -> Result<DictionaryResponse, String> {
-    // Open ZIP file
     let zip_file = fs::File::open(zip_file_path).map_err(|e| sanitize_io_error(e, "import file"))?;
     let mut archive = ZipArchive::new(zip_file)
         .map_err(|_| "Failed to read ZIP archive: invalid or corrupted format".to_string())?;
@@ -923,11 +841,8 @@ fn import_dictionaries_impl(
     let mut file_count = 0;
     let mut errors = Vec::new();
 
-    // Extract each file
     for i in 0..archive.len() {
-        // Use match instead of ? so a single corrupted entry accumulates an error and
-        // continues, consistent with the rest of the loop body.  Using ? here would
-        // abort the whole import and leave the already-written files unreported.
+        // Not `?`, which would abort the import and leave the files already written unreported.
         let file = match archive.by_index(i) {
             Ok(f) => f,
             Err(_) => {
@@ -943,32 +858,20 @@ fn import_dictionaries_impl(
             }
         };
 
-        // Only process JSON files; exclude .trie.json cache files (consistent with
-        // list_proper_nouns_dictionaries which also excludes them).
+        // `.trie.json` files are caches an older version left behind (ADR-075).
         if !filename.ends_with(".json") || filename.ends_with(".trie.json") {
             continue;
         }
 
-        // Validate the base name to prevent path-traversal writes.
-        // A ZIP entry like "../../evil.json" passes the .ends_with check above
-        // but would escape the dictionaries directory without this validation.
-        // strip_suffix removes the literal substring ".json"; trim_end_matches
-        // would strip individual characters from the set {'.','j','s','o','n'},
-        // which over-strips names like "son.json" → "".
+        // SECURITY: an entry named "../../evil.json" would be written outside the folder.
         let base_name = filename.strip_suffix(".json").unwrap(); // safe: ends_with checked above
         if let Err(e) = validate_dictionary_id(base_name) {
             errors.push(format!("{}: {}", filename, e));
             continue;
         }
 
-        // SECURITY: Defend against ZIP-bomb DoS (MEDIUM-3 fix).
-        //
-        // file.size() returns the *reported* uncompressed size from the ZIP central
-        // directory — an attacker-controlled value.  A crafted archive can report
-        // size() = 0 while decompressing to gigabytes.  The header check below is
-        // kept as a fast pre-flight, but the authoritative guard is the .take() limit
-        // on the actual read: reading stops after MAX_JSON_SIZE_BYTES + 1 bytes
-        // regardless of what the header claims.
+        // SECURITY: `size()` is what the archive reports, so a crafted one can understate it. This is
+        // only a quick check; the `.take()` below is the limit that holds.
         if file.size() > MAX_JSON_SIZE_BYTES as u64 {
             errors.push(format!(
                 "{}: file too large ({} MB, max: {} MB)",
@@ -979,8 +882,6 @@ fn import_dictionaries_impl(
             continue;
         }
 
-        // Validate JSON before writing — use .take() so decompressed output is
-        // hard-capped even if the ZIP header lied about the uncompressed size.
         let mut contents = String::new();
         if let Err(e) = file.take(MAX_JSON_SIZE_BYTES as u64 + 1).read_to_string(&mut contents) {
             errors.push(format!("{}: {}", filename, sanitize_io_error(e, "ZIP entry content")));
@@ -997,18 +898,11 @@ fn import_dictionaries_impl(
 
         match serde_json::from_str::<serde_json::Value>(&contents) {
             Ok(data) => {
-                // SECURITY: Same guard sequence as save_dictionary and read_dictionary_file —
-                // entry-count cap + nesting depth. serde_json limits deserialization to
-                // 128 levels, but deep Values cause unbounded recursion in the Rust drop
-                // path; cap at 50 as defense-in-depth.
                 if let Err(e) = validate_dictionary_payload(&data) {
                     errors.push(format!("{}: {}", filename, e));
                     continue;
                 }
-                // Use validated base_name (not raw filename from ZIP header) to build the
-                // output path, eliminating the distance between validation and use.
-                // Writes contents verbatim (not re-serialized) — preserves the imported
-                // file's on-disk format exactly.
+                // The text as imported, not re-serialized, so the file keeps its own format.
                 let output_path = dictionary_path.join(format!("{}.json", base_name));
                 if let Err(e) =
                     write_atomic(&output_path, contents.as_bytes(), "dictionary file")
@@ -1019,8 +913,7 @@ fn import_dictionaries_impl(
                 file_count += 1;
             }
             Err(_) => {
-                // Do not include the serde_json error in the message — it may embed a snippet
-                // of the (attacker-controlled) ZIP entry content in its Display output.
+                // The serde_json error can quote the entry's content, so it stays out of the message.
                 errors.push(format!("{}: invalid JSON format", filename));
             }
         }
@@ -1078,18 +971,13 @@ pub async fn load_dictionaries_parallel(
     Ok(load_dictionaries_parallel_impl(&dictionary_path, &dictionary_ids))
 }
 
-/// Loads every dictionary in `dictionary_ids` from `dictionary_path` in parallel across all
-/// CPU cores. Pure filesystem function — no `AppHandle` — directly unit-testable against a
-/// temp directory.
 fn load_dictionaries_parallel_impl(
     dictionary_path: &Path,
     dictionary_ids: &[String],
 ) -> BatchDictionaryResponse {
-    // Use Rayon to load dictionaries in parallel across all CPU cores
     let results: Vec<BatchDictionaryResult> = dictionary_ids
         .par_iter()
         .map(|dictionary_id| {
-            // SECURITY: Validate dictionary ID to prevent path traversal
             if let Err(e) = validate_dictionary_id(dictionary_id) {
                 return BatchDictionaryResult::err(dictionary_id, e);
             }
@@ -1113,9 +1001,7 @@ fn load_dictionaries_parallel_impl(
     }
 }
 
-/// Swaps `old` to `new` wherever it appears in `activeProperNouns` (array),
-/// `lastSelectedDictionary` (string), or `defaultQuickAddDictionary` (string) on `config`.
-/// No-op if `old` isn't referenced.
+/// The keys that hold a dictionary id are held to `dictionary_id_rules.json` (ADR-060).
 fn substitute_dictionary_reference(config: &mut serde_json::Value, old: &str, new: &str) {
     if let Some(active) = config.get_mut("activeProperNouns") {
         if let Some(active_array) = active.as_array_mut() {
@@ -1155,7 +1041,6 @@ pub async fn rename_proper_nouns_dictionary(
     )
 }
 
-/// One file a rename moves.
 struct FileMove {
     from: PathBuf,
     to: PathBuf,
@@ -1211,21 +1096,18 @@ fn carry_out(
     })
 }
 
-/// Renames a `properNouns-*` dictionary: its file, the paired `patterns-f_*` / `patterns-_*` file
-/// and every reference in `config.json`. Everything is worked out and checked before a file moves,
-/// then `carry_out` does all of it or none. Pure filesystem function — no `AppHandle` — directly
-/// unit-testable against a temp directory.
+/// Renames the file, the paired `patterns-f_*` / `patterns-_*` file and every reference in
+/// `config.json`. Everything is worked out and checked before a file moves, then `carry_out` does all
+/// of it or none.
 fn rename_proper_nouns_dictionary_impl(
     dictionary_path: &Path,
     config_path: &Path,
     old_dictionary_id: &str,
     new_dictionary_id: &str,
 ) -> Result<DictionaryResponse, String> {
-    // SECURITY: Validate both dictionary IDs to prevent path traversal
     validate_dictionary_id(old_dictionary_id)?;
     validate_dictionary_id(new_dictionary_id)?;
 
-    // Validate dictionary IDs
     if old_dictionary_id == "properNouns" {
         return Ok(DictionaryResponse::err("Cannot rename the default 'properNouns' dictionary"));
     }
@@ -1261,9 +1143,8 @@ fn rename_proper_nouns_dictionary_impl(
         }
     }
 
-    // A config that exists but cannot be read or parsed refuses the rename before anything
-    // moves — skipping the swap would rename the file and leave config naming the old id,
-    // with nothing to say so. A missing config proceeds: nothing references the dictionary.
+    // Skipping the swap for an unreadable config would leave it naming the old id, with nothing to say
+    // so. A missing config proceeds: nothing references the dictionary.
     let config_unreadable = || {
         DictionaryResponse::err("Rename refused: config.json could not be read. Fix or remove it, then retry.")
     };
@@ -1287,17 +1168,11 @@ fn rename_proper_nouns_dictionary_impl(
     Ok(DictionaryResponse::ok_with_message(format!("Renamed '{}' to '{}'", old_dictionary_id, new_dictionary_id)))
 }
 
-// ============================================================================
-// Unit Tests
-// ============================================================================
-
 #[cfg(test)]
 // Tests write their fixtures straight to a temp dir; a torn fixture fails the test, not a user.
 #[allow(clippy::disallowed_methods)]
 mod tests {
     use super::*;
-
-    // ── DictionaryResponse constructors ──────────────────────────────────────
 
     #[test]
     fn test_response_ok_has_success_true_and_all_none() {
@@ -1344,8 +1219,6 @@ mod tests {
         assert!(r.message.is_none());
     }
 
-    // ── validate_dictionary_payload ──────────────────────────────────────────
-
     #[test]
     fn test_validate_dictionary_payload_accepts_small_flat_object() {
         let data = serde_json::json!({"你好": "xin chào"});
@@ -1380,10 +1253,6 @@ mod tests {
         let err = validate_dictionary_payload(&data).unwrap_err();
         assert!(err.contains("nesting too deep"));
     }
-
-    // ── create_proper_noun_file ───
-    // Pure filesystem function (no AppHandle) backing create_proper_nouns_dictionary
-    // and create_fiction_dictionary_pair — directly unit-testable.
 
     fn temp_test_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
@@ -1424,12 +1293,8 @@ mod tests {
         }
     }
 
-    /// Exercises the same `load_json_file_with_default`/`save_json_file` round trip
-    /// `load_app_file`/`save_app_file` delegate to, for every `AppFile`. Those two need a real
-    /// `AppHandle` (path resolution only) so aren't unit-tested directly; this covers the part
-    /// that actually varies per kind.
     #[test]
-    fn test_app_file_save_failure_names_the_config_file_not_a_dictionary() {
+    fn test_a_failed_save_names_its_file() {
         let dir = temp_test_dir("app_file_save_failure_context");
         let missing_parent = dir.join("no-such-dir").join("appearance.json");
 
@@ -1437,7 +1302,88 @@ mod tests {
             .err()
             .expect("saving into a missing directory must fail");
 
-        assert_eq!(err, "config file not found");
+        assert_eq!(err, "appearance.json not found");
+        assert_eq!(
+            create_proper_noun_file(&dir.join("no-such-dir"), "properNouns-f_Test"),
+            Err("properNouns-f_Test.json not found".to_string())
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_a_failed_read_names_its_file_and_moves_nothing() {
+        let dir = temp_test_dir("app_file_read_failure");
+        // Reading a folder as a file fails with an I/O error, not a missing or damaged file.
+        let path = dir.join("books.json");
+        fs::create_dir(&path).unwrap();
+
+        let err = load_json_file_with_default(&path, serde_json::json!({}))
+            .err()
+            .expect("a failed read must be an error");
+
+        assert_eq!(err, "Failed to access books.json");
+        assert!(path.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_create_pair_makes_both_files() {
+        let dir = temp_test_dir("create_pair");
+
+        let response = create_fiction_dictionary_pair_impl(
+            &dir,
+            "properNouns-f_Test",
+            |path| save_json_file(path, &serde_json::json!({})).map(|_| ()),
+            |_| panic!("nothing to roll back"),
+        )
+        .unwrap();
+
+        assert!(response.success);
+        assert_eq!(fs::read_to_string(dir.join("properNouns-f_Test.json")).unwrap(), "{}");
+        assert_eq!(fs::read_to_string(dir.join("patterns-f_Test.json")).unwrap(), "{}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_create_pair_deletes_the_names_file_when_the_patterns_file_fails() {
+        let dir = temp_test_dir("create_pair_rollback");
+
+        let response = create_fiction_dictionary_pair_impl(
+            &dir,
+            "properNouns-f_Test",
+            |_| Err("disk full".to_string()),
+            |path| fs::remove_file(path),
+        )
+        .unwrap();
+
+        assert_eq!(
+            response.error.as_deref(),
+            Some("Failed to create paired patterns dictionary: disk full. Rolled back.")
+        );
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_create_pair_names_the_file_a_failed_rollback_leaves() {
+        let dir = temp_test_dir("create_pair_failed_rollback");
+
+        let response = create_fiction_dictionary_pair_impl(
+            &dir,
+            "properNouns-f_Test",
+            |_| Err("disk full".to_string()),
+            |_| Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
+        )
+        .unwrap();
+
+        assert_eq!(
+            response.error.as_deref(),
+            Some(
+                "Failed to create paired patterns dictionary: disk full. \
+                 properNouns-f_Test.json could not be removed and is still there."
+            )
+        );
+        assert!(dir.join("properNouns-f_Test.json").exists());
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1447,11 +1393,9 @@ mod tests {
             let dir = temp_test_dir(&format!("app_file_round_trip_{}", kind.filename()));
             let path = dir.join(kind.filename());
 
-            // Missing file returns the kind's empty value.
             let loaded = load_json_file_with_default(&path, kind.empty_value()).unwrap();
             assert_eq!(loaded.data, Some(kind.empty_value()));
 
-            // Saved data round-trips exactly, independent of the default.
             let payload = serde_json::json!({ "marker": kind.filename() });
             save_json_file(&path, &payload).unwrap();
             let reloaded = load_json_file_with_default(&path, kind.empty_value()).unwrap();
@@ -1472,8 +1416,7 @@ mod tests {
 
             assert_eq!(loaded.data, Some(kind.empty_value()));
             let name = loaded.quarantined.expect("the response names the set-aside file");
-            // Moved, not deleted: the unreadable bytes survive beside the path, and the path
-            // itself is free for the next save.
+            // Moved, not deleted: the unreadable bytes survive beside the path.
             assert!(!path.exists());
             assert_eq!(fs::read_to_string(dir.join(&name)).unwrap(), "{ not json");
             assert!(name.starts_with(path.file_stem().unwrap().to_str().unwrap()));
@@ -1552,8 +1495,7 @@ mod tests {
 
     #[test]
     fn test_create_proper_noun_file_leaves_config_alone() {
-        // Activation is the frontend's. A config beside the dictionary is neither read
-        // nor rewritten, whether it is well-formed or not.
+        // Activation is the frontend's (ADR-060).
         let dir = temp_test_dir("create_leaves_config");
         let config_path = dir.join("config.json");
         fs::write(&config_path, r#"{"activeProperNouns": [], "other": 1}"#).unwrap();
@@ -1567,10 +1509,6 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir);
     }
-
-    // ── create_structural_patterns_dictionary_impl ──
-    // Pure filesystem functions (no AppHandle) backing the two structural-patterns commands —
-    // architecture review 2026-07-18, candidate 3.
 
     #[test]
     fn test_create_structural_patterns_creates_empty_file() {
@@ -1629,9 +1567,6 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    // ── substitute_dictionary_reference ───────────────────────────────────────
-    // Pure Value-mutation function: the config half of rename_proper_nouns_dictionary.
-
     #[test]
     fn test_substitute_swaps_matching_entry_in_active_proper_nouns() {
         let mut config = serde_json::json!({"activeProperNouns": ["properNouns-f_Old", "properNouns-Other"]});
@@ -1677,8 +1612,7 @@ mod tests {
         assert_eq!(config["defaultQuickAddDictionary"], serde_json::json!("properNouns-f_New"));
     }
 
-    // ── Parity with the TS half (ADR-060) ───────────────────────────────────
-    // `src/utils/__tests__/DictionaryIdRules.parity.test.ts` reads the same fixture.
+    // `src/utils/__tests__/DictionaryIdRules.parity.test.ts` holds the TS half to this file (ADR-060).
     fn id_rules_fixture() -> serde_json::Value {
         serde_json::from_str(include_str!("../../src/test/fixtures/dictionary_id_rules.json"))
             .expect("dictionary_id_rules.json is valid JSON")
@@ -1706,8 +1640,7 @@ mod tests {
 
     /// Rust accepts every id the TS product rule accepts, and rejects the unsafe ones. It is
     /// looser than TS on purpose (it accepts `properNouns-Foo!`): tightening it would stop it
-    /// listing a file already on disk. `src/utils/__tests__/DictionaryIdRules.parity.test.ts`
-    /// holds the TS half of the table.
+    /// listing a file already on disk.
     #[test]
     fn test_dictionary_id_safety_matches_the_shared_fixture() {
         let fixture = id_rules_fixture();
@@ -1774,8 +1707,6 @@ mod tests {
         assert_eq!(config, serde_json::json!({}));
     }
 
-    // ── Test helpers for the command-handler bodies below ────────────────────
-
     fn build_test_zip(path: &PathBuf, entries: &[(&str, &str)]) {
         let file = fs::File::create(path).unwrap();
         let mut zip = ZipWriter::new(file);
@@ -1809,8 +1740,6 @@ mod tests {
         v
     }
 
-    // ── load_dictionaries_parallel_impl ───────────────────────────────────────
-
     #[test]
     fn test_load_parallel_reads_valid_dictionaries() {
         let dir = temp_test_dir("load_parallel_valid");
@@ -1831,8 +1760,7 @@ mod tests {
 
     #[test]
     fn test_load_parallel_reads_a_file_changed_outside_the_app() {
-        // Cmd-R and the Reload button come through here. Answering with an earlier copy would let
-        // the next in-app edit save that copy over the outside change (#177).
+        // An earlier copy would be saved over the outside change by the next in-app edit (#177).
         let dir = temp_test_dir("load_parallel_outside_change");
         fs::write(dir.join("phrases.json"), r#"{"a":"old"}"#).unwrap();
         let ids = ["phrases".to_string()];
@@ -1861,9 +1789,8 @@ mod tests {
 
     #[test]
     fn test_load_parallel_loads_a_missing_file_as_empty() {
-        // A missing file is an empty dictionary the first Add will create, not an unread one:
-        // an unread dictionary refuses every save, which would make a fresh install's
-        // hard-coded dictionaries (`phrases`, `patterns`, ...) impossible to add to.
+        // An unread dictionary refuses every save, which would make a fresh install's dictionaries
+        // (`phrases`, `patterns`, ...) impossible to add to.
         let dir = temp_test_dir("load_parallel_missing");
 
         let response = load_dictionaries_parallel_impl(&dir, &["phrases".to_string()]);
@@ -1965,8 +1892,6 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir);
     }
-
-    // ── export_dictionaries_impl ───────────────────────────────────────────────
 
     #[test]
     fn test_export_writes_all_json_files_into_zip() {
@@ -2077,8 +2002,6 @@ mod tests {
         let _ = fs::remove_file(&zip_path);
     }
 
-    // ── import_dictionaries_impl ───────────────────────────────────────────────
-
     #[test]
     fn test_import_extracts_valid_entries_and_writes_files() {
         let dir = temp_test_dir("import_valid");
@@ -2187,8 +2110,6 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir);
     }
-
-    // ── rename_proper_nouns_dictionary_impl ─────────────────────────────────────
 
     #[test]
     fn test_rename_happy_path_moves_file_and_updates_config() {
@@ -2309,8 +2230,6 @@ mod tests {
         let dir = temp_test_dir("rename_cascade_collision_no_overwrite");
         fs::write(dir.join("properNouns-f_Old.json"), "{}").unwrap();
         fs::write(dir.join("patterns-f_Old.json"), r#"{"marker":"old"}"#).unwrap();
-        // A real patterns-f_New.json already exists with its own content — the
-        // cascade must reject the rename rather than silently overwrite it.
         fs::write(dir.join("patterns-f_New.json"), r#"{"marker":"preexisting"}"#).unwrap();
         let config_path = dir.join("config.json");
         fs::write(&config_path, r#"{"activeProperNouns": ["properNouns-f_Old"]}"#).unwrap();
@@ -2411,8 +2330,7 @@ mod tests {
         let dir = temp_test_dir("rename_rollback_config_failure");
         fs::write(dir.join("properNouns-Old.json"), "{}").unwrap();
         let config_path = dir.join("config.json");
-        // >50 levels deep — fails save_json_file's check_json_depth guard, forcing the
-        // undo in `carry_out`: the file goes back, the config was never written.
+        // Over 50 levels deep, so `save_json_file` refuses it after the file has moved.
         fs::write(&config_path, serde_json::to_string(&deeply_nested_json(60)).unwrap()).unwrap();
 
         let result = rename_proper_nouns_dictionary_impl(
@@ -2482,7 +2400,6 @@ mod tests {
         let dir = temp_test_dir("rename_rollback_cascade_collision");
         fs::write(dir.join("properNouns-f_Old.json"), "{}").unwrap();
         fs::write(dir.join("patterns-f_Old.json"), "{}").unwrap();
-        // The patterns target is taken, which is found before anything moves.
         fs::create_dir(dir.join("patterns-f_New.json")).unwrap();
         let config_path = dir.join("config.json");
         fs::write(&config_path, r#"{"activeProperNouns": ["properNouns-f_Old"]}"#).unwrap();
@@ -2639,8 +2556,6 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    // ── list_dictionaries_with_prefix ────────────────────────────────────────
-
     #[test]
     fn test_list_dictionaries_with_prefix_excludes_trie_json_cache_files() {
         let dir = temp_test_dir("list_prefix_trie_json");
@@ -2656,8 +2571,7 @@ mod tests {
     #[test]
     fn test_list_dictionaries_with_prefix_silently_drops_invalid_id() {
         let dir = temp_test_dir("list_prefix_invalid_id");
-        // Starts with the prefix and ends with .json, but the stripped base name
-        // contains ".." — fails validate_dictionary_id's path-traversal check.
+        // The prefix and extension match, but `validate_dictionary_id` refuses the "..".
         fs::write(dir.join("properNouns..evil.json"), "{}").unwrap();
         fs::write(dir.join("properNouns-Valid.json"), "{}").unwrap();
 
@@ -2681,8 +2595,8 @@ mod tests {
     fn test_list_dictionaries_with_prefix_ignores_non_matching_and_non_json_files() {
         let dir = temp_test_dir("list_prefix_mixed");
         fs::write(dir.join("properNouns-MyNovel.json"), "{}").unwrap();
-        fs::write(dir.join("patterns-MyNovel.json"), "{}").unwrap(); // different prefix
-        fs::write(dir.join("properNouns-MyNovel.txt"), "{}").unwrap(); // wrong extension
+        fs::write(dir.join("patterns-MyNovel.json"), "{}").unwrap();
+        fs::write(dir.join("properNouns-MyNovel.txt"), "{}").unwrap();
         fs::write(dir.join("README.md"), "notes").unwrap();
 
         let result = list_dictionaries_with_prefix(&dir, "properNouns").unwrap();
@@ -2694,7 +2608,7 @@ mod tests {
     #[test]
     fn test_list_dictionaries_with_prefix_propagates_read_dir_error() {
         let missing_dir = std::env::temp_dir().join("dictionary_commands_test_does_not_exist_12345");
-        let _ = fs::remove_dir_all(&missing_dir); // ensure it really doesn't exist
+        let _ = fs::remove_dir_all(&missing_dir);
 
         let result = list_dictionaries_with_prefix(&missing_dir, "properNouns");
 

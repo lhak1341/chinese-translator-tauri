@@ -234,7 +234,6 @@ const encoding: EncodingReport = {
   detectedLabel: 'UTF-8',
   strictlyClean: true,
   overridden: false,
-  reason: null,
   candidates: [],
 };
 
@@ -255,11 +254,9 @@ beforeEach(() => {
   appConfig.loadAppConfig.mockResolvedValue({ reader: { libraryPath: null } });
   tauriAPI.scanLibrary.mockResolvedValue({ libraryPath: '/lib', books: [libraryBook] });
   tauriAPI.indexOpenBook.mockResolvedValue(undefined);
-  tauriAPI.readBookLines.mockImplementation(async (_fp: string, start: number, end: number) => ({
-    start,
-    lines: Array.from({ length: end - start }, () => ''),
-    lineCount: end,
-  }));
+  tauriAPI.readBookLines.mockImplementation(async (_fp: string, start: number, end: number) =>
+    Array.from({ length: end - start }, () => '')
+  );
   reconcile.reconcileLibraryScan.mockResolvedValue({
     shelfBooks: [{ ...libraryBook, fingerprint: 'fp-1' }],
     unavailableBooks: [],
@@ -787,7 +784,7 @@ describe('ReaderTab reads the reopened page before the Reader mounts', () => {
     });
     tauriAPI.readBookLines.mockImplementation(async (_fp: string, start: number, end: number) => {
       events.push('fetch');
-      return { start, lines: Array(end - start).fill(''), lineCount: 10_000 };
+      return Array(end - start).fill('');
     });
   });
 

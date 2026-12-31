@@ -1,19 +1,8 @@
-//! Book loading: raw bytes in, decoded lines + line index + encoding report out.
+//! Book loading: raw bytes in, decoded lines, a line index and an encoding report out. Pure: no Tauri,
+//! no filesystem, no state (GLOSSARY.md "Book Loading").
 //!
-//! This module is deliberately pure — no Tauri, no filesystem, no state. The Tauri
-//! commands in `book_commands.rs` are thin wrappers that read a file and call in here,
-//! so everything worth testing is testable from a byte slice.
-//!
-//! Three decisions are load-bearing and documented where they are implemented:
-//!
-//! 1. Detection runs on a 64 KiB prefix, not the whole file. Detection is roughly two
-//!    orders of magnitude slower than decoding, and a prefix is equally decisive.
-//! 2. GB2312, GBK and GB18030 are three labels but one decoder. We report `GBK` plus a
-//!    `strictly_clean` flag rather than inventing a distinction the decoder cannot make.
-//! 3. A single-byte detection result (`windows-1252` and friends) is a red flag, not an
-//!    answer: one malformed byte anywhere disqualifies the correct multi-byte encoding in
-//!    the detector, and a single-byte encoding then decodes every byte without error,
-//!    producing whole-file mojibake that looks like success.
+//! Detection reads a 64 KiB prefix, not the whole file: the detector takes about 30 times as long as
+//! decoding, and on all 57 books of the library a prefix gives the same answer (2026-12-31).
 
 use chardetng::{EncodingDetector, Iso2022JpDetection, Utf8Detection};
 use encoding_rs::Encoding;
@@ -26,13 +15,7 @@ pub const PREFIX_BYTES: usize = 64 * 1024;
 /// Every entry is multi-byte on purpose — see `rank_multibyte_candidates`.
 pub const CANDIDATE_ENCODINGS: [&str; 3] = ["GBK", "UTF-8", "Big5"];
 
-// ============================================================================
-// Fingerprint
-// ============================================================================
-
-/// FNV-1a, 64-bit. The existing content-hash helper is unusable here: it is a 32-bit
-/// hash over *decoded text*, and the fingerprint has to exist before the encoding is
-/// trusted. This one takes raw bytes and never decodes.
+/// FNV-1a, 64-bit, over raw bytes: the fingerprint has to exist before the encoding is trusted.
 pub(crate) fn fnv1a64(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in bytes {
@@ -42,50 +25,40 @@ pub(crate) fn fnv1a64(bytes: &[u8]) -> u64 {
     hash
 }
 
-/// A book's identity: byte size plus a hash of its first 64 KB of raw bytes.
-///
-/// Size is free — the library listing already needs it — and it removes the one
-/// realistic prefix collision, two files that share a boilerplate header.
+/// A book's identity: byte size plus a hash of its first 64 KB of raw bytes. The size tells apart
+/// files that start with the same boilerplate.
 pub fn fingerprint(size: u64, prefix: &[u8]) -> String {
     let head = &prefix[..prefix.len().min(PREFIX_BYTES)];
     format!("{:016x}-{:016x}", size, fnv1a64(head))
 }
 
-// ============================================================================
-// Encoding report
-// ============================================================================
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EncodingReport {
-    /// The label the book will actually be decoded with.
+    /// What the book is decoded with, unless it starts with a byte order mark: `Encoding::decode`
+    /// follows the mark, whatever was detected or chosen.
     pub label: String,
-    /// What the detector said, before any of our own correction. Kept so the UI can
-    /// explain *why* an override is being asked for.
+    /// What the detector answered, before any correction of ours, for the prompt to show. After an
+    /// override, the label as it was asked for.
     pub detected_label: String,
     /// The detector answered with a single-byte encoding, so nothing may be decoded on its word
     /// alone: that is exactly the whole-file-mojibake case. The frontend reads `OpenStatus`.
     #[serde(skip)]
     pub needs_choice: bool,
-    /// GB-family only: true when the bytes stay inside GBK proper — no GB18030-only
-    /// four-byte sequences, no user-defined code points, no malformed sequences. Always
-    /// false for other encodings, where the distinction is meaningless.
+    /// True when the bytes stay inside GBK proper (`gb_strictly_clean`); always false for an encoding
+    /// outside the GB family.
     ///
-    /// Detection only ever sees the 64 KiB prefix, so the value a report carries out of
-    /// `detect_encoding` is provisional: a book can be clean for its whole first chapter
-    /// and reach outside GBK thousands of pages later. `load_book` re-decides it over the
-    /// whole file once the text exists — which is the value that reaches the UI.
+    /// `detect_encoding` sees only the prefix, so its value is provisional: a book can reach outside
+    /// GBK thousands of lines in. `load_book` decides it again over the whole file.
     pub strictly_clean: bool,
     /// Set when the user (not the detector) chose the encoding.
     pub overridden: bool,
-    /// Why the reader has to choose, shown in the prompt. `None` unless `needs_choice`.
-    pub reason: Option<String>,
-    /// Encodings offered in the manual override, best guess first.
+    /// Encodings offered in the manual override: best guess first after detection, in the order of
+    /// `CANDIDATE_ENCODINGS` after an override.
     pub candidates: Vec<String>,
 }
 
-/// Normalize the three GB labels onto the one decoder that serves all of them, and
-/// give every other encoding its canonical name.
+/// The three GB labels share one decoder, so they get one name.
 fn canonical_label(encoding: &'static Encoding) -> String {
     match encoding.name() {
         "GBK" | "gb18030" | "GB18030" => "GBK".to_string(),
@@ -102,17 +75,13 @@ pub fn encoding_for_label(label: &str) -> Option<&'static Encoding> {
     }
 }
 
-/// True for encodings that map every possible byte to some character. They can never
-/// fail, so they can never lose a "which encoding produced fewer replacement characters"
-/// contest — which is why such a tiebreak must exclude them rather than rank them.
 fn is_single_byte(encoding: &'static Encoding) -> bool {
     encoding.is_single_byte()
 }
 
-/// Rank multi-byte candidates by how cleanly they decode `bytes`, fewest malformed
-/// sequences first. Single-byte encodings are excluded from the pool entirely, not
-/// merely scored low: they produce zero replacement characters on any input and would
-/// win every tiebreak with mojibake.
+/// Rank multi-byte candidates by how cleanly they decode `bytes`, fewest malformed sequences first.
+/// Single-byte encodings are left out, not scored low: they decode nearly any byte, so they would win
+/// every tie-break with mojibake.
 pub fn rank_multibyte_candidates(bytes: &[u8]) -> Vec<(String, usize)> {
     let mut ranked: Vec<(String, usize)> = CANDIDATE_ENCODINGS
         .iter()
@@ -124,13 +93,12 @@ pub fn rank_multibyte_candidates(bytes: &[u8]) -> Vec<(String, usize)> {
             Some((canonical_label(encoding), count_malformed(encoding, bytes)))
         })
         .collect();
-    // Stable sort: ties keep CANDIDATE_ENCODINGS order, which puts the encoding this
-    // library actually uses first. Alphabetical tiebreaking would hand a tie to Big5.
+    // Stable sort: ties keep the order of CANDIDATE_ENCODINGS, which puts the encoding this library
+    // uses first.
     ranked.sort_by_key(|(_, malformed)| *malformed);
     ranked
 }
 
-/// Number of U+FFFD replacement characters `encoding` emits over `bytes`.
 fn count_malformed(encoding: &'static Encoding, bytes: &[u8]) -> usize {
     let (text, _, had_errors) = encoding.decode(bytes);
     if !had_errors {
@@ -139,11 +107,10 @@ fn count_malformed(encoding: &'static Encoding, bytes: &[u8]) -> usize {
     text.chars().filter(|c| *c == '\u{FFFD}').count()
 }
 
-/// True when the GB decoder stays inside GBK proper: no malformed sequences, no
-/// GB18030-only four-byte sequences, and no user-defined code points (which decode into
-/// the Unicode private use area and render as blanks or as whatever font happens to be
-/// loaded). One decoder serves GB2312, GBK and GB18030, so this flag — not a separate
-/// label — is the only honest way to say how far outside GBK proper a file reaches.
+/// True when the bytes stay inside GBK proper: no malformed sequences, no GB18030-only four-byte
+/// sequences, and no user-defined code points, which decode into the Unicode private use area and
+/// render as blanks or as whatever the font has there. A flag and not a label, since one decoder
+/// serves GB2312, GBK and GB18030.
 fn gb_strictly_clean(bytes: &[u8]) -> bool {
     if has_gb18030_four_byte_sequence(bytes) {
         return false;
@@ -152,8 +119,8 @@ fn gb_strictly_clean(bytes: &[u8]) -> bool {
     !had_errors && !text.chars().any(is_private_use)
 }
 
-/// Unicode private use area, including the two supplementary planes. GB18030 maps its
-/// user-defined byte ranges here.
+/// Unicode private use area, the two supplementary planes included. GB18030 maps its user-defined byte
+/// ranges here.
 fn is_private_use(c: char) -> bool {
     matches!(c, '\u{E000}'..='\u{F8FF}' | '\u{F0000}'..='\u{FFFFD}' | '\u{100000}'..='\u{10FFFD}')
 }
@@ -179,30 +146,23 @@ fn has_gb18030_four_byte_sequence(bytes: &[u8]) -> bool {
     false
 }
 
-/// Detect the encoding of a file from its prefix.
-///
-/// `prefix` is the first `PREFIX_BYTES` of the file (or the whole file, if shorter);
-/// `is_whole_file` tells the detector whether more bytes follow.
+/// `prefix` is the first `PREFIX_BYTES` of the file, or the whole file if shorter.
 pub fn detect_encoding(prefix: &[u8], is_whole_file: bool) -> EncodingReport {
     let mut detector = EncodingDetector::new(Iso2022JpDetection::Allow);
     detector.feed(prefix, is_whole_file);
     report_from_detection(detector.guess(None, Utf8Detection::Allow), prefix)
 }
 
-/// Turn one detector answer into a report. Split out from `detect_encoding` so the
-/// single-byte policy below can be tested directly: chardetng tolerates a stray byte or
-/// two and keeps its multi-byte answer, so a synthetic fixture cannot be relied on to
-/// drive the detector down this branch.
+/// Apart from `detect_encoding` so that the single-byte policy can be tested: chardetng tolerates some
+/// stray bytes, so a synthetic fixture cannot be relied on to drive it to a single-byte answer.
 pub fn report_from_detection(detected: &'static Encoding, prefix: &[u8]) -> EncodingReport {
     let detected_label = detected.name().to_string();
 
     let ranked = rank_multibyte_candidates(prefix);
     let candidates: Vec<String> = ranked.iter().map(|(label, _)| label.clone()).collect();
 
-    // A single-byte guess is the mojibake trap: it decodes anything, so the detector
-    // reaching for one means every multi-byte encoding was disqualified by a stray byte.
-    // Fall back to the best-decoding multi-byte encoding as a *suggestion* only, and
-    // set `needs_choice` so the caller has to ask the user.
+    // The mojibake trap: a single-byte encoding decodes nearly any byte, so this answer proves nothing.
+    // The multi-byte encoding that decodes best is only a suggestion, and the user is asked.
     if is_single_byte(detected) {
         let suggestion = candidates
             .first()
@@ -214,12 +174,6 @@ pub fn report_from_detection(detected: &'static Encoding, prefix: &[u8]) -> Enco
             needs_choice: true,
             strictly_clean: false,
             overridden: false,
-            reason: Some(
-                "The detector fell back to a single-byte Western encoding, which decodes \
-                 any byte sequence without error. That usually means one malformed byte \
-                 disqualified the real encoding. Choose the encoding manually."
-                    .to_string(),
-            ),
             candidates,
         };
     }
@@ -233,13 +187,11 @@ pub fn report_from_detection(detected: &'static Encoding, prefix: &[u8]) -> Enco
         needs_choice: false,
         strictly_clean,
         overridden: false,
-        reason: None,
         candidates,
     }
 }
 
-/// Build the report for a user-chosen encoding. No detection runs — the user's answer
-/// is authoritative — but the strictness flag is still reported.
+/// No detection runs: the user's answer is authoritative.
 pub fn report_for_override(bytes: &[u8], label: &str) -> Result<EncodingReport, String> {
     let encoding = encoding_for_label(label)
         .ok_or_else(|| format!("Unknown encoding label: {}", label))?;
@@ -251,19 +203,12 @@ pub fn report_for_override(bytes: &[u8], label: &str) -> Result<EncodingReport, 
         needs_choice: false,
         strictly_clean,
         overridden: true,
-        reason: None,
         candidates: CANDIDATE_ENCODINGS.iter().map(|s| s.to_string()).collect(),
     })
 }
 
-// ============================================================================
-// Decoding and the line index
-// ============================================================================
-
-/// A decoded book: one text buffer plus an index of logical lines into it.
-///
-/// Lines are stored as offsets rather than owned `String`s — a 16 MB novel is ~190,000
-/// lines, and one allocation per line is pure overhead when every read is a range.
+/// Lines are offsets rather than `String`s: a large novel has some 200,000, and one allocation each
+/// would be pure overhead.
 pub struct BookContent {
     pub text: String,
     /// `(start, end)` byte offsets into `text`, terminators already stripped.
@@ -276,16 +221,14 @@ impl BookContent {
         self.lines.len()
     }
 
-    /// Every line as a borrowed slice, in file order — line N here is line N everywhere
-    /// else a line number is used (reading position, chapter headers). Used by chapter
-    /// detection, which scans the whole book rather than a viewport window.
+    /// Every line in file order: line N here is line N everywhere else a line number is used (reading
+    /// position, chapter headers).
     pub fn line_slices(&self) -> Vec<&str> {
         self.lines.iter().map(|&(start, end)| &self.text[start..end]).collect()
     }
 
-    /// Lines `[start, end)`, clamped to the book. Blank lines come back as empty
-    /// strings: roughly half of a novel is blank, reading position is a raw file line
-    /// number, and dropping them server-side would create two numbering systems.
+    /// Lines `[start, end)`, clamped to the book. A blank line comes back as an empty string: a reading
+    /// position is a raw file line number, so dropping blank lines would create two numbering systems.
     pub fn slice(&self, start: usize, end: usize) -> Vec<String> {
         if start >= self.lines.len() || end <= start {
             return Vec::new();
@@ -298,11 +241,8 @@ impl BookContent {
     }
 }
 
-/// Index logical lines, stripping `\r\n` and `\n` terminators.
-///
-/// Line endings are not uniform across a real library: most files are CRLF, some are
-/// LF-only. Normalizing here means the frontend never sees the difference. A trailing
-/// terminator does not produce a phantom final line.
+/// Strips `\r\n` and `\n`, since the library holds both kinds of file and the frontend should not see
+/// the difference. A trailing terminator does not produce a phantom final line.
 pub fn index_lines(text: &str) -> Vec<(usize, usize)> {
     let bytes = text.as_bytes();
     let mut lines = Vec::new();
@@ -327,16 +267,13 @@ pub fn index_lines(text: &str) -> Vec<(usize, usize)> {
     lines
 }
 
-/// What `open_book` does with a file, once its bytes are in hand.
 pub enum LoadOutcome {
-    /// Decoded and ready to read.
     Loaded(BookContent),
-    /// The encoding could not be established. The book is *not* decoded — surfacing
-    /// mojibake as if it were the book is the failure this branch exists to prevent.
+    /// The encoding could not be established, so there is no text: mojibake shown as if it were the
+    /// book is what this prevents.
     NeedsEncodingChoice(EncodingReport),
 }
 
-/// A decoded file before anything is asked of its text.
 struct Decoded {
     text: String,
     had_errors: bool,
@@ -370,16 +307,14 @@ pub fn load_text(bytes: &[u8], label: Option<&str>) -> Option<String> {
     Some(decode(bytes, label).ok()?.ok()?.text)
 }
 
-/// Decode a whole file. `override_label` bypasses detection entirely.
+/// `override_label` bypasses detection entirely.
 pub fn load_book(bytes: &[u8], override_label: Option<&str>) -> Result<LoadOutcome, String> {
     let Decoded { text, had_errors, mut report } = match decode(bytes, override_label)? {
         Ok(decoded) => decoded,
         Err(report) => return Ok(LoadOutcome::NeedsEncodingChoice(report)),
     };
 
-    // Both reports above judged strictness from the 64 KiB prefix, because that is all
-    // detection reads. Now that the whole file is decoded, re-decide it from the whole
-    // file — reusing this decode rather than paying for a second one.
+    // The report judged this from the prefix. Decide it again over the whole file, reusing this decode.
     if report.label == "GBK" {
         report.strictly_clean = !had_errors
             && !has_gb18030_four_byte_sequence(bytes)
@@ -401,12 +336,9 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    // ── Corpus access ─────────────────────────────────────────────────────────
-    //
-    // Encoding and line-ending decisions here were derived from a real library, so the
-    // real library is the fixture — a synthetic one would let a regression pass. The
-    // path is overridable, and a missing corpus fails loudly rather than skipping
-    // silently, unless the opt-out is set explicitly.
+    // The encoding and line-ending decisions were derived from a real library, so that library is the
+    // fixture: a synthetic one would let a regression pass. A missing corpus fails loudly unless the
+    // opt-out is set.
 
     fn corpus_dir() -> Option<PathBuf> {
         if std::env::var("SKIP_READER_CORPUS_TESTS").is_ok() {
@@ -436,8 +368,7 @@ mod tests {
         Some(std::fs::read(path).expect("corpus file is readable"))
     }
 
-    /// Every `.txt` directly in the corpus root, sorted. Sub-directories (backups) are
-    /// not part of the library.
+    /// Sub-directories (backups) are not part of the library.
     fn corpus_books() -> Vec<PathBuf> {
         let Some(dir) = corpus_dir() else {
             return Vec::new();
@@ -451,13 +382,10 @@ mod tests {
         books
     }
 
-    // Names are identifiers, not content. Each is load-bearing for a specific decision.
     const GBK_CRLF_BOOK: &str = "Tạp đồ 卡徒.txt";
     const LF_ONLY_BOOK: &str = "Phàm nhân tu tiên truyện 凡人修仙传.txt";
     const GB18030_BOOK: &str = "Tru tiên 诛仙.txt";
     const MIXED_ENCODING_BOOK: &str = "淫荡少妇系列合集.txt";
-
-    // ── Fingerprint ───────────────────────────────────────────────────────────
 
     #[test]
     fn fingerprint_is_stable_for_identical_bytes() {
@@ -477,7 +405,6 @@ mod tests {
 
     #[test]
     fn fingerprint_distinguishes_equal_prefixes_at_different_sizes() {
-        // The realistic prefix collision: two files sharing a boilerplate header.
         let prefix = b"SHARED LIBRARY HEADER";
         assert_ne!(fingerprint(1_000, prefix), fingerprint(2_000, prefix));
     }
@@ -496,8 +423,7 @@ mod tests {
         let bytes = std::fs::read(dir.join(GBK_CRLF_BOOK)).expect("corpus file is readable");
         let before = fingerprint(bytes.len() as u64, &bytes);
 
-        // Copy the book somewhere else under a different name and fingerprint what comes
-        // back off disk, so the rename is a real one rather than true by construction.
+        // Read back from disk under another name, so that the rename is a real one.
         let moved = std::env::temp_dir().join(format!(
             "reader-renamed-{}-{}.txt",
             std::process::id(),
@@ -511,8 +437,6 @@ mod tests {
         let other = std::fs::read(dir.join(GB18030_BOOK)).expect("corpus file is readable");
         assert_ne!(before, fingerprint(other.len() as u64, &other));
     }
-
-    // ── Line index ────────────────────────────────────────────────────────────
 
     #[test]
     fn index_lines_strips_crlf_and_keeps_blank_lines() {
@@ -556,12 +480,8 @@ mod tests {
         assert!(content.slice(3, 1).is_empty());
     }
 
-    // ── The replacement-character tiebreak trap ───────────────────────────────
-
     #[test]
     fn single_byte_encodings_never_enter_the_tiebreak() {
-        // windows-1252 decodes any byte sequence with zero replacement characters, so a
-        // ranking that included it would hand it every contest. The pool must exclude it.
         let bytes = encoding_rs::GB18030.encode("中文小说测试").0.into_owned();
         let ranked = rank_multibyte_candidates(&bytes);
         assert!(
@@ -588,15 +508,11 @@ mod tests {
 
     #[test]
     fn a_single_byte_detection_needs_a_choice() {
-        // Driven through `report_from_detection` rather than the detector: chardetng
-        // tolerates a stray byte and keeps its GBK answer, so a synthetic fixture cannot
-        // be relied on to reach this branch. The policy is what matters — whatever puts
-        // the detector on a single-byte encoding, we must not act on that answer.
+        // Not through the detector: see `report_from_detection`.
         let bytes = encoding_rs::GB18030.encode("中文小说测试内容").0.into_owned();
         let report = report_from_detection(encoding_rs::WINDOWS_1252, &bytes);
         assert!(report.needs_choice);
         assert_eq!(report.detected_label, "windows-1252");
-        assert!(report.reason.is_some());
         // The suggestion offered instead is a multi-byte encoding that actually fits.
         assert_eq!(report.label, "GBK");
         assert!(!report.candidates.is_empty());
@@ -611,8 +527,6 @@ mod tests {
         assert!(!report.needs_choice);
     }
 
-    // ── Decoding ──────────────────────────────────────────────────────────────
-
     #[test]
     fn utf8_round_trips_through_detection() {
         let text = "第一章 开始\r\n\r\n第二章 继续\r\n";
@@ -623,9 +537,7 @@ mod tests {
 
     #[test]
     fn a_report_that_needs_a_choice_is_cleared_by_an_override() {
-        // The gate itself: a single-byte detection must stop the load, and an override
-        // must clear it. (The end-to-end case lives in the corpus test below, against
-        // the real file that provokes it.)
+        // The end-to-end case is the corpus test below, on the real file that provokes it.
         let report = report_from_detection(
             encoding_rs::WINDOWS_1252,
             &encoding_rs::GB18030.encode("中文小说").0,
@@ -637,7 +549,7 @@ mod tests {
     }
 
     #[test]
-    fn an_override_decodes_a_file_detection_refused() {
+    fn an_override_decodes_without_asking() {
         let mut bytes = encoding_rs::GB18030.encode("中文小说测试内容中文小说").0.into_owned();
         bytes.insert(6, 0x80);
         match load_book(&bytes, Some("GBK")).unwrap() {
@@ -667,8 +579,6 @@ mod tests {
             );
         }
     }
-
-    // ── Corpus ────────────────────────────────────────────────────────────────
 
     #[test]
     fn every_corpus_book_decodes_to_readable_chinese() {
@@ -713,13 +623,11 @@ mod tests {
         match load_book(&bytes, None).expect("load must not error") {
             LoadOutcome::NeedsEncodingChoice(report) => {
                 assert!(report.needs_choice);
-                assert!(report.reason.is_some());
                 assert!(!report.candidates.is_empty(), "an override needs choices");
                 assert!(report.candidates.iter().all(|c| c != "windows-1252"));
             }
             LoadOutcome::Loaded(_) => panic!("the mixed-encoding book must not open silently"),
         }
-        // The override is the escape hatch: the same file opens when the user insists.
         match load_book(&bytes, Some("GBK")).expect("override must not error") {
             LoadOutcome::Loaded(content) => assert!(content.line_count() > 0),
             LoadOutcome::NeedsEncodingChoice(_) => panic!("override must decode"),
@@ -731,10 +639,8 @@ mod tests {
         let Some(bytes) = corpus_file(GB18030_BOOK) else {
             return;
         };
-        // This book reaches outside GBK proper via user-defined code points, which the
-        // one GB decoder maps into the private use area without complaint. Those bytes
-        // live thousands of lines in, so the prefix alone calls the book clean — assert
-        // through `load_book`, the path the UI actually gets its answer from.
+        // Its user-defined code points stand thousands of lines in, so the prefix alone calls the book
+        // clean. Hence `load_book`, whose answer the UI gets.
         assert!(
             detect_encoding(&bytes[..PREFIX_BYTES], false).strictly_clean,
             "precondition: the prefix is clean, which is why prefix-only would be wrong"
@@ -770,8 +676,7 @@ mod tests {
         };
         let lf_bytes = corpus_file(LF_ONLY_BOOK).expect("corpus present");
 
-        // The corpus really does contain both conventions — if it stopped doing so, this
-        // test would be asserting nothing.
+        // Without both conventions in the corpus this test would assert nothing.
         assert!(crlf_bytes.windows(2).any(|w| w == b"\r\n"));
         assert!(!lf_bytes.windows(2).any(|w| w == b"\r\n"));
 
@@ -780,11 +685,9 @@ mod tests {
                 LoadOutcome::Loaded(content) => content,
                 LoadOutcome::NeedsEncodingChoice(_) => panic!("override must decode"),
             };
-            // No terminator survives into a line, in either convention.
             let sample = content.slice(0, 5_000);
             assert!(sample.iter().all(|line| !line.contains('\r')));
             assert!(sample.iter().all(|line| !line.contains('\n')));
-            // Blank lines are preserved: line N in the file is line N here.
             assert!(
                 sample.iter().any(|line| line.is_empty()),
                 "blank lines must survive into the index"
@@ -801,8 +704,7 @@ mod tests {
             LoadOutcome::Loaded(content) => content,
             LoadOutcome::NeedsEncodingChoice(_) => panic!("override must decode"),
         };
-        // The file is LF-only, so its logical line count is its LF count plus one for a
-        // final line with no terminator. Line N here is line N in the file.
+        // LF-only, so its line count is its LF count, plus one for a final line with no terminator.
         let newlines = bytes.iter().filter(|b| **b == b'\n').count();
         let unterminated_tail = usize::from(*bytes.last().unwrap() != b'\n');
         assert_eq!(content.line_count(), newlines + unterminated_tail);

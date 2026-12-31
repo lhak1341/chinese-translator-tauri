@@ -1,4 +1,3 @@
-// Dictionary commands module
 mod backups;
 mod book_commands;
 mod book_index;
@@ -19,7 +18,6 @@ use candidate_finder_commands::CandidateRuns;
 use engine_index::EngineIndex;
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
-// Clipboard command - read text from clipboard
 #[tauri::command]
 async fn read_clipboard(app: tauri::AppHandle) -> Result<String, String> {
     app.clipboard()
@@ -30,25 +28,19 @@ async fn read_clipboard(app: tauri::AppHandle) -> Result<String, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
-        // Initialize plugins
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        // Reader: one decoded book at a time (see book_commands.rs)
         .manage(BookCache::new())
-        // Candidate finder: cancel flags of the runs in flight
         .manage(CandidateRuns::new())
-        // Native engine: the index every translation reads (see engine_index.rs)
         .manage(std::sync::Arc::new(EngineIndex::default()))
-        // CODE REVIEW FIX (CRITICAL-2): Setup hook to initialize AppHandle for event emission
         .setup(|app| {
             poison_report::init_app_handle(app.handle().clone());
             webview_diagnostics::record_launch(app);
             Ok(())
         })
-        // Register all commands
         .invoke_handler(tauri::generate_handler![
             read_clipboard,
             dictionary_commands::open_dictionary_folder,
@@ -92,8 +84,6 @@ pub fn run() {
             engine_index::translate_with_index,
         ]);
 
-    // macOS only: Tauri reloads the page when WebKit kills its web-content process. Our handler
-    // logs it first (webview_diagnostics.rs); it replaces the default, so it reloads too.
     #[cfg(target_os = "macos")]
     let builder = builder.on_web_content_process_terminate(
         webview_diagnostics::on_web_content_terminated,

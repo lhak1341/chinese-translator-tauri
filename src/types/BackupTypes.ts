@@ -8,7 +8,7 @@ export type BackupReason = 'daily' | 'manual' | 'before-import' | 'before-restor
 export interface BackupReport {
   /** The new copy's file name; null when nothing changed, or there is nothing to copy. */
   made: string | null;
-  /** The files that could not be read as JSON, by name without the extension. */
+  /** The files the app could not read, by name without the extension. */
   damaged: string[];
   /** Why the second folder has no copy. */
   secondFolderError: string | null;
@@ -36,7 +36,7 @@ export interface RestorePreview {
   dictionaryId: string;
   /** False for a dictionary created since: restoring everything removes it. */
   inCopy: boolean;
-  /** False when it was damaged in the copy. */
+  /** False when it was damaged in the copy, or is not in it. */
   restorable: boolean;
   added: number;
   removed: number;

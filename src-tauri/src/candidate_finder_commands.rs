@@ -1,9 +1,5 @@
-//! Candidate finder IPC: run, cancel, the progress event, and the book index (sidecars). The analysis is
-//! `candidate_finder.rs` (pure); this file holds what needs Tauri and state — the open
-//! book's handle, the per-run cancel flags and the event emitter.
-//!
-//! Reads the open book via `book_commands::open_book_handle`, as the chapter outline does:
-//! a shared handle, the cache lock released before the scan starts.
+//! Candidate finder IPC: what needs Tauri and state around `candidate_finder.rs` and `book_index.rs`,
+//! which are free of both.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -139,13 +135,10 @@ fn read_other_book(library_root: &Path, other: &BackgroundBook) -> Option<BookCo
     }
 }
 
-/// Run the finder over the open book. `phrases` are the keys of the `phrases` dictionary;
-/// `active_keys` are the keys of the book's active proper-noun dictionaries (the coverage
-/// mask) and `inactive` the other proper-noun dictionaries, used only for the Also-in tag.
-/// `background` lists the other indexed books for the spread gate (the frontend leaves out
-/// books bound to the same fiction dictionary); a missing sidecar is built here and reported
-/// as the `background table` stage. The finder never calls the JS trie. Resolves to `null`
-/// when the run was cancelled.
+/// `active_keys` are the keys of the book's active proper-noun dictionaries (the coverage mask);
+/// `inactive` only gives the Also-in tag. `background` lists the other books for the spread gate (the
+/// frontend leaves out books bound to the same fiction dictionary); a missing sidecar is built here
+/// and reported as the `background table` stage. Resolves to `null` when the run was cancelled.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)] // the IPC payload's fields, as Tauri deserializes them
 pub async fn find_candidates(
@@ -193,9 +186,8 @@ pub async fn find_candidates(
     joined.map_err(|_| "Candidate finder stopped unexpectedly".to_string())
 }
 
-/// Store the sidecar of the open book (its text is already in memory) unless a valid one is
-/// there. Called when the Reader opens a book; a failure only means the first finder run
-/// builds it instead.
+/// Does nothing when a valid sidecar is there. A failure only means that the first finder run builds it
+/// instead.
 fn index_book(book: &BookContent, dir: &Path, fingerprint: &str) -> Result<(), String> {
     let label = &book.encoding.label;
     if book_index::read_valid(dir, fingerprint, label).is_some() {
@@ -219,8 +211,8 @@ pub async fn index_open_book(
         .map_err(|_| "Book index stopped unexpectedly".to_string())?
 }
 
-/// Delete the sidecars of books with no record. `known` is every fingerprint in the book
-/// records, available or not; call it only after a scan whose records were read.
+/// `known` is every fingerprint in the book records, available or not. Records that could not be read
+/// must not arrive as an empty list, which would delete every sidecar.
 #[tauri::command]
 pub async fn prune_book_index(app: AppHandle, known: Vec<String>) -> Result<usize, String> {
     let dir = get_app_data_dir(&app)?.join(book_index::DIR_NAME);
@@ -230,8 +222,7 @@ pub async fn prune_book_index(app: AppHandle, known: Vec<String>) -> Result<usiz
         .map_err(|_| "Book index stopped unexpectedly".to_string())
 }
 
-/// The first lines of the open book that hold `text`, for an unfolded candidate row. A scan
-/// of every line, on a blocking thread over the shared book handle.
+/// Scans every line, so it runs on a blocking thread.
 #[tauri::command]
 pub async fn candidate_context(
     cache: State<'_, BookCache>,

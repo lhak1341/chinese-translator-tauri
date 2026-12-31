@@ -33,3 +33,7 @@ Couple by naming convention at engine init (option 2). The engine merges `patter
 - Creation must be atomic too, for the same reason: `create_fiction_dictionary_pair` (`dictionary_commands.rs`) creates `properNouns-f_X` and its paired `patterns-f_X` in one Tauri command, rolling back the properNouns file (and its `activeProperNouns` config entry) if the patterns file fails to create. `ConfigurationManager.tsx`'s `handleCreateDictionary` calls this instead of two independent create calls for fiction IDs — added 2026-07-16 after an architecture review found the eager-create path only `console.warn`ed on a failed pairing, leaving a properNouns dict active with no patterns companion and no rollback.
 - A `patterns-f_X` file present in `dictionaries` but whose fiction is not in `activeProperNouns` is silently ignored — this is intentional.
 - `Ctrl/Cmd-6` (structural pattern bookmark hotkey) derives its target from `defaultQuickAddDictionary` via the same prefix swap, maintaining a single source of truth for the active fiction.
+
+## Addendum (2026-12-31)
+
+Creation writes no config: since 2026-10-03 activating a new dictionary is the frontend's (ADR-060 addendum). So the rollback in `create_fiction_dictionary_pair` only deletes the properNouns file; there is no `activeProperNouns` entry to remove. If the file cannot be deleted either, the error names it instead of saying "Rolled back."

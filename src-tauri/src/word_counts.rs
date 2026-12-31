@@ -3,7 +3,7 @@
 //!
 //! The file is a cache, never data: deleting it only means the next run counts again. It holds
 //! numbers and text from the dictionaries, never a novel's own text; nothing here logs either.
-//! `engine::Counter` says what is counted. Everything takes folders, so tests run without Tauri.
+//! `engine::Counter` says what is counted.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -70,7 +70,6 @@ fn active_names(record: &Value) -> Vec<String> {
     active
 }
 
-/// The novels of `books.json`, each with the dictionaries it is read with.
 pub fn novels(records: &Map<String, Value>) -> Vec<Novel> {
     let text = |value: &Value| value.as_str().filter(|text| !text.is_empty()).map(str::to_string);
     let novel = |record: &Value| {
@@ -83,7 +82,6 @@ pub fn novels(records: &Map<String, Value>) -> Vec<Novel> {
     records.values().filter_map(novel).collect()
 }
 
-/// The novels to count, and the folder they are in.
 #[derive(Debug, Clone)]
 pub struct Library {
     pub folder: PathBuf,
@@ -114,7 +112,6 @@ pub(crate) fn read_json(app_dir: &Path, file: AppFile) -> Result<Map<String, Val
     }
 }
 
-/// The file.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Stored {
@@ -155,7 +152,6 @@ pub fn recount(app_dir: &Path, library: &Library) -> Result<Option<Counts>, Stri
     Ok(Some(stored.counts))
 }
 
-/// A count of everything, its dictionaries read.
 struct FullCount {
     dictionaries: Map<String, Value>,
     library: Library,
@@ -347,7 +343,7 @@ fn count_novels(
 ) -> Option<Counts> {
     novels
         .par_iter()
-        .with_max_len(1) // Novels differ in size by a hundred times.
+        .with_max_len(1) // Novels differ greatly in size.
         .filter_map(|novel| {
             let bytes = read_book_bytes(&resolve_book_path(folder, &novel.file_name).ok()?).ok()?;
             let text = load_text(&bytes, novel.encoding_label.as_deref())?;

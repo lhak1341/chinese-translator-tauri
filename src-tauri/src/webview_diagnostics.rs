@@ -1,10 +1,11 @@
-//! Records when macOS kills the web view's content process.
+//! Records when macOS kills the web view's content process, since the Reader sometimes reloads by
+//! itself.
 //!
-//! The Reader sometimes reloads by itself mid-session. Tauri's macOS runtime reloads the page
-//! whenever WebKit terminates its web-content process (memory pressure, a crash or a
-//! watchdog), and logs that only at debug level. Setting our own handler replaces that default,
-//! so this one reloads too, after appending a line to `webview-terminations.log` in the app data
-//! folder. A `launch` line is written at startup, so the log shows reloads against restarts.
+//! Tauri's runtime reloads the page whenever WebKit terminates that process (memory pressure, a
+//! crash or a watchdog), and logs it only at debug level. Setting our own handler replaces that
+//! default, so this one reloads too, after appending a line to `webview-terminations.log` in the
+//! app data folder. A `launch` line is written at startup, so the log shows reloads against
+//! restarts.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -22,7 +23,6 @@ static STARTED: OnceLock<Instant> = OnceLock::new();
 #[cfg(target_os = "macos")]
 static TERMINATIONS: AtomicU32 = AtomicU32::new(0);
 
-/// One log line: when, what happened, and how long the app had been running.
 fn format_line(timestamp: &str, event: &str, uptime_secs: u64, terminations: u32) -> String {
     format!("{timestamp} {event} uptime={uptime_secs}s terminations_this_run={terminations}\n")
 }
@@ -59,8 +59,7 @@ pub fn record_launch<M: Manager<R>, R: tauri::Runtime>(manager: &M) {
     record(manager, "launch", 0);
 }
 
-/// The web-content-terminate handler: log it, then reload as Tauri's default would.
-/// macOS only, the one platform whose runtime has the hook (lib.rs registers it under the same cfg).
+/// Tauri calls this on macOS and iOS only. `lib.rs` registers it under the same cfg.
 #[cfg(target_os = "macos")]
 pub fn on_web_content_terminated<R: tauri::Runtime>(webview: &tauri::Webview<R>) {
     let count = TERMINATIONS.fetch_add(1, Ordering::SeqCst) + 1;

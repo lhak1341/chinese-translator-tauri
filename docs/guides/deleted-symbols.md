@@ -10,6 +10,8 @@ Split out of `development.md` 2026-09-07 (agent-config-hygiene restructure) — 
 
 ## Historical / Deleted {#deleted-symbols}
 
+**`BookLines` (`book_commands.rs` and `ReaderTypes.ts`) deleted (2026-12-31):** `read_book_lines` returns the list of lines. Nothing read `start`, said to identify a late response, or `line_count`: each request awaits its own answer, and the store takes the count from the open.
+
 **`isFictionPatternsId` (`DictionaryIdClassifier.ts`) deleted (2026-12-31):** only its own test called it. For a patterns dictionary that is half of a pair use `isPairedPatternsId`, which covers generic ones too (ADR-048).
 
 **`activeChanged` (`BindingConfigChange` in `BindingActivation.ts`) deleted (2026-12-31):** it told `BookBindingStore` when to rebuild the old engine, and nothing read it once that engine was gone (#174): the index follows the active list by itself (`useEngineIndex`), and the store saves on `changed`. `activeListChange` still reports whether the list changed.

@@ -15,9 +15,9 @@ import type {
  * applying a manual override. No React: `useChapterOutline` adapts it.
  *
  * Election is the expensive path (a regex pass per candidate pattern over the whole book)
- * — it runs only when `cachedOutline` is `null`, i.e. this fingerprint has never been
- * elected before. Every other case fetches headers for one pattern only, which is cheap
- * enough to do on every open.
+ * — it runs only when `cachedOutline` is `null`: on the first open, or after a reopen in
+ * another encoding dropped the outline (`refreshBookRecord`). Every other case fetches headers
+ * for one pattern only, which is cheap enough to do on every open.
  *
  * Three orderings live here, because they are the module's whole reason to exist:
  * - **Headers: the newest request wins.** The mount fetch and an override's fetch share a
@@ -35,8 +35,8 @@ import type {
 
 export interface ChapterOutlineInputs {
   fingerprint: string;
-  /** The book record's cached outline at the moment the book was opened, or `null` if
-   * this fingerprint has never been elected before. */
+  /** The book record's cached outline at the moment the book was opened, or `null` when
+   * election has to run. */
   cachedOutline: ChapterOutlineSummary | null;
   /** The book record's persisted manual override at open time, or `null`. */
   cachedManualPattern: ChapterPatternId | null;

@@ -41,3 +41,7 @@ Eager creation. "New" calls `create_proper_nouns_dictionary` and `create_pattern
 - `create_proper_nouns_dictionary` Rust command must be accompanied by a `create_pattern_dictionary` call from the JS side (two Tauri commands, not one). If `create_pattern_dictionary` fails after `create_proper_nouns_dictionary` succeeds, the fiction exists without a pattern file — a partial state. The JS caller should log and continue; the migration at mount will repair it on next launch.
 - Rename must cascade: `rename_proper_nouns_dictionary` in the UI triggers both `rename_proper_nouns_dictionary` and `rename_pattern_dictionary`. Partial rename (one succeeds, one fails) breaks the naming convention coupling from ADR-027. Rust commands should be called sequentially; on second failure, surface an error and instruct the user to rename manually.
 - ConfigurationManager mount migration: calls `list_proper_nouns_dictionaries`, derives expected `patterns-f_*` names, calls `list_pattern_dictionaries`, creates any missing files via `create_pattern_dictionary`. Idempotent — safe to run on every mount.
+
+## Addendum (2026-12-31)
+
+Two statements in the supersession note were wrong. The rollback removes no `activeProperNouns` entry, since creation has written no config since 2026-10-03 (ADR-060 addendum). And no test covered the rollback: the `test_create_pair_*` tests in `dictionary_commands.rs`, added today, now do.

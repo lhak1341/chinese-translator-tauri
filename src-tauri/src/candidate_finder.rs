@@ -1,14 +1,9 @@
-//! Candidate finder analysis: strings of 2-8 Han characters that a book repeats like proper
-//! nouns. Pure: it is handed the book's lines and the `phrases` keys, with no Tauri, no
-//! state and no filesystem, so every stage is tested on a small constructed text.
+//! Candidate finder analysis: strings of 2-8 Han characters that a book repeats like proper nouns.
+//! Pure: no Tauri, no state and no filesystem.
 //!
-//! The signal stack and its starting values come from the ADR-111 prototype (wayfinder
-//! ticket #38). The cross-book spread gate reads **sidecars**: per book, the sorted 32-bit
-//! hashes of its frequent 2-8 character strings (`build_sidecar`), kept on disk by
-//! `book_index.rs`.
-//!
-//! Before counting, the **coverage mask** takes out the spans the book's active
-//! proper-noun dictionaries match (see `mask_spans`).
+//! The signals and their cutoffs are from ADR-111. What the book's active proper-noun dictionaries
+//! match is taken out before counting (`mask_spans`). A candidate then has to pass all of these; the
+//! code runs the cheap tests first:
 //!
 //! 1. Frequent strings (count >= `MIN_COUNT`), grown Apriori-style over runs of Han
 //!    characters; any other character is a boundary.
@@ -18,7 +13,7 @@
 //!    right neighbours, run start/end counted.
 //! 4. No function word at either edge, and no leading 一.
 //! 5. NPMI of the weakest split >= `MIN_NPMI`.
-//! 6. Not a `phrases` key.
+//! 6. Not a key of `phrases` or of an active proper-noun dictionary.
 //! 7. Spread: dropped when frequent in more than `SPREAD_BOOKS` other indexed books
 //!    (`Background`); skipped below `MIN_BACKGROUND_BOOKS` of them.
 //! 8. Glued edge: dropped when 1-2 characters plus a surviving string whose count is >=
@@ -40,11 +35,6 @@ const DOMINANCE: f64 = 0.7;
 const MIN_ACCESSOR_VARIETY: usize = 3;
 const MIN_NPMI: f64 = 0.3;
 
-/// Whether a weakest-split NPMI clears `MIN_NPMI`. A NaN does not, which is why the filter
-/// negates this rather than testing `< MIN_NPMI`.
-fn npmi_passes(npmi: f64) -> bool {
-    npmi >= MIN_NPMI
-}
 const GLUED_RATIO: u32 = 20;
 /// A string frequent in more than this many other books is common vocabulary.
 const SPREAD_BOOKS: usize = 2;
@@ -65,9 +55,9 @@ const CHUNK: usize = 2048;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Stage {
-    Reading,
     #[serde(rename = "background table")]
     BackgroundTable,
+    Reading,
     Counting,
     Scoring,
 }
@@ -197,7 +187,7 @@ fn shard_of(gram: &str, shards: u64) -> u64 {
     (hasher.finish() >> 32) % shards
 }
 
-/// Percent ranges of the three stages; counting is the long one.
+/// Percent ranges; counting is the long stage.
 fn stage_range(stage: Stage) -> (u32, u32) {
     match stage {
         // Reported by the command that builds the sidecars, which scales it itself.
@@ -266,7 +256,7 @@ fn han_runs<'a>(lines: &[&'a str]) -> Vec<(u32, &'a str)> {
     runs
 }
 
-/// Up to three distinct neighbour characters; three is all accessor variety asks for.
+/// Distinct neighbour characters, up to as many as accessor variety asks for.
 #[derive(Default)]
 struct Seen {
     chars: [char; MIN_ACCESSOR_VARIETY],
@@ -331,8 +321,8 @@ fn longest_key_at(run: &str, at: usize, keys: &KeySet) -> usize {
 }
 
 /// The `(start, length)` char spans of the Han run `run` that `keys` cover: left to right, the
-/// longest key at a position wins, unless a position inside its span starts a strictly longer key, which defers it; the
-/// deferred position then moves on one char. Shared fixture:
+/// longest key at a position wins, unless a position inside its span starts a strictly longer key,
+/// which defers it; the deferred position then moves on one char. Pinned by
 /// `src/test/fixtures/coverage-mask-parity.json`.
 fn mask_spans(run: &str, keys: &KeySet) -> Vec<(usize, usize)> {
     let len = run.len() / HAN_BYTES;
@@ -350,7 +340,6 @@ fn mask_spans(run: &str, keys: &KeySet) -> Vec<(usize, usize)> {
     spans
 }
 
-/// `run` without the spans `keys` cover: the pieces between them.
 fn unmasked_pieces<'a>(run: &'a str, keys: &KeySet) -> Vec<&'a str> {
     let mut pieces = Vec::new();
     let mut from = 0;
@@ -369,8 +358,8 @@ fn unmasked_pieces<'a>(run: &'a str, keys: &KeySet) -> Vec<&'a str> {
 /// Frequent strings by length: `counts[n]` holds the n-grams (n = 1..=`MAX_LEN` + 1) seen at
 /// least `MIN_COUNT` times. Level n counts only n-grams whose (n-1)-grams are frequent.
 /// `tick(done, total)` reports progress; `None` when cancelled. `parallel` counts each level in hash
-/// shards, one per worker, for the open book; a sidecar build counts in one pass because its
-/// caller already builds several books at once.
+/// shards, one per worker, for a run over the open book; a sidecar is counted in one pass, since a
+/// backfill already builds several at once.
 fn count_frequent<'a>(
     runs: &[Run<'a>],
     parallel: bool,
@@ -388,8 +377,8 @@ fn count_frequent<'a>(
         let mut level: HashMap<&str, u32> = HashMap::default();
         if n == 1 || !counts[n - 1].is_empty() {
             let previous = &counts[n - 1];
-            // Each worker scans every run but keeps only the n-grams of its own hash shard, so
-            // the tables are disjoint (no merge, no per-worker copies of the same string).
+            // Each worker scans every run but keeps only the n-grams of its own hash shard, so no string
+            // is counted in two tables.
             let shards = if parallel { rayon::current_num_threads().max(1) as u64 } else { 1 };
             let scan = |shard: u64| {
                 let mut part: HashMap<&str, u32> = HashMap::default();
@@ -442,8 +431,8 @@ pub fn build_sidecar(lines: &[&str], is_cancelled: &dyn Fn() -> bool) -> Option<
     Some(hashes)
 }
 
-/// Candidates of `lines`, most frequent first, or `None` when `is_cancelled` says so.
-/// Cancel is checked between stages and every `CHUNK` runs or lines.
+/// Most frequent first. `None` when cancelled, which is checked between stages, once per counting
+/// level and every `CHUNK` runs.
 pub fn find_candidates(
     lines: &[&str],
     phrases: &HashSet<String>,
@@ -454,7 +443,6 @@ pub fn find_candidates(
 ) -> Option<Vec<Candidate>> {
     let mut reporter = Reporter { emit: progress, last: None };
 
-    // ---- reading ----
     reporter.report(Stage::Reading, 0, 1);
     let raw = han_runs(lines);
     if is_cancelled() {
@@ -474,7 +462,6 @@ pub fn find_candidates(
     let total_chars: usize = runs.iter().map(Run::len).sum();
     reporter.report(Stage::Reading, 1, 1);
 
-    // ---- counting ----
     let counts = count_frequent(&runs, true, is_cancelled, &mut |done, total| {
         reporter.report(Stage::Counting, done, total)
     })?;
@@ -483,7 +470,6 @@ pub fn find_candidates(
         return None;
     }
 
-    // ---- scoring ----
     // The largest count of any one-character extension on each side.
     let mut max_left: HashMap<&str, u32> = HashMap::default();
     let mut max_right: HashMap<&str, u32> = HashMap::default();
@@ -514,8 +500,8 @@ pub fn find_candidates(
         worst
     };
 
-    // Every filter but accessor variety reads only the string and its count, so they run first
-    // and the one pass over the text below looks up just their few survivors.
+    // These filters need no pass over the text, so they run first and the pass below looks up just
+    // their few survivors.
     let mut seen: HashMap<&str, Tally> = HashMap::default();
     for level in &counts[MIN_LEN..=MAX_LEN] {
         for (&g, &count) in level {
@@ -526,7 +512,7 @@ pub fn find_candidates(
                 || has_function_word_edge(g)
                 || phrases.contains(g)
                 || coverage.active.contains(g)
-                || !npmi_passes(weakest_npmi(g, count))
+                || weakest_npmi(g, count) < MIN_NPMI
                 || background.is_common(g)
             {
                 continue;
@@ -535,7 +521,6 @@ pub fn find_candidates(
         }
     }
 
-    // One pass: the neighbours and the line count of each of those strings.
     let shortest = seen.keys().map(|g| g.len() / HAN_BYTES).min().unwrap_or(0);
     let longest = seen.keys().map(|g| g.len() / HAN_BYTES).max().unwrap_or(0);
     for (index, run) in runs.iter().enumerate() {
@@ -609,8 +594,7 @@ pub fn find_candidates(
     Some(found)
 }
 
-/// One line of the book that holds a candidate: the file's own line number (0-based, as
-/// everywhere else a line number is used) and its text.
+/// `line` is the file's own line number, 0-based, as everywhere else a line number is used.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContextLine {
@@ -618,16 +602,15 @@ pub struct ContextLine {
     pub text: String,
 }
 
-/// The first lines holding a candidate, and how many lines hold it in all.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContextLines {
     pub lines: Vec<ContextLine>,
+    /// How many lines hold the text in all.
     pub total: usize,
 }
 
-/// Up to `limit` lines of `lines` that contain `text`, in file order, and the number of lines
-/// that contain it. The panel's unfolded row shows these and "N more lines in the book".
+/// Up to `limit` lines, in file order. The panel shows them with "N more lines in the book".
 pub fn context_lines(lines: &[&str], text: &str, limit: usize) -> ContextLines {
     let mut found = Vec::new();
     let mut total = 0;
@@ -654,7 +637,7 @@ mod tests {
         KeySet::new(keys.iter().map(|k| k.to_string()))
     }
 
-    /// Mask spans of one line in chars of the whole line, as the shared fixture states them.
+    /// Mask spans of one line in chars of the whole line, as the fixture states them.
     fn line_mask_spans(line: &str, keys: &KeySet) -> Vec<(usize, usize)> {
         let mut spans = Vec::new();
         for (_, run) in han_runs(&[line]) {
@@ -705,7 +688,7 @@ mod tests {
     }
 
     #[test]
-    fn mask_spans_match_the_shared_fixture() {
+    fn mask_spans_match_the_fixture() {
         let raw = include_str!("../../src/test/fixtures/coverage-mask-parity.json");
         let fixture: MaskFixture = serde_json::from_str(raw)
             .expect("coverage-mask-parity.json must be valid JSON matching the fixture shape");
@@ -790,7 +773,7 @@ mod tests {
         CONTEXT[i % 6]
     }
 
-    /// `times` lines holding `name`, with neighbours that cycle so accessor variety is 6.
+    /// `times` lines holding `name`, with neighbours that cycle through six characters.
     fn plain(name: &str, times: usize) -> Vec<String> {
         (0..times).map(|i| format!("{}{}{}。", ctx(i), name, ctx(i + 1))).collect()
     }
@@ -829,7 +812,7 @@ mod tests {
 
     #[test]
     fn a_string_that_mostly_continues_the_same_way_is_dropped_for_its_longer_form() {
-        // 滕青山 has 6 right neighbours, so accessor variety passes; 大 is 16 of its 20.
+        // 滕青山 has 5 distinct right neighbours, so accessor variety passes; 大 follows 16 of its 20.
         let lines: Vec<String> = (0..20)
             .map(|i| {
                 let tail = if i < 16 { "大" } else { "" };

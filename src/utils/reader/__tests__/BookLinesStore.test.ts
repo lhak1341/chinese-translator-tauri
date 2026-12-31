@@ -9,16 +9,13 @@ global.window.electronAPI = {
 } as unknown as typeof window.electronAPI;
 
 /** A page whose every line names its own file line number, so misfiling is visible. */
-function pageFor(
-  start: number,
-  end: number
-): { start: number; lines: string[]; lineCount: number } {
+function pageFor(start: number, end: number): string[] {
   const lines: string[] = [];
   for (let index = start; index < end; index += 1) {
     // Every third line is blank, the way a novel's are — they must keep their slots.
     lines.push(index % 3 === 0 ? '' : `line ${index}`);
   }
-  return { start, lines, lineCount: 100_000 };
+  return lines;
 }
 
 const LINE_COUNT = 75_000;
@@ -54,11 +51,7 @@ beforeEach(() => {
 
 describe('BookLinesStore omissions', () => {
   test("every line it hands out has the book's Omissions removed, and keeps its slot", async () => {
-    readBookLines.mockImplementation(async (_fingerprint: string, start: number) => ({
-      start,
-      lines: ['  @x', '第一@x章', '', 'plain'],
-      lineCount: 4,
-    }));
+    readBookLines.mockImplementation(async () => ['  @x', '第一@x章', '', 'plain']);
     const store = new BookLinesStore({ fingerprint: 'fp-1', lineCount: 4, omissions: ['@x'] });
 
     store.requestRange(0, 4);

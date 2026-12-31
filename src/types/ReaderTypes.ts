@@ -27,9 +27,10 @@ export interface LibraryScan {
 export type EncodingChoiceTrigger = 'uncertain' | 'chosen';
 
 export interface EncodingReport {
-  /** The encoding the book was (or would be) decoded with. */
+  /** What the book was (or would be) decoded with, unless the file starts with a byte order mark,
+   * which wins. */
   label: string;
-  /** What the detector said, before any correction. */
+  /** What the detector answered, before any correction; after an override, the label asked for. */
   detectedLabel: string;
   /**
    * GB-family only: the bytes stay inside GBK proper — no GB18030-only four-byte
@@ -38,8 +39,8 @@ export interface EncodingReport {
   strictlyClean: boolean;
   /** Set when the user, not the detector, chose the encoding. */
   overridden: boolean;
-  reason: string | null;
-  /** Encodings offered in the manual override, best guess first. */
+  /** Encodings offered in the manual override: best guess first after detection, in a fixed order
+   * after an override. */
   candidates: string[];
 }
 
@@ -59,14 +60,6 @@ export interface OpenBookResult {
   status: 'opened' | 'needsEncoding';
   encoding: EncodingReport;
   book?: OpenBook;
-}
-
-export interface BookLines {
-  /** Index of the first returned line, echoed back so a late response is identifiable. */
-  start: number;
-  /** One line per element, blank lines included as empty strings. */
-  lines: string[];
-  lineCount: number;
 }
 
 export interface BookFingerprint {
@@ -219,8 +212,8 @@ export type BookRecords = Record<string, BookRecord>;
 
 // ── Candidate finder ──────────────────────────────────────────────────────────
 
-/** The stages a run reports, in order. */
-export type CandidateStage = 'reading' | 'background table' | 'counting' | 'scoring';
+/** The stages a run reports, in order; `background table` only when a sidecar has to be built. */
+export type CandidateStage = 'background table' | 'reading' | 'counting' | 'scoring';
 
 /** A string the book repeats like a proper noun and no active proper-noun dictionary or
  * `phrases` entry holds. */

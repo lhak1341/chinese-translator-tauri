@@ -54,7 +54,6 @@ const report = (label: string, overridden = false): EncodingReport => ({
   detectedLabel: 'UTF-8',
   strictlyClean: true,
   overridden,
-  reason: null,
   candidates: [],
 });
 
@@ -135,7 +134,7 @@ beforeEach(() => {
     events.push('fetch');
     if (slot?.fingerprint !== fingerprint) throw new Error('A different book is open');
     const line = `${slot.text}/${slot.encoding}`;
-    return { start, lines: Array(end - start).fill(line), lineCount: LINE_COUNT };
+    return Array(end - start).fill(line);
   });
   rust.indexOpenBook.mockResolvedValue(undefined);
   steps.yieldFrame.mockImplementation(async () => {
@@ -192,9 +191,9 @@ describe('a full open', () => {
     expect(events).toEqual(['fetch', 'fetch', 'yield']);
 
     const pages = deferred<void>();
-    rust.readBookLines.mockImplementation(async (_fp: string, start: number) => {
+    rust.readBookLines.mockImplementation(async () => {
       await pages.promise;
-      return { start, lines: [], lineCount: LINE_COUNT };
+      return [];
     });
     events.length = 0;
     const second = opening.open(B);
@@ -415,9 +414,9 @@ describe("the reader's latest action wins", () => {
           return makeBookRecord();
         });
       } else if (step === 'the fetch') {
-        rust.readBookLines.mockImplementationOnce(async (_fp: string, start: number) => {
+        rust.readBookLines.mockImplementationOnce(async () => {
           await hold();
-          return { start, lines: [], lineCount: LINE_COUNT };
+          return [];
         });
       } else {
         steps.yieldFrame.mockImplementationOnce(hold);
@@ -454,9 +453,9 @@ describe("the reader's latest action wins", () => {
           return records;
         });
       } else if (step === 'the fetch') {
-        rust.readBookLines.mockImplementationOnce(async (_fp: string, start: number) => {
+        rust.readBookLines.mockImplementationOnce(async () => {
           await hold();
-          return { start, lines: [], lineCount: LINE_COUNT };
+          return [];
         });
       } else {
         if (step === 'the second yield') steps.yieldFrame.mockImplementationOnce(async () => {});
@@ -673,9 +672,9 @@ describe('what Rust holds', () => {
     const { opening } = setup();
     await opening.open(A);
     const pages = deferred<void>();
-    rust.readBookLines.mockImplementation(async (_fp: string, start: number) => {
+    rust.readBookLines.mockImplementation(async () => {
       await pages.promise;
-      return { start, lines: [], lineCount: LINE_COUNT };
+      return [];
     });
     const reload = opening.reload(['@x']);
     await tick();

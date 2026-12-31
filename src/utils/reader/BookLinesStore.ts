@@ -184,9 +184,9 @@ export class BookLinesStore {
     const start = page * LINES_PER_PAGE;
     const end = Math.min(start + LINES_PER_PAGE, this.lineCount);
     try {
-      const result = await window.electronAPI.readBookLines(this.fingerprint, start, end);
+      const lines = await window.electronAPI.readBookLines(this.fingerprint, start, end);
       if (this.closed || !this.keeps(page)) return;
-      this.pages.set(page, result.lines.map(this.omit));
+      this.pages.set(page, lines.map(this.omit));
       this.failed.delete(page);
       this.publish(true);
     } catch (cause) {

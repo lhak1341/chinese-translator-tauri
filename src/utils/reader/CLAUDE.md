@@ -50,4 +50,4 @@ StrictMode does that, in dev only. Pair `dispose()` with an `open()` in the effe
 
 Time it, or reproduce a Reader bug, with `bun run profile:reader`, never a throwaway probe (docs/guides/performance.md, "Time the Reader in the real app").
 
-**Run the open's gate before committing a change to what runs between the click and the text (#133):** `BookOpening`, `ReaderTab`, the Window Filler, `ReaderEngine`, `FramePacing`, row measuring, `ReadingAnchor`'s restore, the binding's apply, or the engine's index build or per-call path; also after upgrading React, react-virtual or Tauri. `bun run profile:reader open --gate` is the screen.
+**Run the open's gate before committing a change to what runs between the click and the text (#133):** `BookOpening`, `BookLinesStore`, `ReaderTab`, the Window Filler, `ReaderEngine`, `FramePacing`, row measuring, `ReadingAnchor`'s restore, the binding's apply, or the engine's index build or per-call path; also after upgrading React, react-virtual or Tauri. `bun run profile:reader open --gate` is the screen.
