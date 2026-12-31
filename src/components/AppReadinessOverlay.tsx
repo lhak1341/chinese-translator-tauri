@@ -1,10 +1,7 @@
 import React from 'react';
 import styles from '../styles/AppReadinessOverlay.module.css';
 
-/**
- * Full-panel overlay over the Translator while the dictionaries load. The caller decides when it is
- * there. Place it inside a `position: relative` container so the absolute overlay covers it.
- */
+/** Covers its nearest positioned ancestor while the dictionaries load. */
 const AppReadinessOverlay: React.FC = () => (
   <div className={styles.overlay} role="status" aria-live="polite" aria-busy="true">
     <div className={styles.card}>

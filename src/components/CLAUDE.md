@@ -31,6 +31,8 @@ A second copy (a type, a style, a reach into an owner's state or refs) drifts si
 - **Shared types** live in `src/types/` (`DictionaryTypes.ts`): grep there before declaring one.
 - **Search and filter toolbar**: `SearchFilterHeader`, `FilterPanel` and `FilterDimensionRow` (`SearchFilterHeader.tsx`). A new table or list view imports them. `RulesManager` and `useDictionaryEntryFilter` share only this markup and `toggled()`: their dimensions and reset rules differ, so don't merge them into one filter hook.
 
+**Advice on screen must work where it shows.** A release build has no Web Inspector, so never send users to the console; the crash screen replaces every tab, so no hotkey answers there (`ErrorBoundary.tsx`).
+
 ## Types that `tsc` lets through
 
 - An optional property through an `&&` spread widens (`SemanticType` → `string`): assign it imperatively. An inline array literal passed to a generic component's prop widens its `value` fields unless it carries `as const`, and fails only at the generic call site.

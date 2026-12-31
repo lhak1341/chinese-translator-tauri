@@ -2,28 +2,9 @@ import React from 'react';
 import { logger } from '../utils/logger';
 import styles from '../styles/ModalErrorBoundary.module.css';
 
-/**
- * ModalErrorBoundary Component
- *
- * Lightweight error boundary specifically for modal dialogs.
- * Shows a simple error message inline instead of a full-page error screen.
- *
- * Usage:
- * ```tsx
- * <ModalErrorBoundary onClose={closeModal}>
- *   <MyModal />
- * </ModalErrorBoundary>
- *
- * <ModalErrorBoundary onClose={closeModal} title="Failed to load Settings">
- *   <SettingsModal />
- * </ModalErrorBoundary>
- * ```
- */
-
 interface ModalErrorBoundaryProps {
   children: React.ReactNode;
   onClose: () => void;
-  /** Title shown in the error card. Defaults to a generic message. */
   title?: string;
 }
 
@@ -55,7 +36,6 @@ class ModalErrorBoundary extends React.Component<ModalErrorBoundaryProps, ModalE
 
   handleClose = (): void => {
     this.props.onClose();
-    // Reset error state when closing
     this.setState({
       hasError: false,
       error: null,

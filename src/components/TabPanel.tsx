@@ -3,11 +3,7 @@ import type { TabId } from '../types/ComponentTypes';
 import { useVisibleTab } from './VisibleTabContext';
 import styles from '../styles/TabbedInterface.module.css';
 
-/**
- * The DOM ids that tie a tab's nav button to its panel: the button's `aria-controls` is the
- * panel's id, and the panel's `aria-labelledby` is the button's id. Both sides read them
- * from here, so a tab cannot be renamed on one side only.
- */
+/** Read by a tab's nav button and its panel alike, so the ARIA ids that tie them cannot differ. */
 export function tabDomIds(id: TabId): { tab: string; panel: string } {
   return { tab: `tab-${id}`, panel: `panel-${id}` };
 }
@@ -20,9 +16,8 @@ interface TabPanelProps {
 }
 
 /**
- * One tab's panel. Every panel stays mounted — leaving the Reader to edit a dictionary entry
- * and coming back must not reload the book — so a hidden tab is hidden by CSS, and this is
- * the one place that decides which class and which ARIA ids that takes.
+ * Every panel stays mounted, since leaving the Reader to edit a dictionary entry and coming back
+ * must not reload the book. So a hidden tab is hidden by CSS, and only here.
  */
 const TabPanel: React.FC<TabPanelProps> = ({ id, scroll = false, children }) => {
   const { visibleTab } = useVisibleTab();

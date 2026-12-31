@@ -423,11 +423,12 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
     dictionarySet: BookDictionarySet
   ): Promise<void> {
     // Decided against the config as it is when the write's turn comes. The book's set replaces the
-    // whole non-fiction slice, so a toggle saved since the answers were read is overwritten: on an
-    // open it was made for no book, or for the last one.
+    // whole non-fiction slice. While it is being saved from config, `openSet` already holds a
+    // toggle saved since the answers were read; `dictionarySet` does not. Otherwise that toggle is
+    // overwritten: config may still have held the previous book's list when it was made.
     await transformAppConfig((config) => {
       const change = bindingConfigChange(bindingConfigFields(config), {
-        binding: { bound, dictionarySet },
+        binding: { bound, dictionarySet: unsubscribeConfig === null ? dictionarySet : openSet },
       });
       return { value: withBindingConfig(config, change), result: undefined };
     });
@@ -445,7 +446,7 @@ export function createBookBindingStore(deps: BookBindingDeps): BookBindingStore 
       // Config now holds this book's set: from here on a change to it is this book's. Unless
       // the book was closed or another announced meanwhile; that announce applies its own.
       if (setForOpening(opening, { applyError: null, isDictionarySetUnsaved: false })) {
-        openSet = dictionarySet;
+        if (unsubscribeConfig === null) openSet = dictionarySet;
         startSavingSet();
       }
     } catch (cause) {

@@ -59,8 +59,7 @@ function renderEditableCell(edit: InlineFieldEdit, props: RenderProps) {
   );
 }
 
-/** Click-to-edit text/number cell, shared by the Rules tab's forms and the Dictionary tab's
- * and Rule Matches' entry rows. */
+/** Click-to-edit text/number cell that holds its own edit state (the Rules table). */
 function EditableCell({
   value,
   onCommit,
@@ -76,9 +75,8 @@ function EditableCell({
 }
 
 /**
- * Controlled variant for a caller that already owns a `useInlineFieldEdit`
- * instance and needs to observe `.editing` externally (e.g. to hide a sibling
- * badge mid-edit — see RuleMatchesModal's MatchRow). No internal edit state.
+ * For a caller that owns the `useInlineFieldEdit` because it needs `.editing` itself, e.g. to hide
+ * a sibling badge mid-edit (`MatchRow` in `RuleMatchesModal.tsx`).
  */
 export function ControlledEditableCell({
   edit,

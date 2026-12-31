@@ -22,7 +22,7 @@ considered and skipped (ADR-056): `draft`/`setDraft` stay the modal's interface.
 `commitRuleDraft(draft)` for the modal's Save (via `RulesManager.save`), with the modal's gate
 and message from `ruleDraftProblem`. Empty `charCount`/`label`/`moveReplacement` is absent;
 empty `capitalizeExceptN` is invalid; the key and optional text are trimmed. RuleRow's
-optional cells pass `allowEmpty` to `EditableCell` (`src/components/EditableCell.tsx`, shared with the Dictionary tab's rows) — without it `useInlineFieldEdit` never
+optional cells pass `allowEmpty` to `EditableCell` (`src/components/EditableCell.tsx`) — without it `useInlineFieldEdit` never
 commits an emptied cell, so "—"/any cannot be set inline.
 `RuleFieldParity.test.tsx`'s second describe pins the empty meaning on both surfaces.
 

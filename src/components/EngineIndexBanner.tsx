@@ -26,9 +26,8 @@ function messageFor(fault: EngineIndexFault): string {
 }
 
 /**
- * Says when the native engine's index could not be built, or lacks a dictionary (#181): without
- * it the text stays in Chinese, an edit looks ignored, or names go missing. For a tab that reads
- * with that engine; the next good build, from `Cmd-R` or a saved edit, takes it away.
+ * An index that could not be built, or lacks a dictionary, otherwise shows only as text left in
+ * Chinese, an edit that looks ignored, or missing names (#181). The next good build takes it away.
  */
 const EngineIndexBanner: React.FC = () => {
   const fault = useSyncExternalStore(subscribeEngineIndexVersion, getEngineIndexFault);

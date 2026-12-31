@@ -5,14 +5,8 @@ import {
   type ToastStatus,
 } from '@lhak/style/react';
 
-/**
- * Toast notification type
- */
 type ToastType = 'default' | 'success' | 'error' | 'warning';
 
-/**
- * Toast context type
- */
 interface ToastContextType {
   showToast: (message: string, type?: ToastType, duration?: number, customId?: string) => void;
   success: (message: string, duration?: number, customId?: string) => void;
@@ -23,9 +17,6 @@ interface ToastContextType {
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
 
-/**
- * Hook to access toast functions
- */
 export const useToast = (): ToastContextType => {
   const context = useContext(ToastContext);
   if (!context) {
@@ -34,7 +25,7 @@ export const useToast = (): ToastContextType => {
   return context;
 };
 
-/** The kit status each app toast type shows as; `default` shows no status icon. */
+/** `default` shows no status icon. */
 const KIT_STATUS: Record<ToastType, ToastStatus | undefined> = {
   default: undefined,
   success: 'success',
@@ -42,11 +33,8 @@ const KIT_STATUS: Record<ToastType, ToastStatus | undefined> = {
   warning: 'warning',
 };
 
-/**
- * Toast provider: the kit's stack (@lhak/style, kit issue 13): at most 3 at once, hover
- * expands, swipe right or down dismisses. A toast lasts the kit's 4 s unless the caller
- * passes a duration (0 keeps it); a custom ID replaces the toast it names.
- */
+/** `duration` is in ms: left out, a toast lasts the kit's 4 s; 0 keeps it. A `customId` replaces
+ * the toast it names. */
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const manager = useMemo(() => createToastManager(), []);
 
@@ -75,13 +63,10 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 };
 
-/**
- * Export a singleton toast API for use outside React components
- */
+/** For `toast`, which code outside React calls. */
 let globalToastFn: ToastContextType | null = null;
 
-// Calls made before setGlobalToast wires the real implementation are queued here
-// instead of silently no-op'ing, and replayed in order once wiring happens.
+// Calls made before `setGlobalToast` runs wait here and are replayed in order, not dropped.
 let pendingToastCalls: Array<() => void> = [];
 
 export const setGlobalToast = (toastFn: ToastContextType) => {
@@ -93,8 +78,6 @@ export const setGlobalToast = (toastFn: ToastContextType) => {
   }
 };
 
-// Calls `invoke` against the wired implementation, or queues it for replay once
-// setGlobalToast wires one — the one queue-or-call branch every toast.* method needs.
 function queueOrCall(invoke: (fn: ToastContextType) => void) {
   if (globalToastFn) {
     invoke(globalToastFn);

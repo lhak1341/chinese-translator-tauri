@@ -198,18 +198,18 @@ describe('ErrorBoundary', () => {
       expect(screen.getByRole('button', { name: /Reload Application/i })).toBeInTheDocument();
     });
 
-    test('should show troubleshooting tips', () => {
+    test('says to quit and reopen the app if the error comes back', () => {
       render(
         <ErrorBoundary>
           <ThrowError shouldThrow={true} />
         </ErrorBoundary>
       );
 
-      expect(screen.getByText(/Troubleshooting tips/i)).toBeInTheDocument();
+      expect(screen.getByText(/quit and reopen the app/i)).toBeInTheDocument();
     });
 
     test('never suggests Reload Dictionary: the fallback has replaced every key handler', () => {
-      // Why: see the comment above the troubleshooting list in ErrorBoundary.tsx.
+      // Why: see the comment above the restart advice in ErrorBoundary.tsx.
       render(
         <ErrorBoundary>
           <ThrowError shouldThrow={true} />

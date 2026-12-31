@@ -2,13 +2,9 @@ import React, { createContext, useContext, useMemo, useState } from 'react';
 import type { TabId } from '../types/ComponentTypes';
 
 /**
- * Which tab is on screen, for the whole app.
- *
- * Every tab stays mounted (hidden, not unmounted), so "my component is rendered" never
- * means "my tab is showing". Hotkey registrations read this rather than being told by
- * their caller: a caller that passed its own tab unconditionally was how Cmd+Z on the
- * Reader came to undo a dictionary edit. It sits above `TabbedInterface`, which switches
- * tabs, so the tab container reads it the same way every other registration does.
+ * Which tab is on screen, for the whole app. Every tab stays mounted, so "my component is rendered"
+ * never means "my tab is showing". It sits above `TabbedInterface`, which switches tabs, so the tab
+ * container reads it the same way as everything else.
  */
 interface VisibleTabContextValue {
   visibleTab: TabId;

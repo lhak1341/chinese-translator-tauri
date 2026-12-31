@@ -1579,6 +1579,29 @@ describe('an answer given after a failed apply', () => {
     expect(record.binding).toEqual({ fictionDictionary: FICTION });
   });
 
+  test.each([FICTION, null])(
+    'a toggle still being saved when %s is answered is kept, and so is undoing it later',
+    async (fictionDictionary) => {
+      const store = setup();
+      await store.announceOpenBook(BOOK, null, AICAP_SET);
+      const held = deferredSave();
+      const toggle = saveAppConfig({ engine: { activeProperNouns: ['properNouns'] } });
+
+      const answered = store.bind(fictionDictionary);
+      await settle(); // the answer has read the set and is queued behind the held save
+      held.release();
+      await toggle;
+
+      expect(await answered).toBe(true);
+      const bound = fictionDictionary === null ? [] : [fictionDictionary];
+      expect(config.engine.activeProperNouns).toEqual(['properNouns', ...bound]);
+      expect(record.dictionarySet).toEqual(setOf('properNouns'));
+
+      await toggleOn('properNouns-_AiCap');
+      expect(record.dictionarySet).toEqual(AICAP_SET);
+    }
+  );
+
   test('once the set is being saved, a change the record does not hold yet is not undone', async () => {
     const store = setup();
     await store.announceOpenBook(BOOK, null, AICAP_SET);
