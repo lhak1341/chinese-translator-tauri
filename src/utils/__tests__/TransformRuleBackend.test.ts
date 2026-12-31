@@ -4,7 +4,6 @@ import {
   commitRuleChange,
   invalidateTransformRules,
   getTransformRulesSnapshot,
-  subscribeTransformRules,
 } from '../dictionary/TransformRuleBackend';
 import type { TransformRule } from '../../types/TransformRuleTypes';
 import { installFakeAppFile } from '../../test/fakeAppFile';
@@ -180,15 +179,6 @@ describe('commitRuleChange', () => {
 
     await commitRuleChange(add(makeRule()));
     expect(saveFn).toHaveBeenCalledTimes(1);
-  });
-
-  test('subscribers hear each save', async () => {
-    const listener = vi.fn();
-    const unsubscribe = subscribeTransformRules(listener);
-    await commitRuleChange(add(makeRule()));
-    unsubscribe();
-    // The load, then the save.
-    expect(listener).toHaveBeenCalledTimes(2);
   });
 });
 

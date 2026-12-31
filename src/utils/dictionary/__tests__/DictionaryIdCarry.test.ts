@@ -1,8 +1,4 @@
-/**
- * Carrying a dictionary's new id into every saved file that names it (GLOSSARY.md "Dictionary id
- * holder"), over the real book records, marks and config on fake files: each holder, for a
- * rename, a promotion and a demotion, written and failing to write.
- */
+/** Over the real book records, marks and config, on fake files. */
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { carryDictionaryId, type CarryResult } from '../DictionaryIdCarry';
 import { invalidateIntentionalMarks } from '../IntentionalMarksBackend';
@@ -73,8 +69,8 @@ beforeEach(() => {
   });
 });
 
-/** What each change leaves in each file. `touchesPreset` is
- * false where a preset has nothing to write: it never holds fiction. */
+/** What each change leaves in each file. `touchesPreset` is false where a preset has nothing to
+ * write: it never holds fiction. */
 const CHANGES = [
   {
     change: 'a fiction rename',

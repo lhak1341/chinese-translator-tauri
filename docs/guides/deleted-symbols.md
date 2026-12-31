@@ -10,6 +10,8 @@ Split out of `development.md` 2026-09-07 (agent-config-hygiene restructure) — 
 
 ## Historical / Deleted {#deleted-symbols}
 
+**`isFictionPatternsId` (`DictionaryIdClassifier.ts`) deleted (2026-12-31):** only its own test called it. For a patterns dictionary that is half of a pair use `isPairedPatternsId`, which covers generic ones too (ADR-048).
+
 **`activeChanged` (`BindingConfigChange` in `BindingActivation.ts`) deleted (2026-12-31):** it told `BookBindingStore` when to rebuild the old engine, and nothing read it once that engine was gone (#174): the index follows the active list by itself (`useEngineIndex`), and the store saves on `changed`. `activeListChange` still reports whether the list changed.
 
 **`src/dictionaries/` and the `data` field of `DictionaryTypeDefinition` deleted (2026-12-30):** six sample dictionaries were bundled into the app through `data`, which nothing read. The real ones are in app data and load through Rust. The six `.trie.json` files beside them were git-ignored orphans (ADR-075). `useThrottledValue` was renamed `useDebouncedValue` the same day, since it waits for the value to settle.

@@ -5,7 +5,7 @@ import {
   subscribeEngineIndexVersion,
 } from '../EngineIndexVersion';
 
-test('only a higher version counts: builds can answer out of order', () => {
+test('only a higher version counts', () => {
   const listener = vi.fn();
   subscribeEngineIndexVersion(listener);
   expect(getEngineIndexVersion()).toBe(0);

@@ -1,12 +1,3 @@
-/**
- * Pure classifier for dictionary batch-load outcomes.
- *
- * The boundary rule: all-fail → engine initialises with empty tries → garbage
- * translations → surface as a load error. Partial-fail → degraded coverage but
- * translation still works → surface as a warning only. This rule is the domain
- * logic that was previously embedded in DictionaryContext's useEffect.
- */
-
 import { isValidDictionaryId } from './DictionaryIdClassifier';
 
 export type LoadOutcome =
@@ -43,12 +34,8 @@ export function unreadAdvice(ids: readonly string[]): string {
   return advice.join(' ');
 }
 
-/**
- * Classify the result of a parallel dictionary batch load.
- *
- * @param stillFailedIds - IDs that failed even after serial retry
- * @param total - Total number of dictionaries attempted
- */
+/** Nothing loaded is critical: there is nothing to translate with. Some missing is a warning, since
+ * the rest still translate. */
 export function classifyLoadResult(stillFailedIds: string[], total: number): LoadOutcome {
   const successful = total - stillFailedIds.length;
 

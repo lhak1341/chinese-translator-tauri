@@ -1,10 +1,7 @@
 /**
- * Keeps the native engine's index in step with the saved dictionaries and the active list
- * (GLOSSARY.md "Native engine", spec #153 section 5). Rust builds the index whole from the files;
- * this decides when, always in a turn of the Dictionary Store's queue, so the files it reads hold
- * no half of an edit. It also passes on the keys that are new, which Rust counts over the library
- * before it rebuilds, and starts the word recount of a launch. A plain module; `useEngineIndex`
- * feeds it.
+ * Decides when Rust rebuilds its index from the saved files (GLOSSARY.md "Native engine", spec #153
+ * section 5). The Dictionary Store's queue waits for each rebuild, so the files it reads hold no
+ * half of an edit.
  */
 
 import type { DictionaryStore } from '../../components/dictionary/DictionaryStore';
@@ -17,7 +14,7 @@ export interface EngineIndexSyncDeps {
   onRename: DictionaryStore['onRename'];
   betweenWrites: DictionaryStore['betweenWrites'];
   rebuild: (active: string[], added: string[]) => Promise<EngineIndexRebuilt>;
-  /** An index is in place, with this version, without the dictionaries of `unread`. */
+  /** `unread` names the dictionaries the index is without. */
   onBuilt: (indexVersion: number, unread: string[]) => void;
   /** A rebuild failed; the index before it, if any, stays in use. */
   onFailed: () => void;
@@ -26,9 +23,9 @@ export interface EngineIndexSyncDeps {
 }
 
 export interface EngineIndexSync {
-  /** Rebuilds after every saved change from now on. Returns what stops it. */
+  /** Returns what stops it. */
   open: () => () => void;
-  /** The active name dictionaries, in order. A different list rebuilds; the first one builds. */
+  /** The active proper-nouns dictionaries, in order. A list other than the index's rebuilds it. */
   setActive: (active: readonly string[]) => void;
 }
 
@@ -39,7 +36,7 @@ const sameList = (a: readonly string[] | null, b: readonly string[] | null): boo
 export function createEngineIndexSync(deps: EngineIndexSyncDeps): EngineIndexSync {
   /** `null` until config is read. A save before that builds nothing: the first list will. */
   let wanted: readonly string[] | null = null;
-  /** The list the index holds; `null` when there is none, or its last rebuild failed. */
+  /** The list the index holds; `null` when there is none, its last rebuild failed, or one is running. */
   let built: readonly string[] | null = null;
   /** Keys saved since the last rebuild that counted what it was given. */
   let uncounted: string[] = [];
@@ -80,8 +77,8 @@ export function createEngineIndexSync(deps: EngineIndexSyncDeps): EngineIndexSyn
         uncounted = [...new Set([...uncounted, ...added])];
         return rebuild();
       });
-      // A rename is told in the same turn, after this and before the new list comes from React:
-      // under the old id its file is missing, and the index would lack its names without a word.
+      // The save listener above runs after this one in a rename's turn, and before React gives the new
+      // list: under the old id the file is missing, and the index would lack its names without a word.
       const stopRenames = deps.onRename((renames) => {
         wanted = wanted && wanted.map((id) => renamedId(id, renames));
       });

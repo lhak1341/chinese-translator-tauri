@@ -74,6 +74,7 @@ function NewRuleModal({
   const keyValid = parseValidatedKey(draft.key) !== null;
   const charCountValid =
     draft.charCount === undefined || parseValidatedNumber(String(draft.charCount), 1) !== null;
+  const capitalizeExceptNValid = parseValidatedNumber(String(draft.capitalizeExceptN), 0) !== null;
   const suffix = draft.matchKind === 'suffix';
 
   // The preview matches on the key as it will be saved — the same trimmed rule the conflict
@@ -221,8 +222,14 @@ function NewRuleModal({
                 aria-label="Capitalize except N"
                 type="number"
                 min={0}
-                value={draft.capitalizeExceptN}
-                onChange={(e) => setDraft({ ...draft, capitalizeExceptN: Number(e.target.value) })}
+                value={Number.isNaN(draft.capitalizeExceptN) ? '' : draft.capitalizeExceptN}
+                // NaN while empty, which `ruleDraftProblem` refuses: Number('') would be a valid 0.
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    capitalizeExceptN: e.target.value ? Number(e.target.value) : Number.NaN,
+                  })
+                }
               />
               <button
                 type="button"
@@ -263,7 +270,7 @@ function NewRuleModal({
 
         {hasDictionaries && (
           <div className={styles.rulePreview} aria-live="polite">
-            {!keyValid || !charCountValid ? (
+            {!keyValid || !charCountValid || !capitalizeExceptNValid ? (
               <div className={styles.previewEmpty}>Fix the rule to see what it matches.</div>
             ) : matches.length === 0 ? (
               <div className={styles.previewEmpty}>

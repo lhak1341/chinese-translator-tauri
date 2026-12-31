@@ -1,17 +1,5 @@
-/**
- * The Basket's **search** (GLOSSARY.md "Basket"): a live search over every dictionary of one
- * move family, grouped by source. Pure: no React, no store.
- *
- * - Matching is a case-insensitive substring of the source or of any copy's translation, with
- *   diacritics significant (`thai` does not find `thái`; both sides are NFC, so a decomposed
- *   query still finds a composed translation). A query made only of Han characters matches
- *   sources only. No regex.
- * - Ranking: exact source, then a source starting with the query, then one containing it,
- *   then a translation-only match; within a tier shorter sources first, then the display order
- *   of the group's first copy (`inDisplayOrder`, never disk order).
- * - No index beyond the lowercased text, which `buildSearchIndex` adds once per family index
- *   (`FamilyIndex.ts`, which decides which dictionaries count and in what order).
- */
+/** The Basket's search, over the family index: what matches and how it ranks is in GLOSSARY.md
+ * "Basket". */
 
 import { entryCapabilities, type MoveFamily } from './DictionaryIdClassifier';
 import { groupKey, type FamilyCopy, type FamilyIndex } from './FamilyIndex';
@@ -25,10 +13,9 @@ import {
 import { foldForSearch } from '../text/foldForSearch';
 
 export interface SearchGroup {
-  /** `family` + source, as a duplicate group's key. */
   key: string;
   source: string;
-  /** Every copy of the source in the family, in dictionary display order. */
+  /** All of them, matched or not, in dictionary display order. */
   copies: readonly FamilyCopy[];
 }
 
@@ -41,21 +28,17 @@ interface IndexedGroup extends SearchGroup {
 
 export interface SearchIndex {
   family: MoveFamily;
-  /** Dictionaries of the family in memory, in display order. */
   dictionaryIds: readonly string[];
   groups: readonly IndexedGroup[];
 }
 
-/** The Basket's filters (the filter panel's controls). An empty set filters nothing. */
+/** An empty set filters nothing. */
 export interface BasketFilters {
-  /** Dictionary chips: only copies in these dictionaries. */
   dictionaries: ReadonlySet<string>;
   activity: 'all' | 'active' | 'inactive';
-  /** Semantic types (names & phrases); `'none'` is an entry with no type. */
+  /** `'none'` is an entry with no type. */
   semanticTypes: ReadonlySet<string>;
-  /** VAR (names & phrases). */
   variable: VariableFilter;
-  /** Pattern type (patterns). */
   patternTypes: ReadonlySet<PatternTypeFilter>;
 }
 
@@ -75,8 +58,7 @@ export const NO_BASKET_FILTERS: BasketFilters = {
   patternTypes: new Set(),
 };
 
-/** Whether any filter is on: a set with a member, or a value other than `NO_BASKET_FILTERS`'s.
- * Read field by field off `NO_BASKET_FILTERS`, so a new filter needs no line here. */
+/** Read field by field off `NO_BASKET_FILTERS`, so a new filter needs no line here. */
 export function isFiltering(filters: BasketFilters): boolean {
   return (Object.keys(NO_BASKET_FILTERS) as (keyof BasketFilters)[]).some((key) => {
     const value = filters[key];
@@ -86,14 +68,11 @@ export function isFiltering(filters: BasketFilters): boolean {
 
 export interface SearchResult {
   groups: readonly SearchGroup[];
-  /**
-   * Per dictionary of the family, in display order: its copies the query and every filter but
-   * the dictionary chips keep (a chip's count does not depend on which chips are on).
-   */
+  /** The number on each dictionary chip: its copies that the query and every other filter keep, so it
+   * does not depend on which chips are on. */
   dictionaryCounts: ReadonlyMap<string, number>;
 }
 
-/** Every source of the index's family, with its lowercased text, once per family index. */
 export function buildSearchIndex(index: FamilyIndex): SearchIndex {
   const { family, dictionaryIds } = index;
   const groups: IndexedGroup[] = [];
@@ -112,12 +91,11 @@ export function buildSearchIndex(index: FamilyIndex): SearchIndex {
 
 const HAN_ONLY = /^\p{Script=Han}+$/u;
 
-/** A query of Han characters only: it matches sources, never translations. */
-export function isHanQuery(query: string): boolean {
+function isHanQuery(query: string): boolean {
   return HAN_ONLY.test(query);
 }
 
-/** 0 exact, 1 prefix, 2 contains, or `null`: how the source matches. */
+/** 0 exact, 1 prefix, 2 contains, `null` no match. */
 function sourceTier(sourceText: string, needle: string): number | null {
   if (needle === '') return 0;
   const at = sourceText.indexOf(needle);
@@ -146,10 +124,8 @@ function passesEntryFilters(
   return !shown.semantic || matchesSemanticTypes(copy.fields, filters.semanticTypes);
 }
 
-/**
- * The groups matching `query` under `filters`, ranked. A group shows when a copy the filters
- * keep matches: by the source, or by that copy's own translation. It shows every copy.
- */
+/** A group shows when a copy that the filters keep matches, by the source or by that copy's own
+ * translation. It then shows every copy. */
 export function searchBasket(
   index: SearchIndex,
   query: string,

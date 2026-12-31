@@ -1,12 +1,6 @@
 /**
- * The **gloss** (GLOSSARY.md "Gloss"): a one-line character-only reading of a source, shown
- * beside it in the cross-dictionary workspace. One lookup per code point in the `characters`
- * dictionary, as the engine's character-only pass reads it (ADR-087), but over the Dictionary
- * Store's copy, so a `characters` edit shows at once and no engine is needed. A non-Han
- * character stays as written, and so does a Han character `characters` lacks.
- *
- * Han readings are separated by spaces. A run of non-Han characters stays one word
- * (`X的Y` → `X đích Y`, `A3` stays `A3`).
+ * The gloss (GLOSSARY.md "Gloss"). It reads the Dictionary Store's `characters`, not the engine, so
+ * an edit there shows at once. A run of non-Han characters stays one word (`X的Y` → `X đích Y`).
  */
 
 import type { DictionaryEntryValue } from '../../types/DictionaryTypes';
@@ -37,11 +31,8 @@ export function glossOf(source: string, characters: Characters | undefined): str
     .join(' ');
 }
 
-/**
- * `glossOf` cached per source. The cache holds while `characters` is the same object and is
- * dropped when it changes: the Dictionary Store hands out a new object for a dictionary only
- * when that dictionary is written.
- */
+/** The Dictionary Store replaces a dictionary's object when it changes, so the cache holds while
+ * `characters` is the same object. */
 export function createGlossCache(): (source: string, characters: Characters | undefined) => string {
   let cachedFor: Characters | undefined;
   let cache = new Map<string, string>();

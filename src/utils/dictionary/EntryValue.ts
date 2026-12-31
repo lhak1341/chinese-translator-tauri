@@ -1,22 +1,12 @@
 /**
- * A dictionary entry's value — reading it, building its metadata, and changing one field of it.
+ * A stored value is a plain string (lookup tables, and legacy entries elsewhere) or a
+ * `DictionaryEntryValue` object. `entryFields` answers every field for both shapes.
  *
- * A stored value is a plain string (lookup tables, and legacy entries in complex dicts) or a
- * `DictionaryEntryValue` object. UI code reads it through `entryFields`, which answers every
- * field for both shapes, instead of re-deriving each from a `typeof` ladder — including the
- * Transform Rule matcher, the duplicate analyzer and the move dialog's preview. Load and trie
- * paths keep their own checks: they are hot loops, and they are validating the shape, not
- * reading it.
+ * To change one field, call `patchEntry` (useDictionaryCRUD.ts), which reads the stored entry
+ * itself: callers pass only what changed, never a snapshot of the rest.
  *
- * Changing one field is `patchEntry` (useDictionaryCRUD.ts), which reads the current value
- * itself and merges with `applyEntryPatch` — callers pass only what changed, never a
- * snapshot of the rest.
- *
- * `buildEntryMetadata` was unified from 3 reimplementations (architecture review 2026-08-28,
- * candidate #3 grilling). It carries no dictionary-type gate: `planAdd`/`planUpdate` in
- * `DictionaryEdit.ts` are the sole authority on whether metadata is kept (it decides
- * object-vs-string storage purely from `dictionaryId`, discarding whatever this returns for
- * lookup tables).
+ * `buildEntryMetadata` does not ask which dictionary the entry is for: `prepareEntry` in
+ * `DictionaryEdit.ts` drops the metadata for lookup tables.
  */
 
 import type { DictionaryEntryMetadata, DictionaryEntryValue } from '../../types/DictionaryTypes';
@@ -71,14 +61,13 @@ export function entryFields(value: DictionaryEntryValue | string): EntryFields {
   };
 }
 
-/** `fields` with `patch` applied. Removal of an emptied key happens when the result is
- * turned into metadata (`buildEntryMetadata` drops `''` and `{}`). */
+/** An emptied field stays in the result; `buildEntryMetadata` is what drops `''` and `{}`. */
 export function applyEntryPatch(fields: EntryFields, patch: EntryPatch): EntryFields {
   return { ...fields, ...patch };
 }
 
-/** `allowedVariableTypes` with `type` toggled for `varName` — a variable left with no allowed
- * type loses its key, so an unconstrained variable is stored as absent, not as `[]`. */
+/** A variable left with no allowed type loses its key, so an unconstrained variable is stored as
+ * absent, not as `[]`. */
 export function toggleVariableType(
   current: Record<string, string[]>,
   varName: string,

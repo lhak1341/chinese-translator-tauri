@@ -7,25 +7,17 @@ import {
   toProperNounsId,
 } from './DictionaryIdClassifier';
 
-/**
- * **Reach** and a move's **impact** (GLOSSARY.md "Reach"): which books read a dictionary, and
- * which books lose or gain entries when entries move between dictionaries. Pure, over the book
- * records (`books.json`): every record counts, a never-opened one included. The no-book active
- * list in config does not, since the next book opened replaces it.
- */
+/** Which books read a dictionary, and what a move changes for them (GLOSSARY.md "Reach"). */
 
-/**
- * The proper-nouns id a book's binding or dictionary set names when it reads `dictionaryId`:
- * itself, or a pair's patterns half's proper-nouns half. `null` for a dictionary every book
- * reads (`phrases`, root `patterns`, the lookup tables).
- */
+/** The id by which a book's binding or dictionary set names `dictionaryId`: a patterns half goes by
+ * its proper-nouns half. `null` for one no book names because every book reads it (`phrases`, root
+ * `patterns`, the lookup tables). */
 export function bookSetIdOf(dictionaryId: string): string | null {
   if (isPairedPatternsId(dictionaryId)) return toProperNounsId(dictionaryId);
   if (isProperNounsDict(dictionaryId)) return dictionaryId;
   return null;
 }
 
-/** Whether `record` reads `dictionaryId`. */
 function reads(record: BookRecord, dictionaryId: string): boolean {
   const setId = bookSetIdOf(dictionaryId);
   return setId === null
@@ -33,7 +25,7 @@ function reads(record: BookRecord, dictionaryId: string): boolean {
     : activeProperNounsOfBook(record).includes(setId);
 }
 
-/** The fingerprints of the books that read `dictionaryId`. */
+/** Book fingerprints. */
 export function dictionaryReach(dictionaryId: string, records: BookRecords): Set<string> {
   const reach = new Set<string>();
   for (const [fingerprint, record] of Object.entries(records)) {
@@ -42,23 +34,22 @@ export function dictionaryReach(dictionaryId: string, records: BookRecords): Set
   return reach;
 }
 
-/** One moved source: the dictionaries holding it before the move and after it. A copy left
- * where it is appears in both. */
+/** The dictionaries holding one source before the move and after it. A copy left where it is
+ * appears in both. */
 export interface MovedSource {
   key: string;
   before: readonly string[];
   after: readonly string[];
 }
 
-/** One book a move changes, with how many of the moved entries it loses (or gains). */
 export interface BookChange {
   fingerprint: string;
   title: string;
   entries: number;
 }
 
-/** A move's impact: the books that lose entries and the books that gain them, most entries
- * first, and how many distinct entries any book loses (or gains). */
+/** Each list has the most entries first. `lostEntries` and `gainedEntries` count an entry once,
+ * however many books it changes. */
 export interface MoveImpact {
   losing: readonly BookChange[];
   gaining: readonly BookChange[];
@@ -74,12 +65,9 @@ export const NO_IMPACT: MoveImpact = Object.freeze({
 });
 
 /**
- * What `moves` does to each book. A book loses an entry it read in some dictionary before and in
- * none after, and gains one it read nowhere before and somewhere after: the source's reach
- * minus the target's, and the reverse, per entry. So a book reading both the source and the
- * target is not changed (a proper noun moved into `phrases` only changes its processing
- * order), a copy left behind still counts as read, and a target that already held the entry
- * gives its readers nothing new.
+ * Counted per entry, over every dictionary holding it: a book loses one it read before and reads
+ * nowhere after, and gains the reverse. So a copy left behind still counts as read, and a target
+ * that already held the entry gives its readers nothing new.
  */
 export function moveImpact(moves: readonly MovedSource[], records: BookRecords): MoveImpact {
   if (moves.length === 0) return NO_IMPACT;
@@ -133,10 +121,9 @@ export function moveImpact(moves: readonly MovedSource[], records: BookRecords):
 }
 
 /**
- * The books "keep them" may give the target: those that lose an entry they read in a
- * non-root dictionary. A root dictionary (`properNouns`, `patterns`, `phrases`) is read by
- * nearly every book, so an entry moved out of one would hand the target to the whole library;
- * a book that read the entry only there loses it, and the impact line still says so.
+ * The books "keep them" may give the target: those that lose an entry they read in a non-root
+ * dictionary. Nearly every book reads a root one, so an entry moved out of it would hand the target
+ * to the whole library.
  */
 export function keepingBooks(moves: readonly MovedSource[], records: BookRecords): string[] {
   const outsideRoot = moves.map((move) => ({
@@ -149,7 +136,7 @@ export function keepingBooks(moves: readonly MovedSource[], records: BookRecords
 const books = (n: number): string => `${n} ${n === 1 ? 'book' : 'books'}`;
 const entries = (n: number): string => `${n} ${n === 1 ? 'entry' : 'entries'}`;
 
-/** The impact line ("3 books lose 14 entries · 1 gains 2"), or `null` when no book changes. */
+/** "3 books lose 14 entries · 1 gains 2", or `null` when no book changes. */
 export function describeImpact(impact: MoveImpact): string | null {
   const lose = impact.losing.length;
   const gain = impact.gaining.length;

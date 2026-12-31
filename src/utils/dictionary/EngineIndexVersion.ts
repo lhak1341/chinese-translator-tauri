@@ -1,9 +1,5 @@
-/**
- * The version of the native engine's newest index (GLOSSARY.md "Native engine"), for the screens
- * that translate with it: 0 until the first one is built. And what is wrong with that index, for
- * the banner that says so (`EngineIndexBanner`). `EngineIndexSync` reports each build through
- * `useEngineIndex`; `useEngineIndexVersion` reads the version.
- */
+/** The version of the native engine's newest index, 0 until the first is built, and what is wrong
+ * with it (GLOSSARY.md "Native engine"). */
 
 /**
  * - `none`: no index could be built, so nothing translates.
@@ -32,7 +28,7 @@ export function subscribeEngineIndexVersion(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** Two builds can answer out of order; only a higher version counts. */
+/** Never goes down: the Reader and the Translator keep any line whose version is at least this one. */
 export function publishEngineIndexVersion(version: number, unread: readonly string[] = []): void {
   if (version <= current) return;
   current = version;
@@ -40,7 +36,6 @@ export function publishEngineIndexVersion(version: number, unread: readonly stri
   notify();
 }
 
-/** A build failed. The next good one clears it. */
 export function publishEngineIndexFailure(): void {
   fault = { kind: current === 0 ? 'none' : 'outdated' };
   notify();

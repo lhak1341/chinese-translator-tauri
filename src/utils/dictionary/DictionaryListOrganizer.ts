@@ -1,8 +1,3 @@
-/**
- * Pure organization of a proper-noun dictionary-id list for the Configuration screen: a 3-way
- * category split (Base / Generic / Fiction), each in display order (`inDisplayOrder`).
- */
-
 import { inDisplayOrder, tierOf } from './DictionaryIdClassifier';
 
 export interface CategorizedDictionaries {

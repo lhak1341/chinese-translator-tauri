@@ -24,28 +24,6 @@ export type TabId =
 // =============================================================================
 
 /**
- * Dictionary metadata information
- */
-export interface DictionaryInfo {
-  /** Unique identifier for the dictionary */
-  id: string;
-  /** Human-readable name */
-  name: string;
-  /** File system path to dictionary JSON */
-  path: string;
-  /** Whether this dictionary is currently active */
-  isActive: boolean;
-  /** Number of entries in the dictionary */
-  entryCount?: number;
-  /** Dictionary type (characters, phrases, patterns, etc.) */
-  type?: 'characters' | 'phrases' | 'patterns' | 'properNouns' | 'conversion' | 'punctuation';
-  /** Last modified timestamp */
-  lastModified?: string;
-  /** File size in bytes */
-  fileSize?: number;
-}
-
-/**
  * Dictionary type definition with validation
  */
 export interface DictionaryTypeDefinition {

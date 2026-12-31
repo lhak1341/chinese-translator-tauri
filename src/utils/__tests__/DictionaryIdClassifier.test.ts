@@ -3,7 +3,6 @@ import {
   kindOf,
   tierOf,
   isFictionProperNounsId,
-  isFictionPatternsId,
   hasPairedPatterns,
   isPairedPatternsId,
   toPatternsId,
@@ -37,9 +36,8 @@ describe.each([
 ] as const)('%s', (id, kind, tier) => {
   test(`kindOf is ${kind}`, () => expect(kindOf(id)).toBe(kind));
   test(`tierOf is ${tier}`, () => expect(tierOf(id)).toBe(tier));
-  test('fiction predicates agree with kind + tier', () => {
+  test('the fiction predicate agrees with kind + tier', () => {
     expect(isFictionProperNounsId(id)).toBe(kind === 'properNouns' && tier === 'fiction');
-    expect(isFictionPatternsId(id)).toBe(kind === 'patterns' && tier === 'fiction');
   });
   test('pair predicates hold for fiction and generic tiers only', () => {
     const paired = tier === 'fiction' || tier === 'generic';

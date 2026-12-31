@@ -5,7 +5,7 @@ import type { BookRecords } from '../../../types/ReaderTypes';
 
 const set = (...ids: string[]) => ({ activeProperNouns: ids, defaultQuickAddDictionary: null });
 
-/** Five books: one never opened (no set, no binding), one bound to novel A reading a theme, one
+/** Four books: one never opened (no set, no binding), one bound to novel A reading a theme, one
  * bound to novel B without the root dictionary, one answered "none" reading a custom one. */
 const RECORDS: BookRecords = {
   fresh: makeBookRecord({ fingerprint: 'fresh', title: 'Fresh' }),

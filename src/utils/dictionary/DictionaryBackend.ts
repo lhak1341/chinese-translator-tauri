@@ -4,20 +4,15 @@ import type { DictionaryData } from '../../types/DictionaryTypes';
 import type { BatchDictionaryResult } from '../../types/ElectronTypes';
 
 /**
- * The ids a list command returned, or a throw if it failed.
- *
- * The commands return plain id strings at runtime while `ElectronTypes.d.ts` declares
- * `DictionaryInfo[]`; absorbing that in one place keeps the `typeof entry === 'string'`
- * shrug from being hand-copied at each call site, which is how the copies that existed
- * before this got the chance to drift. A failed list throws rather than reading as an empty
- * one: "the listing failed" says nothing about what exists, and callers that treated it as
- * "none exist" hid dictionaries or re-created ones that were there.
+ * Throws if the listing failed, rather than returning no ids: a failure says nothing about what
+ * exists, and a caller that read it as "none exist" would hide dictionaries or re-create ones
+ * that are there.
  */
 async function listIds(
   list: () => Promise<{
     success: boolean;
     error?: string;
-    dictionaries?: readonly (string | { id: string })[];
+    dictionaries?: string[];
   }>,
   failure: string
 ): Promise<string[]> {
@@ -25,10 +20,9 @@ async function listIds(
   if (!result.success || !result.dictionaries) {
     throw new Error(result.error ?? failure);
   }
-  return result.dictionaries.map((entry) => (typeof entry === 'string' ? entry : entry.id));
+  return result.dictionaries;
 }
 
-/** Every proper-nouns dictionary id that exists on disk. */
 export function listProperNounsDictionaryIds(): Promise<string[]> {
   return listIds(
     () => window.electronAPI.listProperNounsDictionaries(),
@@ -50,18 +44,13 @@ export interface BatchLoadResult {
    * the file that failed to load (GLOSSARY.md "Unread dictionary", ADR-053). A file that does
    * not exist yet is not a failure — Rust loads it as `{}`. */
   loadedDictionaries: Record<string, DictionaryData>;
-  /** IDs that failed the parallel load AND the serial retry — the unread dictionaries. */
+  /** IDs that failed the load and its retry: the unread dictionaries. */
   stillFailedIds: string[];
-  /** Total IDs requested. */
   total: number;
 }
 
-/**
- * Parallel batch load with one batched retry for cold-launch failures.
- *
- * Owns: loadDictionariesParallel → one retry of the failed ids → classification.
- * Callers own: sorting, toasting, React state.
- */
+/** Retries the failed ids once, as one batch, for cold-launch failures. Sorting and toasts are
+ * the caller's. */
 export async function loadAllDictionaries(dictionaryIds: string[]): Promise<BatchLoadResult> {
   const loadedDictionaries: Record<string, DictionaryData> = {};
   const total = dictionaryIds.length;

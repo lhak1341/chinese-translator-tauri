@@ -10,7 +10,6 @@ export function wouldChange(row: RestorePreview): boolean {
 
 const entries = (n: number): string => n + (n === 1 ? ' entry' : ' entries');
 
-/** What a restore would do to one dictionary, in words. */
 export function describeRestore(row: RestorePreview): string {
   if (!row.inCopy) {
     return 'Created since (' + entries(row.removed) + '). Restoring all removes it.';

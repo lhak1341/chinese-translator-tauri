@@ -126,6 +126,25 @@ describe('RulesManager', () => {
     expect(screen.getByLabelText('Capitalize except N')).toHaveValue(3);
   });
 
+  test('an emptied Capitalize-except-N stays empty and blocks Save, and a typed 0 is allowed', async () => {
+    render(<RulesManager />);
+    await waitFor(() => expect(screen.queryByText(/Loading rules/)).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByText('Add Rule'));
+    fireEvent.change(screen.getByLabelText(/Key \(1-4/), { target: { value: '城' } });
+    const count = screen.getByLabelText('Capitalize except N');
+    expect(screen.getByText('Save')).toBeEnabled();
+
+    fireEvent.change(count, { target: { value: '' } });
+    expect(screen.getByText('Save')).toBeDisabled();
+    expect(screen.getByText(/Fix the rule/)).toBeInTheDocument();
+    expect(count).toHaveValue(null);
+
+    fireEvent.change(count, { target: { value: '0' } });
+    expect(screen.getByText('Save')).toBeEnabled();
+    expect(screen.queryByText(/Fix the rule/)).not.toBeInTheDocument();
+  });
+
   test('imperative openNew() (wired to the Cmd-7 hotkey) opens the modal prefilled with the given text as Key, truncated to 4 chars', async () => {
     const ref = React.createRef<RulesManagerHandle>();
     render(<RulesManager ref={ref} />);

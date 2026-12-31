@@ -180,13 +180,6 @@ describe.each([
     expect(await list()).toEqual(['a', 'b']);
   });
 
-  it('reads the id off a DictionaryInfo entry', async () => {
-    (window as any).electronAPI[command] = vi
-      .fn()
-      .mockResolvedValue({ success: true, dictionaries: [{ id: 'a' }, 'b'] });
-    expect(await list()).toEqual(['a', 'b']);
-  });
-
   it('throws on a failed list rather than reporting an empty one', async () => {
     (window as any).electronAPI[command] = vi
       .fn()

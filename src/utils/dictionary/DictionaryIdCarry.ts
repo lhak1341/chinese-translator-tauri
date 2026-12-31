@@ -1,12 +1,10 @@
 /**
- * Carries a dictionary's new id into every saved file of ours that names it (GLOSSARY.md
- * "Dictionary id holder"): the book records, the intentional marks and the presets. Called by
- * the Book Binding Store's rename and tier move, on its queue, once Rust has moved the files and
- * rewritten `config.json`'s own keys (ADR-060). A new saved holder is one more field here.
+ * Carries a dictionary's new id into every saved file that names it (GLOSSARY.md "Dictionary id
+ * holder"), once Rust has moved the files and rewritten `config.json`'s own keys (ADR-060). A new
+ * saved holder is one more field here.
  *
- * What holds an id in memory (the Basket, the selection, undo history, the open book's answers) is
- * not here: it follows the Dictionary Store's `onRename`, in the turn that drops the old id (ADR-067
- * addendum).
+ * What holds an id in memory is not here: it follows the Dictionary Store's `onRename`, in the turn
+ * that drops the old id (ADR-067 addendum).
  */
 
 import { transformAppConfig } from '../appConfig';

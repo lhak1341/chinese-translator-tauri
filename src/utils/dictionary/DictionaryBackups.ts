@@ -1,7 +1,6 @@
 /**
- * Automatic backups (GLOSSARY.md "Backup", ADR-122): when a copy is made, and what is wrong with the
- * last attempt, which the Backups window shows until an attempt goes well. Rust makes the copies and
- * decides whether anything changed. A plain module; the useBackupSchedule hook opens the schedule.
+ * Automatic backups (GLOSSARY.md "Backup", ADR-122): when a copy is asked for, and what was wrong
+ * with the last attempt. Rust makes the copies and decides whether anything changed.
  */
 
 import { TOAST_DURATIONS, TOAST_IDS } from '../../constants/toastConfig';
@@ -20,7 +19,7 @@ type BetweenWrites = <T>(read: () => Promise<T>) => Promise<T>;
 let problems: readonly string[] = [];
 const listeners = new Set<() => void>();
 
-/** What was wrong with the last attempt; empty after a good one. */
+/** Empty after a good attempt. */
 export const getBackupProblems = (): readonly string[] => problems;
 
 export function subscribeBackupProblems(listener: () => void): () => void {

@@ -5,12 +5,8 @@ import { deriveCapitalizeExceptNForKeyEdit } from './TransformRuleEngine';
 
 const MATCH_KINDS: TransformRuleMatchKind[] = ['suffix', 'prefix'];
 
-/** Parses a Transform Rule numeric field (Capitalize except N, Total-length limit)
- * from raw input text. Returns null when the value isn't a
- * finite number at least `min` — callers decide what "invalid" means for them
- * (silently keep the previous value, or block Save). Integer-ness is NOT enforced —
- * fractional counts (e.g. "2.5") are accepted, matching the original per-site guards
- * this consolidates; tightening that is a separate, not-yet-requested change. */
+/** `null` unless `value` is a finite number of at least `min`. Empty text reads as 0, so a caller
+ * that must refuse it checks first. Fractions are accepted. */
 export function parseValidatedNumber(value: string, min: number): number | null {
   const n = Number(value);
   return Number.isFinite(n) && n >= min ? n : null;
@@ -18,10 +14,8 @@ export function parseValidatedNumber(value: string, min: number): number | null 
 
 const HAN_CHAR = /\p{Script=Han}/u;
 
-/** Parses a Transform Rule `key` field. Returns the trimmed key when it's 1 to
- * `MAX_TRANSFORM_RULE_KEY_LENGTH` Chinese characters (checked per-codepoint via
- * `[...value]`, so astral-plane CJK Extension chars are never split), else null.
- * Same reject-and-let-caller-decide contract as `parseValidatedNumber`. */
+/** The trimmed key, or `null` when it is not 1 to `MAX_TRANSFORM_RULE_KEY_LENGTH` Chinese
+ * characters. They are counted as code points, so 𠮷 is one. */
 export function parseValidatedKey(value: string): string | null {
   const trimmed = value.trim();
   const chars = [...trimmed];
@@ -29,10 +23,8 @@ export function parseValidatedKey(value: string): string | null {
   return chars.every((c) => HAN_CHAR.test(c)) ? trimmed : null;
 }
 
-/** Extracts up to `max` Chinese characters found anywhere in `text`, in order,
- * skipping non-Han characters rather than rejecting the whole string — for
- * turning arbitrary prefill text (clipboard/selection) into a usable key draft.
- * Same `HAN_CHAR` as `parseValidatedKey`, so a prefilled key is always one it accepts. */
+/** Skips other characters rather than rejecting the text, so any text can prefill a key. Same
+ * `HAN_CHAR` as `parseValidatedKey`, so a prefilled key is one it accepts, unless empty. */
 export function extractHanChars(text: string, max: number): string {
   const result: string[] = [];
   for (const c of text) {
@@ -52,16 +44,9 @@ export function isValidSemanticType(v: unknown): v is SemanticType {
   return typeof v === 'string' && (SEMANTIC_TYPE_LIST as string[]).includes(v);
 }
 
-/** Validates one persisted Transform Rule at load time — the load-time counterpart to
- * the form-time field checks (`commitRuleField`/`ruleDraftProblem` below; reuses
- * `parseValidatedKey`/`parseValidatedNumber` from here so both surfaces enforce the same
- * key/number contract). Whole-rule drop on any invalid field — `key`/`matchKind`/
- * `semanticType` are identity fields with no meaningful default to repair to, so a
- * partial-repair strategy (as `AppearanceConfig.fromRaw` uses for its cosmetic leaves)
- * would produce a rule that doesn't mean what the user authored. Returns `null` to drop.
- *
- * Must run AFTER `TransformRuleBackend`'s legacy `moveWords` → `relocate` migration —
- * this validates the current `relocate: boolean` shape only. */
+/** Drops the whole rule (`null`) on any invalid field: `key`, `matchKind` and `semanticType` have no
+ * meaningful default, so a repaired rule would not mean what the user wrote. Reads the current
+ * shape only: `TransformRuleBackend` migrates `moveWords` first. */
 export function validateTransformRule(raw: unknown): TransformRule | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
@@ -109,22 +94,17 @@ export function validateTransformRule(raw: unknown): TransformRule | null {
   return rule;
 }
 
-// ─── Rule field commit ──────────────────────────────────────────────────────────
-// What an edited value means, for both editing surfaces — the inline RuleRow (one field at a
-// time, on blur) and NewRuleModal (the whole draft, at Save). See GLOSSARY.md "Rule field
-// commit". One rule per field: `key` is trimmed; an empty `charCount` is absent (any length);
-// an empty `capitalizeExceptN` is invalid, never a silent 0; empty or whitespace-only
-// `label`/`moveReplacement` are absent, and non-empty ones are trimmed.
+// What an edited value means, for RuleRow (one field at a time) and NewRuleModal (the whole draft,
+// at Save). See GLOSSARY.md "Rule field commit".
 
-/** The Transform Rule fields edited as text. The rest are toggles with typed values. */
+/** The rest are toggles with typed values. */
 export type RuleTextField = 'key' | 'charCount' | 'capitalizeExceptN' | 'moveReplacement' | 'label';
 
 type RuleDraft = Omit<TransformRule, 'id'>;
 
-/** `raw` trimmed, or `undefined` when nothing is left — how optional text commits. */
 const optionalText = (raw: string): string | undefined => raw.trim() || undefined;
 
-/** Sets or removes an optional field, so an absent value leaves no key behind. */
+/** An absent value leaves no key behind. */
 function withOptional<R extends RuleDraft, K extends 'charCount' | 'moveReplacement' | 'label'>(
   rule: R,
   field: K,
@@ -136,10 +116,7 @@ function withOptional<R extends RuleDraft, K extends 'charCount' | 'moveReplacem
   return next;
 }
 
-/**
- * `rule` with `field` set from the text `raw`, or `null` when `raw` is not a valid value
- * (the caller keeps the old one). A key of a new length re-derives `capitalizeExceptN`.
- */
+/** `null` when `raw` is not a valid value: the caller keeps the old one. */
 export function commitRuleField<R extends RuleDraft>(
   rule: R,
   field: RuleTextField,
@@ -172,9 +149,8 @@ export function commitRuleField<R extends RuleDraft>(
   }
 }
 
-/** The draft as a rule is saved, or `null` when a field is invalid (`ruleDraftProblem` says
- * which). Runs every text field through `commitRuleField`'s rules. The key's
- * capitalize-default is not re-derived here: the form already did, as the key was typed. */
+/** `null` when a field is invalid (`ruleDraftProblem` says which). The key's capitalize-default is
+ * not re-derived here: the form already did, as the key was typed. */
 export function commitRuleDraft(draft: RuleDraft): RuleDraft | null {
   const key = parseValidatedKey(draft.key);
   const capitalizeExceptN = parseValidatedNumber(String(draft.capitalizeExceptN), 0);
@@ -196,8 +172,8 @@ export function commitRuleDraft(draft: RuleDraft): RuleDraft | null {
 /** The id a draft carries while it is checked against saved rules — never a saved rule's. */
 export const DRAFT_RULE_ID = '__new__';
 
-/** The draft as its conflict check and its preview see it: the key trimmed, as Save will
- * store it (`commitRuleDraft`). One place, so the two can't disagree about what it matches. */
+/** The key trimmed, as Save will store it. The conflict check and the preview both read the draft
+ * through this, so the two can't disagree about what it matches. */
 export function draftAsRule(draft: RuleDraft): TransformRule {
   return { ...draft, key: draft.key.trim(), id: DRAFT_RULE_ID };
 }

@@ -30,7 +30,6 @@ export interface IntentionalMarks {
 
 export const NO_INTENTIONAL_MARKS: IntentionalMarks = Object.freeze({ marks: [] });
 
-/** The mark for a group of `family` holding `source` in `dictionaryIds` (any order). */
 export function intentionalMark(
   family: MoveFamily,
   source: string,

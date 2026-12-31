@@ -54,7 +54,7 @@ const DETECTORS = [
   },
   {
     name: 'hand-rolled fiction-prefix check',
-    fix: 'use isFictionProperNounsId(id) / isFictionPatternsId(id) from utils/dictionary/DictionaryIdClassifier',
+    fix: 'use isFictionProperNounsId(id), or tierOf(id) for a patterns id, from utils/dictionary/DictionaryIdClassifier',
     pattern: /\.startsWith\(\s*(['"])(?:properNouns-f_|patterns-f_)\1/,
     violating: "const fiction = id.startsWith('properNouns-f_');",
     clean: 'const fiction = isFictionProperNounsId(id);',

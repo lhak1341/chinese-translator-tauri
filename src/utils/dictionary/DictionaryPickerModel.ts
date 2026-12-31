@@ -14,11 +14,8 @@ import { readableDictionaryName } from './DictionaryLabels';
 import { foldDiacritics } from '../text/foldDiacritics';
 import { isActiveDictionary } from './QuickAddTarget';
 
-/**
- * The dictionary picker's model (GLOSSARY.md "Dictionary picker"): what each row says about a
- * dictionary, and how a typed query matches and ranks the rows. Pure, so the Move dialog and
- * the cross-dictionary workspace share one answer.
- */
+/** The rows of the dictionary picker, and how a typed query ranks them (GLOSSARY.md "Dictionary
+ * picker"). */
 
 export type PickerKind = 'patterns' | 'properNouns' | 'phrases';
 export type PickerTier = 'Base' | 'Generic' | 'Novel' | 'Custom';
@@ -26,10 +23,9 @@ export type PickerTier = 'Base' | 'Generic' | 'Novel' | 'Custom';
 export interface PickerTarget {
   id: string;
   kind: PickerKind;
-  /** Readable: `properNouns-f_PhamNhanTuTien` reads "Pham Nhan Tu Tien". */
   name: string;
   tier: PickerTier;
-  /** Entries held, or `null` for a dictionary not in memory (unread, or listed since startup). */
+  /** `null` for a dictionary not in memory. */
   count: number | null;
   active: boolean;
   /** One half of the open book's fiction dictionary pair. */
@@ -40,7 +36,6 @@ export interface PickerTarget {
   holds: number;
 }
 
-/** Lowercase letters and digits only, diacritics folded (`foldDiacritics`). */
 function folded(text: string): string {
   return foldDiacritics(text)
     .toLowerCase()
@@ -60,19 +55,15 @@ function inOrder(query: string, text: string): boolean {
   return false;
 }
 
-/**
- * Whether `query` holds anything a name can match: a letter or digit once diacritics are
- * folded. Names are ASCII (dictionary ids are), so Han characters and punctuation never match.
- */
+/** False for Han characters and punctuation: names come from dictionary ids, which are ASCII. */
 export function hasMatchableText(query: string): boolean {
   return folded(query) !== '';
 }
 
 /**
- * How well `query` matches a readable name, lower is better: 0 the name's start, 1 its
- * initials (`pntt` for Pham Nhan Tu Tien), 2 its letters in order; `null` no match. Case,
- * spaces and diacritics are ignored. A blank query matches at 0; one with no letter or digit
- * (`修仙`, `-`) names nothing and matches nothing.
+ * Lower is better: 0 the name's start, 1 its initials (`pntt` for Pham Nhan Tu Tien), 2 its letters
+ * in order; `null` no match. A blank query matches at 0; one with no letter or digit (`修仙`, `-`)
+ * matches nothing.
  */
 export function pickerMatchRank(query: string, name: string): 0 | 1 | 2 | null {
   const q = folded(query);
@@ -83,7 +74,6 @@ export function pickerMatchRank(query: string, name: string): 0 | 1 | 2 | null {
   return inOrder(q, n) ? 2 : null;
 }
 
-/** The items `query` matches, best rank first, in their given order within a rank. */
 export function rankPickerTargets<T extends { name: string }>(
   query: string,
   items: readonly T[]
@@ -95,17 +85,16 @@ export function rankPickerTargets<T extends { name: string }>(
     .map((x) => x.item);
 }
 
-/** The heading over the full list, naming what it holds: "63 pattern dictionaries". */
 const FAMILY_NOUN: Record<MoveFamily, string> = {
   patterns: 'pattern',
   lexical: 'phrase and proper-noun',
 };
 
+/** The heading over the full list: "63 pattern dictionaries". */
 export function pickerCaption(family: MoveFamily, n: number): string {
   return `${n} ${FAMILY_NOUN[family]} ${n === 1 ? 'dictionary' : 'dictionaries'}`;
 }
 
-/** A tier as the picker and the Worklist card name it. */
 export const TIER_TAG: Record<ReturnType<typeof tierOf>, PickerTier> = {
   root: 'Base',
   generic: 'Generic',
@@ -113,7 +102,6 @@ export const TIER_TAG: Record<ReturnType<typeof tierOf>, PickerTier> = {
   custom: 'Custom',
 };
 
-/** A dictionary the picker offers to create: "Create generic `_X`" or "Create custom `X`". */
 export interface PickerCreate {
   kind: 'generic' | 'custom';
   /** As the row shows it: `_X` or `X`. */
@@ -126,12 +114,9 @@ export interface PickerCreate {
 const OFFERS_CUSTOM: Record<MoveFamily, boolean> = { lexical: true, patterns: false };
 
 /**
- * What the picker offers to create for a typed name (GLOSSARY.md "Dictionary picker"): a
- * generic dictionary and, outside the pattern family (a custom dictionary has no patterns
- * half), a custom one. The name loses its spaces and diacritics (`Tu Tiên` → `TuTien`); a
- * typed leading `_` is the generic marker. A dictionary that exists, or either half of a
- * pair that does, is not offered; a name no id can hold offers nothing and `problem` says
- * why. Whether to show these at all (nothing matched) is the caller's.
+ * What the picker offers to create for a typed name (GLOSSARY.md "Dictionary picker"). A typed
+ * leading `_` is the generic marker, so it offers no custom one. `problem` says why a name no id can
+ * hold offers nothing. Whether to show these at all (nothing matched) is the caller's.
  */
 export function pickerCreateOptions(
   query: string,
@@ -169,7 +154,7 @@ function kindOfTarget(id: string): PickerKind {
 }
 
 export interface PickerTargetInputs {
-  /** The dictionaries offered, already filtered by the move rule and in display order. */
+  /** Already filtered by the move rule and in display order. */
   targets: readonly string[];
   dictionaries: Record<string, DictionaryData> | null | undefined;
   /** The entries being moved or gathered. */
@@ -179,7 +164,6 @@ export interface PickerTargetInputs {
   boundFictionDictionary: string | null;
 }
 
-/** One row per target, in the order given. */
 export function buildPickerTargets({
   targets,
   dictionaries,

@@ -1,8 +1,4 @@
-/**
- * Pure matching/transform logic for Transform Rules. No React/Tauri
- * dependency — see GLOSSARY.md's "Transform Rule" glossary entry for the
- * full contract this implements.
- */
+/** The contract is GLOSSARY.md "Transform Rule". */
 import { isPhrasesDict, isProperNounsDict } from './DictionaryIdClassifier';
 import type { TransformRule } from '../../types/TransformRuleTypes';
 import type { DictionaryData } from '../../types/DictionaryTypes';
@@ -37,11 +33,9 @@ export function dictionarySupportsTransformRules(dictionaryId: string): boolean 
 }
 
 /**
- * Sole owner of "which rule wins" — used both to resolve a match (`findBestMatch`)
- * and to order the Rules table for display (`RulesManager.tsx`). A matching suffix
- * rule always wins outright over a matching prefix rule; within one matchKind pool,
- * longer key wins; ties broken by key text, then semantic type — for determinism in
- * both match resolution and table order, not just cosmetic table sorting.
+ * Which rule wins, and so the order of the Rules table too. A matching suffix rule always beats a
+ * prefix one; within one kind, the longer key wins. Key text, then semantic type, only make the
+ * result deterministic.
  */
 export function compareRulePrecedence(a: TransformRule, b: TransformRule): number {
   if (a.matchKind !== b.matchKind) return a.matchKind === 'suffix' ? -1 : 1;
@@ -58,15 +52,9 @@ export function findBestMatch(rules: TransformRule[], source: string): Transform
 }
 
 /**
- * Applies a matched rule's transform to `source`'s per-character gloss.
- * Capitalize always runs before move/replace, on the pre-move word order — see
- * GLOSSARY.md for why order isn't configurable.
- *
- * `relocate` is always a boolean relocate/stay flag, never a literal word count — the
- * number of words moved (or replaced) is always the key's own character count
- * (`[...rule.key].length`). `relocate: true` moves to the opposite end; `relocate: false`
- * leaves the words (or, with `moveReplacement` set, the replacement text) in the key's
- * own position.
+ * Capitalizing always runs before the move or replacement, on the original word order (GLOSSARY.md
+ * "Transform Rule" says why). `relocate` is only move or stay: the number of words moved or
+ * replaced is always the key's own character count.
  */
 export function applyRule(
   rule: TransformRule,
@@ -94,16 +82,8 @@ export function applyRule(
 }
 
 /**
- * Derives the Capitalize-except-N default when a rule's `key` changes, shared by
- * NewRuleModal's per-keystroke create path and RuleRow's inline edit path — see
- * GLOSSARY.md's "Transform Rule" glossary entry for why capitalizeExceptN defaults
- * to the key's own length.
- *
- * Only re-derives when the key's LENGTH actually changes: a same-length edit (e.g.
- * fixing one wrong character) leaves `currentValue` untouched, so a manually-tuned
- * value survives a trivial typo-fix instead of being silently clobbered back to the
- * default on every keystroke. A length change re-derives to the new key's length,
- * same as the create path's existing per-keystroke behavior.
+ * The default is the key's own length, so that the key's words stay lowercase. Only a change of
+ * length re-derives it: a value the user tuned survives the fix of one wrong character.
  */
 export function deriveCapitalizeExceptNForKeyEdit(
   oldKey: string,
@@ -115,10 +95,6 @@ export function deriveCapitalizeExceptNForKeyEdit(
   return oldLength === newLength ? currentValue : newLength;
 }
 
-/**
- * Returns the existing rule that collides with `candidate` on (matchKind, key),
- * or undefined if there's no collision. A rule never conflicts with itself.
- */
 export function findConflict(
   rules: TransformRule[],
   candidate: Pick<TransformRule, 'id' | 'matchKind' | 'key'>
@@ -128,9 +104,8 @@ export function findConflict(
   );
 }
 
-/** A dictionary entry matching a Transform Rule's preview, with its full metadata for
- * display. Its inline edits go through `patchEntry`, which reads the stored entry itself,
- * so a field this shape does not carry is never clobbered on save. */
+/** For display. Inline edits go through `patchEntry`, which reads the stored entry itself, so a
+ * field this shape does not carry is never clobbered on save. */
 export interface RuleMatchEntry {
   source: string;
   translation: string;
@@ -141,14 +116,8 @@ export interface RuleMatchEntry {
   allowedVariableTypes: Record<string, string[]>;
 }
 
-/**
- * Finds every entry, across every dictionary this rule type applies to
- * (`dictionarySupportsTransformRules`), whose Source matches this rule's
- * suffix/prefix + key + charCount criteria — for the "preview matches" UI.
- * Ignores `rule.enabled` on purpose: previewing a disabled rule's matches (e.g. before
- * re-enabling it) is a reasonable thing to want, so the enabled gate is bypassed here
- * rather than reimplementing the suffix/prefix/charCount check a second time.
- */
+/** Ignores `rule.enabled` on purpose: a disabled rule's matches are worth seeing before it is
+ * enabled again. */
 export function findRuleMatchingEntries(
   rule: TransformRule,
   dictionaries: Record<string, DictionaryData>
@@ -183,8 +152,7 @@ export function findRuleMatchingEntries(
   );
 }
 
-/** Per-character gloss built by joining each Source character's `characters` dict
- * entry (space-separated); characters missing from that dict pass through unchanged. */
+/** One reading per character, separated by spaces. A character `characters` lacks stays as it is. */
 export function joinCharGloss(
   dictionaries: Record<string, DictionaryData>,
   sourceText: string
@@ -194,8 +162,6 @@ export function joinCharGloss(
   return [...sourceText].map((ch) => chars[ch] || ch).join(' ');
 }
 
-/** Fallback Translation guess for a newly-populated Source when no Transform Rule
- * matches: title-cased for properNoun targets, all-lowercase otherwise. */
 export function generateRoughTranslation(
   dictionaries: Record<string, DictionaryData>,
   sourceText: string,
@@ -209,8 +175,6 @@ export function generateRoughTranslation(
   return lowercaseAll(gloss);
 }
 
-/** A new entry's semanticType before any Transform Rule stamps one: `'character'` for
- * properNouns* targets, none otherwise. */
 export function defaultSemanticType(targetDictionary: string): SemanticType | '' {
   return isProperNounsDict(targetDictionary) ? 'character' : '';
 }
@@ -225,7 +189,7 @@ export interface InitialEntryGuess {
   semanticType: SemanticType | '';
 }
 
-/** The rule the Add form's guess for `sourceText` in `targetDictionary` comes from, if any. */
+/** The rule `initialEntryGuess` would use, without building the guess. */
 export function matchingRule(
   rules: TransformRule[],
   sourceText: string,
@@ -236,8 +200,8 @@ export function matchingRule(
     : null;
 }
 
-/** The initial guess and the rule that produced it, if any — the one path behind both
- * `initialEntryGuess` (the Add form) and `previewRuleGuess` (the New Rule dialog). */
+/** Behind both `initialEntryGuess` and `previewRuleGuess`, so the New Rule dialog previews what the
+ * Add form would really guess. */
 function guessWithRules(
   rules: TransformRule[],
   dictionaries: Record<string, DictionaryData>,
@@ -266,10 +230,6 @@ function guessWithRules(
   };
 }
 
-/**
- * Everything the Add form writes when it seeds a newly-populated Source for
- * `targetDictionary`. Transform Rules apply only to phrases/properNouns* targets.
- */
 export function initialEntryGuess(
   rules: TransformRule[],
   dictionaries: Record<string, DictionaryData>,
@@ -280,11 +240,10 @@ export function initialEntryGuess(
 }
 
 /**
- * What the Add form would guess for `sourceText` in `targetDictionary` once `draft` is saved
- * beside `rules` — the New Rule dialog's preview. The draft counts as enabled: it is being
- * written, and the dialog says separately when Enabled is off. `winner` is the rule the guess
- * came from (the draft, or another rule that outranks it — `compareRulePrecedence`), or null
- * for the rough gloss. See GLOSSARY.md "Rule preview".
+ * What the Add form would guess once `draft` is saved beside `rules` (GLOSSARY.md "Rule preview").
+ * The draft counts as enabled: it is being written, and the dialog says separately when Enabled is
+ * off. `winner` is the rule the guess came from (the draft, or one that outranks it), or null for
+ * the rough gloss.
  */
 export function previewRuleGuess<D extends Omit<TransformRule, 'id'> & { id?: string }>(
   draft: D,

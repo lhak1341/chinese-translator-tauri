@@ -33,21 +33,19 @@ export type Dictionaries = Record<string, DictionaryData>;
 export interface EntryChange {
   dictionaryId: string;
   key: string;
-  /** The value before the edit; `undefined` = the key was absent. */
+  /** `undefined`: the key was absent. */
   before: StoredValue | undefined;
-  /** The value after the edit; `undefined` = the key is removed. */
+  /** `undefined`: the key is removed. */
   after: StoredValue | undefined;
 }
 
-/** One entry, named by the dictionary that holds it and its key. */
 export interface EntryRef {
   dictionaryId: string;
   key: string;
 }
 
-/** A string naming one entry, for a `Map` key or a React key. One-to-one, since a dictionary id
- * holds no `:` (`isValidDictionaryId`) and any source text is allowed after it; never parsed
- * back, so it has no failure path. */
+/** For a `Map` key or a React key, never parsed back. One-to-one, since a dictionary id holds no
+ * `:` (`isValidDictionaryId`). */
 export function entryRefKey(ref: EntryRef): string {
   return `${ref.dictionaryId}:${ref.key}`;
 }
@@ -66,7 +64,7 @@ export type EditOutcome =
   | { kind: 'updated'; replaced: ReplacedEntry[] }
   | { kind: 'deleted'; count: number; missing: EntryRef[] }
   | { kind: 'moved'; count: number; missing: string[]; replaced: ReplacedEntry[] }
-  /** A gather or a consolidation: `count` copies now live as one entry each in `targetId`. */
+  /** A gather or a consolidation: `count` copies became one entry per source in `targetId`. */
   | { kind: 'gathered'; count: number; targetId: string };
 
 export interface DictionaryEdit {
@@ -74,7 +72,6 @@ export interface DictionaryEdit {
   outcome: EditOutcome;
 }
 
-/** A request that cannot be planned against the current dictionaries. */
 export interface InvalidPlan {
   invalid: string;
   /** Set when the plan failed because this dictionary is not in memory — which is also how
@@ -96,11 +93,10 @@ function missingDictionary(dictionaryId: string): InvalidPlan {
 }
 
 /**
- * The key and stored value a write request becomes: sanitized, checked against the
- * dictionary's entry rules (PersistTimeValidator), then shaped for its kind: an object for
- * complex-entry dictionaries, a plain string for lookup tables (which drop `metadata`).
- * Every plan that writes a value goes through here, so no caller can skip a rule. A failed
- * rule wins over a missing dictionary, as it did when the hook ran these first.
+ * The key and stored value a write request becomes. Lookup tables hold plain strings, so they
+ * drop `metadata`. Every plan that takes a raw translation goes through here, so no caller can
+ * skip a rule; a move, and a gathered copy without a resolution, carry a stored value over
+ * unchecked. Callers test the dictionary after this, so a failed rule wins over a missing one.
  */
 function prepareEntry(
   dictionaryId: string,
@@ -159,7 +155,6 @@ export function planAdd(
   return { changes, outcome: { kind: 'added', replaced } };
 }
 
-/** One entry of a batch add: where it goes and what it is. */
 export interface NewEntry {
   dictionaryId: string;
   source: string;
@@ -243,8 +238,7 @@ export function movedValue(fromId: string, toId: string, value: StoredValue): St
 }
 
 /** Moves each present key from `fromId` to `toId`, overwriting the target's value if it has
- * one (`outcome.replaced`); absent keys are reported in `outcome.missing`. The value written is
- * `movedValue`'s. */
+ * one (`outcome.replaced`); absent keys are reported in `outcome.missing`. */
 export function planMove(
   dicts: Dictionaries,
   fromId: string,
@@ -365,7 +359,6 @@ export function replacedBy(plan: PlanResult): ReplacedEntry[] {
   return !isInvalidPlan(plan) && 'replaced' in plan.outcome ? plan.outcome.replaced : [];
 }
 
-/** The edit that undoes `edit`. */
 export function invert(edit: DictionaryEdit): DictionaryEdit {
   return {
     changes: edit.changes
@@ -376,13 +369,12 @@ export function invert(edit: DictionaryEdit): DictionaryEdit {
   };
 }
 
-/** The dictionaries an edit touches, in first-touched order. */
 export function touchedDictionaries(edit: DictionaryEdit): string[] {
   return [...new Set(edit.changes.map((c) => c.dictionaryId))];
 }
 
-/** `dicts` with `edit` applied. Only touched dictionaries are copied; key order inside them is
- * not meaningful (the committer sorts). */
+/** Only touched dictionaries are copied. Key order inside them is not meaningful: the committer
+ * sorts. */
 export function applyEdit(dicts: Dictionaries, edit: DictionaryEdit): Dictionaries {
   const next: Dictionaries = { ...dicts };
   for (const id of touchedDictionaries(edit)) next[id] = { ...dicts[id] };

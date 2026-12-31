@@ -45,7 +45,7 @@ Lookup tables (`characters`, `conversion`, `punctuation`) hold bare strings, on 
 
 ## Moving entries
 
-`canMoveBetween` is the only move rule, and every surface offering a move asks it, `moveEntries` included. A move copies the value verbatim and unvalidated, with one exception: `movedValue` turns VAR on for a proper noun entering `phrases` (its stored `false` was never read before, and would be now). `MoveDialog` loads a target that is not in memory first.
+`getMoveFamily` is the only move rule: every surface asks it, or `canMoveBetween` for one source and one target. A move copies the value verbatim and unvalidated, with one exception: `movedValue` turns VAR on for a proper noun entering `phrases` (its stored `false` was never read before, and would be now). `MoveDialog` loads a target that is not in memory first.
 
 Move and Gather stay two plans; merging them was ruled out (ADR-110 addendum).
 
