@@ -1,5 +1,5 @@
 import React from 'react';
-import { PatternTemplateEngine } from '../pattern/PatternTemplateEngine.js';
+import { isVariableChar } from '../pattern/PatternVariables';
 
 /** Each variable's @lhak/style hue (user decision, adoption ticket 19). */
 export const PATTERN_VARIABLE_COLORS: Record<string, string> = {
@@ -23,7 +23,7 @@ export const highlightPatternVariables = (
   const parts: React.ReactNode[] = [];
   let literalStart = 0;
   for (let i = 0; i < text.length; i++) {
-    if (!PatternTemplateEngine.isVariableChar(text, i)) continue;
+    if (!isVariableChar(text, i)) continue;
     if (i > literalStart) parts.push(text.slice(literalStart, i));
     parts.push(
       <span

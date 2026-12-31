@@ -10,7 +10,7 @@ use serde_json::{json, Map, Value};
 const CASES: &str = include_str!("../../src/test/fixtures/engine-cases.json");
 /// What converts to a number and what does not.
 const NUMBERS: &str = include_str!("../../test-fixtures/number-parity.json");
-/// Which characters of a pattern are variables, shared with `PatternTemplateEngine.js`.
+/// Which characters of a pattern are variables, shared with `PatternVariables.ts`.
 const VARIABLES: &str = include_str!("../../test-fixtures/pattern-variable-parity.json");
 
 fn engine(dictionaries: &Value) -> Engine {

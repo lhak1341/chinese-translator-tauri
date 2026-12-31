@@ -7,12 +7,12 @@
  * (extractPatternVariables) used to carry its own letter test.
  */
 import { describe, test, expect } from 'vitest';
-import { PatternTemplateEngine } from '../pattern/PatternTemplateEngine.js';
+import { isVariableChar } from '../pattern/PatternVariables';
 import { extractPatternVariables } from '../dictionary/PatternEntryRules';
 import fixture from '../../../test-fixtures/pattern-variable-parity.json';
 
 const variablePositions = (text) =>
-  [...text].map((_, i) => i).filter((i) => PatternTemplateEngine.isVariableChar(text, i));
+  [...text].map((_, i) => i).filter((i) => isVariableChar(text, i));
 
 describe('pattern variable recognition — shared fixture parity', () => {
   test('fixture is non-empty', () => {

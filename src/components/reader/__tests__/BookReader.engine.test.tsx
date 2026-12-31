@@ -145,7 +145,7 @@ describe('BookReader and the engine', () => {
     render(<BookReader {...props} />);
 
     expect(chapters().titleGate.opening).toBe(1);
-    expect(await chapters().translateBatch('张三', { mayStart: () => true })).toBe('Trương Tam');
+    expect(await chapters().translateBatch('张三')).toBe('Trương Tam');
     expect(candidates().canTranslate).toBe(true);
     expect((await candidates().glossCandidate('张三')).text).toBe('trương tam');
     expect(await commands().translatePreview('张三')).toBe('Trương Tam');

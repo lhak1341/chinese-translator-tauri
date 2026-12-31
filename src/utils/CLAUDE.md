@@ -26,7 +26,7 @@ Two copies of one rule drift, and no test sees it at the seam. Derive the copy f
 | Rule                           | Copies                                                                                                                              | Pinned by                                    |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
 | The names a book is read with  | `validateBookRecord` then `activeProperNounsOfBook()`; `active_names` in `src-tauri/src/word_counts.rs`, which reads the raw record | `src/test/fixtures/book-active-names.json`   |
-| Which characters are variables | `PatternTemplateEngine.isVariableChar()`; `is_variable()` in `src-tauri/src/engine/patterns.rs`                                     | `test-fixtures/pattern-variable-parity.json` |
+| Which characters are variables | `isVariableChar()` in `PatternVariables.ts`; `is_variable()` in `src-tauri/src/engine/patterns.rs`                                  | `test-fixtures/pattern-variable-parity.json` |
 
 ---
 

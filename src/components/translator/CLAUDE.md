@@ -15,8 +15,6 @@ Covers `Translator.jsx` (one folder up), the panels here, and `useNativeTranslat
 
 Cmd/Ctrl-R in either tab, and the button, run the one `useForceReload`, published through `registerDictionaryReload`. It reads the dictionaries, then the config, and starts no translation: the engine's index follows both, and the text follows the index. Its order is in the hook's header.
 
-**Cache poisoning**, `useCachePoisoningGuard.ts`: it fires its own `toast.error`; don't toast again in the caller. The toast's text is in `poison_report.rs` and the banner's in `Translator.jsx`, and no test reads either: change both together.
-
 ## The JS↔TS boundary
 
 `type-check` skips JavaScript; `type-check:ratchet` checks it, catching a missing import and a wrongly typed prop value. It does not catch handlers: a JS function's parameters are untyped there, so a `.tsx` prop type for a `Translator.jsx` handler is checked against almost nothing. After narrowing a handler type, trace the `.jsx` producer.

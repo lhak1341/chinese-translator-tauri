@@ -23,7 +23,7 @@ The modules and their roles: GLOSSARY.md "Window Filler".
 
 **Only `landWaiting` lands lines**, once per frame (#178, #180). A call that lands its own shares a frame with another's; calls that take turns leave old lines on screen after a scroll, which the open's gate does not show.
 
-**Outline titles wait for `isSettled`, not `!isTranslating`** (GLOSSARY.md "Window Filler"), and read it again at the call through `mayStart` (#82). The re-ask rides on `settles`.
+**Outline titles wait for `isSettled`, not `!isTranslating`** (GLOSSARY.md "Window Filler"), and `useOutlineTranslations` reads it again just before each batch (`OutlineGate.isOpen`, #82). The re-ask rides on `settles`.
 
 ## Lines and highlighting (`NativeLines.ts`, #165)
 

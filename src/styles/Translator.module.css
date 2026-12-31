@@ -10,16 +10,6 @@
   border-radius: 4px;
 }
 
-/* CODE REVIEW FIX (CRITICAL-2): Critical warning banner for cache poisoning */
-.criticalWarningBanner {
-  background-color: var(--lk-warning-soft);
-  border-left: 4px solid var(--lk-warning);
-  padding: 1rem;
-  margin-bottom: 1rem;
-  border-radius: 4px;
-  box-shadow: var(--lk-shadow-s);
-}
-
 .errorHeader {
   display: flex;
   align-items: center;
@@ -52,20 +42,6 @@
 }
 
 .errorButton:hover {
-  opacity: 0.85;
-}
-
-.errorButtonSecondary {
-  background-color: var(--lk-text-faint);
-  color: var(--lk-text-on-accent);
-  border: none;
-  padding: 0.5rem 1rem;
-  border-radius: 4px;
-  cursor: pointer;
-  font-weight: 500;
-}
-
-.errorButtonSecondary:hover {
   opacity: 0.85;
 }
 

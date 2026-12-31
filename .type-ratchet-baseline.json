@@ -129,9 +129,6 @@
   "src/hooks/__tests__/useBindingOffer.test.ts": {
     "untypedMocks": 1
   },
-  "src/hooks/__tests__/useCachePoisoningGuard.test.ts": {
-    "untypedMocks": 3
-  },
   "src/hooks/__tests__/useCandidateFinder.add.test.ts": {
     "untypedMocks": 3
   },

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OutlineBatchDeclinedError, nativeCalls } from '../ReaderEngine';
+import { nativeCalls } from '../ReaderEngine';
 import type { NativeReadings } from '../../../types/NativeEngineTypes';
 import { glossParts } from '../CandidateHighlight';
 import { fakeNativeEngine, WORDS } from './fakeNativeEngine';
@@ -20,16 +20,7 @@ describe('nativeCalls', () => {
   });
 
   it('reads chapter titles in full, a line for each', async () => {
-    expect(await calls.translateOutlineBatch('张三\n说', { mayStart: () => true })).toBe(
-      'Trương Tam\nnói'
-    );
-  });
-
-  it('declines a title batch that may not start, without asking the engine', async () => {
-    await expect(
-      calls.translateOutlineBatch('张三', { mayStart: () => false })
-    ).rejects.toBeInstanceOf(OutlineBatchDeclinedError);
-    expect(translateWithIndex).not.toHaveBeenCalled();
+    expect(await calls.translateOutlineBatch('张三\n说')).toBe('Trương Tam\nnói');
   });
 
   it('says what won over an added entry, from the whole line it was selected in', async () => {

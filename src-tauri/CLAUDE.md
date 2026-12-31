@@ -28,7 +28,6 @@ The compiler asks for none of these, and a new command starts with none of them.
 - **`Result<DictionaryResponse, String>` fails in two ways.** `Ok(DictionaryResponse::err(…))` lets the caller go on and roll back; `Err` leaves through `?` and skips the caller's rollback. Check which one a function uses before calling it from another.
 - **A command whose second write may fail returns what is really there afterwards**, read again (`ok_with_dicts`), never a bare `ok()`. Twice the frontend showed a change that had not happened.
 - **A command that skips some files names them**: `success` with `error` set and the names in `message`, which the Dictionary tab shows in its banner (export, import). Dropping one with `.ok()?` told the user a partial export was whole.
-- **A cache lock found poisoned is reported only through `poison_report::record_mutex_poisoning`**, the `on_poison` hook: emitting the event directly skips its rate limit.
 
 ## Changing a file and something that names it
 
@@ -42,8 +41,8 @@ The compiler asks for none of these, and a new command starts with none of them.
 
 - **Never compute while holding a lock other commands need.** Clone the `Arc` out, release, then scan: `open_book_handle` for the open book, the one way in from outside `book_commands.rs`.
 - **A command outlives the page that called it.** A reload (WebKit's crash recovery, the error screens' buttons) starts new frontend queues while the old command still runs, so order kept only in TypeScript breaks. A slow command that reads files and then replaces shared state holds a Rust lock over both, taken inside the function that does the work, not in the command (`EngineIndex::rebuild`, #164).
-- **One `Mutex` per cache**: value and bookkeeping under two locks drifted apart (ADR-068). After a panic `BookCache` keeps the open book on purpose, since an `Arc` replaced whole is never half-written; a cache edited in place would have to empty itself.
-- **`SystemTime` can go backwards**: subtract timestamps with `saturating_sub`.
+- **One `Mutex` per cache**: value and bookkeeping under two locks drifted apart (ADR-068). A poisoned lock whose value is only replaced whole (`BookCache`, `EngineIndex`) is taken silently with `PoisonError::into_inner`; a cache edited in place would have to empty itself.
+- **`SystemTime` can go backwards**: make a subtraction of two timestamps saturate at zero.
 
 ## Text
 

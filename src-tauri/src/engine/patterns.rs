@@ -2,7 +2,7 @@
 //!
 //! A pattern is fixed text with variables in it: X, Y and Z, and # for a number. Which characters
 //! are variables is pinned by `test-fixtures/pattern-variable-parity.json`, which the
-//! dictionary editor's `PatternTemplateEngine.js` runs too.
+//! dictionary editor's `PatternVariables.ts` runs too.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashMap, HashSet};

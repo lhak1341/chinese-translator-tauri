@@ -10,7 +10,6 @@ import { usePerformanceMonitoring } from '../hooks/usePerformanceMonitoring';
 import styles from '../styles/Translator.module.css';
 import { useDictionaryModals } from '../hooks/useDictionaryModals';
 import { useSelectionMapper } from '../hooks/useSelectionMapper';
-import { useCachePoisoningGuard } from '../hooks/useCachePoisoningGuard';
 import { useClipboardTranslation } from '../hooks/useClipboardTranslation';
 import { useForceReload } from '../hooks/useForceReload';
 import { useNativeTranslation } from '../hooks/useNativeTranslation';
@@ -94,7 +93,6 @@ const Translator = ({ isActive }) => {
     translatePreview: native.preview,
     whatWon: native.whatWon,
   });
-  const { poisoning, dismiss: dismissCachePoisoning } = useCachePoisoningGuard();
 
   // An Add or Cmd-7 over a Full Translation selection starts from the Chinese it came from.
   useSelectionMapper(native.mapSelection);
@@ -151,26 +149,6 @@ const Translator = ({ isActive }) => {
 
       {/* With no dictionary loaded at all, the banner above already says so. */}
       {!loadError && <EngineIndexBanner />}
-
-      {poisoning !== null && (
-        <div className={styles.criticalWarningBanner} role="alert">
-          <div className={styles.errorHeader}>
-            <strong className={styles.errorTitle}>🚨 Critical: Book Cache Error</strong>
-          </div>
-          <div className={styles.errorMessage}>
-            An operation on the open book failed partway ({poisoning.count} event(s)). The book is
-            still open, but if the Reader stops responding, reload the app.
-          </div>
-          <div className={styles.errorActions}>
-            <button onClick={() => window.location.reload()} className={styles.errorButton}>
-              Reload App
-            </button>
-            <button onClick={dismissCachePoisoning} className={styles.errorButtonSecondary}>
-              Dismiss Warning
-            </button>
-          </div>
-        </div>
-      )}
 
       <TranslatorControls
         handleTranslateFromClipboard={handleTranslateFromClipboard}

@@ -3,15 +3,12 @@
  * it, so a rule is worded here and nowhere else.
  */
 
-import {
-  PatternTemplateEngine,
-  PATTERN_VARIABLE_LETTERS,
-} from '../pattern/PatternTemplateEngine.js';
+import { isVariableChar, PATTERN_VARIABLE_LETTERS } from '../pattern/PatternVariables';
 
 export function extractPatternVariables(str: string): Set<string> {
   const vars = new Set<string>();
   for (let i = 0; i < str.length; i++) {
-    if (PatternTemplateEngine.isVariableChar(str, i)) {
+    if (isVariableChar(str, i)) {
       vars.add(str[i]);
     }
   }
@@ -21,7 +18,7 @@ export function extractPatternVariables(str: string): Set<string> {
 function countVariableOccurrences(str: string, letter: string): number {
   let count = 0;
   for (let i = 0; i < str.length; i++) {
-    if (str[i] === letter && PatternTemplateEngine.isVariableChar(str, i)) count++;
+    if (str[i] === letter && isVariableChar(str, i)) count++;
   }
   return count;
 }

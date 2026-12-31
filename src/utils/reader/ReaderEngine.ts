@@ -5,22 +5,8 @@ import type { SelectedPlace } from '../highlighting/SelectionMapping';
 import { unusedEntryMessage } from './AddedEntryUse';
 import { glossOfReading, type CandidateGloss } from './CandidateHighlight';
 
-export interface OutlineBatchOptions {
-  /** Read as the batch is sent: `false` declines it with `OutlineBatchDeclinedError`, so titles
-   * never go ahead of a plan the Window Filler has started since. */
-  mayStart: () => boolean;
-}
-
 /** The outline's title-batch call: titles joined by `\n`; only the text comes back. */
-export type OutlineBatchCall = (text: string, options: OutlineBatchOptions) => Promise<string>;
-
-/** Not a failure: the engine was not asked, and the caller tries again later. */
-export class OutlineBatchDeclinedError extends Error {
-  constructor() {
-    super('Outline batch declined: the window is busy');
-    this.name = 'OutlineBatchDeclinedError';
-  }
-}
+export type OutlineBatchCall = (text: string) => Promise<string>;
 
 export type WhatWon = (saved: SavedEntry, place: SelectedPlace) => Promise<string | null>;
 
@@ -55,10 +41,7 @@ export const nativeCalls: NativeCalls = {
       reportEngineCall({ chars: text.length, runMs: performance.now() - startedAt });
     }
   },
-  translateOutlineBatch: async (text, { mayStart }) => {
-    if (!mayStart()) throw new OutlineBatchDeclinedError();
-    return (await readInFull(text)).text;
-  },
+  translateOutlineBatch: async (text) => (await readInFull(text)).text,
   glossCandidate: async (text) => {
     const { characterOnly } = await window.electronAPI.translateWithIndex(text, 'characterOnly');
     return glossOfReading(text, characterOnly);

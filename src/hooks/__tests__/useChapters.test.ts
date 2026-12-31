@@ -161,7 +161,7 @@ describe('useChapters', () => {
     );
 
     await waitFor(() => expect(translateBatch).toHaveBeenCalledTimes(1));
-    expect(translateBatch).toHaveBeenLastCalledWith(HEADERS[1].title, expect.anything());
+    expect(translateBatch).toHaveBeenLastCalledWith(HEADERS[1].title);
   });
 
   it('crossing into another chapter re-prioritizes without losing the batch in flight', async () => {
@@ -171,7 +171,7 @@ describe('useChapters', () => {
     });
 
     await waitFor(() => expect(translateBatch).toHaveBeenCalledTimes(1));
-    expect(translateBatch).toHaveBeenLastCalledWith(HEADERS[0].title, expect.anything());
+    expect(translateBatch).toHaveBeenLastCalledWith(HEADERS[0].title);
 
     rerender(options({ anchor: anchorAt(195), translateBatch, titleGate: OPEN }));
     pending[0].resolve('Chương một');
@@ -179,7 +179,7 @@ describe('useChapters', () => {
     await waitFor(() => expect(result.current.displayTitle(HEADERS[0])).toBe('Chương một'));
     await waitFor(() => expect(translateBatch).toHaveBeenCalledTimes(2));
     // The chapter now on screen jumps the queue ahead of the one between.
-    expect(translateBatch).toHaveBeenLastCalledWith(HEADERS[2].title, expect.anything());
+    expect(translateBatch).toHaveBeenLastCalledWith(HEADERS[2].title);
   });
 
   it('exposes the override slice for the binding dialog', async () => {

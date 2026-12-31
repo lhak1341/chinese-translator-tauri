@@ -29,9 +29,6 @@ vi.mock(import('../../hooks/useDictionaryModals'), () => ({
     return { handlers: {}, dialog: null } as never;
   },
 }));
-vi.mock(import('../../hooks/useCachePoisoningGuard'), () => ({
-  useCachePoisoningGuard: () => ({ poisoning: null, dismiss: () => {} }) as never,
-}));
 vi.mock(import('../HotkeyHandler'), () => ({
   default: (({ handlers }: { handlers: typeof seen.handlers }) => {
     seen.handlers = handlers;

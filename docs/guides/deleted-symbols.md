@@ -10,6 +10,12 @@ Split out of `development.md` 2026-09-07 (agent-config-hygiene restructure) — 
 
 ## Historical / Deleted {#deleted-symbols}
 
+**`PatternTemplateEngine.js` deleted (2026-12-31, architecture review 2026-12-30, candidate #6 grilling):** seven of its eight methods (`parsePatternToTokens`, `applyPatternTemplate`, `validatePattern`, `extractVariables`, `validateTemplate`, `validatePatternTemplate`, `getPatternStats`) had only tests as callers. `isVariableChar` and `PATTERN_VARIABLE_LETTERS` are now in `PatternVariables.ts`. To ask which variables a text has, use `extractPatternVariables` (`PatternEntryRules.ts`).
+
+**`OutlineBatchOptions` (`mayStart`) and `OutlineBatchDeclinedError` (`ReaderEngine.ts`) deleted (2026-12-31, same grilling):** they declined a title batch at its turn in the old engine's queue, which is gone. `useOutlineTranslations` reads `OutlineGate.isOpen` just before each batch instead. Keep that check: #82 returns without it.
+
+**`poison_report.rs` (`record_mutex_poisoning`), `BookCache`'s `on_poison` hook, the `dictionary-cache-critical-error` event, `useCachePoisoningGuard` and the "Book Cache Error" banner deleted (2026-12-31, same grilling):** the book cache was the last lock that reported here, and its value is only replaced whole, so the banner raised an alarm about intact data. It never covered a panic outside that lock. `BookCache` now recovers silently, as `EngineIndex` does.
+
 **`CandidatePatternCoverage.ts` (`patternCoverage`, `activePatternIds`), `Numerals.ts` (`MAX_NUMERAL_SPAN`, `NUMERAL_CHARS`), `isPatternCovered` and `NumberVariableSpan.sourceScan.test.js` deleted (2026-12-31, architecture review 2026-12-30, candidate #5 grilling, ADR-111 addendum):** the Candidate finder had its own pattern matcher in TypeScript, which ignored the types a variable allows and hid real names (`宇宙之主`). A run now asks `Engine::reads_whole` in Rust. Pinned in `engine_cases.rs` (`a_text_is_read_whole_only_when_one_entry_or_number_covers_it`). Do not match patterns in TypeScript.
 
 **`BookLines` (`book_commands.rs` and `ReaderTypes.ts`) deleted (2026-12-31):** `read_book_lines` returns the list of lines. Nothing read `start`, said to identify a late response, or `line_count`: each request awaits its own answer, and the store takes the count from the open.

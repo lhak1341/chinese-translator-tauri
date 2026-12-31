@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChapterHeader } from '../types/ReaderTypes';
-import { OutlineBatchDeclinedError } from '../utils/reader/ReaderEngine';
 import type { OutlineBatchCall } from '../utils/reader/ReaderEngine';
 import { logger } from '../utils/logger';
 
@@ -15,11 +14,11 @@ const BATCH_TARGET_CHARS = 2_000;
  */
 export interface OutlineGate {
   /** `null` while titles must wait. Otherwise a value that changes each time the gate opens
-   * again, so a declined batch is asked for again at the next opening even when
-   * no render saw the gate shut in between. */
+   * again, so titles still missing are asked for at the next opening even when no
+   * render saw the gate shut in between. */
   opening: number | null;
-  /** Read as a batch is sent: while this is false it does not run
-   * (`OutlineBatchOptions.mayStart`). */
+  /** Read just before each batch, since the Window Filler can start a plan with no render between
+   * (#82). While it is false nothing is sent. */
   isOpen: () => boolean;
 }
 
@@ -97,7 +96,7 @@ export function useOutlineTranslations({
   gate,
 }: UseOutlineTranslationsOptions): OutlineTranslations {
   const { opening } = gate;
-  /** Read at a batch's turn, so the latest render's check, not the effect's. */
+  /** The latest render's check, not the effect's. */
   const isGateOpenRef = useRef(gate.isOpen);
   isGateOpenRef.current = gate.isOpen;
   /** Line → its title and the dictionary version that made it. An older version's title is
@@ -160,19 +159,17 @@ export function useOutlineTranslations({
           setShown({ titles: cacheRef.current });
           continue;
         }
+        // The next opening asks again, nearest first.
+        if (!isGateOpenRef.current()) break;
         batch.forEach((header) => inFlight.set(header.line, dictionaryVersion));
         try {
-          const translated = await translateBatch(text, {
-            mayStart: () => isGateOpenRef.current(),
-          });
+          const translated = await translateBatch(text);
           if (isAbandoned()) break;
           for (const [line, title] of assembleBatch(batch, translated)) {
             cacheRef.current.set(line, { title, version: dictionaryVersion });
           }
           setShown({ titles: cacheRef.current });
         } catch (cause) {
-          // Not a failure: the next opening asks again, nearest first.
-          if (cause instanceof OutlineBatchDeclinedError) break;
           // One bad batch does not stop the rest (ADR-043). Its headers are asked for again
           // whenever this effect reruns, with no limit on tries.
           logger.error('Failed to translate a batch of chapter titles:', cause);

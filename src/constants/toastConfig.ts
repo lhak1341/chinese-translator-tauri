@@ -79,9 +79,6 @@ export const TOAST_IDS = {
   /** Dictionary corruption detected (CODE REVIEW FIX HIGH-3) */
   DICT_CORRUPTION: 'dict-corruption',
 
-  /** Cache mutex poisoning detected (CODE REVIEW FIX CRITICAL-2) */
-  CACHE_POISONING: 'cache-poisoning',
-
   /** Configuration save failure */
   CONFIG_SAVE_FAILED: 'config-save-failed',
 } as const;

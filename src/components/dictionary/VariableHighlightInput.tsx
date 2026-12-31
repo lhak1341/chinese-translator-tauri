@@ -21,7 +21,7 @@ interface VariableHighlightInputProps extends Omit<
  * The copy shares the input's class, so font, padding and border line up character for
  * character; it only overrides what makes it an overlay.
  *
- * A variable is what the pattern validator says it is (`PatternTemplateEngine.isVariableChar`),
+ * A variable is what the pattern validator says it is (`isVariableChar`),
  * so a capital fused to a word — the Y in "Yến" — is never coloured, and the colours always
  * agree with a "missing Y" error.
  */

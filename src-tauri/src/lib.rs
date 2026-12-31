@@ -4,7 +4,6 @@ mod book_index;
 mod candidate_finder_commands;
 mod chapter_outline_commands;
 mod dictionary_commands;
-mod poison_report;
 pub mod book_loader;
 pub mod candidate_finder;
 pub mod chapter_outline;
@@ -37,7 +36,6 @@ pub fn run() {
         .manage(CandidateRuns::new())
         .manage(std::sync::Arc::new(EngineIndex::default()))
         .setup(|app| {
-            poison_report::init_app_handle(app.handle().clone());
             webview_diagnostics::record_launch(app);
             Ok(())
         })

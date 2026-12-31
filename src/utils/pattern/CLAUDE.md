@@ -4,7 +4,7 @@ The engine matches patterns in Rust (`src-tauri/src/engine/patterns.rs`). Nothin
 
 ## What is a variable
 
-Exactly X, Y, Z and `#`; a letter touching a lowercase letter is literal, and `#` always counts. Two implementations hold the rule: `PatternTemplateEngine.isVariableChar()` (used by the validator `PatternEntryRules.ts`; UI code asks `extractPatternVariables` which variables a text has and colours them with `highlightPatternVariables`, never `source.includes('X')`) and `is_variable()` in `src-tauri/src/engine/patterns.rs`. `test-fixtures/pattern-variable-parity.json` pins both: change it first, and never write a raw `[A-Z]` test.
+Exactly X, Y, Z and `#`; a letter touching a lowercase letter is literal, and `#` always counts. Two implementations hold the rule: `isVariableChar()` in `PatternVariables.ts` (used by the validator `PatternEntryRules.ts`; UI code asks `extractPatternVariables` which variables a text has and colours them with `highlightPatternVariables`, never `source.includes('X')`) and `is_variable()` in `src-tauri/src/engine/patterns.rs`. `test-fixtures/pattern-variable-parity.json` pins both: change it first, and never write a raw `[A-Z]` test.
 
 ## Variable types
 

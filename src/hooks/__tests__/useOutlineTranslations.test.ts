@@ -3,16 +3,13 @@ import type { Mock } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { useOutlineTranslations } from '../useOutlineTranslations';
 import type { OutlineGate } from '../useOutlineTranslations';
-import { OutlineBatchDeclinedError } from '../../utils/reader/ReaderEngine';
-import type { OutlineBatchCall, OutlineBatchOptions } from '../../utils/reader/ReaderEngine';
+import type { OutlineBatchCall } from '../../utils/reader/ReaderEngine';
 import { logger } from '../../utils/logger';
 
 import type { ChapterHeader } from '../../types/ReaderTypes';
 
-type TitleFn = (text: string, options: OutlineBatchOptions) => Promise<string>;
-
-function titleCall(impl: TitleFn = async (text) => text): Mock<TitleFn> & OutlineBatchCall {
-  return vi.fn(impl) as Mock<TitleFn> & OutlineBatchCall;
+function titleCall(impl: OutlineBatchCall = async (text) => text): Mock<OutlineBatchCall> {
+  return vi.fn(impl);
 }
 
 const OPEN: OutlineGate = { opening: 1, isOpen: () => true };
@@ -44,7 +41,7 @@ describe('useOutlineTranslations', () => {
     await waitFor(() => expect(result.current.isTranslating).toBe(false));
 
     expect(translateBatch).toHaveBeenCalledTimes(1);
-    expect(translateBatch).toHaveBeenCalledWith('Chapter Two\nChapter One', expect.anything());
+    expect(translateBatch).toHaveBeenCalledWith('Chapter Two\nChapter One');
     expect(result.current.getTranslatedTitle(100)).toBe('VN:Chapter Two');
     expect(result.current.getTranslatedTitle(0)).toBe('VN:Chapter One');
   });
@@ -160,7 +157,7 @@ describe('useOutlineTranslations', () => {
       await waitFor(() => expect(result.current.getTranslatedTitle(0)).toBe('VN:字字字'));
       // The re-plan asks only for what is neither landed nor already in flight.
       await waitFor(() => expect(translateBatch).toHaveBeenCalledTimes(2));
-      expect(translateBatch).toHaveBeenLastCalledWith('Chapter Two', expect.anything());
+      expect(translateBatch).toHaveBeenLastCalledWith('Chapter Two');
     });
 
     it('the gate shutting lets the in-flight batch land but starts no further batch', async () => {
@@ -250,34 +247,21 @@ describe('useOutlineTranslations', () => {
     ]);
   });
 
-  it("hands each batch a check of the gate as it is when the batch's turn comes", async () => {
-    const headers: ChapterHeader[] = [{ line: 0, title: 'Chapter One' }];
-    let open = true;
-    const translateBatch = titleCall(async (text: string) => text);
-    renderHook(() =>
-      useOutlineTranslations({
-        headers,
-        priorityLine: 0,
-        translateBatch,
-        dictionaryVersion: 0,
-        gate: { opening: 1, isOpen: () => open },
-      })
-    );
-    await waitFor(() => expect(translateBatch).toHaveBeenCalledTimes(1));
-
-    const { mayStart } = translateBatch.mock.calls[0][1];
-    expect(mayStart()).toBe(true);
-    open = false;
-    expect(mayStart()).toBe(false);
-  });
-
-  it('a batch declined as it is sent is not logged as lost, and is asked for again, nearest first, at the next opening', async () => {
+  it('sends nothing more once the gate shuts between batches, and resumes nearest first at the next opening', async () => {
+    const near = '近'.repeat(2_000);
+    const far = '远'.repeat(2_000);
     const headers: ChapterHeader[] = [
-      { line: 0, title: '字'.repeat(2_000) },
-      { line: 1000, title: 'Chapter Two' },
+      { line: 0, title: far },
+      { line: 500, title: near },
+      { line: 1000, title: 'Chapter Three' },
     ];
-    const translateBatch = titleCall(async (text: string): Promise<string> => text);
-    translateBatch.mockRejectedValueOnce(new OutlineBatchDeclinedError());
+    let open = true;
+    const isOpen = () => open;
+    const translateBatch = titleCall();
+    translateBatch.mockImplementationOnce(async (text) => {
+      open = false;
+      return text;
+    });
     const logError = vi.spyOn(logger, 'error').mockImplementation(() => {});
     const { result, rerender } = renderHook(
       (props: { gate: OutlineGate }) =>
@@ -288,22 +272,34 @@ describe('useOutlineTranslations', () => {
           dictionaryVersion: 0,
           gate: props.gate,
         }),
-      { initialProps: { gate: { opening: 1, isOpen: () => true } } }
+      { initialProps: { gate: { opening: 1, isOpen } } }
     );
     await waitFor(() => expect(result.current.isTranslating).toBe(false));
-    // The declined batch ends the loop: nothing behind it is sent while the filler is busy.
-    expect(translateBatch).toHaveBeenCalledTimes(1);
-    expect(result.current.getTranslatedTitle(1000)).toBeUndefined();
+    expect(translateBatch.mock.calls).toEqual([['Chapter Three']]);
+    expect(result.current.getTranslatedTitle(1000)).toBe('Chapter Three');
     expect(logError).not.toHaveBeenCalled();
     logError.mockRestore();
 
     // No render ever saw the gate shut: the filler went busy and settled again in between.
-    rerender({ gate: { opening: 2, isOpen: () => true } });
-    await waitFor(() => expect(result.current.getTranslatedTitle(0)).toBe('字'.repeat(2_000)));
-    expect(translateBatch.mock.calls.map(([text]) => text)).toEqual([
-      'Chapter Two',
-      'Chapter Two',
-      '字'.repeat(2_000),
-    ]);
+    open = true;
+    rerender({ gate: { opening: 2, isOpen } });
+    await waitFor(() => expect(result.current.getTranslatedTitle(0)).toBe(far));
+    expect(translateBatch.mock.calls).toEqual([['Chapter Three'], [near], [far]]);
+  });
+
+  it('sends no first batch when the gate has shut since the render', async () => {
+    const headers: ChapterHeader[] = [{ line: 0, title: 'Chapter One' }];
+    const translateBatch = titleCall();
+    const { result } = renderHook(() =>
+      useOutlineTranslations({
+        headers,
+        priorityLine: 0,
+        translateBatch,
+        dictionaryVersion: 0,
+        gate: { opening: 1, isOpen: () => false },
+      })
+    );
+    await waitFor(() => expect(result.current.isTranslating).toBe(false));
+    expect(translateBatch).not.toHaveBeenCalled();
   });
 });
