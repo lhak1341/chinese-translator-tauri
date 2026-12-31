@@ -146,6 +146,8 @@ export function useTransformRuleEditor() {
     async (rule: Omit<TransformRule, 'id'>): Promise<TransformRule> => {
       const newRule: TransformRule = { ...rule, id: generateTransformRuleId() };
       await submit((current) => {
+        // Once saved, it is still pending until `submit` ends, and would be shown twice.
+        if (current.some((rule) => rule.id === newRule.id)) return current;
         assertNoConflict(current, newRule);
         return [...current, newRule];
       });

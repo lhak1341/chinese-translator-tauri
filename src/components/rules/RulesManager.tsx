@@ -54,7 +54,12 @@ const RulesManager = forwardRef<RulesManagerHandle>((_props, ref) => {
   const [draft, setDraft] = useState<Omit<TransformRule, 'id'> | null>(null);
   const [viewingMatches, setViewingMatches] = useState<TransformRule | null>(null);
 
-  const conflict = draft ? checkConflict(draftAsRule(draft)) : undefined;
+  /** The draft whose save is running. A draft opened over it is not held, nor closed by it. */
+  const [savingDraft, setSavingDraft] = useState<Omit<TransformRule, 'id'> | null>(null);
+  const isSaving = draft !== null && draft === savingDraft;
+
+  // `rules` already shows a rule being saved, so a saving draft would conflict with itself.
+  const conflict = draft && !isSaving ? checkConflict(draftAsRule(draft)) : undefined;
   const conflictLabel = conflict ? conflict.label || conflict.key : null;
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -107,16 +112,25 @@ const RulesManager = forwardRef<RulesManagerHandle>((_props, ref) => {
 
   useImperativeHandle(ref, () => ({ openNew }));
 
-  const closeModal = () => setDraft(null);
+  const editDraft = (next: Omit<TransformRule, 'id'>) => {
+    if (!isSaving) setDraft(next);
+  };
+
+  const closeModal = () => {
+    if (!isSaving) setDraft(null);
+  };
 
   const save = async () => {
     const rule = draft && commitRuleDraft(draft);
     if (!rule || conflictLabel) return;
+    setSavingDraft(draft);
     try {
       await addRule(rule);
-      setDraft(null);
+      setDraft((current) => (current === draft ? null : current));
     } catch {
       // addRule already toasts the reason; leave the modal open to adjust and retry.
+    } finally {
+      setSavingDraft((current) => (current === draft ? null : current));
     }
   };
 
@@ -225,7 +239,8 @@ const RulesManager = forwardRef<RulesManagerHandle>((_props, ref) => {
       {draft && (
         <NewRuleModal
           draft={draft}
-          setDraft={setDraft}
+          setDraft={editDraft}
+          isSaving={isSaving}
           conflictLabel={conflictLabel}
           onSave={save}
           onCancel={closeModal}

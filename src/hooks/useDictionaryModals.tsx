@@ -173,7 +173,9 @@ export function useDictionaryModals({
     [openQuickAddTarget]
   );
 
-  const close = useCallback((): void => {
+  /** Closes the Add opened as `openId`, and no Add opened over it since: a save can finish late. */
+  const close = useCallback((openId: number): void => {
+    if (openCountRef.current !== openId) return;
     shortlistRef.current = null;
     setModalState(CLOSED);
   }, []);
@@ -215,11 +217,12 @@ export function useDictionaryModals({
     }
   };
 
-  const { place } = modalState;
+  const { place, openId } = modalState;
+  const closeThis = (): void => close(openId);
   const dialog = modalState.isOpen ? (
-    <ModalErrorBoundary key={modalState.openId} onClose={close} title="❌ Failed to load Add">
+    <ModalErrorBoundary key={openId} onClose={closeThis} title="❌ Failed to load Add">
       <DictionaryEntry
-        onClose={close}
+        onClose={closeThis}
         onSaved={place && ((saved, written) => void reportUnused(saved, place, written))}
         selectedDictionary={modalState.dictionaryId}
         quickAddView={modalState.view}

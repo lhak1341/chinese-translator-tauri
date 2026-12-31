@@ -265,6 +265,21 @@ describe('DictionaryEntry — submit / cancel / escape', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  test('a click outside closes the dialog unless saving', () => {
+    const onClose = vi.fn();
+    const form = <DictionaryEntry onClose={onClose} selectedDictionary="properNouns" />;
+    formStateRef.current = makeFormState({ isSaving: true });
+    const { rerender } = render(form);
+    const overlay = screen.getByRole('dialog').parentElement!;
+    fireEvent.click(overlay);
+    expect(onClose).not.toHaveBeenCalled();
+
+    formStateRef.current = makeFormState();
+    rerender(<DictionaryEntry onClose={onClose} selectedDictionary="properNouns" />);
+    fireEvent.click(overlay);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   test('Escape key does nothing while saving', () => {
     const onClose = vi.fn();
     formStateRef.current = makeFormState({ isSaving: true });

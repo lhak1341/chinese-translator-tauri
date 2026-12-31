@@ -36,6 +36,7 @@ const PREVIEW_LIMIT = 4;
 function NewRuleModal({
   draft,
   setDraft,
+  isSaving = false,
   conflictLabel,
   onSave,
   onCancel,
@@ -44,6 +45,8 @@ function NewRuleModal({
 }: {
   draft: Omit<TransformRule, 'id'>;
   setDraft: (d: Omit<TransformRule, 'id'>) => void;
+  /** The draft is being saved: no edit, submit or Cancel until it answers. */
+  isSaving?: boolean;
   conflictLabel: string | null;
   onSave: () => void;
   onCancel: () => void;
@@ -70,7 +73,7 @@ function NewRuleModal({
   // still in progress) — what the draft means is decided once, at Save
   // (`commitRuleDraft`); this gate and its message, shown next to Save, are the same rule's.
   const message = ruleDraftProblem(draft, conflictLabel);
-  const canSave = message === null;
+  const canSave = message === null && !isSaving;
   const keyValid = parseValidatedKey(draft.key) !== null;
   const charCountValid =
     draft.charCount === undefined || parseValidatedNumber(String(draft.charCount), 1) !== null;
@@ -151,6 +154,7 @@ function NewRuleModal({
               aria-label="Key (1-4 Chinese chars)"
               className={styles.ruleKey}
               value={draft.key}
+              readOnly={isSaving}
               maxLength={MAX_TRANSFORM_RULE_KEY_LENGTH}
               onChange={(e) => handleKeyChange(e.target.value)}
               placeholder="城"
@@ -168,6 +172,7 @@ function NewRuleModal({
                 type="number"
                 min={1}
                 value={draft.charCount ?? ''}
+                readOnly={isSaving}
                 placeholder="any"
                 onChange={(e) =>
                   setDraft({
@@ -223,6 +228,7 @@ function NewRuleModal({
                 type="number"
                 min={0}
                 value={Number.isNaN(draft.capitalizeExceptN) ? '' : draft.capitalizeExceptN}
+                readOnly={isSaving}
                 // NaN while empty, which `ruleDraftProblem` refuses: Number('') would be a valid 0.
                 onChange={(e) =>
                   setDraft({
@@ -250,6 +256,7 @@ function NewRuleModal({
               aria-label="Replace key with (optional)"
               className={styles.ruleReplace}
               value={draft.moveReplacement ?? ''}
+              readOnly={isSaving}
               placeholder={`Replace ${draft.key || 'the key'} with… (optional)`}
               onChange={(e) => setDraft({ ...draft, moveReplacement: e.target.value || undefined })}
               spellCheck={false}
@@ -307,7 +314,8 @@ function NewRuleModal({
                       m.dictionaryId
                     );
                     const same = guess === m.translation;
-                    const shadowedBy = winner && winner.id !== rule.id ? winner : null;
+                    // While saving, the winner can be this rule's own copy in `rules`.
+                    const shadowedBy = !isSaving && winner && winner.id !== rule.id ? winner : null;
                     return (
                       <li key={`${m.dictionaryId}:${m.source}`} title={m.dictionaryLabel}>
                         <span className={styles.previewSource}>{m.source}</span>
@@ -348,6 +356,7 @@ function NewRuleModal({
             aria-label="Label (optional note)"
             className={styles.ruleNote}
             value={draft.label ?? ''}
+            readOnly={isSaving}
             placeholder="Note (optional)"
             onChange={(e) => setDraft({ ...draft, label: e.target.value })}
           />
@@ -375,7 +384,7 @@ function NewRuleModal({
             {message ?? 'Esc cancels'}
           </div>
           <div className={entryStyles.footActions}>
-            <button type="button" onClick={onCancel}>
+            <button type="button" onClick={onCancel} disabled={isSaving}>
               Cancel
             </button>
             <button

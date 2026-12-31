@@ -1,9 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type React from 'react';
 import { isSubmitEnter } from '../utils/ui/SubmitEnter';
 
 export interface InlineFieldEdit {
   editing: boolean;
+  /** A commit is running: the field ignores typing, Escape and another commit until it answers. */
+  isSaving: boolean;
   tempValue: string;
   startEdit: () => void;
   handleChange: (v: string) => void;
@@ -26,28 +28,38 @@ export function useInlineFieldEdit(
 ): InlineFieldEdit {
   const [editing, setEditing] = useState(false);
   const [tempValue, setTempValue] = useState(currentValue);
+  // The ref is the guard, since the blur after an Enter can come before a render.
+  const savingRef = useRef(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (!editing) setTempValue(currentValue);
   }, [currentValue, editing]);
 
   const startEdit = useCallback(() => setEditing(true), []);
-  const handleChange = useCallback((v: string) => setTempValue(v), []);
+  const handleChange = useCallback((v: string) => {
+    if (!savingRef.current) setTempValue(v);
+  }, []);
 
   const cancelEdit = useCallback(() => {
+    if (savingRef.current) return;
     setTempValue(currentValue);
     setEditing(false);
   }, [currentValue]);
 
   const commitEdit = useCallback(async () => {
+    if (savingRef.current) return;
     const trimmed = tempValue.trim();
     if (trimmed !== currentValue && (trimmed || allowEmpty)) {
+      savingRef.current = true;
+      setIsSaving(true);
       try {
         await onCommit(trimmed);
       } catch {
         setTempValue(currentValue);
-        setEditing(false);
-        return;
+      } finally {
+        savingRef.current = false;
+        setIsSaving(false);
       }
     }
     setEditing(false);
@@ -66,5 +78,14 @@ export function useInlineFieldEdit(
     [commitEdit, cancelEdit]
   );
 
-  return { editing, tempValue, startEdit, handleChange, commitEdit, cancelEdit, onKeyDown };
+  return {
+    editing,
+    isSaving,
+    tempValue,
+    startEdit,
+    handleChange,
+    commitEdit,
+    cancelEdit,
+    onKeyDown,
+  };
 }

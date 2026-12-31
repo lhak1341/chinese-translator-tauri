@@ -38,6 +38,7 @@ function renderEditableCell(edit: InlineFieldEdit, props: RenderProps) {
         aria-label={label}
         className={inputClassName}
         value={edit.tempValue}
+        readOnly={edit.isSaving}
         onChange={(e) => edit.handleChange(e.target.value)}
         onBlur={() => edit.commitEdit()}
         onKeyDown={edit.onKeyDown}

@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, test, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import EditableCell, { ControlledEditableCell } from '../EditableCell';
 import { useInlineFieldEdit } from '../../hooks/useInlineFieldEdit';
 
@@ -27,6 +27,19 @@ describe('EditableCell — internal edit state (RuleRow usage)', () => {
       <EditableCell value="" onCommit={vi.fn()} label="Test field" placeholder="add a label" />
     );
     expect(screen.getByText('add a label')).toBeInTheDocument();
+  });
+
+  test('is read-only while its save runs', async () => {
+    let finish = () => {};
+    const onCommit = () => new Promise<void>((resolve) => (finish = resolve));
+    render(<EditableCell value="hello" onCommit={onCommit} label="Label" />);
+    fireEvent.click(screen.getByLabelText('Label'));
+    fireEvent.change(screen.getByLabelText('Label'), { target: { value: 'world' } });
+    fireEvent.keyDown(screen.getByLabelText('Label'), { key: 'Enter' });
+    expect(screen.getByLabelText('Label')).toHaveAttribute('readonly');
+
+    await act(async () => finish());
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 });
 

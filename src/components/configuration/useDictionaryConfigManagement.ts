@@ -63,7 +63,7 @@ export function useDictionaryConfigManagement(isActive: boolean) {
   const [renameValue, setRenameValue] = useState<string>('');
   const [renameError, setRenameError] = useState<string | null>(null);
 
-  // A create or rename holds its form until it answers: a second submit would report the first
+  // A create, a rename or a preset's save holds its form until it answers: a second submit would report the first
   // one's own result as "already exists", and a form closed early leaves a refusal nowhere to
   // show. The ref is the guard (two Enters can come before a render), the state is for the screen.
   const namingRef = useRef(false);
@@ -341,9 +341,13 @@ export function useDictionaryConfigManagement(isActive: boolean) {
     setPresetError(null);
   };
 
-  const closePresetDialog = (): void => {
+  const endPreset = (): void => {
     setPresetDialog(null);
     setPresetError(null);
+  };
+
+  const closePresetDialog = (): void => {
+    if (!namingRef.current) endPreset();
   };
 
   const updatePresetName = (name: string): void => {
@@ -353,8 +357,9 @@ export function useDictionaryConfigManagement(isActive: boolean) {
 
   /** The name is checked again under the config lock, against the presets as saved. */
   const handleSubmitPreset = async (): Promise<void> => {
-    if (!presetDialog) return;
+    if (namingRef.current || !presetDialog) return;
     const except = presetDialog.mode === 'rename' ? presetDialog.name : undefined;
+    holdForm(true);
     try {
       const problem = await transformAppConfig((current) => {
         const saved = current.ui.dictionaryPresets;
@@ -370,9 +375,11 @@ export function useDictionaryConfigManagement(isActive: boolean) {
         };
       });
       if (problem) setPresetError(problem);
-      else closePresetDialog();
+      else endPreset();
     } catch (err) {
       setPresetError(formatErrorMessage('Saving the preset', err));
+    } finally {
+      holdForm(false);
     }
   };
 

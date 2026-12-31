@@ -125,8 +125,12 @@ const DictionaryEntry: React.FC<DictionaryEntryProps> = ({
     if (form.fullTranslationPreview) form.setTranslation(form.fullTranslationPreview);
   };
 
+  const dismiss = (): void => {
+    if (!form.isSaving) onClose();
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent): void => {
-    if (e.key === 'Escape' && !form.isSaving) onClose();
+    if (e.key === 'Escape') dismiss();
     else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       submitButtonRef.current?.click();
@@ -157,7 +161,7 @@ const DictionaryEntry: React.FC<DictionaryEntryProps> = ({
   const title = entry ? 'Edit Entry' : 'New Entry';
 
   return (
-    <div className={styles.overlay} onClick={onClose}>
+    <div className={styles.overlay} onClick={dismiss}>
       <div
         className={styles.modal}
         role="dialog"

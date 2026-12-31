@@ -113,6 +113,44 @@ describe('useInlineFieldEdit', () => {
     expect(result.current.tempValue).toBe('hello');
   });
 
+  it('while a save runs, the field takes no second commit, edit or Escape', async () => {
+    let finish = () => {};
+    const save = vi.fn((_: string) => new Promise<void>((resolve) => (finish = resolve)));
+    const { result } = renderHook(() => useInlineFieldEdit('hello', save));
+    act(() => result.current.startEdit());
+    act(() => result.current.handleChange('world'));
+    // The Enter and the blur of a click elsewhere, with no render between them.
+    act(() => {
+      void result.current.commitEdit();
+      void result.current.commitEdit();
+    });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(result.current.isSaving).toBe(true);
+
+    act(() => result.current.handleChange('late'));
+    expect(result.current.tempValue).toBe('world');
+    act(() => result.current.cancelEdit());
+    expect(result.current.editing).toBe(true);
+
+    await act(async () => finish());
+    expect(result.current.editing).toBe(false);
+    expect(result.current.isSaving).toBe(false);
+  });
+
+  it('a field whose save failed can be edited and saved again', async () => {
+    const save = vi.fn(async (_: string) => {});
+    save.mockRejectedValueOnce(new Error('save failed'));
+    const { result } = renderHook(() => useInlineFieldEdit('hello', save));
+    for (const value of ['world', 'again']) {
+      act(() => result.current.startEdit());
+      act(() => result.current.handleChange(value));
+      await act(async () => {
+        await result.current.commitEdit();
+      });
+    }
+    expect(save).toHaveBeenLastCalledWith('again');
+  });
+
   it('double startEdit is idempotent', () => {
     const { result } = renderHook(() => useInlineFieldEdit('hello', onCommit));
     act(() => result.current.startEdit());

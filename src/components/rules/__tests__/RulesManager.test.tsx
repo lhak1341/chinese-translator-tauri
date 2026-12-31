@@ -106,6 +106,62 @@ describe('RulesManager', () => {
     expect(await screen.findByText('卫城')).toBeInTheDocument();
   });
 
+  describe('while a new rule is being saved', () => {
+    const keyField = () => screen.getByLabelText(/Key \(1-4/);
+
+    async function saveSlowly() {
+      let finish!: (error?: Error) => void;
+      saveTransformRules.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            finish = (error) => (error ? reject(error) : resolve());
+          })
+      );
+      const ref = React.createRef<RulesManagerHandle>();
+      render(<RulesManager ref={ref} />);
+      await waitFor(() => expect(screen.queryByText(/Loading rules/)).not.toBeInTheDocument());
+      act(() => ref.current?.openNew('城'));
+      fireEvent.click(screen.getByText('Save'));
+      await waitFor(() => expect(saveTransformRules).toHaveBeenCalledTimes(1));
+      return { ref, finish: (error?: Error) => act(async () => finish(error)) };
+    }
+
+    test('its form takes no edit or close, and reports no conflict with itself', async () => {
+      const { finish } = await saveSlowly();
+      const dialog = screen.getByRole('dialog');
+      expect(dialog).not.toHaveTextContent(/Conflicts with|shadowed by/);
+      expect(screen.getByText('Save')).toBeDisabled();
+      expect(screen.getByText('Cancel')).toBeDisabled();
+      expect(keyField()).toHaveAttribute('readonly');
+
+      fireEvent.click(screen.getByLabelText('Relocate to opposite end'));
+      expect(screen.getByLabelText('Relocate to opposite end')).not.toBeChecked();
+      fireEvent.keyDown(keyField(), { key: 'Escape' });
+      fireEvent.click(dialog.parentElement!);
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+      await finish();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    test('a refused save gives the form back', async () => {
+      const { finish } = await saveSlowly();
+      await finish(new Error('disk full'));
+      expect(keyField()).toHaveValue('城');
+      expect(keyField()).not.toHaveAttribute('readonly');
+      expect(screen.getByText('Save')).toBeEnabled();
+    });
+
+    test('a rule opened over it (Cmd-7) can be edited, and stays open when the save lands', async () => {
+      const { ref, finish } = await saveSlowly();
+      act(() => ref.current?.openNew('山'));
+      fireEvent.change(keyField(), { target: { value: '河' } });
+      await finish();
+      expect(keyField()).toHaveValue('河');
+      expect(screen.getByText('Save')).toBeEnabled();
+    });
+  });
+
   test('a manually-tuned Capitalize-except-N survives a same-length key edit', async () => {
     render(<RulesManager />);
     await waitFor(() => expect(screen.queryByText(/Loading rules/)).not.toBeInTheDocument());

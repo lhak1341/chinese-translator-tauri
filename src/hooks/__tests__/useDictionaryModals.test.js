@@ -132,6 +132,30 @@ describe('useDictionaryModals — fixed-dictionary openers', () => {
     expect(form.props.selectedDictionary).toBe('characters');
   });
 
+  test('an Add that closes late leaves the one opened over it', async () => {
+    const { result } = renderModals({}, loadQuickAddConfig);
+    const add = (/** @type {string} */ source) => {
+      const modals = /** @type {import('../useDictionaryModals').DictionaryModals} */ (
+        /** @type {unknown} */ (result.current)
+      );
+      return act(() => modals.handlers.quickAddPhrase(source));
+    };
+    const opened = () =>
+      /** @type {{ onClose: () => void, initialSource: string }} */ (
+        /** @type {unknown} */ (form.props)
+      );
+    await add('一');
+    const closeFirst = opened().onClose;
+    await add('二');
+
+    act(() => closeFirst());
+    expect(isOpen()).toBe(true);
+    expect(opened().initialSource).toBe('二');
+
+    act(() => opened().onClose());
+    expect(isOpen()).toBe(false);
+  });
+
   test("the form gets the surface's own Full Translation preview", async () => {
     const translatePreview = async () => 'full';
     const { result } = renderModals({}, loadQuickAddConfig, undefined, translatePreview);

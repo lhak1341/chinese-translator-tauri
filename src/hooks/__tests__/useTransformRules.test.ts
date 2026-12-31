@@ -119,6 +119,23 @@ describe('useTransformRuleEditor', () => {
     expect(saveTransformRules).toHaveBeenCalledWith(result.current.rules);
   });
 
+  test('an added rule is never listed twice, though it is saved before it stops being pending', async () => {
+    const lists: string[][] = [];
+    const { result } = renderHook(() => {
+      const editor = useTransformRuleEditor();
+      lists.push(editor.rules.map((rule) => rule.key));
+      return editor;
+    });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    await act(async () => {
+      await result.current.addRule(makeRule());
+    });
+
+    expect(result.current.rules.map((rule) => rule.key)).toEqual(['城']);
+    expect(lists).not.toContainEqual(['城', '城']);
+  });
+
   test('updateRule replaces the matching rule', async () => {
     loadTransformRules.mockResolvedValue(loadResult([makeRule({ label: 'old' })]));
     const { result } = renderHook(() => useTransformRuleEditor());

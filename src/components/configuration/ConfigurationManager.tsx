@@ -469,6 +469,7 @@ const ConfigurationManager: React.FC<{ isActive: boolean }> = ({ isActive }) => 
         submitLabel={presetDialog?.mode === 'rename' ? 'Rename' : 'Save'}
         name={presetName}
         error={presetError}
+        busy={isNaming}
         onNameChange={updatePresetName}
         onSubmit={handleSubmitPreset}
         onClose={closePresetDialog}

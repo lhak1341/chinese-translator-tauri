@@ -477,6 +477,36 @@ describe('where an error shows, and when it goes', () => {
     expect(result.current.tab.error).toContain('disk full');
   });
 
+  test("a preset's save holds its form: no second submit, no close, and its failure lands there", async () => {
+    const { result } = await renderTab();
+    const answer = deferred<{ success: boolean; error?: string }>();
+    act(() => result.current.tab.openSavePreset());
+    act(() => result.current.tab.updatePresetName('Hiện đại'));
+    h.disk.saveConfiguration.mockClear();
+    h.disk.saveConfiguration.mockReturnValueOnce(answer.promise as never);
+
+    let first!: Promise<void>;
+    let second!: Promise<void>;
+    await act(async () => {
+      first = result.current.tab.handleSubmitPreset();
+      second = result.current.tab.handleSubmitPreset();
+    });
+    expect(result.current.tab.isNaming).toBe(true);
+    act(() => result.current.tab.closePresetDialog());
+    expect(result.current.tab.presetDialog).not.toBeNull();
+
+    await act(async () => {
+      answer.resolve({ success: false, error: 'disk full' });
+      await Promise.all([first, second]);
+    });
+    expect(h.disk.saveConfiguration).toHaveBeenCalledTimes(1);
+    expect(result.current.tab.presetError).toMatch(/disk full/);
+    expect(result.current.tab.isNaming).toBe(false);
+
+    act(() => result.current.tab.closePresetDialog());
+    expect(result.current.tab.presetDialog).toBeNull();
+  });
+
   test('a create holds its form: no second submit, no close, and its refusal lands there', async () => {
     const { result } = await renderTab();
     const answer = deferred<{ success: boolean; error?: string }>();
@@ -605,6 +635,26 @@ describe('presets and the open book', () => {
         { name: 'Hiện đại', dictionaries: ['properNouns', 'properNouns-_AiCap'] },
       ])
     );
+  });
+
+  test('the preset dialog is read-only, with no Save or Cancel, while it saves', async () => {
+    renderScreen(false);
+    await waitFor(() => expect(rowLabel('_AiCap')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('Save active as preset…'));
+    const name = await screen.findByLabelText('Preset Name');
+    fireEvent.change(name, { target: { value: 'Hiện đại' } });
+    let finish!: (result: { success: boolean }) => void;
+    h.disk.saveConfiguration.mockReturnValueOnce(
+      new Promise((resolve) => (finish = resolve)) as never
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(name).toHaveAttribute('readonly'));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+
+    await act(async () => finish({ success: true }));
+    await waitFor(() => expect(screen.queryByLabelText('Preset Name')).not.toBeInTheDocument());
   });
 
   test('a name already taken is refused in the dialog', async () => {

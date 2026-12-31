@@ -1,6 +1,6 @@
 # src/components — Gotchas
 
-Rules for any component or hook. Read the matching file as well before touching:
+Rules for any component or hook. Also read the matching file before touching:
 
 - **`Translator.jsx`, its hooks or the dictionary reload**: [`translator/CLAUDE.md`](translator/CLAUDE.md).
 - **A hotkey, or anything that displays one**: [`src/utils/ui/CLAUDE.md`](../utils/ui/CLAUDE.md).
@@ -15,13 +15,13 @@ Rules for any component or hook. Read the matching file as well before touching:
 **A mounted tab costs on every switch.**
 
 - Every tab component is `memo`'d (`__tests__/TabbedInterface.renders.test.tsx`) and reads `useVisibleTab` only in a child (`<HotkeyHandler>`), never in its own body.
-- Any list whose length comes from the user's data is virtualized.
+- Any list as long as the user's data is virtualized.
 - A switch flips the inherited `visibility` of every descendant, so a rule giving many elements a transition on `all` or `visibility` starts one per element and keeps the old tab painted until they end (~650 ms once). Count them with `document.getAnimations()` right after a switch.
 - Already tried: `content-visibility: hidden` is slower, and `display: none` resets every inner scroller.
 
-**A hidden tab is still reachable, but its modals are not.** A hotkey can drive another tab's component through `useImperativeHandle` (`RulesManagerHandle`). A modal opened that way renders via `createPortal(..., document.body)`, or it inherits `visibility: hidden` from its panel despite `position: fixed`.
+**A hidden tab is still reachable, but its modals are not.** A hotkey can drive another tab's component through `useImperativeHandle` (`RulesManagerHandle`). A modal opened that way renders via `createPortal(..., document.body)`, or it inherits its panel's `visibility: hidden` despite `position: fixed`.
 
-**Gating a reaction on the tab being visible drops, not defers, what arrives while it is hidden, and some signals only ever arrive then** (fonts change on the Appearance tab, most reloads start on the Translator). Record the event while hidden and apply it on the `isActive` false→true edge (`ReadingAnchor.setActive`). A hidden panel keeps its layout and measures at real size.
+**Gating a reaction on the tab being visible drops, not defers, what arrives while it is hidden, and some signals only ever arrive then** (fonts change on the Appearance tab, most reloads start on the Translator). Record it while hidden and apply it on the `isActive` false→true edge (`ReadingAnchor.setActive`). A hidden panel keeps its layout and measures at real size.
 
 ## One owner per concern
 
@@ -29,9 +29,9 @@ A second copy (a type, a style, a reach into an owner's state or refs) drifts si
 
 - **Error messages**: `extractErrorMessage(error)` (`src/utils/errorHelpers.ts`). The inline `instanceof Error` ternary misses `string`, `{ message }` and `null`; a `(error as Error).message` fails lint.
 - **Shared types** live in `src/types/` (`DictionaryTypes.ts`): grep there before declaring one.
-- **Search and filter toolbar**: `SearchFilterHeader`, `FilterPanel` and `FilterDimensionRow` (`SearchFilterHeader.tsx`). A new table or list view imports them. `RulesManager` and `useDictionaryEntryFilter` share only this markup and `toggled()`: their dimensions and reset rules differ, so don't merge them into one filter hook.
+- **Search and filter toolbar**: `SearchFilterHeader`, `FilterPanel` and `FilterDimensionRow` (`SearchFilterHeader.tsx`). A new table or list view imports them. `RulesManager` and `useDictionaryEntryFilter` share only this markup and `toggled()`: their dimensions and resets differ, so don't merge them.
 
-**Advice on screen must work where it shows.** A release build has no Web Inspector, so never send users to the console; the crash screen replaces every tab, so no hotkey answers there (`ErrorBoundary.tsx`).
+**Advice on screen must work where it shows.** A release build has no Web Inspector: never send users to the console; the crash screen replaces every tab, so no hotkey answers there (`ErrorBoundary.tsx`).
 
 ## Types that `tsc` lets through
 
@@ -40,9 +40,9 @@ A second copy (a type, a style, a reach into an owner's state or refs) drifts si
 
 ## Refs, effects and stores
 
-**Frequently-updating values reach a subscription by ref, not by dep array.** An effect that creates a `setInterval` or `addEventListener` reads `ref.current`, or it is torn down on every update (`useHotkeyHandler.ts` mirrors all its props into one `optionsRef`). The mirror is not enough when the callback itself closes over state: a key-repeated `]` fires before React re-renders, so `step` in `useChapters.ts` asks `readLine()` instead of using its closed-over `anchorLine`.
+**Frequently-updating values reach a subscription by ref, not by dep array.** An effect that creates a `setInterval` or `addEventListener` reads `ref.current`, or it is torn down on every update (`useHotkeyHandler.ts` mirrors all its props into one `optionsRef`). The mirror is not enough when the callback itself closes over state: a key-repeated `]` fires before React re-renders, so `step` in `useChapters.ts` asks `readLine()`, not its closed-over `anchorLine`.
 
-**Whatever a component renders from arrives as a prop or in its store snapshot.** A getter on a stable object, a ref, or a store method read during render signals nothing when its answer changes: a memoized child calling `virtualizer.getVirtualItems()` stops re-rendering on scroll. Pass the value, or a version counter (`useWindowedTranslation`'s `contentVersion`). Before memoizing, list what the component reads that no prop describes. Conversely, a prop that changes on every scroll step re-renders every memoized row.
+**Whatever a component renders from arrives as a prop or in its store snapshot.** A getter on a stable object, a ref, or a store method read during render signals nothing when its answer changes: a memoized child calling `virtualizer.getVirtualItems()` stops re-rendering on scroll. Pass the value, or a version counter (`useWindowedTranslation`'s `contentVersion`). Before memoizing, list what the component reads that no prop describes. A prop that changes on every scroll step re-renders every memoized row.
 
 **Anything memoized is rebuilt, and its inner state dropped, whenever any dep changes.** Keep a cache in state keyed on its own invalidation value, not in a `useMemo` beside a volatile dep (tab visibility emptied a gloss cache on every switch). A `Set`, the Dictionary Store's `dictionaries` and an array filtered per publish are new references on every write: an effect that writes the DOM keys on the value it writes (the Basket's `cursorTop`), and expensive work over one consistent set reads it once at the start (`snapshotFinderDictionaries`).
 
@@ -57,11 +57,13 @@ A second copy (a type, a style, a reach into an owner's state or refs) drifts si
 - Share a counter only between requests producing the same output. `ChapterOutlineStore`'s mount fetch and `setOverride` both write `headers`, but only the fetch produces `candidates`: guard only the contended output.
 - A queued operation, or its retry, takes the user's choice at the call (a value, not a flip), saved state at its turn: a copy undoes the write ahead or revives a failed one.
 
+**A saving form takes no second submit, edit or close; one opened over it is closed only by its own save** (`useInlineFieldEdit`, `useDictionaryModals`). Each keeps its own flag; a shared module was declined.
+
 **An effect's deps leave out state it sets (or it re-triggers itself), and `exhaustive-deps` sees only what it can read at the call site.** List a ref returned by a custom hook by hand (`useReaderPanel`'s `scrollRef`). For a callback built by a factory use `useMemo(() => factory(...), deps)`, or `useState(() => factory(...))` when it never needs rebuilding; `useCallback(factory(...), deps)` warns even with correct deps.
 
 ## React state and context
 
-**Store the question, derive the answer.** State holds only what the user did; anything computable from it and the live inputs is computed each render (the Add form's existing-entry notice is `findExistingEntry`). A stored decision also records the inputs it was made over and lapses when they change, or it silently covers one added since (a gather conflict's `decidedOver`). That is owed only to a decision that can be committed while its inputs are out of sight: the Worklist card records none, since Enter commits it as shown.
+**Store the question, derive the answer.** State holds only what the user did; anything computable from it and the live inputs is computed each render (the Add form's existing-entry notice is `findExistingEntry`). A stored decision also records the inputs it was made over and lapses when they change, or it silently covers one added since (a gather conflict's `decidedOver`). Only a decision that can be committed with its inputs out of sight owes that: the Worklist card records none, since Enter commits it as shown.
 
 **A render-time "adjust state on prop change" block calls only this component's own setters.** A store operation (`workspace.leave()`) publishes to every subscriber mid-render: call it from the event handler that changed the prop, or failing that in an effect keyed on the prop.
 
@@ -73,17 +75,17 @@ A second copy (a type, a style, a reach into an owner's state or refs) drifts si
 
 ## Appearance travels as CSS variables, never as state
 
-`useAppearanceSettings` is called only from `AppearanceManager.tsx`, and `applyAppearanceToCssVars` writes custom properties to the root (ADR-024). Anything the browser re-renders needs no wiring. **Anything measuring in JS must watch for the write itself** (`useAppearanceVersion`): a font change leaves every box as wide as it was, so `ResizeObserver` reports nothing. The Translator's typography is its inline `var(…)` style objects plus `.panel` in `TranslatorDisplayPanels.module.css`; matching it means reading both.
+`useAppearanceSettings` is called only from `AppearanceManager.tsx`, and `applyAppearanceToCssVars` writes custom properties to the root (ADR-024). Anything the browser re-renders needs no wiring. **Anything measuring in JS must watch for the write itself** (`useAppearanceVersion`): a font change leaves every box as wide as it was, so `ResizeObserver` reports nothing. The Translator's typography is its inline `var(…)` style objects plus `.panel` in `TranslatorDisplayPanels.module.css`; to match it, read both.
 
 ## The app runs in macOS WebKit, not Chrome or jsdom
 
-Each of these passed in jsdom or Chrome and broke in the app:
+Each passed in jsdom or Chrome and broke in the app:
 
 - **Option/Alt hotkeys match `event.code` (`'Digit1'`), never `event.key`**: macOS remaps Option+key per layout. `preventDefault` too, or the character lands in the focused input.
 - **A control reached with Tab needs `tabIndex={0}`**: WebKit leaves buttons and checkboxes out of the Tab order.
 - **Enter-to-submit asks `isSubmitEnter`** (`SubmitEnter.ts`): `compositionend` fires before the committing Enter's keydown, so an IME submits half-typed text.
 - **A virtualized scroller needs per-row offsets and `overflow-anchor: none`**, or scroll anchoring pulls `scrollTop` back and the list sticks. Position each row at its own offset, never one slice shifted as a block. A fixed-height table renders through `VirtualTableBody` (GLOSSARY.md "Virtual table body"). Paint per row too: an opaque band from the global index, never one background on the spacer (a gradient that tall never painted) or a colour mixed with `transparent`.
-- **A change WebKit stores in every element's style restyles the whole document, and no DOM write shows it.** Adding the first `wheel` listener on `window`, passive too, cost 22–35 ms per Reader open (#87, #90; mechanism inferred). Register a window listener once for the app's life, or use a React handler. To find the call that dirtied it: `--watch bisect` (docs/guides/performance.md).
+- **A change WebKit stores in every element's style restyles the whole document, and no DOM write shows it.** Adding the first `wheel` listener on `window`, passive too, cost 22–35 ms per Reader open (#87, #90; mechanism inferred). Register a window listener once for the app's life, or use a React handler. To find the call: `--watch bisect` (docs/guides/performance.md).
 
 ## Config is read and written through `appConfig.ts`
 
