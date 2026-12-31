@@ -41,11 +41,11 @@ interface BindingDialogProps {
  * moment the reader is already looking at this book's metadata — what its chapter
  * structure was elected to be.
  *
- * Four answers, all equally reachable: accept the suggestion, pick a different existing
- * dictionary, create a new pair, or say there is none. Picking an existing one is not a
- * fallback path — the fiction namespace has author and franchise sets shared across
- * several books, so for a third of the library it is the *right* answer, and it is one
- * dropdown away rather than behind a mode switch.
+ * Three answers, all equally reachable: use an existing dictionary, create a new pair, or say
+ * there is none. Until the book has an answer, the suggestion decides which is pre-selected.
+ * Picking a different existing dictionary is not a fallback path — the fiction namespace has
+ * author and franchise sets shared across several books, so for a third of the library it is the
+ * *right* answer, and it is one dropdown away rather than behind a mode switch.
  */
 const BindingDialog: React.FC<BindingDialogProps> = ({
   bookTitle,

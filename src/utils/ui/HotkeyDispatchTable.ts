@@ -41,6 +41,10 @@ export type HotkeyAction =
   | { type: 'basketAcceptConflict' }
   | { type: 'basketGather' };
 
+/** A list of action types. Unlike `Extract`, which drops a name the table does not have, this is a
+ * compile error for one. */
+export type ActionId<T extends HotkeyAction['type']> = T;
+
 /**
  * The actions that start from a source text — the selection's Chinese, else the clipboard
  * (`resolveQuickAddSource`) — with the name a failure toast gives each. One fact, read by the
@@ -94,8 +98,7 @@ const QUICK_ADD_TABS: readonly TabId[] = ['translator', 'reader'];
 const NEW_RULE_TABS: readonly TabId[] = ['translator', 'reader'];
 
 /** The Add dialog's actions: Cmd-1..6, and Cmd+Shift+N, bound to `quickAddProperNoun`. */
-export type QuickAddAction = Extract<
-  HotkeyAction['type'],
+export type QuickAddAction = ActionId<
   | 'quickAddCharacter'
   | 'quickAddPhrase'
   | 'quickAddProperNoun'

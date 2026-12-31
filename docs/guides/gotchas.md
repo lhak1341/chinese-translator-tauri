@@ -70,6 +70,8 @@ Check what a non-ASCII character-class range matches against a real fixture befo
 
 **Import from the file that _declares_ a symbol, not the file you saw using it**, or it fails with `TS2459: declares 'X' locally, but it is not exported`; grep `^export .*<name>` first, and never redeclare one in a component. Often missed: `AppConfiguration` → `src/types/ComponentTypes`; `DictionaryEntryMetadata`, `MoveEntryData`, `EditingEntryData` → `DictionaryTypes.ts`; `getDictionaryLabel` → `DictionaryLabels`.
 
+**A list of names meant to come from a union has to be constrained by it, not filtered.** `Extract<Union, 'a' | 'typo'>` drops the unknown name without an error, so the mistake shows up elsewhere or not at all. Use a helper whose parameter extends the union (`ActionId` in `HotkeyDispatchTable.ts`).
+
 ## Rust Backend
 
 **Compare text lengths with `.chars().count()`, never `.len()`**: `.len()` is bytes, 3 per Chinese character, and silently mis-ranks mixed-script text.
@@ -105,6 +107,7 @@ Check what a non-ASCII character-class range matches against a real fixture befo
 
 **A green `type-check` covers only the TypeScript outside tests.** Tests and JavaScript are checked by `type-check:ratchet`, loosely for JS (a value from an untyped object is `any` and passes), and it drops errors in `scripts/`: after editing a script a test imports, run `bunx tsc --noEmit -p tsconfig.test.json | grep '^scripts/'`. A `.mjs` script no test imports is checked by nothing, `no-undef` included: run it after editing. A renamed helper left `scripts/type-ratchet.mjs` throwing at startup, and neither type-check nor lint reported it (#174).
 
+- **To check what the compiler rejects, compile a small file that makes the mistake.** `bunx tsc --ignoreConfig --noEmit --strict <file>` works from the scratchpad; without `--ignoreConfig`, naming a file beside a `tsconfig.json` stops at TS5112.
 - **The ratchet keys an error by its full message**, so a change can reword an old one into a "new" one (`and 11 more` to `and 12 more`). With file, code and count unchanged, rename that key in `.type-ratchet-baseline.json`; never regenerate the baseline, which would hide a real increase.
 - **It counts repeats of an error too, so a new test copying its neighbours' style can fail it.** In a file with baselined errors, another `renderHook` around the same untyped `vi.fn()` is one more. Type the double in the new test (`vi.fn(async (_: string) => {})`) and leave the old ones: a count that falls exits 1 as well.
 

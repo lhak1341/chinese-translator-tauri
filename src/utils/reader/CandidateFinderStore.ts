@@ -13,9 +13,7 @@ import { snapshotFinderDictionaries, type FinderDictionaries } from './Candidate
 import type { QuickAddView } from '../dictionary/QuickAddTarget';
 
 /**
- * One open book's Candidate finder run: starts it, relays its progress, cancels it, and
- * keeps the finished list for the rest of the session. No React: `useCandidateFinder`
- * adapts it.
+ * One open book's Candidate finder run, and its finished list until the book closes.
  *
  * One book per instance (`BookReader` is keyed by fingerprint, ADR-050, and unmounts for an
  * encoding prompt), so a book switch or a reopen with another encoding is `dispose()`: it
@@ -25,12 +23,10 @@ import type { QuickAddView } from '../dictionary/QuickAddTarget';
  * A run's result lands only if it is still the current run: a cancelled run's promise can
  * resolve after the reader has started another, or after the store is gone.
  *
- * What a run reads is decided here too: the book's quick-add view, then the Dictionary
- * Store's snapshot with no await between (so the two agree), then the spread gate's
- * background from config and the book records, read through their App Files.
+ * A run reads the book's quick-add view, then the Dictionary Store's snapshot with no await
+ * between, so the two agree.
  */
 
-/** The Dictionary Store's own snapshot, read at the moment of the call (never a render's). */
 export interface FinderDictionaryRead {
   dictionaries: Readonly<Record<string, object | undefined>>;
   unreadDictionaryIds: readonly string[];
@@ -38,20 +34,18 @@ export interface FinderDictionaryRead {
 
 export interface CandidateFinderInputs {
   fingerprint: string;
-  /** The open book's quick-add view (`BookBindingContext`), which says which proper-noun
-   * dictionaries are active; `null` when the configuration couldn't be read. */
+  /** `null` when the configuration couldn't be read. */
   loadQuickAddView: () => Promise<QuickAddView | null>;
-  /** The Dictionary Store's snapshot now (`useDictionaryActions().getDictionarySnapshot`). */
+  /** The Dictionary Store's snapshot at the moment of the call, never a render's. */
   readDictionaries: () => FinderDictionaryRead;
 }
 
-/** The other indexed books of a run and the library folder to rebuild their sidecars from. */
 interface FinderBackground {
+  /** Where a missing sidecar's book is read from; `null` is the default folder. */
   libraryPath: string | null;
   books: BackgroundBook[];
 }
 
-/** A run's dictionaries and the quick-add view that chose the active ones. */
 type FinderRunDictionaries =
   | (Extract<FinderDictionaries, { ok: true }> & { view: QuickAddView })
   | Extract<FinderDictionaries, { ok: false }>;
@@ -73,7 +67,7 @@ const IDLE: CandidateFinderSnapshot = { status: 'idle' };
 
 // Run ids are never reused in the app's life: Rust keys cancel flags by id and keeps one a
 // cancel left after its run ended, so a reopened book's store counting from 1 again would
-// find it and stop at once. The counter outlives a remount; the stamp, a webview reload.
+// find it and stop at once. The counter covers a remount; the stamp, a webview reload.
 const LOAD_STAMP = Date.now();
 let nextRun = 0;
 
@@ -99,7 +93,7 @@ export class CandidateFinderStore {
 
   getSnapshot = (): CandidateFinderSnapshot => this.snapshot;
 
-  /** Start a run. Does nothing while one is running. */
+  /** Does nothing while a run is running. */
   run = async (): Promise<void> => {
     if (this.disposed || this.currentRunId !== null) return;
     const runId = `${this.inputs.fingerprint}:${LOAD_STAMP}:${++nextRun}`;
@@ -139,8 +133,7 @@ export class CandidateFinderStore {
         background.books
       );
       if (this.currentRunId !== runId) return;
-      // Pattern coverage is the run's, read from the dictionaries it sent, so it is tested once
-      // here and an Add (new dictionaries) never re-tests the list.
+      // Tested once, here: an Add makes new dictionaries, and must not re-test the whole list.
       this.set(
         result === null
           ? IDLE
@@ -163,7 +156,7 @@ export class CandidateFinderStore {
     }
   };
 
-  /** Stop a running run, which returns nothing. A finished list is kept. */
+  /** Stops a running run; a finished list is kept. */
   cancel = (): void => {
     const runId = this.currentRunId;
     if (runId === null) return;
@@ -177,8 +170,8 @@ export class CandidateFinderStore {
     });
   };
 
-  /** The book is gone: cancel and drop everything. `open()` undoes it, because React
-   * StrictMode runs an effect's cleanup and then its setup again on the same instance. */
+  /** `open()` undoes it, because React StrictMode runs an effect's cleanup and then its setup
+   * again on the same instance. */
   dispose = (): void => {
     this.cancel();
     this.disposed = true;
@@ -189,8 +182,7 @@ export class CandidateFinderStore {
     this.disposed = false;
   };
 
-  /** The view first; the dictionaries right after it, with no await between, so a run reads
-   * the store as it is once the view is known (ADR-111 addendum 2026-10-26: once, at start). */
+  /** No await between the two reads (see the header). */
   private async readRunDictionaries(): Promise<FinderRunDictionaries> {
     const view = await this.inputs.loadQuickAddView();
     if (!view) return { ok: false, message: "Can't run: the configuration couldn't be read." };
@@ -203,8 +195,9 @@ export class CandidateFinderStore {
     return finder.ok ? { ...finder, view } : finder;
   }
 
-  /** A failed read of either leaves the run with fewer background books (or the default
-   * library folder), so the gate skips or the sidecars rebuild; the run goes on. */
+  /** A failed read does not stop the run. Without the records there are no background books, so
+   * the spread gate is skipped; without config a missing sidecar is built from the default library
+   * folder, or not at all if the book is not in it. */
   private async readBackground(): Promise<FinderBackground> {
     const [config, records] = await Promise.all([
       loadAppConfig().catch(() => null),

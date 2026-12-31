@@ -2,13 +2,9 @@ import { sanitizeString } from '../configValidation';
 import type { NativeRun } from './NativeLines';
 
 /**
- * The hover tooltip for a run, built once per run rather than once per render.
- *
- * `sanitizeString` is a regex pass, and the tooltip needs two of them. Inline in the JSX
- * that was thousands of regex passes per render across three panels of fifty-odd rows,
- * paid on every render, for a string only ever read if the pointer comes to rest on that
- * exact span. A line's runs are replaced whole when it is translated again, so keying on a run's own identity
- * is exact rather than a heuristic, and a `WeakMap` needs no eviction rule.
+ * A tooltip takes two regex passes (`sanitizeString`) and is read only if the pointer rests on its
+ * run, while lighting an entry in the Reader re-renders every run on screen. A line's runs are
+ * replaced whole when it is translated again, so a run's identity is an exact key.
  */
 const titleCache = new WeakMap<NativeRun, string>();
 

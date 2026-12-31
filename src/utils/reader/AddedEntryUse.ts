@@ -1,7 +1,6 @@
 /**
  * Whether an entry added from selected text is used where it was selected, and what won there if
- * not (spec #153, section 5). Read off the spans of the text's new full reading; nothing new is
- * asked of the engine.
+ * not (spec #153, section 5).
  */
 
 import type { SavedEntry } from '../../types/DictionaryTypes';
@@ -9,12 +8,12 @@ import type { NativeOrigin, NativeRange, NativeSpan } from '../../types/NativeEn
 import { isPatternsDict } from '../dictionary/DictionaryIdClassifier';
 import type { SelectedPlace } from '../highlighting/SelectionMapping';
 
-/** Entries named before the rest are only counted. */
+/** How many entries the message names; the rest are only counted. */
 const NAMED = 3;
 
 const overlaps = (a: NativeRange, b: NativeRange): boolean => a.start < b.end && b.start < a.end;
 
-/** Whether the key stands somewhere over the selected place. A pattern's cannot be looked up. */
+/** Whether the key stands over the selected place. A pattern's variables cannot be looked up. */
 function isOfThisPlace({ dictionaryId, source }: SavedEntry, place: SelectedPlace): boolean {
   if (isPatternsDict(dictionaryId)) return true;
   for (let at = place.text.indexOf(source); at >= 0; at = place.text.indexOf(source, at + 1)) {
@@ -30,9 +29,9 @@ function nameOf({ source, kind, origin }: NativeSpan, text: string): string {
 }
 
 /**
- * The message for a saved entry that the new reading does not use at `place`, or `null` when it is
- * used: by itself, or inside a pattern. `null` too when the key was changed in the form to text
- * that is not there.
+ * `spans` are the full reading of `place.text`, made after the save. `null` when the entry is
+ * used, by itself or inside a pattern, and when the key was changed in the form to text that is not
+ * there.
  */
 export function unusedEntryMessage(
   saved: SavedEntry,

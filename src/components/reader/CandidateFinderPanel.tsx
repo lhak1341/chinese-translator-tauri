@@ -254,6 +254,8 @@ const CandidateRow: React.FC<CandidateRowProps> = ({
   // what the rules give, so a rule edit retypes the row, and switching the target drops the
   // reader's type pick and re-seeds the translation.
   const { target, translation, seeded, shownType } = rowState(ranked, adder, draft);
+  const typeNote =
+    shownType === seeded.semanticType ? adder.typeNote(text, target) : `${shownType}, your choice`;
   const [pending, setPending] = useState(false);
   // A ref, not `pending`: two Enters before the re-render would both see `false`.
   const inFlight = useRef(false);
@@ -377,9 +379,7 @@ const CandidateRow: React.FC<CandidateRowProps> = ({
           </button>
         </div>
       </div>
-      {unfolded && (
-        <CandidateContextLines text={text} note={adder.typeNote(text, target)} reading={reading} />
-      )}
+      {unfolded && <CandidateContextLines text={text} note={typeNote} reading={reading} />}
       {message && (
         <div className={styles.error} role="alert">
           <AlertCircle size={14} />

@@ -8,7 +8,7 @@ import {
 } from '../TranslationWindow';
 
 describe('computeBands', () => {
-  it('nests render inside fetch inside keep, each wider than the last', () => {
+  it('reaches two viewports past the screen to fetch, and six to keep', () => {
     const bands = computeBands({
       anchorLine: 500,
       viewportLines: 20,
@@ -16,7 +16,6 @@ describe('computeBands', () => {
       lineCount: 1000,
     });
 
-    expect(bands.render).toEqual({ start: 495, end: 525 });
     expect(bands.fetch).toEqual({ start: 460, end: 560 });
     expect(bands.keep).toEqual({ start: 380, end: 640 });
   });
@@ -29,7 +28,6 @@ describe('computeBands', () => {
       lineCount: 1000,
     });
 
-    expect(bands.render).toEqual({ start: 0, end: 25 });
     expect(bands.fetch).toEqual({ start: 0, end: 60 });
     expect(bands.keep).toEqual({ start: 0, end: 140 });
   });
@@ -42,12 +40,11 @@ describe('computeBands', () => {
       lineCount: 1000,
     });
 
-    expect(bands.render).toEqual({ start: 985, end: 1000 });
     expect(bands.fetch).toEqual({ start: 950, end: 1000 });
     expect(bands.keep).toEqual({ start: 870, end: 1000 });
   });
 
-  it('keeps the bands nested when a large overscan outruns a small viewport', () => {
+  it('holds the overscan in both bands when it outruns a small viewport', () => {
     const bands = computeBands({
       anchorLine: 500,
       viewportLines: 2,
@@ -55,11 +52,8 @@ describe('computeBands', () => {
       lineCount: 1000,
     });
 
-    expect(bands.render).toEqual({ start: 450, end: 552 });
-    expect(bands.fetch.start).toBeLessThanOrEqual(bands.render.start);
-    expect(bands.fetch.end).toBeGreaterThanOrEqual(bands.render.end);
-    expect(bands.keep.start).toBeLessThanOrEqual(bands.fetch.start);
-    expect(bands.keep.end).toBeGreaterThanOrEqual(bands.fetch.end);
+    expect(bands.fetch).toEqual({ start: 450, end: 552 });
+    expect(bands.keep).toEqual({ start: 450, end: 552 });
   });
 
   it('produces an empty band for an empty book rather than a negative range', () => {
@@ -70,7 +64,7 @@ describe('computeBands', () => {
       lineCount: 0,
     });
 
-    expect(bands.render).toEqual({ start: 0, end: 0 });
+    expect(bands.fetch).toEqual({ start: 0, end: 0 });
     expect(bands.keep).toEqual({ start: 0, end: 0 });
   });
 });

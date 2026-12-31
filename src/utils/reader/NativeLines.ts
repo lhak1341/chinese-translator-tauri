@@ -1,22 +1,21 @@
 /**
- * The native engine's answer for a Reader window, read into the rows the three panels show
- * (GLOSSARY.md "Native engine").
+ * The native engine's answer, read into the rows the three panels of either tab show (GLOSSARY.md
+ * "Native engine").
  *
- * A window is sent as whole file lines joined by line breaks. The engine cuts its text at line
+ * The text is sent as whole lines joined by line breaks. The engine cuts its text at line
  * breaks and keeps every one, so a line reads the same whatever is sent with it, and line N of the
- * finished text is line N of the request. Every place comes from the spans; nothing is searched for.
+ * finished text is line N of the request. Every place comes from the spans; nothing is searched
+ * for.
  *
  * All three panels name an entry by the Chinese it covers in the **full** reading. That is what
  * makes a click in one light the same entry in the others, the character-only panel included, whose
- * own spans are single characters.
- *
- * Pure: no engine, no DOM, no React.
+ * own spans take each piece of the text by itself.
  */
 
 import type { NativeReading, NativeSpan, NativeTranslation } from '../../types/NativeEngineTypes';
 import type { Panel } from './PanelRows';
 
-/** An entry of the full reading: a file line, and the UTF-16 range it covers there. */
+/** An entry of the full reading: its line, and the UTF-16 range it covers there. */
 export interface NativeEntry {
   line: number;
   start: number;
@@ -36,13 +35,11 @@ export interface NativeRun {
   source?: string;
 }
 
-/** A line of the book as it is sent. */
 export interface SentLine {
   line: number;
   text: string;
 }
 
-/** One translated line, ready for the three panels. */
 export interface NativeLine {
   line: number;
   /** The index it was made with. */
@@ -55,7 +52,6 @@ export const windowText = (lines: readonly SentLine[]): string =>
 
 const isClickable = ({ kind }: NativeSpan): boolean => kind !== 'punctuation' && kind !== 'plain';
 
-/** What a run says about the entry that holds it. */
 type Holder = Required<Omit<NativeRun, 'text' | 'lineStart'>>;
 
 /** Collects a row's runs. Neighbours that belong to no entry become one run. */
@@ -72,10 +68,9 @@ class Row {
   }
 }
 
-/** A reading cut into the lines that were sent. */
 interface LineReading {
-  /** The line's finished text, and where it starts in the whole. */
   text: string;
+  /** Where the line's text starts in the whole reading's. */
   outputStart: number;
   spans: NativeSpan[];
 }
@@ -100,8 +95,7 @@ function byLine(reading: NativeReading, lines: readonly SentLine[]): LineReading
   });
 }
 
-/** The row of a Vietnamese panel; `holderOf` answers each span's entry. Spaces the engine added
- * belong to no span, and are what is left between them. */
+/** Spaces the engine added belong to no span, and are what is left between them. */
 function vietnameseRow(
   { text, outputStart, spans }: LineReading,
   holderOf: (span: NativeSpan) => Holder | null

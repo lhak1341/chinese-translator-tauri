@@ -4,11 +4,7 @@ import type { InactiveProperNounDictionary } from '../../types/ReaderTypes';
 import { activePatternIds, patternCoverage } from './CandidatePatternCoverage';
 
 /**
- * What a Candidate finder run reads from the Dictionary Store, taken at the moment the run
- * starts: the `phrases` keys, the keys of the book's active proper-noun dictionaries (the
- * coverage mask), the keys of the other proper-noun dictionaries with their ids (the
- * Also-in tag, never a mask), and the pattern coverage test the run's survivors go through
- * when it lands. Pure: the caller owns the store and the active list.
+ * What a Candidate finder run reads from the Dictionary Store.
  *
  * An unread dictionary is absent from `dictionaries`, so it would read as an empty one and the
  * list would fill with strings it holds. A run therefore refuses when any dictionary that
@@ -19,9 +15,11 @@ export type FinderDictionaries =
   | {
       ok: true;
       phrases: string[];
+      /** The coverage mask. */
       activeKeys: string[];
+      /** For the Also-in tag, never a mask. */
       inactive: InactiveProperNounDictionary[];
-      /** Whether an active pattern reads the whole text (`CandidatePatternCoverage`). */
+      /** For the run's survivors, when it lands (`CandidatePatternCoverage`). */
       isPatternCovered: (text: string) => boolean;
     }
   | { ok: false; message: string };

@@ -68,8 +68,8 @@ export function useWindowedTranslation({
     return () => filler.dispose();
   }, [filler]);
 
-  // `linesVersion` is an input only as a trigger: `getLine` reads through a ref, so a page
-  // landing changes nothing the filler can see except that it is asked again.
+  // `linesVersion` is an input only as a trigger: `getLine` keeps its identity when a page lands,
+  // so without it a plan blocked on that page is never retried.
   useEffect(() => {
     filler.update({
       lineCount,

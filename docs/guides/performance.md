@@ -135,7 +135,7 @@ console.log(
 
 ## Memory Leak Prevention
 
-**Every accumulator that grows per-translation or per-interval needs a size cap and an explicit teardown at the site that creates it.** A cleanup pass bolted on elsewhere does not count — it drifts out of sync with the thing it is cleaning, and the accumulator is unbounded in the window between them. `NativeWindowFiller` is the example: `LINE_CAPACITY` lines outside the keep band, dropped in `prune`, everything in `dispose()`.
+**Every accumulator that grows per-translation or per-interval needs a size cap and an explicit teardown at the site that creates it.** A cleanup pass bolted on elsewhere does not count — it drifts out of sync with the thing it is cleaning, and the accumulator is unbounded in the window between them. `NativeWindowFiller` is the example: past `LINE_CAPACITY` lines, `prune` drops the oldest outside the keep band, and `dispose()` drops the calls still running. The lines themselves go with the instance.
 
 Timers follow the same rule: every `setInterval`/`setTimeout` needs its id stored and cleared in a teardown that React's effect cleanup actually calls (`useEffect(() => () => x.destroy(), [])`). `useNativeTranslation`'s `scrollTimer` is the live example, a ref cleared in its own effect cleanup.
 

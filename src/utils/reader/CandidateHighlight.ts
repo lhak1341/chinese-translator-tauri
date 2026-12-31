@@ -1,14 +1,12 @@
 import type { NativeReading } from '../../types/NativeEngineTypes';
 
-/** One stretch of a context line: `match` marks the candidate's own occurrences. */
 export interface LinePart {
   text: string;
+  /** The candidate itself in a context line, or its translation in a gloss. */
   match: boolean;
 }
 
-/** Splits `line` around every occurrence of `needle`, left to right and non-overlapping, so
- * the panel can mark where the candidate sits in its context. A line without it (or an empty
- * needle) comes back as one plain part. */
+/** Occurrences do not overlap. A line without `needle`, or an empty one, is one plain part. */
 export function splitAroundMatches(line: string, needle: string): LinePart[] {
   if (!needle) return [{ text: line, match: false }];
   const parts: LinePart[] = [];
@@ -23,22 +21,18 @@ export function splitAroundMatches(line: string, needle: string): LinePart[] {
   return parts;
 }
 
-/** Longest stretch of a context line the panel shows, in characters, cut marks not counted. */
+/** In code points, cut marks not counted. */
 export const MAX_CONTEXT_CHARS = 60;
 
-/** A context line cut to the panel's width. `source` is the book's own text inside the window,
- * untouched, so the gloss can translate it as is; the flags say whether text was dropped before
- * or after it. The cut marks are the panel's to draw: a `…` the book itself wrote is part of
- * `source`, and one added for a cut never is. */
+/** `source` is the book's own text, untouched, so the gloss can translate it as is. The cut marks
+ * are the panel's to draw: a `…` in `source` is one the book itself wrote. */
 export interface ClippedLine {
   source: string;
   cutBefore: boolean;
   cutAfter: boolean;
 }
 
-/** Cuts `line` to `max` characters (code points) around the first occurrence of `needle`, so
- * the candidate stays in view whichever end it sits at. A line with no `needle` keeps its head.
- * A line already within `max` comes back whole, with neither flag set. */
+/** Cuts `line` to `max` code points around the first `needle`; a line with none keeps its head. */
 export function clipAroundMatch(
   line: string,
   needle: string,
@@ -48,7 +42,6 @@ export function clipAroundMatch(
   if (chars.length <= max) return { source: line, cutBefore: false, cutAfter: false };
   const needleLength = Array.from(needle).length;
   const at = needle ? Array.from(line.slice(0, Math.max(line.indexOf(needle), 0))).length : 0;
-  // Centre the needle in the window, then slide the window back inside the line.
   const room = Math.max(max - needleLength, 0);
   let start = Math.max(at - Math.floor(room / 2), 0);
   const end = Math.min(start + max, chars.length);
@@ -60,22 +53,20 @@ export function clipAroundMatch(
   };
 }
 
-/** A stretch of a gloss and the Chinese it translates. */
 export interface GlossUnit {
+  /** The Chinese. */
   original: string;
-  /** Where it sits in the gloss's text. */
+  /** `start` and `end` are places in the gloss's text. */
   start: number;
   end: number;
 }
 
-/** A character-only gloss of one string. */
 export interface CandidateGloss {
   text: string;
   /** In source order. */
   units: readonly GlossUnit[];
 }
 
-/** The gloss of `source`: its spans already say where each piece sits. */
 export function glossOfReading(source: string, { text, spans }: NativeReading): CandidateGloss {
   const units: GlossUnit[] = [];
   for (const { source: from, output } of spans) {
@@ -84,9 +75,8 @@ export function glossOfReading(source: string, { text, spans }: NativeReading): 
   return { text, units };
 }
 
-/** Splits a gloss around the candidate: the stretch whose units, read in source order, spell
- * `needle` exactly. This follows the engine's own units rather than guessing from the Vietnamese.
- * Returns one plain part when the units do not cover `needle`. */
+/** Marks each stretch whose units, read in source order, spell `needle` exactly: the engine's own
+ * units, rather than a guess from the Vietnamese. One plain part when none do. */
 export function glossParts({ text, units }: CandidateGloss, needle: string): LinePart[] {
   if (!needle) return [{ text, match: false }];
   const parts: LinePart[] = [];

@@ -147,9 +147,7 @@ describe('suggestFictionDictionary against the real library', () => {
 
 describe('toFictionDictionaryId', () => {
   test('folds what the reader types through the same rule the file name goes through', () => {
-    // Otherwise the dialog creates `properNouns-f_Tạpđồ` — which Rust accepts — and the
-    // suggestion, which folds, can never match it again: the book is offered "create a new
-    // pair" on every single open, forever.
+    // Unfolded, the accented name is no valid id (`isValidDictionaryId`): Create would be refused.
     expect(toFictionDictionaryId('Tạp đồ')).toBe('properNouns-f_TapDo');
   });
 

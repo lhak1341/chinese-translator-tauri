@@ -1,17 +1,10 @@
 /**
- * Omissions: text the reader told one book to hide — a source site's branding injected
- * into the novel (`@黄色小说/class12/1.html`, `八零电子书[www.t x t 80 .c o m]`), on a line of
- * its own or in the middle of a word. See GLOSSARY.md "Omission".
- *
- * Applied where the book's lines enter the frontend (`BookLinesStore`), so the Original,
- * Character-only and Translation panels all read the same text and highlighting needs no
- * mapping. The file on disk is never changed, and line numbers stay the file's own: a line
- * that held nothing but omitted text (and whitespace) reads as a blank line, it does not
- * disappear.
+ * GLOSSARY.md "Omission": text hidden from one book, such as a source site's branding injected into
+ * the novel, even in the middle of a word. Applied where the book's lines enter the frontend
+ * (`BookLinesStore`), so all three panels read the same text and highlighting needs no mapping.
  */
 
-/** The list as stored: each entry trimmed, empty ones dropped, duplicates collapsed, the
- * reader's order kept. */
+/** The list as stored. The reader's order is kept. */
 export function normalizeOmissions(raw: readonly string[]): string[] {
   const seen = new Set<string>();
   for (const entry of raw) {
@@ -21,12 +14,11 @@ export function normalizeOmissions(raw: readonly string[]): string[] {
   return [...seen];
 }
 
-/** The dialog's text box: one omission per line. */
 export function parseOmissionsText(text: string): string[] {
   return normalizeOmissions(text.split(/\r?\n/));
 }
 
-/** Two lists hide the same text exactly when they hold the same strings. */
+/** Order does not matter: it changes nothing that is hidden. Both lists are normalized. */
 export function sameOmissions(a: readonly string[], b: readonly string[]): boolean {
   if (a.length !== b.length) return false;
   const set = new Set(a);
@@ -38,12 +30,9 @@ function escapeRegExp(text: string): string {
 }
 
 /**
- * The function that hides `omissions` from one line. Exact, case-sensitive matching, in one
- * left-to-right pass; where two omissions start at the same place the longer one wins, so
- * a short entry that is part of a longer one never leaves the longer one's tail behind.
- * Text is removed, never replaced, and nothing re-scans the result. A line that only
- * omitted text and whitespace made up becomes `''` (a blank line); a line nothing matched
- * comes back as it was, whitespace and all.
+ * Where two omissions start at the same place the longer one wins, so a short entry that begins a
+ * longer one never leaves the longer one's tail behind. A line left with only whitespace becomes
+ * `''`, a blank line: line numbers stay the file's own, so it is never dropped.
  */
 export function compileOmissions(omissions: readonly string[]): (line: string) => string {
   const list = normalizeOmissions(omissions);

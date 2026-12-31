@@ -11,9 +11,8 @@ import type { NativeLine, SentLine } from './NativeLines';
 import { computeBands, isBlankLine } from './TranslationWindow';
 import type { BandGeometry, LineRange } from './TranslationWindow';
 
-/** Everything a plan depends on. Any change re-plans. */
 export interface NativeWindowInputs extends BandGeometry {
-  /** Must be stable; it reads through a ref, so new lines arrive as a new `update`. */
+  /** Reads the pages held now, so a page that lands is seen only by the next `update`. */
   getLine: (index: number) => string | undefined;
   /** The newest index the app knows of. A line made with an older one is translated again. */
   indexVersion: number;
@@ -34,12 +33,12 @@ export interface NativeWindowSnapshot {
   settles: number;
 }
 
-/** Translated lines kept outside the keep band before the oldest are dropped. */
+/** Translated lines held before the oldest outside the keep band are dropped. */
 const LINE_CAPACITY = 1000;
 
 /**
  * The Window Filler over the native engine: fills the region the reader is in, all three panels at
- * once, with one engine call per plan.
+ * once, with at most one engine call per plan.
  *
  * It keeps lines, not chunks: a line reads the same whatever is sent with it (`NativeLines.ts`), and
  * a whole window takes about 12 ms (#140), so nothing is gained by cutting it. The lines on screen
@@ -134,7 +133,6 @@ export class NativeWindowFiller {
     this.disposed = false;
   }
 
-  /** What is still running lands nowhere. */
   dispose(): void {
     this.disposed = true;
     this.isEnabled = false;

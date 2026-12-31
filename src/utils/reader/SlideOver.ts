@@ -1,24 +1,19 @@
-/**
- * The Book Reader's **slide-over** (GLOSSARY.md "Slide-over"): the one panel that slides in
- * over the reading view's right edge, the chapter outline or the Candidate finder. One
- * state, so the two exclude each other by construction; until 2026-11-18 (architecture
- * review round 43, candidate #4) they were two states kept apart by an effect.
- */
+/** GLOSSARY.md "Slide-over". One state, so the chapter outline and the Candidate finder exclude
+ * each other by construction. */
 export type SlideOver =
   | { kind: 'none' }
-  /** `focusSearch`: the jump-to-chapter shortcut opens it ready to type; the chapter-strip
-   * button leaves the keyboard where it was. */
+  /** `focusSearch`: the jump-to-chapter action opens it ready to type; the chapter-strip button
+   * leaves the keyboard where it was. */
   | { kind: 'outline'; focusSearch: boolean }
-  /** `litLine`: the line a finder jump landed on, lit in all three panels while the finder
-   * stays open. */
+  /** `litLine`: the line a finder jump landed on, lit in all three panels. */
   | { kind: 'finder'; litLine: number | null };
 
 export type SlideOverRequest =
   | { kind: 'outline'; focusSearch: boolean }
   | { kind: 'finder' }
-  /** A finder row jumped to `line`. Ignored unless the finder is open. */
+  /** Ignored unless the finder is open. */
   | { kind: 'lit'; line: number }
-  /** Close the named panel — ignored when another one is showing. */
+  /** Ignored when the other panel is showing. */
   | { kind: 'close'; panel: 'outline' | 'finder' };
 
 export const NO_SLIDE_OVER: SlideOver = { kind: 'none' };

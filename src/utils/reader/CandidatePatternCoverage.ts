@@ -7,10 +7,9 @@ import { MAX_NUMERAL_SPAN, NUMERAL_CHARS } from '../pattern/Numerals';
  * names, so `三星卡片` under the pattern `#星X` (X = the phrase `卡片`) survives it. A
  * pattern covers a candidate when the entire text matches it, `#` as a numeral run and each
  * X/Y/Z as a known variable: a `phrases` entry with `allowAsPatternVariable`, or a key of an
- * active proper-noun dictionary. A slot holding an
- * unknown string does not count, since that string may be the missing name. Allowed variable
- * types are not checked, so a match is a little more generous than the engine's. Pure: the caller
- * owns the dictionaries and the active list.
+ * active proper-noun dictionary. A slot holding an unknown string does not count, since that string
+ * may be the missing name. Allowed variable types are not checked, so a match is a little more
+ * generous than the engine's.
  *
  * Applied once, when a run lands, over the dictionaries that run read (`CandidateFinderStore`),
  * so it costs one pass per run: an Add never re-tests the list. A text tries only the keys
@@ -18,11 +17,8 @@ import { MAX_NUMERAL_SPAN, NUMERAL_CHARS } from '../pattern/Numerals';
  * survivors and the 4,082 root patterns, the index about 35 ms (2026-10-26, Bun).
  */
 
-// A numeral run as a pattern's `#` reads one.
 const NUMERAL_RUN = `[${[...NUMERAL_CHARS].join('')}]{1,${MAX_NUMERAL_SPAN}}`;
 
-/** The patterns dictionaries a book is read with: the root, and the pair of each active
- * proper-noun dictionary. */
 export function activePatternIds(activeProperNouns: readonly string[]): string[] {
   return ['patterns', ...activeProperNouns.filter(hasPairedPatterns).map(toPatternsId)];
 }
@@ -39,7 +35,6 @@ interface KeyMatcher {
   literal: string | null;
 }
 
-/** The full-match regex for a pattern key; each X/Y/Z is a capture group, `#` is not. */
 function keyMatcher(key: string): KeyMatcher | null {
   const source: string[] = [];
   let slots = 0;
@@ -61,13 +56,10 @@ function keyMatcher(key: string): KeyMatcher | null {
     : null;
 }
 
-/** A test for "an active pattern covers this whole text". */
 export function patternCoverage(
   dictionaries: Readonly<Record<string, object | undefined>>,
   activeProperNouns: readonly string[]
 ): (text: string) => boolean {
-  // A whole-text match holds every literal of the key, so a text need only try the keys whose
-  // first literal it contains; a key with none is tried for every text.
   const byLiteral = new Map<string, KeyMatcher[]>();
   const unanchored: KeyMatcher[] = [];
   for (const id of activePatternIds(activeProperNouns)) {

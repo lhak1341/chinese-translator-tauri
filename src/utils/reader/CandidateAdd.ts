@@ -13,21 +13,14 @@ import type { RankedCandidate } from './CandidateRanking';
 import { quickAddChoices, quickAddTarget } from '../dictionary/QuickAddTarget';
 import type { QuickAddView } from '../dictionary/QuickAddTarget';
 
-/**
- * What a Candidate finder row's Add reads from the Dictionary Store, over the open book's
- * quick-add view (the one the Add form uses). Pure: the caller owns the view and the
- * dictionaries.
- */
-
 type Dictionaries = Readonly<Record<string, object | undefined>>;
 
-/** The row's "Add to" dropdown: the book's active proper-noun dictionaries, opening on the
- * one Cmd-5 would add to. In display order (`inDisplayOrder`) with that one first.
+/** The row's "Add to" dropdown, opening on the dictionary Cmd-5 would add to.
  *
- * Every choice is a proper-nouns dictionary, the opened one included, and a row relies on it:
- * a candidate's type (`candidateType`) reads the target only as proper nouns or not, so the
- * ranking's answer for `opened` is the row's answer for every choice. Config is not trusted for
- * this: a hand-edited `activeProperNouns` naming another kind still opens on `properNouns`. */
+ * Every choice is a proper-nouns dictionary, and a row relies on it: `candidateType` reads the
+ * target only as proper nouns or not, so the ranking's answer for `opened` is the row's answer for
+ * every choice. Config is not trusted for this: a hand-edited `activeProperNouns` naming another
+ * kind still opens on `properNouns`. */
 export function candidateAddChoices(
   view: QuickAddView | null,
   dictionaries: Dictionaries
@@ -43,8 +36,7 @@ export function candidateAddChoices(
   return { opened, choices };
 }
 
-/** Whether a dictionary the row can add to (`choices`: the active ones, plus a fallback target)
- * now holds `text`: the row has been added (or was by hand) and leaves the list. */
+/** Whether a dictionary the row can add to holds `text`, whoever added it. */
 export function isCandidateAdded(
   text: string,
   dictionaries: Dictionaries,
@@ -56,8 +48,7 @@ export function isCandidateAdded(
   );
 }
 
-/** Where a row's type comes from, for the unfolded row: the matching enabled Transform Rule,
- * else the target's default. The same lookup `initialEntryGuess` makes, so it says what Add writes. */
+/** Where the type a row arrives with comes from. A type the reader picked is not in it. */
 export function typeProvenance(
   rules: TransformRule[],
   source: string,
@@ -68,9 +59,8 @@ export function typeProvenance(
   return `${defaultSemanticType(dictionaryId) || 'none'}, the default: no matching rule`;
 }
 
-/** The type a row arrives with for `target`: the matching enabled rule's, else the default.
- * `initialEntryGuess(...).semanticType` by construction, without building its gloss; `ruled`
- * says which of the two it is. */
+/** The type a row arrives with: `initialEntryGuess(...).semanticType`, without building its gloss.
+ * `ruled`: from a matching rule, not the default. */
 export function candidateType(
   rules: TransformRule[],
   source: string,
@@ -82,7 +72,6 @@ export function candidateType(
     : { semanticType: defaultSemanticType(target), ruled: false };
 }
 
-/** One selected row, as its Add would write it. */
 export interface CandidateAddRow {
   text: string;
   dictionaryId: string;
@@ -90,15 +79,13 @@ export interface CandidateAddRow {
   semanticType: SemanticType | '';
 }
 
-/** What a row needs to add its candidate: the dropdown, the Add form's first guess, whether the
- * name is in a dictionary now, and the write itself, which rejects with the reason it failed. */
 export interface CandidateAdder {
   choices: string[];
   opened: string;
   isAdded: (text: string) => boolean;
   /** The translation the Add form would seed for `text` in `dictionaryId`. */
   guess: (text: string, dictionaryId: string) => string;
-  /** Writes `semanticType` (the type the row shows) with the entry; '' writes none. */
+  /** Rejects with the reason it failed. A `semanticType` of '' writes none. */
   add: (
     text: string,
     dictionaryId: string,
@@ -108,20 +95,18 @@ export interface CandidateAdder {
   /** Writes every row, each to its own dictionary, as one edit (one Undo); rejects with the
    * reason, writing nothing, when any row is refused. */
   addAll: (rows: CandidateAddRow[]) => Promise<void>;
-  /** Where the type `add` writes for `text` in `dictionaryId` comes from. */
+  /** `typeProvenance`'s sentence, for the unfolded row. */
   typeNote: (text: string, dictionaryId: string) => string;
-  /** A run's survivors with the Transform Rules' boost, order and cut applied, typed for the
-   * opened dictionary. Changes identity only when the rules do, so the panel re-ranks then. */
+  /** `rankCandidates` for the opened dictionary. The panel re-ranks when its identity changes. */
   rank: (candidates: readonly Candidate[]) => RankedCandidate[];
 }
 
-/** The Dictionary Store's two writes an Add goes through. */
 export type CandidateWriters = Pick<DictionaryContextInterface, 'addEntry' | 'addEntries'>;
 
 export interface CandidateAdderInputs {
-  /** The "Add to" dropdown, from the quick-add view the run read (`candidateAddChoices`). */
+  /** `candidateAddChoices` over the quick-add view the run read. */
   addChoices: { opened: string; choices: string[] };
-  /** The Dictionary Store as it is now: an Add changes it, and the row leaves the list. */
+  /** The Dictionary Store as it is now, not as the run read it: an added row leaves the list. */
   dictionaries: Record<string, DictionaryData>;
   rules: TransformRule[];
   /** Built by the caller over the rules and `addChoices.opened` only, so an Add (new
@@ -130,8 +115,6 @@ export interface CandidateAdderInputs {
   writers: CandidateWriters;
 }
 
-/** What one row's Add writes: the translation trimmed, never a pattern variable, and the type
- * shown in the row ('' writes none). Both `add` and `addAll` write through it. */
 function candidateEntry(row: CandidateAddRow): NewEntry {
   return {
     dictionaryId: row.dictionaryId,
@@ -141,9 +124,8 @@ function candidateEntry(row: CandidateAddRow): NewEntry {
   };
 }
 
-/** The Candidate adder (GLOSSARY.md "Candidate row Add"). Plain, so the panel's tests build the
- * real one over fake writers. `rank`'s type, `typeNote` and `guess` all read the same rules,
- * so the type a row shows, the note that explains it and the type Add writes agree. */
+/** GLOSSARY.md "Candidate row Add". No React, so the panel's tests build the real one over fake
+ * writers. */
 export function createCandidateAdder({
   addChoices: { opened, choices },
   dictionaries,
@@ -155,7 +137,6 @@ export function createCandidateAdder({
     opened,
     choices,
     isAdded: (text) => isCandidateAdded(text, dictionaries, choices),
-    // The Add form's guess: Transform Rules for a proper-noun target, else the rough gloss.
     guess: (text, dictionaryId) =>
       initialEntryGuess(rules, dictionaries, text, dictionaryId).translation,
     typeNote: (text, dictionaryId) => typeProvenance(rules, text, dictionaryId),

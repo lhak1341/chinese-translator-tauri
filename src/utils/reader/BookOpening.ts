@@ -15,12 +15,11 @@ import type {
   OpenBookResult,
 } from '../../types/ReaderTypes';
 
-/** A book ready to be read: everything the Reader mounts with. */
 export interface ReadingSession {
   book: OpenBook;
   encoding: EncodingReport;
-  /** Its record as of this opening. Not kept current while reading — the position and outline
-   * are written straight to disk from elsewhere — which is why a reopen re-reads it. */
+  /** As of this opening. Not kept current while reading, since the position and the outline are
+   * saved from elsewhere, so a reopen reads it again. */
   record: BookRecord;
   /** This opening's lines, the first pages already fetched. */
   lines: BookLinesStore;
@@ -31,8 +30,7 @@ export type OpeningOutcome =
   /** The file was not decoded: its encoding is the reader's to choose. */
   | { kind: 'needsEncoding'; book: LibraryBook; report: EncodingReport }
   | { kind: 'failed'; message: string }
-  /** The reader did something else meanwhile, or this repeats the opening in progress: there
-   * is nothing to show. */
+  /** The reader did something else meanwhile, or this repeats the opening in progress. */
   | { kind: 'superseded' };
 
 export interface BookOpeningDeps {
@@ -47,9 +45,9 @@ export interface BookOpeningDeps {
 }
 
 export interface BookOpening {
-  /** Open a book. The book last shown skips the decode while Rust still holds it, and is
-   * decoded with the encoding it was opened with otherwise. A file changed since, or one of
-   * the same name in another folder, is a different book: decoded, its encoding detected. */
+  /** Without an `encoding`, the book last shown skips the decode while Rust still holds it, and is
+   * otherwise decoded with the encoding first asked for; any other file has its own detected
+   * (`isSameFile`). */
   open: (book: LibraryBook, encoding?: string) => Promise<OpeningOutcome>;
   /** The launch's open, which gives way to anything the reader has already done. */
   resume: (book: LibraryBook) => Promise<OpeningOutcome>;
@@ -65,15 +63,14 @@ export interface BookOpening {
 
 const SUPERSEDED: OpeningOutcome = { kind: 'superseded' };
 
-/** A book file as the shelf listed it, and the library folder setting it was opened under. */
+/** `folder` is the library folder setting it was opened under. */
 interface BookFile {
   folder: string | null;
   book: LibraryBook;
 }
 
-/** Whether two openings mean the same file, unchanged: what lets a decode be shown again.
- * The name alone does not say: a file is replaced on disk, and another folder can hold the
- * same name. Nor does the fingerprint, which covers only the size and the first 64 KB. */
+/** The name alone does not say: a file is replaced on disk, and another folder can hold the same
+ * name. Nor does the fingerprint, which covers only the size and the first 64 KB. */
 function isSameFile(a: BookFile, b: BookFile): boolean {
   return (
     a.folder === b.folder &&
@@ -83,7 +80,6 @@ function isSameFile(a: BookFile, b: BookFile): boolean {
   );
 }
 
-/** The book the Reader last showed, and what it was opened with. */
 interface ShownBook {
   file: BookFile;
   /** The encoding asked for, not the one detected: `undefined` when detection decided. */
@@ -91,8 +87,8 @@ interface ShownBook {
   session: ReadingSession;
 }
 
-/** Remember what is on screen for the next launch — `lastBook` and `resumeOnLaunch` in
- * `ReaderConfig`. Best-effort: a failed write costs only the next launch's resume. */
+/** Best-effort: a failed write costs only the next launch's resume and its "Continue reading"
+ * card. */
 function rememberReading(reader: { lastBook?: string; resumeOnLaunch: boolean }): void {
   void (async () => {
     try {
@@ -103,8 +99,8 @@ function rememberReading(reader: { lastBook?: string; resumeOnLaunch: boolean })
   })();
 }
 
-/** The Candidate finder's spread gate counts this book from now on. Its text is in memory, so
- * this is the cheap moment; a failure only defers it to the first run. */
+/** For the Candidate finder's spread gate. The book's text is in memory, so this is the cheap
+ * moment; after a failure, a finder run that needs the index builds it. */
 function indexForCandidateFinder(fingerprint: string): void {
   void (async () => {
     try {
@@ -118,23 +114,20 @@ function indexForCandidateFinder(fingerprint: string): void {
 /**
  * The way from choosing a book to its text being ready to mount (GLOSSARY.md "Book opening").
  *
- * Its correctness is ordering across async work, so it is a plain module, as
- * `BookBindingStore` is. Three rules, each in one place:
- *
- * - **The reader's latest action wins.** Every method takes the claim, and an opening checks
- *   it after each wait. One that lost it reports `superseded` and touches nothing more.
+ * - **The reader's latest action wins.** An opening checks its claim after each wait. One that
+ *   lost it reports `superseded` and touches nothing more.
  * - **Rust holds one decoded book**, whichever decode finished last. So decodes run one at a
  *   time, and `rustHoldsShown` says whether the slot is still the shown book's: its
  *   fingerprint cannot, being the same under every encoding. This is exact only while
  *   this module is the one caller of `open_book` (ADR-118).
- * - **The steps before the mount are timed** (src/utils/reader/CLAUDE.md): announce before the
- *   fetch, fetch on every opening, yield before the mount.
+ * - **The steps before the mount are timed**, and their order is fixed
+ *   (src/utils/reader/CLAUDE.md).
  *
  * `ReaderTab` owns what is on screen and sets it from each outcome (ADR-057).
  */
 export function createBookOpening(deps: BookOpeningDeps): BookOpening {
   let claim = 0;
-  /** What the current claim is opening, so a second click on it is ignored. */
+  /** So that a second click on the same book is ignored. */
   let inProgress: { file: BookFile; encoding: string | undefined } | null = null;
   /** Settles, never rejects, when the latest decode does. */
   let decoding: Promise<void> = Promise.resolve();
@@ -179,10 +172,9 @@ export function createBookOpening(deps: BookOpeningDeps): BookOpening {
   }
 
   /**
-   * A new lines store with page 0 and the saved position's page already fetched. The wait
-   * warms the CPU, which brought a cold reopen's mount frame under 50 ms (#101), so it runs on
-   * every opening and never reuses a store whose pages are held. A failed page does not stop
-   * the opening: the mount's first range fetches it again.
+   * The wait warms the CPU, which brought a cold reopen's mount frame under 50 ms (#101), so it
+   * runs on every opening and never reuses a store whose pages are held. A failed page does not
+   * stop the opening (`fetchPages`).
    */
   async function fetchOpeningLines(book: OpenBook, record: BookRecord): Promise<BookLinesStore> {
     const lines = new BookLinesStore({
@@ -211,16 +203,14 @@ export function createBookOpening(deps: BookOpeningDeps): BookOpening {
     return result;
   }
 
-  /** The shown book again, its decode still in Rust. */
   async function reopen(last: ShownBook, isCurrent: () => boolean): Promise<OpeningOutcome> {
     const { book } = last.session;
     const fresh = await readShownRecord(last.session);
     if (!isCurrent()) return SUPERSEDED;
     const record = fresh ?? last.session.record;
-    // Announcing again puts this book's dictionaries back after Back; the apply is a no-op when
-    // they are still active. Without a readable record too, with the last opening's answers: the
-    // book goes on screen either way, and unannounced it would read as no book open. The reopen
-    // does not wait for the apply.
+    // Back gave up the binding. Announced without a readable record too, with the last opening's
+    // answers: the book goes on screen either way, and unannounced it would read as no book open.
+    // Not awaited (#128).
     void announce(book, record);
     const lines = await fetchOpeningLines(book, record);
     const stillWanted = (): boolean => {
@@ -229,7 +219,7 @@ export function createBookOpening(deps: BookOpeningDeps): BookOpening {
       return false;
     };
     if (!stillWanted()) return SUPERSEDED;
-    // Two frames, then mount: the reopen was timed with both (src/utils/reader/CLAUDE.md).
+    // The reopen was timed with both yields (#118).
     await yieldFrame();
     if (!stillWanted()) return SUPERSEDED;
     await yieldFrame();
@@ -240,7 +230,6 @@ export function createBookOpening(deps: BookOpeningDeps): BookOpening {
     return { kind: 'opened', session };
   }
 
-  /** Decode the book, record it, and make it ready. */
   async function openInFull(
     file: BookFile,
     requestedEncoding: string | undefined,
@@ -253,14 +242,11 @@ export function createBookOpening(deps: BookOpeningDeps): BookOpening {
       // record's, which drops its chapter outline.
       if (!isCurrent()) return SUPERSEDED;
       if (!book) {
-        // No book on screen while the encoding is chosen, so the previous one stops holding
-        // the fiction slice; picking an encoding announces the new book.
+        // The encoding prompt replaces the previous book on screen.
         letGo();
         return { kind: 'needsEncoding', book: libraryBook, report: encoding };
       }
-      // Refresh (or create) this book's observations now that its true line count and encoding
-      // are known — preserves any existing reading position and chapter outline. A failed write
-      // leaves the record at "nothing known" rather than blocking the open.
+      // Kept when the write fails, so that the book still opens.
       let record: BookRecord = emptyBookRecord(book.fingerprint);
       try {
         record = await recordBookOpened(book.fingerprint, {
@@ -275,15 +261,9 @@ export function createBookOpening(deps: BookOpeningDeps): BookOpening {
         logger.error('Failed to record the book as opened:', cause);
       }
       if (!isCurrent()) return SUPERSEDED;
-      // Outside that try on purpose. If the record write failed, the new book must still take
-      // authority: `record` is then `emptyBookRecord`, whose `binding` is `null` ("never
-      // answered") and `dictionarySet` is `null` ("none saved"), which applies `properNouns`
-      // alone and shows the offer, unless the store can still read an earlier record. Leaving
-      // the *previous* book authoritative instead would keep its `properNouns-f_*` active over
-      // this novel — the silent wrong-dictionary failure the binding exists to prevent.
-      // Announced before the first pages' fetch, so the binding's apply overlaps the wait. The
-      // mount waits for both, whatever the apply's outcome (it never rejects), then yields a
-      // frame (src/utils/reader/CLAUDE.md).
+      // After a failed record write too: the previous book's fiction dictionary would otherwise
+      // stay active over this novel. Before the fetch, so that the binding's apply, which never
+      // rejects, overlaps the wait.
       const applied = announce(book, record);
       const [lines] = await Promise.all([fetchOpeningLines(book, record), applied]);
       if (isCurrent()) await yieldFrame();
@@ -300,7 +280,7 @@ export function createBookOpening(deps: BookOpeningDeps): BookOpening {
     } catch (cause) {
       logger.error('Failed to open the book:', cause);
       if (!isCurrent()) return SUPERSEDED;
-      // A failed switch lands on the shelf, so the book shown before it lets go too.
+      // A failed switch lands on the shelf.
       letGo();
       return { kind: 'failed', message: extractErrorMessage(cause) };
     }

@@ -10,46 +10,39 @@ import type {
 } from '../../types/ReaderTypes';
 
 /**
- * One open book's chapter outline: running (and caching) election on a book seen for the
- * first time, fetching headers for an already-known pattern on every later open, and
- * applying a manual override. No React: `useChapterOutline` adapts it.
+ * One open book's chapter outline.
  *
- * Election is the expensive path (a regex pass per candidate pattern over the whole book)
- * — it runs only when `cachedOutline` is `null`: on the first open, or after a reopen in
- * another encoding dropped the outline (`refreshBookRecord`). Every other case fetches headers
- * for one pattern only, which is cheap enough to do on every open.
+ * Election is the expensive path (a regex pass per candidate pattern over the whole book), so it
+ * runs only when the record holds no outline: on the first open, or after a reopen in another
+ * encoding dropped it (`refreshBookRecord`). Every other open fetches one pattern's headers.
  *
- * Three orderings live here, because they are the module's whole reason to exist:
+ * Three orderings are the module's reason to exist:
  * - **Headers: the newest request wins.** The mount fetch and an override's fetch share a
  *   fingerprint, so only the one that *started* last may apply its result, whichever
  *   resolves last.
  * - **Election's outcome always lands.** `candidates` and the elected pattern are not an
  *   override's to discard, so they have no counter. The headers that follow are fetched
  *   against the override as it is when election resolves, not as the book opened.
- * - **The override is written in the order it was chosen**, at the moment it is chosen,
- *   not after its headers arrive.
+ * - **The override is written at the moment it is chosen**, not after its headers arrive, which
+ *   two quick picks can resolve in the other order.
  *
- * One book per instance (`BookReader` is keyed by fingerprint, ADR-050): the cached values
- * are read once, at construction. After `close()` nothing is applied or written.
+ * One book per instance (`BookReader` is keyed by fingerprint, ADR-050).
  */
 
 export interface ChapterOutlineInputs {
   fingerprint: string;
-  /** The book record's cached outline at the moment the book was opened, or `null` when
-   * election has to run. */
+  /** The book record's at open time; `null` when election has to run. */
   cachedOutline: ChapterOutlineSummary | null;
-  /** The book record's persisted manual override at open time, or `null`. */
+  /** The book record's at open time. */
   cachedManualPattern: ChapterPatternId | null;
 }
 
 export interface ChapterOutlineSnapshot {
-  /** Headers for the active pattern, in ascending line order. Empty while loading, on
-   * error, or when nothing is elected and no override is set. */
+  /** The active pattern's, in ascending line order. */
   headers: ChapterHeader[];
-  /** Every pattern's election stats, for the override control. */
+  /** Every pattern, elected or not, for the override control. */
   candidates: ChapterPatternCandidate[];
-  /** The pattern actually driving `headers`: the manual override when one is set,
-   * otherwise the elected pattern, otherwise `null`. */
+  /** `patternInEffect`. */
   activePattern: ChapterPatternId | null;
   isOverridden: boolean;
   isLoading: boolean;
@@ -69,10 +62,10 @@ export class ChapterOutlineStore {
   private error: string | null = null;
   private snapshot: ChapterOutlineSnapshot;
 
-  /** The newest headers request; `pattern` is `undefined` before any. */
+  /** The newest; `pattern` is `undefined` before any. */
   private request: { id: number; pattern: ChapterPatternId | null | undefined; settled: boolean } =
     { id: 0, pattern: undefined, settled: true };
-  /** True from construction until the first election's result (or failure) arrives. */
+  /** True until the first election has failed, or the write of its outcome has finished. */
   private electionPending: boolean;
 
   private opened = false;
@@ -97,8 +90,7 @@ export class ChapterOutlineStore {
 
   getSnapshot = (): ChapterOutlineSnapshot => this.snapshot;
 
-  /** Start the book's one resolve. Idempotent: a second call (a remount) only lifts a
-   * `close()`. */
+  /** Idempotent: a second call (a remount) only lifts a `close()`. */
   open(): void {
     this.closed = false;
     if (this.opened) return;
@@ -106,20 +98,18 @@ export class ChapterOutlineStore {
     void this.resolveOnOpen();
   }
 
-  /** The book is closing: late results are dropped and nothing more is written. */
+  /** Late results are dropped and nothing more is written. */
   close(): void {
     this.closed = true;
   }
 
-  /** Switch to a different pattern, or `null` to go back to trusting election. */
+  /** `null` goes back to election's pattern. */
   setOverride = (pattern: ChapterPatternId | null): void => {
     if (this.closed) return;
     this.manual = pattern;
     this.isLoading = true;
     this.error = null;
     this.publish();
-    // Written now, in call order — not after the headers arrive, which two quick picks can
-    // resolve in the other order.
     void setManualChapterPattern(this.fingerprint, pattern).catch((cause: unknown) => {
       logger.error('Failed to persist the chapter pattern override:', cause);
     });
@@ -142,8 +132,7 @@ export class ChapterOutlineStore {
     this.listeners.forEach((listener) => listener());
   }
 
-  /** Load `pattern`'s headers (or use `known` ones) as the newest headers request. Loading
-   * ends with the newest request, once no election is still running. */
+  /** Loading ends with the newest request, once no election is still running. */
   private async resolveHeaders(
     pattern: ChapterPatternCandidate['pattern'] | null,
     known?: ChapterHeader[]
@@ -186,7 +175,6 @@ export class ChapterOutlineStore {
     try {
       const outline = await window.electronAPI.detectChapterOutline(this.fingerprint);
       if (this.closed) return;
-      // Election's outcome lands whatever was chosen meanwhile.
       this.elected = outline.elected;
       this.candidates = outline.candidates;
       this.publish();
@@ -211,8 +199,7 @@ export class ChapterOutlineStore {
           this.publish();
         }
       } else {
-        // The election call already returns the winner's headers — reuse them instead of
-        // a second round trip when nothing points somewhere else.
+        // The election call already returned the winner's headers.
         await this.resolveHeaders(
           effective,
           effective === outline.elected ? outline.headers : undefined

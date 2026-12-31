@@ -299,8 +299,8 @@ describe('BookLinesStore late results', () => {
 });
 
 describe('BookLinesStore pages fetched before the first range', () => {
-  // 大唐双龙传's saved page: outside a new store's window (pages −8..7) and outside the
-  // window of the panels' first range at line 0 (pages 0..8).
+  // 大唐双龙传's saved page: outside a new store's window (pages −8..7), and outside that of a
+  // range at the top of the book (pages 0..8).
   const SAVED_PAGE = 13;
   // Not a multiple of 3, so the fixture gives it text rather than a blank.
   const savedLine = SAVED_PAGE * LINES_PER_PAGE + 11;
@@ -334,9 +334,8 @@ describe('BookLinesStore pages fetched before the first range', () => {
     const { store } = makeStore();
     await store.fetchPages([0, SAVED_PAGE]);
 
-    // The panels mount at line 0 and ask for a screen's worth before the restore, so the
-    // window ends at page 8. (A range over lines 0–5,000 would keep page 13
-    // anyway: pages 0–9 plus the radius reach page 17.)
+    // At the top, as the panels' first range is, with a window that ends at page 8. (A range over
+    // lines 0–5,000 would keep page 13 anyway: pages 0–9 plus the radius reach page 17.)
     store.requestRange(0, 100);
     await flush();
 

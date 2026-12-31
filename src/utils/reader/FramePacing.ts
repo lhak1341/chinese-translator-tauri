@@ -1,10 +1,5 @@
 import { yieldFrame } from '../frameYield';
 
-/**
- * The Reader's frame budget: translated lines ask here whether the frame they would land in
- * still has time for them (`NativeWindowFiller.ts`).
- */
-
 /** Lines that are ready more than this long after the frame began wait for the next one: the frame
  * that draws them still has rows to measure. Lines that landed 10-13 ms into one made frames of
  * 52-65 ms in 3 of 96 opens (#180). */
@@ -13,7 +8,6 @@ export const LANDING_BUDGET_MS = 8;
 /** After this many frames waited, the work runs anyway. */
 const MAX_FRAME_YIELDS = 3;
 
-/** What the frame budget reads and how it waits; injected by tests. */
 export interface FramePacing {
   /** Milliseconds since the current frame began (the last `requestAnimationFrame` callback). */
   sinceFrameStart(): number;
@@ -43,10 +37,9 @@ let frameStartedAt = 0;
 let frameClockStarted = false;
 
 /**
- * Starts the app's frame clock: a `requestAnimationFrame` loop for the app's whole life, as in the
- * #131 probe that timed it. `ReaderTab` starts it as it mounts, before any book: started by the
- * first book's filler, it would count from the middle of the mount frame. Without
- * `requestAnimationFrame` the clock reads 0, so nothing is ever held. Idempotent.
+ * A `requestAnimationFrame` loop for the app's whole life. `ReaderTab` starts it as it mounts,
+ * before any book: started by the first book's filler, it would count from the middle of the mount
+ * frame. Without `requestAnimationFrame` the clock reads 0, so nothing is ever held. Idempotent.
  */
 export function startFrameClock(): void {
   if (!frameClockStarted && typeof requestAnimationFrame === 'function') {

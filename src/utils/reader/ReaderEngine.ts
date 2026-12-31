@@ -5,7 +5,6 @@ import type { SelectedPlace } from '../highlighting/SelectionMapping';
 import { unusedEntryMessage } from './AddedEntryUse';
 import { glossOfReading, type CandidateGloss } from './CandidateHighlight';
 
-/** An outline batch's say on whether it still runs. */
 export interface OutlineBatchOptions {
   /** Read as the batch is sent: `false` declines it with `OutlineBatchDeclinedError`, so titles
    * never go ahead of a plan the Window Filler has started since. */
@@ -15,8 +14,7 @@ export interface OutlineBatchOptions {
 /** The outline's title-batch call: titles joined by `\n`; only the text comes back. */
 export type OutlineBatchCall = (text: string, options: OutlineBatchOptions) => Promise<string>;
 
-/** A batch that was told it may not start. The engine was not asked. Not a failure: the caller
- * tries again later. */
+/** Not a failure: the engine was not asked, and the caller tries again later. */
 export class OutlineBatchDeclinedError extends Error {
   constructor() {
     super('Outline batch declined: the window is busy');
@@ -32,13 +30,12 @@ export interface NativeCalls {
   /** Whole lines of the book or the Translator's text, both readings at once. */
   translateWindow: (text: string) => Promise<NativeTranslation>;
   translateOutlineBatch: OutlineBatchCall;
-  /** Asks for the character-only reading by itself. */
   glossCandidate: (text: string) => Promise<CandidateGloss>;
   /** The Add form's "Full" line. A new function for each index, so that an open form, which asks
    * again when it is given another one, follows an edit as the Reader does. */
   previewAt: (indexVersion: number) => (text: string) => Promise<string>;
   /** What to tell the reader about an entry saved from selected text, once the index holds it:
-   * what won there, or `null` when it is used. */
+   * what won there, or `null` for nothing (`unusedEntryMessage`). */
   whatWon: WhatWon;
 }
 
@@ -48,7 +45,6 @@ async function readInFull(text: string): Promise<NativeReading> {
   return full;
 }
 
-/** One set for the app: the Reader's (`BookReader`) and the Translator's (`useNativeTranslation`). */
 export const nativeCalls: NativeCalls = {
   translateWindow: async (text) => {
     const startedAt = performance.now();

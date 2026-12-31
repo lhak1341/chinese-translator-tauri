@@ -1,11 +1,3 @@
-/**
- * The arithmetic behind windowed translation: the bands around the reading anchor, how many
- * lines the viewport holds, and which lines are blank.
- *
- * Pure by design: no DOM, no engine, no React. The Window Filler (`NativeWindowFiller.ts`) owns
- * the scheduling, the engine calls and the lines.
- */
-
 /** A half-open range of raw file lines: `[start, end)`. */
 export interface LineRange {
   start: number;
@@ -13,25 +5,21 @@ export interface LineRange {
 }
 
 /**
- * The three ranges, all in raw file lines.
+ * - `fetch`: the viewport and its overscan, or {@link FETCH_VIEWPORTS} viewports on each side if
+ *   more; translated now.
+ * - `keep`: the same with {@link KEEP_VIEWPORTS}; no translated line inside it is dropped.
  *
- * - `render` — viewport plus overscan; what is in the DOM.
- * - `fetch` — anchor ± {@link FETCH_VIEWPORTS} viewports; what gets translated now.
- * - `keep` — anchor ± {@link KEEP_VIEWPORTS} viewports; nothing is dropped inside it.
- *
- * The separate keep band is hysteresis, not redundancy: with a single threshold, a reader
- * crossing a boundary repeatedly would evict and re-request the same lines every time.
+ * The separate keep band is hysteresis: with one threshold, a reader crossing a boundary back and
+ * forth could drop and translate the same lines every time.
  */
 export interface TranslationBands {
-  render: LineRange;
   fetch: LineRange;
   keep: LineRange;
 }
 
 export interface BandGeometry {
-  /** The topmost line touching the viewport — the same anchor the reading position uses. */
+  /** The reading anchor's line (GLOSSARY.md "Reading Anchor"). */
   anchorLine: number;
-  /** How many lines the viewport itself holds. */
   viewportLines: number;
   /** Lines rendered beyond the viewport in each direction. */
   overscanLines: number;
@@ -39,32 +27,27 @@ export interface BandGeometry {
 }
 
 /**
- * How far the measured viewport height must move, in lines, before the bands are
- * recomputed from it.
- *
- * Without it, a row growing by one line as its translation lands changes the visible count,
- * which changes the bands, which re-renders, which re-measures — a loop that never settles.
+ * How far the measured viewport height must move, in lines, to be adopted. Without it, a row
+ * growing as its translation lands changes the visible count, which changes the bands, which
+ * re-renders, which re-measures: a loop that never settles.
  */
 export const VIEWPORT_LINES_HYSTERESIS = 2;
 
 /** Viewports of translated slack on each side of the viewport. */
 export const FETCH_VIEWPORTS = 2;
 
-/** Viewports inside which nothing is evicted. Must stay well above {@link FETCH_VIEWPORTS}. */
+/** Must stay well above {@link FETCH_VIEWPORTS}. */
 export const KEEP_VIEWPORTS = 6;
 
-/** A row as the virtualizer measures it: where it starts and how tall it turned out. */
 export interface MeasuredRow {
   start: number;
   size: number;
 }
 
 /**
- * How many lines the viewport actually holds, counted from measured rows.
- *
- * Counted rather than derived from an estimated row height: rows wrap to wildly different
- * heights once Vietnamese replaces Chinese, so a height-derived count would be wrong by a
- * factor, and every band computed from it wrong with it.
+ * Counted rather than derived from an estimated row height: rows wrap to wildly different heights
+ * once Vietnamese replaces Chinese, so the estimate would be wrong by a factor, and every band
+ * with it.
  */
 export function countVisibleLines(
   rows: readonly MeasuredRow[],
@@ -80,11 +63,6 @@ export function countVisibleLines(
   return visible;
 }
 
-/**
- * The viewport-line count to adopt: the new measurement only when it has moved far enough
- * to be a real resize rather than a row growing under the reader. See
- * {@link VIEWPORT_LINES_HYSTERESIS}.
- */
 export function nextViewportLines(
   previous: number,
   measured: number,
@@ -106,8 +84,8 @@ function clampRange(range: LineRange, lineCount: number): LineRange {
 
 /**
  * Whether a line is one of the file's own paragraph breaks: only whitespace, as `trim()` reads
- * it (so a lone U+3000 paragraph indent and U+00A0 count). It is never translated, and the
- * Reader's panels render it at zero height and estimate it at zero too (`PanelRows`).
+ * it (so a lone U+3000 paragraph indent and U+00A0 count). The Window Filler never sends one, and
+ * the Reader's panels show it, and estimate it, at zero height.
  *
  * `undefined` (a line whose page has not been fetched) is NOT blank here: its row keeps its
  * full estimated height, so the scrollbar does not shrink and then grow as pages land.
@@ -117,11 +95,8 @@ export function isBlankLine(line: string | undefined): boolean {
 }
 
 /**
- * The three bands around an anchor, each clipped to the book.
- *
- * Bands are nested by construction — `render ⊆ fetch ⊆ keep` — even when a large overscan
- * against a small viewport would otherwise push the render range outside the fetch band.
- * Nothing downstream re-checks that, so it is enforced here rather than assumed.
+ * Each band is clipped to the book. `keep` holds `fetch`, and both hold the overscan, even when it
+ * is larger than their own reach.
  */
 export function computeBands(geometry: BandGeometry): TranslationBands {
   const { anchorLine, lineCount } = geometry;
@@ -150,5 +125,5 @@ export function computeBands(geometry: BandGeometry): TranslationBands {
     lineCount
   );
 
-  return { render, fetch, keep };
+  return { fetch, keep };
 }

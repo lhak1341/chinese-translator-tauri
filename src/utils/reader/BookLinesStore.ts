@@ -10,20 +10,13 @@ import { compileOmissions } from './Omissions';
 export const LINES_PER_PAGE = 500;
 
 /**
- * Pages kept on each side of the requested range. Everything further out is dropped.
- *
- * Without this the frontend accumulates every page it ever touched, so reading a
- * 75,000-line novel straight through ends with the whole document resident — the exact
- * thing windowing exists to avoid. Eight pages either side is 4,000 lines of slack, far
- * more than any viewport plus overscan, so ordinary scrolling never re-fetches.
+ * Pages kept on each side of the requested range. Everything further out is dropped, or reading
+ * a novel straight through would end with all of it in memory. The slack is 4,000 lines each way,
+ * so ordinary scrolling back and forth never fetches a page again.
  */
 export const PAGE_KEEP_RADIUS = 8;
 
-/**
- * The pages a Reader opens on: page 0, where the panels mount (#88), and the saved
- * position's page, where the restore lands. `BookOpening` fetches them before the mount
- * (`BookLinesStore.fetchPages`, src/utils/reader/CLAUDE.md).
- */
+/** Page 0, where the panels mount (#88), and the saved position's page, where the restore lands. */
 export function openingPages(position: ReadingPosition | null): number[] {
   const saved = position ? Math.floor(position.line / LINES_PER_PAGE) : 0;
   return saved > 0 ? [0, saved] : [0];
@@ -32,44 +25,33 @@ export function openingPages(position: ReadingPosition | null): number[] {
 export interface BookLinesInputs {
   fingerprint: string;
   lineCount: number;
-  /** The book's Omissions, hidden from every line as its page lands (`Omissions.ts`).
-   * Read once: a changed list remounts the reader, so no cached line or translation made
-   * from the old text survives. */
+  /** Hidden from every line as its page lands. Read once: a changed list gets a new store and
+   * remounts the reader, so no line or translation made from the old text survives. */
   omissions?: readonly string[];
 }
 
 export interface BookLinesSnapshot {
   /**
-   * Bumped every time a page lands in the window.
-   *
-   * `getLine` is referentially stable and reads the live pages, so nothing downstream can
-   * tell from its identity that new lines exist. Anything that plans work over line text —
-   * the translation window, whose plan leaves out lines not yet fetched — depends on
-   * this instead. Eviction does not bump it: it only runs inside `requestRange`, whose
-   * caller is reading lines near the same viewport.
+   * Bumped every time a page lands. `getLine` keeps its identity then, so anything that plans
+   * work over line text depends on this instead. Eviction does not bump it: it drops only pages
+   * far from the range just asked for.
    */
   linesVersion: number;
   /**
-   * The message of the oldest failed page still inside the window, else `null`. Another
-   * page landing does not clear it — the failed page is still blank — only that page
-   * landing on a retry, or the reader scrolling out of its reach, does.
+   * The message of the oldest failed page still inside the window, else `null`. Another page
+   * landing does not clear it, since the failed page is still blank.
    */
   error: string | null;
 }
 
 /**
- * Windowed access to one open book's lines.
+ * Windowed access to one open book's lines: pages are fetched around the viewport and dropped
+ * once the reader is far enough away.
  *
- * The whole document never enters the frontend: pages are fetched around the viewport,
- * held in a plain `Map`, and dropped once the reader is far enough away. Line numbers are
- * the file's own, blank lines included — the backend deliberately does not compact them,
- * so index N here is line N there. A book's Omissions are already gone from every line
- * this hands out; a line they emptied is `''`, a blank line.
+ * Line numbers are the file's own, blank lines included. A book's Omissions are already gone from
+ * every line this hands out; a line they emptied is `''`, a blank line.
  *
- * One book per instance: `BookReader` is keyed by fingerprint (ADR-050), so the inputs are
- * read once, at construction. The store starts open; `close()` drops every result still in
- * flight, and `open()` lifts a `close()` so a remount can reuse the instance. `subscribe`
- * and `getSnapshot` follow `useSyncExternalStore`.
+ * `BookOpening` makes one for every opening. It starts open, and a remount can reuse it.
  */
 export class BookLinesStore {
   private readonly fingerprint: string;
@@ -77,12 +59,10 @@ export class BookLinesStore {
   private readonly omit: (line: string) => string;
 
   private readonly pages = new Map<number, string[]>();
-  /** Each page's read still in flight, so a second asker waits on the same one. */
   private readonly inFlight = new Map<number, Promise<void>>();
   /**
-   * Pages `fetchPages` fetched, kept whatever the window until a `requestRange` covers
-   * them. The panels' first range is at line 0, so without the pin the saved position's
-   * page would be evicted, or dropped as it lands, before the restore reaches it.
+   * Pages kept whatever the window. The panels' first range is at line 0, so without the pin the
+   * saved position's page would be evicted, or dropped as it lands, before the restore reaches it.
    */
   private readonly pinned = new Set<number>();
   /** Page → message, in failure order. Only pages inside the window are kept. */
@@ -110,7 +90,7 @@ export class BookLinesStore {
 
   getSnapshot = (): BookLinesSnapshot => this.snapshot;
 
-  /** Idempotent. Lifts a `close()`; a store that was never closed is already open. */
+  /** Lifts a `close()`. */
   open(): void {
     this.closed = false;
   }
@@ -128,8 +108,7 @@ export class BookLinesStore {
 
   /**
    * Fetch these pages and keep them until a `requestRange` covers them; resolves once each
-   * has landed or failed, never rejects. A failed page is not kept: the range that next
-   * covers it fetches it again, under the failed-page rule.
+   * has landed or failed, never rejects. The range that next covers a failed page fetches it again.
    */
   async fetchPages(pages: readonly number[]): Promise<void> {
     if (this.closed || this.lineCount === 0) return;
@@ -139,7 +118,7 @@ export class BookLinesStore {
     await Promise.all(wanted.map((page) => this.fetchPage(page)));
   }
 
-  /** Ask for every page covering `[start, end)`. Already-loaded pages are free. */
+  /** Fetches the pages covering `[start, end)` that are not held, and drops those far from it. */
   requestRange = (start: number, end: number): void => {
     if (this.closed || this.lineCount === 0) return;
     this.firstPage = Math.max(0, Math.floor(start / LINES_PER_PAGE));
@@ -150,8 +129,6 @@ export class BookLinesStore {
       void this.fetchPage(page);
     }
 
-    // Drop what the reader has scrolled away from, so memory tracks the window rather
-    // than the distance read.
     let failureCleared = false;
     for (const page of this.pages.keys()) {
       if (!this.keeps(page)) this.pages.delete(page);
@@ -166,7 +143,6 @@ export class BookLinesStore {
     return page >= this.firstPage - PAGE_KEEP_RADIUS && page <= this.lastPage + PAGE_KEEP_RADIUS;
   }
 
-  /** A page is kept while it is in the window or pinned. */
   private keeps(page: number): boolean {
     return this.inWindow(page) || this.pinned.has(page);
   }
@@ -199,7 +175,6 @@ export class BookLinesStore {
     }
   }
 
-  /** Replace the snapshot when something a subscriber can see changed, then notify. */
   private publish(pageLanded: boolean): void {
     const error = this.failed.values().next().value ?? null;
     if (!pageLanded && error === this.snapshot.error) return;

@@ -2,76 +2,57 @@ import type { ReaderActionId, ReaderActions } from './ReaderActions';
 import type { QuickAddSource } from '../highlighting/SelectionMapping';
 import { takesSource } from '../ui/HotkeyDispatchTable';
 import { foldForSearch } from '../text/foldForSearch';
-/**
- * The command palette's rows, as data.
- *
- * Every row that has a direct shortcut carries it as a `hint`, because the palette is
- * also where those shortcuts are discovered. The hints are written the way `docs/HOTKEYS.md` writes them
- * ("Cmd/Ctrl+B"), not resolved per platform: this app runs on both, and one spelling
- * that reads correctly everywhere beats a platform sniff that can be wrong.
- */
 
-/** Which part of the list a row belongs to. Also matched against, so typing a group name
- * browses that group. */
+/** Also searched, so typing a group's name lists that group. */
 export type PaletteGroup = 'Navigate' | 'Dictionaries' | 'Add entry' | 'Books';
 
 export interface PaletteCommand {
   id: string;
   label: string;
-  /** The direct shortcut for this action, if it has one. The Books group has none. */
+  /** The action's shortcut, since the palette is also where shortcuts are discovered. One spelling
+   * for every platform ("Cmd/Ctrl+B"): it beats a platform sniff that can be wrong. */
   hint?: string;
   group: PaletteGroup;
-  /** Extra words this row matches on: what a reader might type when the label is not the
-   * word they have in mind ("toc" for the chapter outline). */
+  /** What a reader might type instead of the label's words ("toc" for the chapter outline). */
   keywords?: readonly string[];
-  /** The action this row runs — the same one its hotkey runs. Unset on the
-   * Books group, whose rows are the palette's own: an action id is a hotkey action type, and
-   * these have no key. */
+  /** Unset on the Books group, whose rows are the palette's own: an action id is a hotkey action
+   * type, and these have no key. */
   action?: ReaderActionId;
   run: () => void;
 }
 
-/** A book as the palette needs it: enough to label a row and open the file. */
 export interface PaletteBook {
   fileName: string;
   title: string;
 }
 
-/**
- * The shelf's navigation, as the open book's palette needs it: every book, the shelf's own
- * open path, and reopening this book decoded differently. Built by `ReaderTab`, which owns
- * the shelf, and handed through `BookReader` to `useReaderCommands` as one prop.
- */
+/** What the open book's palette takes from the shelf (GLOSSARY.md "Reader Commands"). */
 export interface ShelfNavigation {
-  /** Every book on the shelf, including the open one; the palette drops its own row. */
+  /** Every book on the shelf, including the open one. */
   books: readonly PaletteBook[];
-  /** Open another book by file name, with its binding applied as from a shelf click. */
+  /** Opens it as a shelf click does, with its binding applied. */
   switchBook: (fileName: string) => void;
-  /** Show the encoding choice for the open book, to reopen it decoded differently. */
+  /** Shows the encoding choice for the open book. */
   reopenWithEncoding: () => void;
 }
 
 export interface BuildPaletteCommandsInput {
   /** Every book on the shelf, including the open one. */
   books: readonly PaletteBook[];
-  /** The open book's file name — its own row would be a no-op, so it is left out. */
+  /** Left out of the switch rows: its own would do nothing. */
   currentFileName: string;
-  /** The Reader's actions — see `useReaderCommands`. */
   actions: ReaderActions;
-  /** What an Add row starts from, resolved when the palette opened — the same answer the
-   * Add keys get (`resolveQuickAddSource`). Resolved then, because focusing the palette's
-   * search collapses the selection. */
+  /** What an Add row starts from (`resolveQuickAddSource`), resolved as the palette opened:
+   * focusing its search collapses the selection. */
   source: QuickAddSource;
   /** Called instead of an Add row's action when `source` is a refusal. */
   onRefused: (reason: string) => void;
   onSwitchBook: (fileName: string) => void;
-  /** Show the encoding choice for the open book, to reopen it decoded differently. */
   onReopenWithEncoding: () => void;
-  /** Open this book's Omissions, seeded with `source`'s text (a refusal seeds nothing). */
   onEditOmissions: (seed: string) => void;
 }
 
-/** The palette's action rows, in display order. */
+/** In display order. */
 const ACTION_ROWS: ReadonlyArray<Omit<PaletteCommand, 'run'> & { action: ReaderActionId }> = [
   {
     id: 'jump-to-chapter',
@@ -175,8 +156,7 @@ export function buildPaletteCommands({
 }: BuildPaletteCommandsInput): PaletteCommand[] {
   const commands: PaletteCommand[] = ACTION_ROWS.map((row) => ({
     ...row,
-    // Which rows start from the source is the dispatch table's fact, the same one the
-    // hotkey hook reads — so a row and its key always start from the same text.
+    // The hotkey hook asks `takesSource` too, so a row and its key start from the same text.
     run: () => {
       if (!takesSource(row.action)) {
         void actions[row.action]();
@@ -190,8 +170,7 @@ export function buildPaletteCommands({
     },
   }));
 
-  // For a book that decoded with confidence but wrongly — see `ReaderTab`'s
-  // `reopenWithEncoding`.
+  // For a book that decoded with confidence but wrongly.
   commands.push({
     id: 'reopen-with-encoding',
     label: 'Reopen with a different encoding…',
@@ -200,8 +179,7 @@ export function buildPaletteCommands({
     run: onReopenWithEncoding,
   });
 
-  // Seeded from the same source an Add row reads, so a selected stretch of branding lands
-  // in the box; a refusal (a selection across lines) only means nothing is seeded.
+  // So a selected stretch of branding lands in the box. A refused selection seeds nothing.
   commands.push({
     id: 'edit-omissions',
     label: 'Omitted text…',
@@ -223,16 +201,11 @@ export function buildPaletteCommands({
   return commands;
 }
 
-/** Everything a row matches on, lowercased once per filter pass. */
 function haystack(command: PaletteCommand): string {
   return foldForSearch([command.label, command.group, ...(command.keywords ?? [])].join(' '));
 }
 
-/**
- * Filter by substring, token by token: every whitespace-separated token in the query must
- * appear somewhere in the row's text, in any order. "chapter jump" and "jump chapter"
- * both find the outline; a token that matches nothing empties the list.
- */
+/** Every word of the query has to be somewhere in the row, in any order. */
 export function filterPaletteCommands(
   commands: readonly PaletteCommand[],
   query: string

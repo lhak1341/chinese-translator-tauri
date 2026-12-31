@@ -640,6 +640,26 @@ describe('CandidateFinderPanel', () => {
       });
       expect(activeType('青云剑法')).toBe('object');
     });
+
+    test('the unfolded row says where the type Add would write comes from', async () => {
+      renderPanel(snapshot(), ruledAdder());
+      fireEvent.click(screen.getByRole('button', { name: 'Show context for 青云剑法' }));
+      const typeLine = async () =>
+        (await screen.findByText(/Type: /)).textContent?.replace(/^.*Type: /, '');
+      const pick = (type: string) =>
+        fireEvent.click(screen.getByLabelText(`Set ${type} for 青云剑法`));
+
+      expect(await typeLine()).toBe('object, from the rule 剑法');
+      pick('Location');
+      expect(await typeLine()).toBe('location, your choice');
+      pick('Object');
+      expect(await typeLine()).toBe('object, from the rule 剑法');
+      pick('Location');
+      fireEvent.change(screen.getByLabelText('Add 青云剑法 to'), {
+        target: { value: 'properNouns' },
+      });
+      expect(await typeLine()).toBe('object, from the rule 剑法');
+    });
   });
 
   describe('batch add and batch dismiss', () => {
