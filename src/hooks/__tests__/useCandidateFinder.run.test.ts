@@ -29,6 +29,7 @@ vi.mock(import('../../components/dictionary/DictionaryContext'), () => ({
   useDictionaryActions: () =>
     ({
       getDictionarySnapshot: () => ({ dictionaries: sources.store, unreadDictionaryIds: [] }),
+      betweenWrites: <T>(read: () => Promise<T>) => read(),
     }) as unknown as ReturnType<
       typeof import('../../components/dictionary/DictionaryContext').useDictionaryActions
     >,

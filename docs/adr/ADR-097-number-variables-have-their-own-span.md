@@ -36,3 +36,7 @@ A longer numeral than 8 characters needs `MAX_NUMERAL_SPAN` and the Rust constan
 ## Addendum 2026-12-30: superseded
 
 The matcher is deleted. The limit of 8 for a numeral in a pattern stays, as `LONGEST_IN_PATTERN` in `src-tauri/src/engine/numbers.rs`; `NumberVariableSpan.sourceScan.test.js` holds it to `MAX_NUMERAL_SPAN`, which the Candidate finder reads.
+
+## Addendum 2026-12-31: one copy of the limit
+
+The Candidate finder asks the engine (ADR-111 addendum of this date), so `MAX_NUMERAL_SPAN` and the scan test are deleted.

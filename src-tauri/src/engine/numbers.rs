@@ -156,7 +156,7 @@ fn with_commas(number: u32) -> String {
 }
 
 /// More characters than any numeral that fills a pattern's #: the longest, 七千七百七十七, has seven.
-pub const LONGEST_IN_PATTERN: usize = 8;
+pub(super) const LONGEST_IN_PATTERN: usize = 8;
 
 /// 零 to 十 in words, by their value.
 const WORDS: [&str; 11] =

@@ -4,12 +4,14 @@ import type {
   BackgroundBook,
   Candidate,
   CandidateProgress,
+  CandidateRunResult,
   CandidateStage,
 } from '../../types/ReaderTypes';
 import { loadAppConfig } from '../appConfig';
 import { loadBookRecords } from './records/BookRecordsBackend';
 import { backgroundBooks } from './CandidateBackground';
 import { snapshotFinderDictionaries, type FinderDictionaries } from './CandidateDictionaries';
+import type { DictionaryStore } from '../../components/dictionary/DictionaryStore';
 import type { QuickAddView } from '../dictionary/QuickAddTarget';
 
 /**
@@ -23,8 +25,9 @@ import type { QuickAddView } from '../dictionary/QuickAddTarget';
  * A run's result lands only if it is still the current run: a cancelled run's promise can
  * resolve after the reader has started another, or after the store is gone.
  *
- * A run reads the book's quick-add view, then the Dictionary Store's snapshot with no await
- * between, so the two agree.
+ * A run starts in a turn of the Dictionary Store's queue. There it reads the book's quick-add view,
+ * then the store's snapshot with no await between, and Rust takes the engine's index, which every
+ * earlier save has rebuilt by then: all three agree. The turn ends once the run has started.
  */
 
 export interface FinderDictionaryRead {
@@ -38,6 +41,7 @@ export interface CandidateFinderInputs {
   loadQuickAddView: () => Promise<QuickAddView | null>;
   /** The Dictionary Store's snapshot at the moment of the call, never a render's. */
   readDictionaries: () => FinderDictionaryRead;
+  betweenWrites: DictionaryStore['betweenWrites'];
 }
 
 interface FinderBackground {
@@ -48,6 +52,10 @@ interface FinderBackground {
 
 type FinderRunDictionaries =
   | (Extract<FinderDictionaries, { ok: true }> & { view: QuickAddView })
+  | Extract<FinderDictionaries, { ok: false }>;
+
+type StartedRun =
+  | { ok: true; view: QuickAddView; result: Promise<CandidateRunResult | null> }
   | Extract<FinderDictionaries, { ok: false }>;
 
 export type CandidateFinderSnapshot =
@@ -114,36 +122,24 @@ export class CandidateFinderStore {
     }
 
     try {
-      const dictionaries = await this.readRunDictionaries();
-      if (this.currentRunId !== runId) return;
-      if (!dictionaries.ok) {
-        this.set({ status: 'error', message: dictionaries.message });
-        return;
-      }
       const background = await this.readBackground();
       if (this.currentRunId !== runId) return;
-      this.invoked = true;
-      const result = await window.electronAPI.findCandidates(
-        this.inputs.fingerprint,
-        runId,
-        dictionaries.phrases,
-        dictionaries.activeKeys,
-        dictionaries.inactive,
-        background.libraryPath,
-        background.books
-      );
+      const started = await this.inputs.betweenWrites(() => this.start(runId, background));
+      if (started === null || this.currentRunId !== runId) return;
+      if (!started.ok) {
+        this.set({ status: 'error', message: started.message });
+        return;
+      }
+      const result = await started.result;
       if (this.currentRunId !== runId) return;
-      // Tested once, here: an Add makes new dictionaries, and must not re-test the whole list.
       this.set(
         result === null
           ? IDLE
           : {
               status: 'done',
-              candidates: result.candidates.filter(
-                (candidate) => !dictionaries.isPatternCovered(candidate.text)
-              ),
+              candidates: result.candidates,
               weakFiltering: result.weakFiltering,
-              view: dictionaries.view,
+              view: started.view,
             }
       );
     } catch (error) {
@@ -181,6 +177,25 @@ export class CandidateFinderStore {
   open = (): void => {
     this.disposed = false;
   };
+
+  /** `null` when the run was cancelled before it started. The result comes wrapped, still pending,
+   * so that the turn this runs in does not wait for it. */
+  private async start(runId: string, background: FinderBackground): Promise<StartedRun | null> {
+    const dictionaries = await this.readRunDictionaries();
+    if (this.currentRunId !== runId) return null;
+    if (!dictionaries.ok) return dictionaries;
+    this.invoked = true;
+    const result = window.electronAPI.findCandidates(
+      this.inputs.fingerprint,
+      runId,
+      dictionaries.phrases,
+      dictionaries.activeKeys,
+      dictionaries.inactive,
+      background.libraryPath,
+      background.books
+    );
+    return { ok: true, view: dictionaries.view, result };
+  }
 
   /** No await between the two reads (see the header). */
   private async readRunDictionaries(): Promise<FinderRunDictionaries> {

@@ -47,6 +47,7 @@ function makeStore(overrides: Partial<CandidateFinderInputs> = {}) {
     fingerprint: 'fp',
     loadQuickAddView: async () => VIEW,
     readDictionaries: () => ({ dictionaries: storeDictionaries, unreadDictionaryIds }),
+    betweenWrites: (read) => read(),
     ...overrides,
   });
 }
@@ -227,19 +228,59 @@ describe('CandidateFinderStore', () => {
     });
   });
 
-  it('drops the survivors its dictionaries say a pattern covers when the run lands', async () => {
-    const covered: Candidate = { text: '三星卡片', count: 40, lineCount: 40, alsoIn: [] };
-    findCandidates.mockResolvedValue({ candidates: [covered, ...NAMES], weakFiltering: false });
-    // `#星X` with X = 卡片, a key of the active proper-noun dictionary.
-    storeDictionaries.patterns = { '#星X': {} };
-    storeDictionaries['properNouns-f_Novel'] = { active: {}, 卡片: {} };
-    const store = makeStore();
-    await store.run();
+  describe('its turn of the Dictionary Store queue', () => {
+    it('reads and starts only in its turn, after the writes ahead of it', async () => {
+      const writes = deferred<void>();
+      findCandidates.mockResolvedValue(RESULT);
+      const loadQuickAddView = vi.fn(async () => VIEW);
+      const store = makeStore({
+        loadQuickAddView,
+        betweenWrites: (read) => writes.promise.then(read),
+      });
+      const running = store.run();
+      await flush();
+      expect(loadQuickAddView).not.toHaveBeenCalled();
+      expect(findCandidates).not.toHaveBeenCalled();
 
-    expect(store.getSnapshot()).toEqual({
-      ...DONE,
-      candidates: NAMES,
-      weakFiltering: false,
+      storeDictionaries = { ...storeDictionaries, 'properNouns-f_Novel': { active: {}, 新名: {} } };
+      writes.resolve();
+      await running;
+      expect(findCandidates.mock.calls[0][3]).toEqual(['active', '新名']);
+    });
+
+    it('ends its turn once the run has started, so a save need not wait for the result', async () => {
+      const pending = deferred<CandidateRunResult | null>();
+      findCandidates.mockReturnValue(pending.promise);
+      const turnEnded = vi.fn();
+      const store = makeStore({
+        betweenWrites: async (read) => {
+          const value = await read();
+          turnEnded();
+          return value;
+        },
+      });
+      const running = store.run();
+      await flush();
+      expect(findCandidates).toHaveBeenCalledOnce();
+      expect(turnEnded).toHaveBeenCalledOnce();
+      expect(store.getSnapshot()).toMatchObject({ status: 'running' });
+
+      pending.resolve(RESULT);
+      await running;
+      expect(store.getSnapshot()).toMatchObject({ status: 'done' });
+    });
+
+    it('a run cancelled while it waits for its turn never starts', async () => {
+      const writes = deferred<void>();
+      const store = makeStore({ betweenWrites: (read) => writes.promise.then(read) });
+      const running = store.run();
+      await flush();
+      store.cancel();
+      writes.resolve();
+      await running;
+      expect(findCandidates).not.toHaveBeenCalled();
+      expect(cancelCandidateRun).not.toHaveBeenCalled();
+      expect(store.getSnapshot()).toEqual({ status: 'idle' });
     });
   });
 

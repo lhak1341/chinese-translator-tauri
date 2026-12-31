@@ -96,3 +96,14 @@ Decided 2026-11-18 (architecture review round 43, #1): the cut comes after dismi
 ## Addendum 2026-12-30: the mask is the finder’s own rule
 
 The mask no longer follows an engine phase: there are none. Its rule stays as it is, as the finder's own, and `src/test/fixtures/coverage-mask-parity.json` is now its Rust test's alone. It can hide a string the engine reads another way; the effect is the one accepted above. An Add now shows in the translated panels by itself (ADR-106's addendum of this date); it still never re-runs the finder.
+
+## Addendum 2026-12-31: the engine says what is read whole
+
+"TS drops a survivor an active pattern reads whole" is replaced, with the limits the 2026-10-26 addendum kept on purpose. A run now drops, as its last step in Rust, every survivor that `Engine::reads_whole`: the full reading is one pattern, name, phrase or number from end to end. Matching was kept out of Rust to avoid a second matcher; since the old engine was deleted (ADR-121), the one in TypeScript was the second.
+
+It gave wrong answers. Over 7 books with the production dictionaries, 603 of the 2,667 rows it dropped are read whole by no pattern. Those looked up fail on the types a variable allows. One was the most frequent candidate of 吞噬星空, `宇宙之主`: `X之主` takes organizations, and 宇宙 is an object. It also listed 32 rows that a pattern does read, such as `自己的小型宇宙`.
+
+- **Accepted: phrases such as `强大的意念` come back too**, 2 to 20 more rows in a book's top 1000 by count. A row can be dismissed; a name that is hidden cannot be found. If they get in the way, they need a rule of the finder's own, not a looser matcher.
+- **Whole numbers go too** (`四千八百`), 8 rows in the 7 books. The gain is the simpler rule. A number the engine does not convert (`十二万九千六百`) still lists.
+- **The index is the app's own, the one in use when the run starts.** A run starts in a `betweenWrites` turn, so the rebuild after the last save is done, and the turn ends once the run has started. With no index the run is refused. Building an index for the run alone was declined: the finder should agree with what the Reader shows.
+- **Cost:** 75 ms for the 17,200 survivors of 凡人修仙传, in a run of 2.7 s (release build).

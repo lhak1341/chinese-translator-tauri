@@ -23,18 +23,7 @@ describe('snapshotFinderDictionaries', () => {
       phrases: ['你好'],
       activeKeys: ['张三', '滕青山', '云梦泽'],
       inactive: [{ id: 'properNouns-f_Other', keys: ['赤焰山'] }],
-      isPatternCovered: expect.any(Function),
     });
-  });
-
-  it('carries the pattern coverage of the active dictionaries it read', () => {
-    const snapshot = snapshotFinderDictionaries(
-      { ...DICTIONARIES, 'patterns-f_Novel': { X说: 'x' } },
-      [],
-      ['properNouns-f_Novel']
-    );
-    expect(snapshot.ok && snapshot.isPatternCovered('滕青山说')).toBe(true);
-    expect(snapshot.ok && snapshot.isPatternCovered('赤焰山说')).toBe(false);
   });
 
   it('counts neither phrases, characters nor patterns as holding a name', () => {
@@ -84,18 +73,6 @@ describe('snapshotFinderDictionaries', () => {
     const { 'patterns-f_Novel': _missing, ...loaded } = DICTIONARIES;
     const snapshot = snapshotFinderDictionaries(loaded, [], ['properNouns-f_Novel']);
     expect(snapshot.ok).toBe(true);
-  });
-
-  it('reads a pattern slot from a phrase allowed as a variable', () => {
-    const snapshot = snapshotFinderDictionaries(
-      {
-        phrases: { 卡片: { translation: 'thẻ', allowAsPatternVariable: true } },
-        patterns: { '#星X': 'x' },
-      },
-      [],
-      ['properNouns']
-    );
-    expect(snapshot.ok && snapshot.isPatternCovered('三星卡片')).toBe(true);
   });
 
   it('does not refuse for an unread dictionary that is not active', () => {

@@ -430,7 +430,7 @@ const CandidateList: React.FC<{
   const [limit, setLimit] = useState<RankLimit>(250);
   const [sort, setSort] = useState<CandidateSort>('likely');
   // Ranked from the cached survivors: only a rule edit (a new `adder.rank`) re-ranks; an Add
-  // does not, since pattern coverage was applied when the run landed.
+  // does not.
   const { rank } = adder;
   const ranked = useMemo(() => rank(candidates), [rank, candidates]);
   const { rows: remaining, added } = candidateListView(ranked, dismissals.names, adder.isAdded, {

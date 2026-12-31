@@ -141,6 +141,17 @@ impl Engine {
         Translation { full, character_only: self.character_only(&sent, &pieces) }
     }
 
+    /// Whether the full reading of a text is one entry, or one number, from end to end. A character by
+    /// itself is not one.
+    pub fn reads_whole(&self, text: &str) -> bool {
+        let sent = nfc::Sent::new(text);
+        let split = split::best(&sent.text, &self.cut(&sent), &self.dictionaries, &self.counts);
+        matches!(
+            split[..],
+            [Chosen { kind: Kind::Pattern | Kind::Name | Kind::Phrase | Kind::Number, .. }]
+        )
+    }
+
     /// Why the full reading of a text is as it is: both readings, as `translate` returns them, and
     /// every candidate that lost.
     pub fn explain(&self, text: &str) -> Explanation {

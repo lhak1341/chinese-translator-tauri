@@ -10,6 +10,8 @@ Split out of `development.md` 2026-09-07 (agent-config-hygiene restructure) — 
 
 ## Historical / Deleted {#deleted-symbols}
 
+**`CandidatePatternCoverage.ts` (`patternCoverage`, `activePatternIds`), `Numerals.ts` (`MAX_NUMERAL_SPAN`, `NUMERAL_CHARS`), `isPatternCovered` and `NumberVariableSpan.sourceScan.test.js` deleted (2026-12-31, architecture review 2026-12-30, candidate #5 grilling, ADR-111 addendum):** the Candidate finder had its own pattern matcher in TypeScript, which ignored the types a variable allows and hid real names (`宇宙之主`). A run now asks `Engine::reads_whole` in Rust. Pinned in `engine_cases.rs` (`a_text_is_read_whole_only_when_one_entry_or_number_covers_it`). Do not match patterns in TypeScript.
+
 **`BookLines` (`book_commands.rs` and `ReaderTypes.ts`) deleted (2026-12-31):** `read_book_lines` returns the list of lines. Nothing read `start`, said to identify a late response, or `line_count`: each request awaits its own answer, and the store takes the count from the open.
 
 **`isFictionPatternsId` (`DictionaryIdClassifier.ts`) deleted (2026-12-31):** only its own test called it. For a patterns dictionary that is half of a pair use `isPairedPatternsId`, which covers generic ones too (ADR-048).

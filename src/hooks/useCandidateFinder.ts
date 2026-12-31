@@ -58,16 +58,17 @@ const selectReason = (state: AppFileState<BookRecords>) => state.reason;
  * while it is open (ADR-117 addendum).
  */
 export function useCandidateFinder(fingerprint: string): CandidateFinder {
-  const { getDictionarySnapshot } = useDictionaryActions();
+  const { getDictionarySnapshot, betweenWrites } = useDictionaryActions();
   const { loadQuickAddView } = useBookBindingActions();
 
-  // The store keeps the first functions it is given, which is safe: both are stable.
+  // The store keeps the first functions it is given, which is safe: all are stable.
   const [store] = useState(
     () =>
       new CandidateFinderStore({
         fingerprint,
         loadQuickAddView,
         readDictionaries: getDictionarySnapshot,
+        betweenWrites,
       })
   );
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);

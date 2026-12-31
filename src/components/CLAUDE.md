@@ -10,7 +10,7 @@ Rules for any component or hook. Also read the matching file before touching:
 
 `TabbedInterface` toggles tabs with CSS `visibility`, never conditional render. A new tab is a `TabPanel` (`tabDomIds` pairs its ARIA ids with the nav button's). A tab that needs to know it is showing takes `isActive` from `TabbedInterface` and never defaults it to `true`.
 
-**Anything listening globally is gated by tab identity, or by something only one tab can hold.** Hotkeys are the first kind (`ownTab`). `SelectionMapping`'s mapper registry is the second: the DOM selection sits in one panel, so only one mapper answers; don't add tab gating to it.
+**Anything listening globally is gated by tab identity, or by something only one tab can hold.** Hotkeys declare `ownTab`. `SelectionMapping`'s mapper registry needs no tab gating: the DOM selection sits in one panel, so only one mapper answers (ADR-049).
 
 **A mounted tab costs on every switch.**
 
@@ -19,7 +19,7 @@ Rules for any component or hook. Also read the matching file before touching:
 - A switch flips the inherited `visibility` of every descendant, so a rule giving many elements a transition on `all` or `visibility` starts one per element and keeps the old tab painted until they end (~650 ms once). Count them with `document.getAnimations()` right after a switch.
 - Already tried: `content-visibility: hidden` is slower, and `display: none` resets every inner scroller.
 
-**A hidden tab is still reachable, but its modals are not.** A hotkey can drive another tab's component through `useImperativeHandle` (`RulesManagerHandle`). A modal opened that way renders via `createPortal(..., document.body)`, or it inherits its panel's `visibility: hidden` despite `position: fixed`.
+**A hidden tab is still reachable, but its modals are not.** A hotkey can drive another tab's component through `useImperativeHandle` (`RulesManagerHandle`). A modal opened that way must be in a portal, or it inherits its panel's `visibility: hidden` despite `position: fixed`: the kit's `Dialog` brings one, a hand-rolled modal calls `createPortal` (`NewRuleModal`).
 
 **Gating a reaction on the tab being visible drops, not defers, what arrives while it is hidden, and some signals only ever arrive then** (fonts change on the Appearance tab, most reloads start on the Translator). Record it while hidden and apply it on the `isActive` false→true edge (`ReadingAnchor.setActive`). A hidden panel keeps its layout and measures at real size.
 
@@ -27,7 +27,7 @@ Rules for any component or hook. Also read the matching file before touching:
 
 A second copy (a type, a style, a reach into an owner's state or refs) drifts silently. Use the owner's named operations.
 
-- **Error messages**: `extractErrorMessage(error)` (`src/utils/errorHelpers.ts`). The inline `instanceof Error` ternary misses `string`, `{ message }` and `null`; a `(error as Error).message` fails lint.
+- **Error messages**: `extractErrorMessage(error)` (`src/utils/errorHelpers.ts`). The inline `instanceof Error` ternary misses `string`, `{ message }` and `null`, and lint does not catch it.
 - **Shared types** live in `src/types/` (`DictionaryTypes.ts`): grep there before declaring one.
 - **Search and filter toolbar**: `SearchFilterHeader`, `FilterPanel` and `FilterDimensionRow` (`SearchFilterHeader.tsx`). A new table or list view imports them. `RulesManager` and `useDictionaryEntryFilter` share only this markup and `toggled()`: their dimensions and resets differ, so don't merge them.
 
@@ -42,7 +42,7 @@ A second copy (a type, a style, a reach into an owner's state or refs) drifts si
 
 **Frequently-updating values reach a subscription by ref, not by dep array.** An effect that creates a `setInterval` or `addEventListener` reads `ref.current`, or it is torn down on every update (`useHotkeyHandler.ts` mirrors all its props into one `optionsRef`). The mirror is not enough when the callback itself closes over state: a key-repeated `]` fires before React re-renders, so `step` in `useChapters.ts` asks `readLine()`, not its closed-over `anchorLine`.
 
-**Whatever a component renders from arrives as a prop or in its store snapshot.** A getter on a stable object, a ref, or a store method read during render signals nothing when its answer changes: a memoized child calling `virtualizer.getVirtualItems()` stops re-rendering on scroll. Pass the value, or a version counter (`useWindowedTranslation`'s `contentVersion`). Before memoizing, list what the component reads that no prop describes. A prop that changes on every scroll step re-renders every memoized row.
+**Whatever a component renders from arrives as a prop or in its store snapshot.** A getter on a stable object, a ref, or a store method read during render signals nothing when its answer changes: a memoized child calling `virtualizer.getVirtualItems()` stops re-rendering on scroll. Pass the value, or a version counter (`useWindowedTranslation`'s `contentVersion`). Before memoizing, list what the component reads that no prop describes.
 
 **Anything memoized is rebuilt, and its inner state dropped, whenever any dep changes.** Keep a cache in state keyed on its own invalidation value, not in a `useMemo` beside a volatile dep (tab visibility emptied a gloss cache on every switch). A `Set`, the Dictionary Store's `dictionaries` and an array filtered per publish are new references on every write: an effect that writes the DOM keys on the value it writes (the Basket's `cursorTop`), and expensive work over one consistent set reads it once at the start (`snapshotFinderDictionaries`).
 
@@ -59,7 +59,7 @@ A second copy (a type, a style, a reach into an owner's state or refs) drifts si
 
 **A saving form takes no second submit, edit or close; one opened over it is closed only by its own save** (`useInlineFieldEdit`, `useDictionaryModals`). Each keeps its own flag; a shared module was declined.
 
-**An effect's deps leave out state it sets (or it re-triggers itself), and `exhaustive-deps` sees only what it can read at the call site.** List a ref returned by a custom hook by hand (`useReaderPanel`'s `scrollRef`). For a callback built by a factory use `useMemo(() => factory(...), deps)`, or `useState(() => factory(...))` when it never needs rebuilding; `useCallback(factory(...), deps)` warns even with correct deps.
+**An effect's deps leave out state it sets (or it re-triggers itself), and `exhaustive-deps` sees only what it can read at the call site.** List a ref returned by a custom hook by hand (`useReaderPanel`'s `scrollRef`). For a callback built by a factory use `useMemo(() => factory(...), deps)`, or `useState(() => factory(...))` when it never needs rebuilding.
 
 ## React state and context
 
@@ -84,11 +84,11 @@ Each passed in jsdom or Chrome and broke in the app:
 - **Option/Alt hotkeys match `event.code` (`'Digit1'`), never `event.key`**: macOS remaps Option+key per layout. `preventDefault` too, or the character lands in the focused input.
 - **A control reached with Tab needs `tabIndex={0}`**: WebKit leaves buttons and checkboxes out of the Tab order.
 - **Enter-to-submit asks `isSubmitEnter`** (`SubmitEnter.ts`): `compositionend` fires before the committing Enter's keydown, so an IME submits half-typed text.
-- **A virtualized scroller needs per-row offsets and `overflow-anchor: none`**, or scroll anchoring pulls `scrollTop` back and the list sticks. Position each row at its own offset, never one slice shifted as a block. A fixed-height table renders through `VirtualTableBody` (GLOSSARY.md "Virtual table body"). Paint per row too: an opaque band from the global index, never one background on the spacer (a gradient that tall never painted) or a colour mixed with `transparent`.
+- **A fixed-height list renders through `VirtualTableBody`** (GLOSSARY.md "Virtual table body"). Any other virtualized scroller needs `overflow-anchor: none` and each row at its own offset, or scroll anchoring pulls `scrollTop` back and the list sticks. Paint per row: an opaque band from the global index, never one background on the spacer (a gradient that tall never painted) or a colour mixed with `transparent`.
 - **A change WebKit stores in every element's style restyles the whole document, and no DOM write shows it.** Adding the first `wheel` listener on `window`, passive too, cost 22–35 ms per Reader open (#87, #90; mechanism inferred). Register a window listener once for the app's life, or use a React handler. To find the call: `--watch bisect` (docs/guides/performance.md).
 
 ## Config is read and written through `appConfig.ts`
 
-Read with `loadAppConfig()`; `window.electronAPI.loadConfiguration()` returns unvalidated data. `transformAppConfig()` (which `saveAppConfig()` wraps) is the only writer: a write that decides from what it read uses `transformAppConfig(current => ({ value, result }))`, never a load then a save. A component renders from `useAppConfig()`, not a mount-time copy. When a save rejects with "Couldn't read config.json; not saving over it", surface it, don't retry.
+Read with `loadAppConfig()`. `transformAppConfig()` (which `saveAppConfig()` wraps) is the only writer: a write that decides from what it read uses `transformAppConfig(current => ({ value, result }))`, never a load then a save. A component renders from `useAppConfig()`, not a mount-time copy. Show a save's "not saving over it" refusal; don't retry it.
 
 **A setting reaching `appConfig.ts` is not a setting reaching the engine**: an option Rust never reads is dropped silently. Test that it arrives.

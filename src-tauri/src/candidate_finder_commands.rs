@@ -16,6 +16,7 @@ use crate::candidate_finder::{
     self, Background, Candidate, Coverage, InactiveDictionary, KeySet, Progress,
 };
 use crate::dictionary_commands::get_app_data_dir;
+use crate::engine_index::EngineIndex;
 
 const PROGRESS_EVENT: &str = "candidate-finder-progress";
 
@@ -77,8 +78,9 @@ pub struct FindOutcome {
 /// analysis stages fill the rest.
 const BACKGROUND_SHARE: u32 = 40;
 
-/// The whole run, past IPC: backfill the background sidecars, then analyse `book`. `read_other`
-/// decodes another book for a sidecar that must be built.
+/// The whole run, past IPC: backfill the background sidecars, then analyse `book` and drop what the
+/// engine `reads_whole`, since no name is missing there. `read_other` decodes another book for a
+/// sidecar that must be built.
 #[allow(clippy::too_many_arguments)] // the run's inputs, each borrowed from `find_candidates`
 fn analyse(
     book: &BookContent,
@@ -89,6 +91,7 @@ fn analyse(
     index_dir: &Path,
     background_books: &[BackgroundBook],
     read_other: &(dyn Fn(&BackgroundBook) -> Option<BookContent> + Sync),
+    reads_whole: &dyn Fn(&str) -> bool,
     emit: &mut dyn FnMut(Progress),
 ) -> Option<FindOutcome> {
     let cancelled = || flag.load(Ordering::Relaxed);
@@ -108,7 +111,7 @@ fn analyse(
     }, &cancelled)?;
     let background = Background::new(sidecars);
 
-    let candidates = candidate_finder::find_candidates(
+    let mut candidates = candidate_finder::find_candidates(
         &book.line_slices(),
         phrases,
         coverage,
@@ -121,6 +124,7 @@ fn analyse(
         },
         &cancelled,
     )?;
+    candidates.retain(|candidate| !reads_whole(&candidate.text));
     Some(FindOutcome { candidates, weak_filtering: background.is_weak() })
 }
 
@@ -138,13 +142,15 @@ fn read_other_book(library_root: &Path, other: &BackgroundBook) -> Option<BookCo
 /// `active_keys` are the keys of the book's active proper-noun dictionaries (the coverage mask);
 /// `inactive` only gives the Also-in tag. `background` lists the other books for the spread gate (the
 /// frontend leaves out books bound to the same fiction dictionary); a missing sidecar is built here
-/// and reported as the `background table` stage. Resolves to `null` when the run was cancelled.
+/// and reported as the `background table` stage. The engine's index is the one in use when the run
+/// starts; without one the run is refused. Resolves to `null` when the run was cancelled.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)] // the IPC payload's fields, as Tauri deserializes them
 pub async fn find_candidates(
     app: AppHandle,
     cache: State<'_, BookCache>,
     runs: State<'_, CandidateRuns>,
+    index: State<'_, Arc<EngineIndex>>,
     fingerprint: String,
     run_id: String,
     phrases: Vec<String>,
@@ -153,6 +159,7 @@ pub async fn find_candidates(
     library_path: Option<String>,
     background: Vec<BackgroundBook>,
 ) -> Result<Option<FindOutcome>, String> {
+    let index = index.current()?;
     let book = book_commands::open_book_handle(&cache, &fingerprint)?;
     let flag = runs.flag_for(&run_id);
     let phrases: HashSet<String> = phrases.into_iter().collect();
@@ -171,6 +178,7 @@ pub async fn find_candidates(
             &index_dir,
             &background,
             &|other| read_other_book(&library_root, other),
+            &|text| index.engine.reads_whole(text),
             &mut |progress| {
                 // A lost event only skips a progress tick.
                 let _ = app.emit(
@@ -272,8 +280,34 @@ mod tests {
             &std::env::temp_dir().join("finder-commands-no-index"),
             &[],
             &|_| None,
+            &|_| false,
             &mut |p| events.push(p),
         )
+    }
+
+    #[test]
+    fn analyse_drops_what_the_engine_reads_whole() {
+        let (cache, fingerprint) = cache_with_open_book(&book_with_a_name());
+        let book = book_commands::open_book_handle(&cache, &fingerprint).expect("book is open");
+        let found = |reads_whole: &dyn Fn(&str) -> bool| {
+            let outcome = analyse(
+                &book,
+                &fingerprint,
+                &AtomicBool::new(false),
+                &HashSet::new(),
+                &Coverage::default(),
+                &std::env::temp_dir().join("finder-commands-no-index"),
+                &[],
+                &|_| None,
+                reads_whole,
+                &mut |_| {},
+            );
+            outcome.expect("not cancelled").candidates.into_iter().map(|c| c.text).collect::<Vec<_>>()
+        };
+        let mut all = found(&|_| false);
+        assert!(all.iter().any(|text| text == "滕青山"));
+        all.retain(|text| text != "滕青山");
+        assert_eq!(found(&|text| text == "滕青山"), all);
     }
 
     #[test]
@@ -366,6 +400,7 @@ mod tests {
             &index.0,
             &others(4),
             &read_other,
+            &|_| false,
             &mut |p| events.push(p),
         )
         .expect("not cancelled");
@@ -391,7 +426,7 @@ mod tests {
             reads.fetch_add(1, Ordering::SeqCst);
             None
         };
-        analyse(&book, &fingerprint, &AtomicBool::new(false), &HashSet::new(), &Coverage::default(), &index.0, &listed, &read_other, &mut |_| {})
+        analyse(&book, &fingerprint, &AtomicBool::new(false), &HashSet::new(), &Coverage::default(), &index.0, &listed, &read_other, &|_| false, &mut |_| {})
             .expect("not cancelled");
         assert_eq!(reads.load(Ordering::SeqCst), 1);
     }

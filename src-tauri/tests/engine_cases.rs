@@ -330,3 +330,47 @@ fn source_ranges_count_a_text_that_is_not_nfc_as_sent() {
     assert_eq!(pattern.source, Range { start: 13, end: 15 });
     assert_eq!(pattern.variables[0].source, Range { start: 14, end: 15 });
 }
+
+/// What the Candidate finder asks of a string: is a name missing here, or does one entry hold it?
+#[test]
+fn a_text_is_read_whole_only_when_one_entry_or_number_covers_it() {
+    let engine = engine_with(
+        &json!({
+            "characters": { "山": "sơn", "后": "sau", "他": "hắn" },
+            "phrases": {
+                "卡片": { "translation": "thẻ bài", "allowAsPatternVariable": true, "semanticType": "object" },
+                "宇宙": { "translation": "vũ trụ", "allowAsPatternVariable": true, "semanticType": "object" },
+                "不可": "không thể",
+            },
+            "properNouns": { "张三": { "translation": "Trương Tam", "semanticType": "character" } },
+            "patterns": {
+                "#星X": { "translation": "X # sao", "allowAsPatternVariable": true },
+                "X之主": {
+                    "translation": "X chi chủ",
+                    "allowedVariableTypes": { "X": ["organization"] },
+                },
+                "X的手": "tay của X",
+                "#年后": "# năm sau",
+            },
+        }),
+        &["properNouns"],
+        Counts::default(),
+    );
+    let cases = [
+        ("三星卡片", true, "a pattern"),
+        ("三星卡片的手", true, "a pattern inside another"),
+        ("张三", true, "a name"),
+        ("不可", true, "a phrase"),
+        ("四千八百", true, "a number"),
+        ("他三星卡片", false, "a pattern and a character"),
+        ("三星不可", false, "a phrase that fills no variable"),
+        ("三星滕青山", false, "an unknown string, which may be the missing name"),
+        ("宇宙之主", false, "a type the variable does not take"),
+        ("百年后", false, "百 alone is no number"),
+        ("山", false, "a character"),
+        ("", false, "nothing"),
+    ];
+    for (text, whole, why) in cases {
+        assert_eq!(engine.reads_whole(text), whole, "{text}: {why}");
+    }
+}

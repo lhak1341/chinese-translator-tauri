@@ -30,9 +30,9 @@ pub struct EngineIndex {
     turn: Mutex<()>,
 }
 
-struct Indexed {
+pub struct Indexed {
     version: u64,
-    engine: Engine,
+    pub engine: Engine,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -141,8 +141,13 @@ impl EngineIndex {
         Ok((version, unread))
     }
 
+    /// The index as it is now, for work that has to read one index from start to end.
+    pub fn current(&self) -> Result<Arc<Indexed>, String> {
+        self.lock().clone().ok_or_else(|| "The engine has no dictionaries yet".to_string())
+    }
+
     pub fn translate(&self, text: &str, readings: Readings) -> Result<Translated, String> {
-        let index = self.lock().clone().ok_or("The engine has no dictionaries yet")?;
+        let index = self.current()?;
         let translation = index.engine.translate(text, readings);
         Ok(Translated { index_version: index.version, translation })
     }
