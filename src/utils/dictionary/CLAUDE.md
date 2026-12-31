@@ -12,4 +12,5 @@ Rules for editing, the store, dictionary kinds and moves are in [`src/components
 The engine's pieces decide, not the entry form, which accepts any key.
 
 - ASCII digits and Latin letters are pieces like a Han character, so a key may hold or start with them in any dictionary (`绝对战警2`, `X战警`, `T恤`). A run is held whole or not at all (`绝对战警2` is not in `绝对战警23`). Only Han numerals convert to a number, so an ASCII digit is never taken from a key.
+- The engine puts the text it reads in NFC but not the keys, so `sanitizeDictionaryEntry` saves a source in NFC. So a saved key can differ from the text typed or selected: before comparing the two, put that text through the same function (`findExistingEntry`) or in NFC, its offsets included (`isOfThisPlace`). An imported key in another form (U+F90A for 金) never matches.
 - A mark, full-width `２` and `Ⅱ` included, cuts the text for a phrase. A name can hold one (`乔斯-韦登`, `甲+乙`; ADR-112).

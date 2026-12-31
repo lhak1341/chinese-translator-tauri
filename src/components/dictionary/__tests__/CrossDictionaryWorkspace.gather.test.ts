@@ -164,6 +164,31 @@ describe('collisions', () => {
     expect(edit.changes.filter((c) => c.dictionaryId === THEME)).toEqual([]);
   });
 
+  test('a copy edited after its conflict was decided reopens it; undoing the edit decides it again', async () => {
+    const statuses = () => gatherView().conflicts.map((c) => c.status);
+    search('张三');
+    workspace.addCurrentGroup();
+    workspace.pickBasketTarget(THEME);
+    workspace.pickSurvivor(THEME);
+    expect(statuses()).toEqual(['resolved']);
+
+    await store.commit(
+      (d) => ({
+        changes: [
+          { dictionaryId: ROOT, key: '张三', before: d[ROOT].张三, after: entry('Trương Đệ Tam') },
+        ],
+        outcome: { kind: 'updated', replaced: [] },
+      }),
+      (edit) => history.push(edit)
+    );
+    expect(statuses()).toEqual(['open']);
+    expect(await workspace.gather()).toBeNull();
+    expect(dicts()[ROOT].张三).toEqual(entry('Trương Đệ Tam'));
+
+    await undo();
+    expect(statuses()).toEqual(['resolved']);
+  });
+
   test('an edited survivor is written; an unticked copy stays where it is; Enter opens the next', async () => {
     search('张三');
     workspace.addCurrentGroup();

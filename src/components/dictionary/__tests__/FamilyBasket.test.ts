@@ -13,6 +13,7 @@ import {
 import { NO_BASKET_FILTERS } from '../../../utils/dictionary/BasketSearch';
 import type { DictionaryRename } from '../../../utils/dictionary/DictionaryIdClassifier';
 import { entryRefKey } from '../../../utils/dictionary/DictionaryEdit';
+import { entryFields } from '../../../utils/dictionary/EntryValue';
 
 const OLD_A = 'properNouns-f_A';
 const OLD_B = 'properNouns-_B';
@@ -20,6 +21,12 @@ const RENAMES: DictionaryRename[] = [
   [OLD_A, 'properNouns-f_Renamed'],
   [OLD_B, 'properNouns-_Moved'],
 ];
+
+const copyIn = (dictionaryId: string) => ({
+  dictionaryId,
+  fields: entryFields('giáp'),
+  active: true,
+});
 
 /** Every string anywhere in `value`: object values, array items, Map keys and values, Sets. */
 function strings(value: unknown, out: string[] = []): string[] {
@@ -50,7 +57,7 @@ describe('renamed', () => {
           excluded: new Set([OLD_A]),
           survivorId: OLD_B,
           edits: {},
-          decidedOver: `${OLD_B}\t${OLD_A}`,
+          decidedOver: [copyIn(OLD_B), copyIn(OLD_A)],
         },
       ],
     ]),
@@ -61,7 +68,7 @@ describe('renamed', () => {
     const after = strings(renamed(everyField, RENAMES));
     // The walk reaches every slot the fixture filled (it is not vacuous).
     expect(strings(everyField).filter((s) => s.includes(OLD_A) || s.includes(OLD_B)).length).toBe(
-      9
+      10
     );
     expect(after.filter((s) => s.includes(OLD_A) || s.includes(OLD_B))).toEqual([]);
   });
@@ -72,9 +79,10 @@ describe('renamed', () => {
       { dictionaryId: 'properNouns-f_Renamed', key: '甲' },
     ]);
     expect(after.target).toBe('properNouns-_Moved');
-    expect(after.conflicts.get('甲')?.decidedOver).toBe(
-      'properNouns-_Moved\tproperNouns-f_Renamed'
-    );
+    expect(after.conflicts.get('甲')?.decidedOver).toEqual([
+      copyIn('properNouns-_Moved'),
+      copyIn('properNouns-f_Renamed'),
+    ]);
     expect(after.notInTarget).toBe(true);
     expect(after.keep).toBe(false);
   });
@@ -87,7 +95,7 @@ describe('retargeted', () => {
     notInTarget: false,
     keep: false,
     conflicts: new Map([
-      ['甲', { excluded: new Set(), survivorId: null, edits: {}, decidedOver: OLD_A }],
+      ['甲', { excluded: new Set(), survivorId: null, edits: {}, decidedOver: [copyIn(OLD_A)] }],
     ]),
   };
 

@@ -1,4 +1,5 @@
 import type { DictionaryData, DictionaryEntryValue } from '../../types/DictionaryTypes';
+import { sanitizeDictionaryEntry } from './DictionaryEntrySanitizer';
 import { inDisplayOrder } from './DictionaryIdClassifier';
 import { entryFields } from './EntryValue';
 
@@ -23,7 +24,7 @@ export function findExistingEntry(
   target: string,
   editedSource?: string
 ): ExistingEntry | null {
-  const key = source.trim();
+  const key = sanitizeDictionaryEntry(source, '').source;
   if (!key || key === editedSource) return null;
   for (const dictionaryId of inDisplayOrder(Object.keys(dictionaries), target)) {
     const dictionary = dictionaries[dictionaryId];

@@ -13,13 +13,14 @@ function sanitizeForJson(text: string): string {
   );
 }
 
-/** Whitespace inside the text is kept; only the ends are trimmed. */
+/** Whitespace inside the text is kept; only the ends are trimmed. The source is put in NFC, as the
+ * engine puts the text it reads: a key in another form (U+F90A for 金) would never match. */
 export function sanitizeDictionaryEntry(
   source: string,
   translation: string
 ): { source: string; translation: string } {
   return {
-    source: sanitizeForJson(source).trim(),
+    source: sanitizeForJson(source).normalize('NFC').trim(),
     translation: sanitizeForJson(translation).trim(),
   };
 }

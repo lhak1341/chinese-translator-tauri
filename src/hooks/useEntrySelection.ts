@@ -69,6 +69,12 @@ export function useEntrySelection({
     [selection]
   );
 
+  /** Every row shown is selected; one hidden by the search or a filter does not count. */
+  const isAllSelected = useMemo(
+    () => entries.length > 0 && entries.every(isSelected),
+    [entries, isSelected]
+  );
+
   const setSelected = useCallback(
     (ref: EntryRef, on: boolean): void => {
       void withScrollPreservation(async () => {
@@ -140,6 +146,7 @@ export function useEntrySelection({
 
   return {
     isSelected,
+    isAllSelected,
     selectedRefs,
     selectedCount: selection.size,
     isDeleting,

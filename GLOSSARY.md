@@ -796,7 +796,7 @@ _Avoid_: merge dialog, conflict resolver
 
 ## Survivor choice
 
-What the user did on one survivor card (include ticks, the survivor pick, field edits) and the survivor derived from it (`SurvivorChoice.ts`): one rule for the Worklist card and a Gather conflict. The copy in the target (the home's on the Worklist, the target's own on a conflict) is locked, always included, and the survivor when nothing is picked; otherwise the first ticked copy. A pick drops the edits. The workspace keeps each card's choice and its own extras: the home and the "keep them" tick on the Worklist, `decidedOver` on a conflict.
+What the user did on one survivor card (include ticks, the survivor pick, field edits) and the survivor derived from it (`SurvivorChoice.ts`): one rule for the Worklist card and a Gather conflict. The copy in the target (the home's on the Worklist, the target's own on a conflict) is locked, always included, and the survivor when nothing is picked; otherwise the first ticked copy. A pick drops the edits. The workspace keeps each card's choice and its own extras: the home and the "keep them" tick on the Worklist, `decidedOver` on a conflict (the copies as they were when the user decided: a copy added, gone or edited since reopens it).
 _Avoid_: card state, conflict state
 
 ## Gloss

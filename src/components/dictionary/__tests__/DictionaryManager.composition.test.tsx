@@ -949,7 +949,7 @@ describe('the cross-dictionary workspace', () => {
 
   // Only a choice leaves: the selection also changes when an import or a reload drops the
   // selected dictionary, and the workspace stays open through that.
-  test('the selected dictionary vanishing keeps it open, and selects the first that exists', async () => {
+  test('the selected dictionary vanishing keeps it open, and selects the first in display order', async () => {
     await openWorkspace();
 
     selectedDictionaryRef.current = 'properNouns-Gone';
@@ -957,7 +957,7 @@ describe('the cross-dictionary workspace', () => {
       notifyContextChange();
     });
 
-    await waitFor(() => expect(setSelectedDictionary).toHaveBeenCalledWith('properNouns-Test'));
+    await waitFor(() => expect(setSelectedDictionary).toHaveBeenCalledWith('properNouns-f_Novel'));
     expect(screen.getByRole('group', { name: 'Move family' })).toBeInTheDocument();
   });
 

@@ -420,15 +420,22 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8], context: &str) -> Result<(
     let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp_path = parent.join(format!("{}.tmp.{}.{}", file_name, std::process::id(), seq));
 
-    #[allow(clippy::disallowed_methods)] // the one direct write: the temp file renamed below
-    fs::write(&tmp_path, bytes).map_err(|e| sanitize_io_error(e, context))?;
+    #[allow(clippy::disallowed_methods)] // the one direct write: a temp file, then renamed
+    let written = write_then_rename(&tmp_path, path, |tmp| fs::write(tmp, bytes));
+    written.map_err(|e| sanitize_io_error(e, context))
+}
 
-    if let Err(e) = fs::rename(&tmp_path, path) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(sanitize_io_error(e, context));
+/// Leaves no temp file when either step fails: a full disk fails the write after creating it.
+fn write_then_rename(
+    tmp_path: &Path,
+    path: &Path,
+    write: impl FnOnce(&Path) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let result = write(tmp_path).and_then(|()| fs::rename(tmp_path, path));
+    if result.is_err() {
+        let _ = fs::remove_file(tmp_path);
     }
-
-    Ok(())
+    result
 }
 
 /// Why a dictionary file could not be read. A missing file is not one of these (see
@@ -810,24 +817,53 @@ pub async fn import_dictionaries(
     let dictionary_path = get_or_create_dictionary_dir(&app_handle)?;
 
     use tauri_plugin_dialog::DialogExt;
-    let file_path = app_handle.dialog()
-        .file()
-        .set_title("Import Dictionaries")
-        .add_filter("ZIP Archive", &["zip"])
-        .blocking_pick_file();
+    let pick_file = || {
+        app_handle.dialog()
+            .file()
+            .set_title("Import Dictionaries")
+            .add_filter("ZIP Archive", &["zip"])
+            .blocking_pick_file()
+    };
 
-    let file_path = match file_path {
-        Some(path) => path.as_path().ok_or("Invalid file path")?.to_path_buf(),
-        None => return Ok(DictionaryResponse::err("Import cancelled")),
+    import_for_live_page(
+        &dictionary_path,
+        crate::webview_diagnostics::terminations,
+        || match pick_file() {
+            Some(path) => Ok(Some(path.as_path().ok_or("Invalid file path")?.to_path_buf())),
+            None => Ok(None),
+        },
+        || crate::backups::before_import(&app_handle),
+    )
+}
+
+/// Imports the file `pick_file` returns, unless the page that asked died meanwhile. The dialog
+/// outlives its page, and the page loaded in its place has already read the old files: its next edit
+/// would save them over the import (ADR-055 addendum, 2026-12-31).
+fn import_for_live_page<Turn>(
+    dictionary_path: &Path,
+    page_terminations: impl Fn() -> u32,
+    pick_file: impl FnOnce() -> Result<Option<PathBuf>, String>,
+    before_import: impl FnOnce() -> Result<Turn, String>,
+) -> Result<DictionaryResponse, String> {
+    let terminations_at_start = page_terminations();
+
+    let Some(file_path) = pick_file()? else {
+        return Ok(DictionaryResponse::err("Import cancelled"));
     };
 
     // An import can stop halfway, so a copy of today comes first, and no import without it (ADR-122).
-    let _turn = match crate::backups::before_import(&app_handle) {
+    let _turn = match before_import() {
         Ok(turn) => turn,
         Err(error) => return Ok(DictionaryResponse::err(error)),
     };
 
-    import_dictionaries_impl(&dictionary_path, &file_path)
+    if page_terminations() != terminations_at_start {
+        return Ok(DictionaryResponse::err(
+            "Nothing was imported, since the window reloaded meanwhile. Import again.",
+        ));
+    }
+
+    import_dictionaries_impl(dictionary_path, &file_path)
 }
 
 fn import_dictionaries_impl(
@@ -1263,6 +1299,23 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("failed to create temp test dir");
         dir
+    }
+
+    #[test]
+    fn test_a_write_that_fails_halfway_leaves_no_temp_file_and_keeps_the_old_one() {
+        let dir = temp_test_dir("write_fails_halfway");
+        let (tmp, path) = (dir.join("a.json.tmp.1.0"), dir.join("a.json"));
+        fs::write(&path, "old").unwrap();
+
+        let result = write_then_rename(&tmp, &path, |tmp| {
+            fs::write(tmp, "ne")?;
+            Err(std::io::Error::other("disk full"))
+        });
+
+        assert!(result.is_err());
+        assert!(!tmp.exists());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "old");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -2017,6 +2070,51 @@ mod tests {
         assert_eq!(fs::read_to_string(dir.join("phrases.json")).unwrap(), r#"{"a":"b"}"#);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// What `phrases.json` holds after importing `{"new":"b"}` over `{"old":"a"}`, when the page
+    /// dies the given number of times while the dialog is open and while the backup is made.
+    fn phrases_after_import(test: &str, deaths_in_dialog: u32, deaths_in_backup: u32) -> String {
+        let dir = temp_test_dir(test);
+        let zip_path = dir.join("in.zip");
+        build_test_zip(&zip_path, &[("phrases.json", r#"{"new":"b"}"#)]);
+        fs::write(dir.join("phrases.json"), r#"{"old":"a"}"#).unwrap();
+        // Not 0: a page that died earlier in the run must not stop later imports.
+        let terminations = std::cell::Cell::new(3);
+
+        let response = import_for_live_page(
+            &dir,
+            || terminations.get(),
+            || {
+                terminations.set(terminations.get() + deaths_in_dialog);
+                Ok(Some(zip_path.clone()))
+            },
+            || {
+                terminations.set(terminations.get() + deaths_in_backup);
+                Ok(())
+            },
+        )
+        .unwrap();
+
+        let phrases = fs::read_to_string(dir.join("phrases.json")).unwrap();
+        assert_eq!(response.success, phrases.contains("new"));
+        let _ = fs::remove_dir_all(&dir);
+        phrases
+    }
+
+    #[test]
+    fn test_import_writes_nothing_when_its_page_died_in_the_dialog() {
+        assert_eq!(phrases_after_import("import_dead_dialog", 1, 0), r#"{"old":"a"}"#);
+    }
+
+    #[test]
+    fn test_import_writes_nothing_when_its_page_died_during_the_backup() {
+        assert_eq!(phrases_after_import("import_dead_backup", 0, 1), r#"{"old":"a"}"#);
+    }
+
+    #[test]
+    fn test_import_runs_when_its_page_is_still_there() {
+        assert_eq!(phrases_after_import("import_live_page", 0, 0), r#"{"new":"b"}"#);
     }
 
     #[test]

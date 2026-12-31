@@ -51,6 +51,11 @@ describe('findExistingEntry', () => {
     expect(findExistingEntry(dictionaries, '  你好 ', 'phrases')?.inTarget).toBe(true);
   });
 
+  it('finds the entry a source not in NFC would be saved over', () => {
+    const dictionaries = { phrases: { '\u91D1': 'vàng' } };
+    expect(findExistingEntry(dictionaries, '\uF90A', 'phrases')?.inTarget).toBe(true);
+  });
+
   it('is null for an empty source, the edited entry itself, or no holder', () => {
     const dictionaries = { phrases: { 你好: 'xin chào' } };
     expect(findExistingEntry(dictionaries, '   ', 'phrases')).toBeNull();

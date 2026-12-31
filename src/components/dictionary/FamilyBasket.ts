@@ -7,34 +7,35 @@
 import { renamedId, type DictionaryRename } from '../../utils/dictionary/DictionaryIdClassifier';
 import { entryRefKey, type EntryRef } from '../../utils/dictionary/DictionaryEdit';
 import { NO_BASKET_FILTERS, type BasketFilters } from '../../utils/dictionary/BasketSearch';
+import { differingFields } from '../../utils/dictionary/DuplicateGroups';
+import type { FamilyCopy } from '../../utils/dictionary/FamilyIndex';
 import {
   choiceAfterRename,
   NO_CHOICE,
-  type CardCopy,
   type SurvivorChoice,
 } from '../../utils/dictionary/SurvivorChoice';
 
 /** What the user did on one conflict's card. Kept per family and source; dropped when the
  * target changes and after a gather. */
 export interface ConflictState extends SurvivorChoice {
-  /** The copies (`copySetKey`) the user decided over by picking a survivor or accepting the
-   * card, or `null`. A copy added or gone since reopens the conflict: it was not decided. */
-  decidedOver: string | null;
+  /** The copies, as they were, that the user decided over by picking a survivor or accepting the
+   * card, or `null`. A copy added, gone or edited since reopens the conflict (`isDecided`). */
+  decidedOver: readonly FamilyCopy[] | null;
 }
 
 export const FRESH_CONFLICT: ConflictState = { ...NO_CHOICE, decidedOver: null };
 
-/** The copies a conflict decision was made over, as one string. */
-export function copySetKey(copies: readonly CardCopy[]): string {
-  return copies.map((copy) => copy.dictionaryId).join('\t');
-}
-
-/** A `copySetKey` over the same copies, under their dictionaries' new ids. */
-function copySetAfterRename(key: string, renames: readonly DictionaryRename[]): string {
-  return key
-    .split('\t')
-    .map((id) => renamedId(id, renames))
-    .join('\t');
+/** Whether the user decided the conflict over exactly these copies, holding what they hold now. */
+export function isDecided({ decidedOver }: ConflictState, copies: readonly FamilyCopy[]): boolean {
+  return (
+    decidedOver !== null &&
+    decidedOver.length === copies.length &&
+    decidedOver.every(
+      (copy, at) =>
+        copy.dictionaryId === copies[at].dictionaryId &&
+        differingFields([copy, copies[at]]).size === 0
+    )
+  );
 }
 
 export interface FamilyBasket {
@@ -74,7 +75,9 @@ export function renamed(basket: FamilyBasket, renames: readonly DictionaryRename
   for (const [source, state] of basket.conflicts) {
     conflicts.set(source, {
       ...choiceAfterRename(state, renames),
-      decidedOver: state.decidedOver && copySetAfterRename(state.decidedOver, renames),
+      decidedOver:
+        state.decidedOver &&
+        state.decidedOver.map((copy) => ({ ...copy, dictionaryId: id(copy.dictionaryId) })),
     });
   }
   return {

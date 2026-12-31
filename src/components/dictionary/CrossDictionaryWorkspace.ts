@@ -81,10 +81,10 @@ import {
 } from '../../utils/dictionary/FamilyIndex';
 import { createGlossCache } from '../../utils/dictionary/CharacterGloss';
 import {
-  copySetKey,
   EMPTY_FAMILY_BASKET,
   filtersCleared,
   FRESH_CONFLICT,
+  isDecided,
   landed,
   renamed,
   retargeted,
@@ -420,8 +420,8 @@ export interface CrossDictionaryWorkspace {
 
 /** The card's own state: what the user did on it. Dropped when the card's group changes.
  * Unlike a conflict it records no `decidedOver`: a conflict's decision lets Gather commit
- * without the card showing, so a copy added since must reopen it, while Enter commits this
- * card as shown, a copy added since included. */
+ * without the card showing, so a copy added or edited since must reopen it, while Enter commits
+ * this card as shown, such a copy included. */
 interface CardState extends SurvivorChoice {
   key: string;
   targetId: string | null;
@@ -836,7 +836,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       // Identical in every field, the target's copy included: nothing to decide. Nor with
       // every basket copy unticked: nothing moves.
       const status: ConflictStatus =
-        state.decidedOver === copySetKey(copies) || movedHere.length === 0
+        isDecided(state, copies) || movedHere.length === 0
           ? 'resolved'
           : differingFields(copies).size === 0
             ? 'merged'
@@ -1229,7 +1229,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
     acceptConflict() {
       const card = snapshot.basket.gather?.card;
       if (!card) return;
-      updateConflict((state, open) => ({ ...state, decidedOver: copySetKey(open.copies) }));
+      updateConflict((state, open) => ({ ...state, decidedOver: open.copies }));
       const conflicts = snapshot.basket.gather?.conflicts ?? [];
       const at = conflicts.findIndex((conflict) => conflict.source === card.source);
       const next =
@@ -1367,7 +1367,7 @@ export function createCrossDictionaryWorkspace(deps: WorkspaceDeps): CrossDictio
       if (mode === 'basket') {
         updateConflict((state, card) => {
           const picked = pickCopy(state, card.copies, dictionaryId);
-          return picked === state ? state : { ...picked, decidedOver: copySetKey(card.copies) };
+          return picked === state ? state : { ...picked, decidedOver: card.copies };
         });
       } else updateCard((state, card) => pickCopy(state, card.copies, dictionaryId));
     },

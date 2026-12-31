@@ -120,13 +120,12 @@ const DictionaryManager: React.FC<DictionaryManagerProps> = ({ searchRef, isActi
   const workspaceOpen = workspaceSnapshot.isOpen;
 
   // If the selected dictionary no longer exists (an import or a reload without it), switch to
-  // the first one that does. A rename carries the selection along (`DictionaryContext`). Neither
-  // is a choice, so neither leaves the workspace: only the selector and the Cmd digits do.
+  // the first one in display order. A rename carries the selection along (`DictionaryContext`).
+  // Neither is a choice, so neither leaves the workspace: only the selector and the Cmd digits do.
   useEffect(() => {
-    const ids = Object.keys(dictionaryTypes);
-    if (ids.length > 0 && !dictionaryTypes[selectedDictionary]) {
-      setSelectedDictionary(ids[0]);
-    }
+    if (dictionaryTypes[selectedDictionary]) return;
+    const [first] = inDisplayOrder(Object.keys(dictionaryTypes));
+    if (first) setSelectedDictionary(first);
   }, [dictionaryTypes, selectedDictionary, setSelectedDictionary]);
 
   const handleUndo = async (): Promise<void> => {

@@ -44,6 +44,27 @@ describe('useEntrySelection — initial state', () => {
   });
 });
 
+describe('useEntrySelection — isAllSelected', () => {
+  it('is about the rows shown, not how many are selected', () => {
+    const { result, rerender } = renderHook((props) => useEntrySelection(props), {
+      initialProps: makeProps({ entries: [龙] }),
+    });
+    act(() => result.current.setSelected(龙, true));
+    expect(result.current.isAllSelected).toBe(true);
+
+    rerender(makeProps({ entries: [凤凰] }));
+    expect(result.current.isAllSelected).toBe(false);
+
+    act(() => result.current.setSelected(凤凰, true));
+    expect(result.current.isAllSelected).toBe(true);
+  });
+
+  it('is false when no row is shown', () => {
+    const { result } = renderHook(() => useEntrySelection(makeProps({ entries: [] })));
+    expect(result.current.isAllSelected).toBe(false);
+  });
+});
+
 describe('useEntrySelection — setSelected', () => {
   it('adds entry to selection', () => {
     const { result } = renderHook(() => useEntrySelection(makeProps()));

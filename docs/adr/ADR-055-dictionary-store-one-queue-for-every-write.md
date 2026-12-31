@@ -57,3 +57,9 @@ Decision 1 listed rename too, but only the reload after it was on the queue: `Di
 - **The whole rename still runs on the binding queue** (ADR-062). Components call the Book Binding Store, not the store's `rename`.
 - **Create stays outside the queue, on purpose.** Rust creates the files, then each half is loaded as an operation. No order of the two loses anything: an edit to the new id is refused until it is loaded, and creating over an existing file is refused. Do not re-propose it as the next missed case without a sequence that loses data.
 - **A rename still clears undo history**, so an edit saved just ahead of one cannot be undone.
+
+## Addendum (2026-12-31): an import whose page died
+
+The import's file dialog belongs to the native window, so it outlives a page that WebKit terminates (read in the dialog plugin's code, not reproduced). The page loaded in its place reads the old files, and its next edit to a dictionary would save them over the import. Rust now compares the count of page terminations from before the dialog with the one after the safety copy, and writes nothing if it changed (`import_for_live_page`). Nobody sees that refusal, since the page that asked is gone; the user imports again.
+
+**Numbering the state of the files, so that Rust refuses a save made from an older copy, was declined** (architecture review 2026-12-30, candidate #7). Every load, save, create, rename, import and restore would have to carry the number, and the page would need a way back from a refused save. What it would cover beyond this check is a page that dies while an import is writing, or during a restore or a save: a fraction of a second each. Reconsider if an entry is really lost that way, or if a second program starts writing these files while the app runs.

@@ -47,6 +47,17 @@ describe('unusedEntryMessage', () => {
     expect(used('characters', '室', '室')).toBeNull();
   });
 
+  it('finds the place of a key saved in NFC in a text that is not', () => {
+    // An e and its accent, two characters that NFC makes one, before the selected 金.
+    const text = 'e\u0301\uF90A。';
+    const spans: NativeSpan[] = [
+      { ...LOOK, source: { start: 2, end: 3 }, origin: from('characters', '\u91D1') },
+    ];
+    expect(unusedEntryMessage(phrase('\u91D1'), { text, start: 2, end: 3 }, spans)).toBe(
+      'Saved, but “\uF90A” (character in characters) was used here'
+    );
+  });
+
   it('the same key in another dictionary is another entry', () => {
     expect(
       unusedEntryMessage({ dictionaryId: 'properNouns', source: '看' }, place('看'), SPANS)

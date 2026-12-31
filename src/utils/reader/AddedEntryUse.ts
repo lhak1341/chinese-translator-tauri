@@ -16,8 +16,13 @@ const overlaps = (a: NativeRange, b: NativeRange): boolean => a.start < b.end &&
 /** Whether the key stands over the selected place. A pattern's variables cannot be looked up. */
 function isOfThisPlace({ dictionaryId, source }: SavedEntry, place: SelectedPlace): boolean {
   if (isPatternsDict(dictionaryId)) return true;
-  for (let at = place.text.indexOf(source); at >= 0; at = place.text.indexOf(source, at + 1)) {
-    if (overlaps({ start: at, end: at + source.length }, place)) return true;
+  // A key is saved in NFC; the text is as the book has it, and NFC can change its length.
+  const before = place.text.slice(0, place.start).normalize('NFC');
+  const selected = place.text.slice(place.start, place.end).normalize('NFC');
+  const text = before + selected + place.text.slice(place.end).normalize('NFC');
+  const range = { start: before.length, end: before.length + selected.length };
+  for (let at = text.indexOf(source); at >= 0; at = text.indexOf(source, at + 1)) {
+    if (overlaps({ start: at, end: at + source.length }, range)) return true;
   }
   return false;
 }

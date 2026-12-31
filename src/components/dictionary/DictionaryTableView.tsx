@@ -88,7 +88,7 @@ const DictionaryTableView: React.FC<DictionaryTableViewProps> = ({
   const {
     isSelected,
     selectedRefs,
-    selectedCount,
+    isAllSelected,
     showBulkMoveDialog,
     setShowBulkMoveDialog,
     setSelected,
@@ -153,10 +153,7 @@ const DictionaryTableView: React.FC<DictionaryTableViewProps> = ({
           style={{ flex: 1, overflow: 'hidden', position: 'relative', minHeight: 0 }}
         >
           <TableHeader>
-            <SelectAllCheckboxHeaderCell
-              checked={selectedCount > 0 && selectedCount === filteredEntries.length}
-              onChange={handleSelectAll}
-            />
+            <SelectAllCheckboxHeaderCell checked={isAllSelected} onChange={handleSelectAll} />
             {headerColumns.map((col) =>
               col.className ? (
                 <TableHeaderCell

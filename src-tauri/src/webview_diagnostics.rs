@@ -10,7 +10,6 @@
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
-#[cfg(target_os = "macos")]
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::OnceLock;
 use std::time::Instant;
@@ -20,8 +19,12 @@ use tauri::Manager;
 const LOG_FILE: &str = "webview-terminations.log";
 
 static STARTED: OnceLock<Instant> = OnceLock::new();
-#[cfg(target_os = "macos")]
 static TERMINATIONS: AtomicU32 = AtomicU32::new(0);
+
+/// How many times the page's process was terminated since launch. Always 0 except on macOS.
+pub(crate) fn terminations() -> u32 {
+    TERMINATIONS.load(Ordering::SeqCst)
+}
 
 fn format_line(timestamp: &str, event: &str, uptime_secs: u64, terminations: u32) -> String {
     format!("{timestamp} {event} uptime={uptime_secs}s terminations_this_run={terminations}\n")
